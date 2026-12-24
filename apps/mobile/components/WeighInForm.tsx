@@ -1,7 +1,7 @@
-import { localToday } from '@lifting-logbook/core';
+import { localToday, weighInBounds } from '@lifting-logbook/core';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import type { WeightUnit } from '@lifting-logbook/types';
-import { useMemo, useState } from 'react';
+import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiClient } from '../api';
@@ -14,6 +14,8 @@ type Props = {
   /** Called after a weigh-in is saved, so the screen can read its findings again. */
   onSaved: () => void;
 };
+
+const show = (w: Pick<BodyWeightResponse, 'weight' | 'unit'>) => `${w.weight} ${w.unit}`;
 
 /**
  * Records today's weigh-in through the app's own signed-in client (#2882). Opening the web form
@@ -28,25 +30,47 @@ export function WeighInForm({ unit, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState('');
+  /** Today's weigh-in, so the lifter sees that a save replaces it. */
+  const [recorded, setRecorded] = useState<BodyWeightResponse | null>(null);
   const today = localToday();
+
+  useEffect(() => {
+    let current = true;
+    // Structure-only on failure: without the read the form still saves; it just can't say what a
+    // save replaces. The save's own errors are shown.
+    client.fetchLatestBodyWeight().then(
+      (latest) => current && setRecorded(latest?.date === today ? latest : null),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, today]);
 
   async function save() {
     setDone('');
+    const { min, max } = weighInBounds(unit);
     // A phone set to a comma-decimal language types "81,5".
     const value = Number(weight.trim().replace(',', '.'));
-    if (weight.trim() === '' || !Number.isFinite(value) || value <= 0) {
-      setError('Enter a weight above 0.');
+    if (weight.trim() === '' || !Number.isFinite(value) || value < min || value > max) {
+      setError(`Enter a weight between ${min} and ${max} ${unit}.`);
       return;
     }
     setBusy(true);
     setError(null);
     try {
       await client.recordBodyWeight({ date: today, weight: value, unit });
+      // Named with what it replaced, so a second save for today says something new (#2872).
+      const replacing =
+        recorded === null ? ''
+        : recorded.weight === value && recorded.unit === unit ? ', the weight it already had'
+        : `, replacing ${show(recorded)}`;
+      setRecorded({ date: today, weight: value, unit });
       setWeight('');
-      setDone(`Saved ${value} ${unit} for ${today}.`);
+      setDone(`Saved ${value} ${unit} for ${today}${replacing}.`);
       onSaved();
     } catch (e) {
-      // The API's own words for a weight it refuses (out of bounds); otherwise the connection.
+      // The API's own words for a weight it refuses; otherwise the connection.
       const refused = e instanceof ApiClientError && (e.status === 400 || e.status === 422) && e.body?.message !== undefined;
       setError(refused ? e.message : 'Couldn’t save the weigh-in. Check your connection and try again.');
     } finally {
@@ -60,6 +84,9 @@ export function WeighInForm({ unit, onSaved }: Props) {
       <Text style={styles.label} nativeID="weigh-in-label">
         {label}
       </Text>
+      {recorded === null || done !== '' ? null : (
+        <Text style={styles.text}>Recorded today: {show(recorded)}. Saving again replaces it.</Text>
+      )}
       <TextInput
         accessibilityLabelledBy="weigh-in-label"
         accessibilityLabel={label}
@@ -74,17 +101,18 @@ export function WeighInForm({ unit, onSaved }: Props) {
         style={styles.input}
         value={weight}
       />
+      <Button label={busy ? 'Saving…' : 'Save weigh-in'} disabled={busy} onPress={save} />
+      {/* Below the button, so a message doesn't move it. */}
       {error === null ? null : (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}
         </Text>
       )}
       {done === '' ? null : (
-        <Text accessibilityLiveRegion="polite" style={styles.done}>
+        <Text accessibilityLiveRegion="polite" style={styles.text}>
           {done}
         </Text>
       )}
-      <Button label={busy ? 'Saving…' : 'Save weigh-in'} disabled={busy} onPress={save} />
     </View>
   );
 }
@@ -104,6 +132,6 @@ function makeStyles(theme: Theme) {
       color: theme.colorText,
     },
     error: { fontSize: 14, color: theme.colorErrorText },
-    done: { fontSize: 14, color: theme.colorText },
+    text: { fontSize: 14, color: theme.colorText },
   });
 }
