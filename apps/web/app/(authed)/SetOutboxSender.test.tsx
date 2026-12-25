@@ -216,6 +216,36 @@ describe('SetOutboxSender (#2878)', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('doesn’t say they were sent when the waiting set is deleted with no connection', async () => {
+    mockCreate.mockRejectedValue(new TypeError('Failed to fetch'));
+    const queued = queueSet({ id: 'key-g', program: '5-3-1', request: REQUEST });
+    if (!queued) throw new Error('not queued');
+    render(<SetOutboxSender owner="user-a" />);
+    expect(await screen.findByRole('status')).toHaveTextContent(/^1 set waiting to send\./);
+
+    // Deleted before it could be sent: its Log and delete still wait, so nothing has gone yet.
+    act(() => {
+      deleteQueued(queued.id);
+    });
+
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Sets that waited are sent.')).not.toBeInTheDocument();
+  });
+
+  it('doesn’t tell the next user that the last one’s sets were sent', async () => {
+    mockCreate.mockRejectedValue(new TypeError('Failed to fetch'));
+    queueSet({ id: 'key-h', program: '5-3-1', request: REQUEST });
+    const { rerender } = render(<SetOutboxSender owner="user-a" />);
+    expect(await screen.findByRole('status')).toHaveTextContent(/^1 set waiting to send\./);
+
+    rerender(<SetOutboxSender owner="user-b" />);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('Sets that waited are sent.')).not.toBeInTheDocument();
+  });
+
   it('doesn’t say they were sent when one was refused', async () => {
     mockCreate.mockRejectedValue(new ApiClientError('Not a lift', 400));
     queueSet({ id: 'key-f', program: '5-3-1', request: REQUEST });

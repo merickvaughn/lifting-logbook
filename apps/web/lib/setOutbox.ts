@@ -442,7 +442,8 @@ export function queuedLoggedSet(queued: QueuedSet): LoggedSet {
 
 /**
  * The queue's entries a lifter waits on (#2891): a Log, an edit or a delete of a stored set not
- * sent yet and not refused. A set deleted while its Log waited is left out: nothing of it is sent.
+ * sent yet and not refused. A set deleted while its Log waited is left out: it is stored then
+ * deleted, so nothing of it stays.
  */
 export function waitingSets(list: readonly QueuedSet[]): QueuedSet[] {
   return list.filter((q) => q.refused === undefined && !(q.deleted && !q.stored));

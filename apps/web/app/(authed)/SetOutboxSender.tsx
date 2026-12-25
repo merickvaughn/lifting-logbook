@@ -86,22 +86,28 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
   const refused = queue.filter((q) => q.refused !== undefined);
 
   // Once the sets that waited are sent, the notice says so for a while (#2891): it would otherwise
-  // just vanish, leaving the lifter to wonder whether they were sent or lost.
+  // just vanish, leaving the lifter to wonder whether they were sent or lost. Sent means every entry
+  // left the queue: a set deleted while its Log waits stops counting as waiting, but its Log and
+  // delete are still to send. Another user's queue never answers for this one's.
   const [sent, setSent] = useState(false);
   const waited = useRef(false);
+  useEffect(() => {
+    waited.current = false;
+    setSent(false);
+  }, [owner]);
   useEffect(() => {
     if (waiting > 0) {
       waited.current = true;
       setSent(false);
       return;
     }
-    if (!waited.current) return;
+    if (!waited.current || pending > 0) return;
     waited.current = false;
     if (refused.length > 0) return;
     setSent(true);
     const id = window.setTimeout(() => setSent(false), SENT_NOTICE_MS);
     return () => window.clearTimeout(id);
-  }, [waiting, refused.length]);
+  }, [waiting, pending, refused.length]);
 
   useEffect(() => {
     const onVisible = () => {

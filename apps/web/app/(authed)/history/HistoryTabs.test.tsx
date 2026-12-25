@@ -20,7 +20,7 @@ import {
   undoImport,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { discardQueued, queueSet, setOutboxOwner } from '@/lib/setOutbox';
+import { deleteQueued, discardQueued, queueSet, setOutboxOwner } from '@/lib/setOutbox';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
 
@@ -171,6 +171,21 @@ describe('HistoryTabs — sets waiting on this device (#2891)', () => {
 
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+  });
+
+  it('doesn’t read the list again when a waiting set is deleted, with nothing sent', () => {
+    refresh.mockClear();
+    const queued = queueSet({ id: 'key-4', program: '5-3-1', request: WAITING_REQUEST });
+    if (!queued) throw new Error('not queued');
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    // Offline: the delete waits with its Log, so a refresh would only fail.
+    act(() => {
+      deleteQueued(queued.id);
+    });
+
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it('says nothing with no set waiting', () => {

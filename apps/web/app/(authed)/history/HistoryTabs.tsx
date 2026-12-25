@@ -300,15 +300,18 @@ export default function HistoryTabs({
  * how many aren't listed, and where they're named, rather than leave the lifter to think them lost.
  */
 function WaitingSetsNote() {
-  const waiting = waitingSets(useOutbox()).length;
+  const queue = useOutbox();
+  const waiting = waitingSets(queue).length;
   // A set sent while History is open is read again, so the list shows it rather than the note just
-  // going (the #2891 tester thought the sent sets lost).
+  // going (the #2891 tester thought the sent sets lost). Only once an entry leaves the queue: a set
+  // deleted offline stops waiting with nothing sent, and a refresh with no connection would fail.
+  const unsent = queue.filter((q) => q.refused === undefined).length;
   const router = useRouter();
-  const before = useRef(waiting);
+  const before = useRef(unsent);
   useEffect(() => {
-    if (waiting < before.current) router.refresh();
-    before.current = waiting;
-  }, [waiting, router]);
+    if (unsent < before.current) router.refresh();
+    before.current = unsent;
+  }, [unsent, router]);
   if (waiting === 0) return null;
   return (
     <p className={styles.waitingNote}>
