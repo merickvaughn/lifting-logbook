@@ -32,6 +32,25 @@ describe('groupWeeksIntoBlocks', () => {
 });
 
 describe('MacrocycleDashboardGrid', () => {
+  // #2935: a bodyweight set with nothing added is the lifter's body weight, not "0 lbs".
+  it('reads a bodyweight set with no load as body weight, and keeps a loaded one and a barbell lift at their weights', () => {
+    const set = (setLabel: string, weight: number) => ({ setLabel, type: 'work' as const, weight, reps: 5 });
+    const cell: WorkoutCell = {
+      workoutNum: 1,
+      date: '2099-01-01',
+      status: 'upcoming',
+      lifts: [
+        { name: 'Chin-up', bodyweight: true, sets: [set('Set 1', 0), set('Set 2', 225)] },
+        { name: 'Squat', sets: [set('Set 1', 0)] },
+      ],
+    };
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={[{ week: 1, workouts: [cell] }]} unit="lbs" />);
+    const chinUp = screen.getByText('Chin-up').closest('li')!;
+    expect(within(chinUp).getByText('Set 1: Body weight × 5')).toBeInTheDocument();
+    expect(within(chinUp).getByText('Set 2: 225 lbs × 5')).toBeInTheDocument();
+    expect(within(screen.getByText('Squat').closest('li')!).getByText('Set 1: 0 lbs × 5')).toBeInTheDocument();
+  });
+
   it('labels the macrocycle and links its glossary entry', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
     expect(screen.getByRole('heading', { level: 1, name: 'Macrocycle 2' })).toBeInTheDocument();

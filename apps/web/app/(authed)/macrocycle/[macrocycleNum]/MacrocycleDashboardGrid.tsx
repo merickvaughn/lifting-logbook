@@ -8,7 +8,7 @@ import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
 import { isTimeable } from '@/lib/workoutStatus';
-import { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
+import { BODY_WEIGHT_ONLY, computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
 import styles from './MacrocycleDashboardGrid.module.css';
 
 /**
@@ -103,7 +103,8 @@ function WorkoutCard({
             <ol className={styles.setList}>
               {lift.sets.map((s) => (
                 <li key={s.setLabel}>
-                  {s.setLabel}: {formatWeight(s.weight, 'lbs', unit)} × {s.reps}
+                  {/* The card's other sets show their planned total: it has no day's body weight to take off. */}
+                  {s.setLabel}: {lift.bodyweight && s.weight === 0 ? BODY_WEIGHT_ONLY : formatWeight(s.weight, 'lbs', unit)} × {s.reps}
                 </li>
               ))}
             </ol>

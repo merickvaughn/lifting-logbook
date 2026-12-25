@@ -32,6 +32,15 @@ describe('weight formatting', () => {
     expect(formatWorkingWeight(200, 180, true, 'lbs')).toEqual({ display: '+20 lbs', value: 20 });
   });
 
+  it('reads a bodyweight working set with nothing added as body weight, with or without a weigh-in (#2935)', () => {
+    expect(formatWorkingWeight(180, 180, true, 'lbs')).toEqual({ display: 'Body weight', value: 0 });
+    expect(formatWorkingWeight(170, 180, true, 'lbs')).toEqual({ display: 'Body weight', value: 0 });
+    // No training max plans a total of 0: nothing is added, whatever the body weight.
+    expect(formatWorkingWeight(0, null, true, 'lbs')).toEqual({ display: 'Body weight', value: 0 });
+    // A barbell lift at 0 is still a number.
+    expect(formatWorkingWeight(0, null, false, 'lbs')).toEqual({ display: '0 lbs', value: 0 });
+  });
+
   it('shows a logged bodyweight set as added weight, and the total when the day has no weigh-in (#1628)', () => {
     expect(formatLoggedWeight(record({ weight: 20, loggedBodyWeight: 180 }), null, true, 'lbs')).toBe('+20 lbs');
     expect(formatLoggedWeight(record({ weight: 200 }), 180, true, 'lbs')).toBe('+20 lbs');

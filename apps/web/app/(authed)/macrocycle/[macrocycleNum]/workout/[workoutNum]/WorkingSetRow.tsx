@@ -619,6 +619,8 @@ export default function WorkingSetRow({
   // A bodyweight set stored as total load is edited as the total, which the row shows as added
   // weight (#1628), so the form says which it is.
   const editsTotal = isEdit && isBodyweightComponent && loggedRecord.loggedBodyWeight === undefined;
+  // Otherwise a bodyweight set takes the load added to the body weight, so a 0 reads as nothing added (#2935).
+  const addsLoad = isBodyweightComponent && !editsTotal;
   return (
     <li
       ref={focus.row}
@@ -672,9 +674,9 @@ export default function WorkingSetRow({
           disabled={submitting}
           aria-invalid={badEntry?.weight || undefined}
           aria-describedby={badEntry?.weight ? errorId : undefined}
-          aria-label={`${fieldName} ${editsTotal ? 'total weight in lbs, body weight included' : 'weight in lbs'}`}
+          aria-label={`${fieldName} ${editsTotal ? 'total weight in lbs, body weight included' : addsLoad ? 'added weight in lbs' : 'weight in lbs'}`}
         />
-        <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : 'lbs ×'}</span>
+        <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : addsLoad ? 'lbs added ×' : 'lbs ×'}</span>
         <input
           ref={repsInput}
           className={styles.setInput}

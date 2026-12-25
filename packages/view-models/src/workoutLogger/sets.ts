@@ -1,6 +1,6 @@
 import type { WeightUnit } from '@lifting-logbook/types';
 import { formatWeight, liftOccurrenceKey, offeredAddedLoad } from '@lifting-logbook/core';
-import { BODY_WEIGHT_UNKNOWN } from '../workoutPlan';
+import { BODY_WEIGHT_ONLY, BODY_WEIGHT_UNKNOWN } from '../workoutPlan';
 import type { LiftData, LoggedSet, WorkingSetData } from './types';
 
 /**
@@ -47,6 +47,8 @@ export function formatWorkingWeight(
   isBodyweightComponent: boolean,
   unit: WeightUnit,
 ): { display: string; value: number } {
+  // No training max plans a total of 0: nothing is added, whatever the body weight (#2935).
+  if (isBodyweightComponent && totalLoad === 0) return { display: BODY_WEIGHT_ONLY, value: 0 };
   if (!isBodyweightComponent || bodyWeight === null) {
     return { display: formatWeight(totalLoad, 'lbs', unit), value: totalLoad };
   }
@@ -54,7 +56,7 @@ export function formatWorkingWeight(
   // weight input. `value` stays in lbs — never the converted display number, or logging would
   // corrupt the stored weight. Finish workout reads a planned set the same way (#1608).
   const added = offeredAddedLoad(totalLoad, bodyWeight);
-  return { display: `+${formatWeight(added, 'lbs', unit)}`, value: added };
+  return { display: added === 0 ? BODY_WEIGHT_ONLY : `+${formatWeight(added, 'lbs', unit)}`, value: added };
 }
 
 /**
