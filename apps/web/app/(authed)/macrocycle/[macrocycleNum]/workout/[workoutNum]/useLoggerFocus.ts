@@ -24,7 +24,11 @@ export function useLoggerFocus(
   refreshing = false,
 ) {
   const [shownPosition, setPosition] = useState(() => {
-    const opened = lifts.find((l) => l.lift === openLift);
+    // The address's `?lift=` first (#3013): Back can bring the page back with the server render
+    // cached for the address it was opened at, before a move rewrote it. On a document load the two
+    // agree, so the server's render and the browser's match.
+    const wanted = (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lift')) || openLift;
+    const opened = lifts.find((l) => l.lift === wanted);
     return opened ? Math.max(positionOfLift(positions, lifts, occurrenceKey(opened)), 0) : 0;
   });
   /** The complex the lift navigation last moved to (#1877), by index; null while a position is shown. */
@@ -41,6 +45,20 @@ export function useLoggerFocus(
   // Whether the reload after a removal has been seen running, so its end can be told apart from
   // a render before it starts.
   const sawRefresh = useRef(false);
+  // A move to another position keeps its lift in the address as `?lift=`, which the page opens on,
+  // so a reload, or Back from another page, opens where the lifter was (#3013). It replaces the
+  // address rather than adding a history entry; the position opened on leaves the address alone.
+  const opened = useRef(shownPosition);
+  useEffect(() => {
+    if (shownPosition === opened.current) return;
+    opened.current = shownPosition;
+    const at = positions[shownPosition];
+    const lift = at?.kind === 'group' ? at.group.members[0] : at && lifts[at.index];
+    if (!lift) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('lift', lift.lift);
+    window.history.replaceState(window.history.state, '', url);
+  }, [shownPosition, positions, lifts]);
   // Each target starts unseen, so one replaced mid-reload doesn't let the next fire early.
   useEffect(() => {
     sawRefresh.current = false;
