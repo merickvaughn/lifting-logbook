@@ -107,3 +107,53 @@ export default function WeighInMoveOffer({
     </div>
   );
 }
+
+/**
+ * After the offer is answered by keeping the weigh-in on its day (Keep, or a weight saved for the
+ * new date): says so, with a way to delete it there, as a lifter who didn't weigh in that day
+ * wants without going to Past weigh-ins (#3004).
+ */
+export function WeighInKeptNote({
+  weighIn,
+  onDeleted,
+}: {
+  weighIn: PromptWeighIn;
+  /** Gets what to tell the lifter. */
+  onDeleted: (message: string) => void;
+}) {
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { date, weight, unit } = weighIn;
+
+  async function remove() {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteBodyWeight(date);
+    } catch (err) {
+      logClientError('deleteBodyWeight', err, { date });
+      setError(bodyWeightError(err, `Couldn’t delete the weigh-in of ${date}. Try again.`));
+      setDeleting(false);
+      return;
+    }
+    onDeleted(`Deleted your weigh-in of ${weight} ${unit} on ${date}.`);
+  }
+
+  return (
+    <div className={styles.weighInMove}>
+      <p className={styles.weighInMoveText}>
+        Your weigh-in of {weight} {unit} stays on {date}.
+      </p>
+      <div className={styles.weighInMoveActions}>
+        <button type="button" className={`${styles.bodyWeightSave} focus-ring`} disabled={deleting} onClick={remove}>
+          {deleting ? 'Deleting…' : `Delete the ${date} weigh-in`}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className={rowStyles.setError}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

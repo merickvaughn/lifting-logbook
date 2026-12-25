@@ -742,7 +742,9 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
     it('says the weigh-in stayed on its day, and moving it saves it for the new date and deletes the old', async () => {
       const { user, page } = await weighInThenMove();
-      expect(screen.getByText('The workout is now on 2026-07-09. Your weigh-in of 181 lbs is still on 2026-07-08.')).toBeInTheDocument();
+      const offer = screen.getByText('The workout is now on 2026-07-09. Your weigh-in of 181 lbs is still on 2026-07-08.');
+      // Read before the empty weight field, which would otherwise invite a second weigh-in.
+      expect(offer.compareDocumentPosition(screen.getByLabelText('Body weight (lbs)')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
       await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
 
@@ -814,7 +816,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
       await user.click(screen.getByRole('button', { name: 'Keep it on 2026-07-08' }));
 
-      const note = screen.getByText('Your weigh-in stays on 2026-07-08. Enter your body weight for 2026-07-09 above.');
+      const note = screen.getByText('Your weigh-in of 181 lbs stays on 2026-07-08.');
       expect(note.closest('[aria-live]')).toBeNull();
     });
 
@@ -829,6 +831,12 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       expect(deleteBodyWeight).not.toHaveBeenCalled();
       // Says where the earlier weigh-in went, which the offer had said until now.
       expect(screen.getByText('Your weigh-in of 181 lbs stays on 2026-07-08.')).toBeInTheDocument();
+
+      // A lifter who didn't weigh in that day deletes it here, without going to Past weigh-ins.
+      await user.click(screen.getByRole('button', { name: 'Delete the 2026-07-08 weigh-in' }));
+      expect(await screen.findAllByText('Deleted your weigh-in of 181 lbs on 2026-07-08.')).toHaveLength(2);
+      expect(deleteBodyWeight).toHaveBeenCalledWith('2026-07-08');
+      expect([...server.weighIns]).toEqual([['2026-07-09', 182]]);
 
       // Nor after a reload.
       await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));

@@ -62,7 +62,13 @@ import { useZoneClocks, ZoneClock } from './useZoneClocks';
 import { isQueuedFor, keptOnDevice, queuedIdOf, readOutbox, sendsInProgress } from '@/lib/setOutbox';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
 import BodyWeightRow from './BodyWeightRow';
-import WeighInMoveOffer, { promptWeighInKey, readPromptWeighIn, writePromptWeighIn } from './WeighInMoveOffer';
+import WeighInMoveOffer, {
+  type PromptWeighIn,
+  WeighInKeptNote,
+  promptWeighInKey,
+  readPromptWeighIn,
+  writePromptWeighIn,
+} from './WeighInMoveOffer';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
 import WorkoutOverview from './WorkoutOverview';
@@ -213,7 +219,7 @@ export default function WorkoutLogger({
   }, []);
   // The date the lifter answered the offer for (Move, Keep, or a weight saved for that date), and
   // what the page says about it there.
-  const [answered, setAnswered] = useState<{ to: string; note: string } | null>(null);
+  const [answered, setAnswered] = useState<{ to: string; note?: string; kept?: PromptWeighIn } | null>(null);
   const keptOffDate = answered?.to ?? null;
   // Moves of that weigh-in, so the Body weight row opens again saying "Saved" after each.
   const [weighInMoves, setWeighInMoves] = useState(0);
@@ -492,21 +498,34 @@ export default function WorkoutLogger({
         refreshAfterWrite();
       }}
       onKept={() => {
-        setAnswered({
-          to: workoutDate.date,
-          note: `Your weigh-in stays on ${weighInLeftBehind.date}. Enter your body weight for ${workoutDate.date} above.`,
-        });
+        setAnswered({ to: workoutDate.date, kept: weighInLeftBehind });
         writePromptWeighIn(promptWeighInKey(workout), null);
         focus.announce(`Kept your weigh-in on ${weighInLeftBehind.date}. Enter your body weight for ${workoutDate.date}.`);
         document.getElementById(needsBodyWeight ? 'bw-input' : 'workout-body-weight')?.focus();
       }}
     />
   );
+  // Once answered, what happened, shown where the offer was. A weigh-in kept on its day can still
+  // be deleted here, for a lifter who didn't weigh in that day after all.
+  const answeredHere = !isReadOnly && answered?.to === workoutDate.date ? answered : null;
+  const answeredNotice = answeredHere?.kept ? (
+    <WeighInKeptNote
+      key={answeredHere.kept.date}
+      weighIn={answeredHere.kept}
+      onDeleted={(message) => {
+        setAnswered({ to: workoutDate.date, note: message });
+        focus.announce(message);
+        refreshAfterWrite();
+      }}
+    />
+  ) : answeredHere?.note ? (
+    <p className={styles.weighInMoveText}>{answeredHere.note}</p>
+  ) : null;
 
   if (needsBodyWeight) {
     return (
       <BodyWeightGate
-        notice={weighInOffer}
+        notice={weighInOffer || answeredNotice}
         date={workoutDate.date}
         dateError={workoutDate.error}
         onDateChange={workoutDate.change}
@@ -825,6 +844,9 @@ export default function WorkoutLogger({
       </header>
 
       <WorkoutDateRow date={workoutDate.date} error={workoutDate.error} onChange={workoutDate.change} />
+      {/* Before the Body weight row, so it's read before the empty field invites a second weigh-in. */}
+      {weighInOffer}
+      {answeredNotice}
       {!isReadOnly && (
         <BodyWeightRow
           // Opened again after a weigh-in moves here, so it says "Saved" (#3004).
@@ -839,22 +861,16 @@ export default function WorkoutLogger({
             focus.announce(`Saved your body weight, ${weight} ${savedUnit}.`);
             // A weight saved for this date answers the offer: the old day's weigh-in stays, and
             // Move can no longer overwrite the one just saved (#3004).
-            if (weighInLeftBehind) writePromptWeighIn(promptWeighInKey(workout), null);
+            // It says so, with a way to delete it there.
             if (weighInLeftBehind) {
-              setAnswered({
-                to: workoutDate.date,
-                note: `Your weigh-in of ${weighInLeftBehind.weight} ${weighInLeftBehind.unit} stays on ${weighInLeftBehind.date}.`,
-              });
-            } else if (answered?.to === workoutDate.date) {
-              setAnswered({ to: workoutDate.date, note: '' });
+              writePromptWeighIn(promptWeighInKey(workout), null);
+              setAnswered({ to: workoutDate.date, kept: weighInLeftBehind });
+            } else if (answered?.to === workoutDate.date && !answered.kept) {
+              setAnswered({ to: workoutDate.date });
             }
             refreshAfterWrite();
           }}
         />
-      )}
-      {weighInOffer}
-      {!isReadOnly && answered?.to === workoutDate.date && answered.note && (
-        <p className={styles.weighInMoveText}>{answered.note}</p>
       )}
 
       {/* Navigation dots: a group of lifts is one position (#1744). */}
