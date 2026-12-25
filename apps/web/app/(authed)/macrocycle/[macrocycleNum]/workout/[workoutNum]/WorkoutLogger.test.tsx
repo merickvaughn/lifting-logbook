@@ -907,6 +907,8 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       expect(
         await screen.findByText('You now have two weigh-ins: 181 lbs on 2026-07-08 and 179 lbs on 2026-07-09.'),
       ).toBeInTheDocument();
+      // The new date's weigh-in is in its Body weight field, as the note says.
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(179);
       expect(mockRecordBodyWeight).not.toHaveBeenCalledWith(expect.objectContaining({ date: '2026-07-09' }));
       expect(deleteBodyWeight).not.toHaveBeenCalled();
       expect(new Map(server.weighIns)).toEqual(new Map([['2026-07-08', 181], ['2026-07-09', 179]]));

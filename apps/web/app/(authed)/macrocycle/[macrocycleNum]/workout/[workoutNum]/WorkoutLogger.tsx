@@ -275,8 +275,11 @@ export default function WorkoutLogger({
   /** Puts focus in the weight field the page shows: the prompt's, or the Body weight row's. */
   const focusWeightField = () =>
     document.getElementById(needsBodyWeight ? BODY_WEIGHT_GATE_INPUT_ID : BODY_WEIGHT_ROW_INPUT_ID)?.focus();
-  // The page read the weigh-in for the date it loaded with; a moved date has its own.
-  const rowWeighIn = (workoutDate.date === date ? dayWeighIn : undefined) ?? (promptSaved ? gateWeighIn : undefined);
+  // The page read the weigh-in for the date it loaded with; a moved date has its own, which the
+  // kept note may already know (a Move onto a date that had one) before the page refreshes.
+  const knownNewDateWeighIn = answered?.to === workoutDate.date && answered.kind === 'kept' ? answered.saved : undefined;
+  const rowWeighIn =
+    (workoutDate.date === date ? dayWeighIn : undefined) ?? (promptSaved ? gateWeighIn : undefined) ?? knownNewDateWeighIn;
 
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
   // (#1760). Writes keep the stored `lift`, which the API matches on.
