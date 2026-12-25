@@ -315,8 +315,9 @@ const FIELD_GUIDE = [
       <>
         Whether the week&apos;s last working set goes on past its target: Drop adds lighter stages,
         Rest-pause adds stages after a short rest. None ends it as planned. Stages is how many follow the
-        set; Stage reps, each stage&apos;s target (blank is as many as possible); Drop %, how
-        much lighter each stage is; Stage rest, the seconds before each stage; Stage rule, whether the first
+        set (needed); Stage reps, each stage&apos;s target (blank is as many as possible); Drop %, how
+        many percent lighter each stage is than the one before (needed); Stage rest, the seconds before
+        each stage (blank is {SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS}); Stage rule, whether the first
         stage alone or every stage must reach its reps for the training max to go up.
       </>
     ),
