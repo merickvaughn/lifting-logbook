@@ -395,6 +395,7 @@ describe('WorkoutLogger — an edit or delete of a saved set that can’t reach 
     const row = (await screen.findByText(/105 lbs × 5/)).closest('li');
     expect(within(row as HTMLElement).getByText('Not sent yet')).toBeInTheDocument();
     expect(screen.queryByText('Failed to save changes. Try again.')).not.toBeInTheDocument();
+    expect(screen.getByText('Saved Back Squat, set 1, not sent yet.')).toBeInTheDocument();
 
     const writes = { create: jest.fn(), update: jest.fn(), remove: jest.fn() };
     writes.update.mockImplementation(async (_q, id: string, changes: { weight?: number }) => ({
@@ -410,6 +411,8 @@ describe('WorkoutLogger — an edit or delete of a saved set that can’t reach 
     expect(readOutbox()).toEqual([]);
     expect(screen.queryByText('Not sent yet')).not.toBeInTheDocument();
     expect(screen.getByText(/105 lbs × 5/)).toBeInTheDocument();
+    // The status line no longer says it waits.
+    expect(screen.queryByText(/not sent yet\.$/)).not.toBeInTheDocument();
   });
 
   it('shows the kept edit after a reload, over the set the server still has', async () => {

@@ -66,6 +66,7 @@ import {
   queuedIdOf,
   readOutbox,
   sendsInProgress,
+  subscribeOutbox,
 } from '@/lib/setOutbox';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
 import BodyWeightRow from './BodyWeightRow';
@@ -249,6 +250,17 @@ export default function WorkoutLogger({
   // The set whose edit was last saved, and what the status line said then: the row says it too while
   // that line stands, which the lifter's next action replaces or clears (#2485).
   const [saved, setSaved] = useState<{ key: string; message: string } | null>(null);
+
+  // A status line saying a set is "not sent yet" goes once a set is sent (#2897): left standing, it
+  // would tell a screen reader user the set still waits after it reached the server.
+  const { clearStatusIf } = focus;
+  useEffect(
+    () =>
+      subscribeOutbox((event) => {
+        if (event.type === 'sent') clearStatusIf((status) => status.endsWith(', not sent yet.'));
+      }),
+    [clearStatusIf],
+  );
 
   // The lift a set was last deleted from, and the position shown then: a lifter who has moved to
   // another position isn't brought back (#2483).

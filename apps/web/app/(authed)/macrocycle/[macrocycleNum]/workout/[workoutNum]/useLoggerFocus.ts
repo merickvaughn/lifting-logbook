@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { occurrenceKey, positionOfLift, type LiftData, type LoggerPosition } from '@lifting-logbook/view-models';
 import type { GroupMade } from './groupMade';
 
@@ -85,8 +85,14 @@ export function useLoggerFocus(
     )?.focus();
   }, [focusRequest]);
 
+  /** Clears the status line when `stale` says it no longer holds; stable, for a subscription. */
+  const clearStatusIf = useCallback((stale: (status: string) => boolean) => {
+    setStatus((s) => (stale(s) ? '' : s));
+  }, []);
+
   return {
     container,
+    clearStatusIf,
     shownPosition,
     setShownPosition,
     shownComplex,
