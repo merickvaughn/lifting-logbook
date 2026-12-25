@@ -33,7 +33,7 @@ describe('groupWeeksIntoBlocks', () => {
 
 describe('MacrocycleDashboardGrid', () => {
   // #2935: a bodyweight set with nothing added is the lifter's body weight, not "0 lbs".
-  it('reads a bodyweight set with no load as body weight, and keeps a loaded one and a barbell lift at their weights', () => {
+  it('reads a bodyweight set with no load as body weight, a loaded one as its total, and a barbell lift at its weight', () => {
     const set = (setLabel: string, weight: number) => ({ setLabel, type: 'work' as const, weight, reps: 5 });
     const cell: WorkoutCell = {
       workoutNum: 1,
@@ -47,7 +47,8 @@ describe('MacrocycleDashboardGrid', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={[{ week: 1, workouts: [cell] }]} unit="lbs" />);
     const chinUp = screen.getByText('Chin-up').closest('li')!;
     expect(within(chinUp).getByText('Set 1: Body weight × 5')).toBeInTheDocument();
-    expect(within(chinUp).getByText('Set 2: 225 lbs × 5')).toBeInTheDocument();
+    // A loaded one is its total, body weight included, and says so (#2935 usability test).
+    expect(within(chinUp).getByText('Set 2: 225 lbs total × 5')).toBeInTheDocument();
     expect(within(screen.getByText('Squat').closest('li')!).getByText('Set 1: 0 lbs × 5')).toBeInTheDocument();
   });
 
