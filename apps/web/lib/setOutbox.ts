@@ -51,6 +51,8 @@ export interface QueuedSet {
   version: number;
   /** The server's message when a resend was refused; the set waits for the lifter to discard it. */
   refused?: string | undefined;
+  /** Refused because the set is no longer where it was (#3017): Discard doesn't bring it back. */
+  gone?: boolean | undefined;
 }
 
 /**
@@ -351,6 +353,7 @@ export function editQueued(
       modifications: changes.modifications !== undefined ? modifications : q.modifications,
       version: q.version + 1,
       refused: undefined,
+      gone: undefined,
     };
   });
 }
@@ -364,7 +367,7 @@ export function editQueued(
 export function deleteQueued(id: string): boolean {
   return (
     updateQueued(id, (q) =>
-      q.refused !== undefined && !q.stored ? null : { ...q, deleted: true, version: q.version + 1, refused: undefined },
+      q.refused !== undefined && !q.stored ? null : { ...q, deleted: true, version: q.version + 1, refused: undefined, gone: undefined },
     ) !== null
   );
 }
@@ -377,8 +380,7 @@ export function discardQueued(id: string): boolean {
   const q = readOutbox().find((s) => s.id === id);
   if (!q) return false;
   // A set the server just said isn't there isn't swapped back in as logged (#3017).
-  const gone = q.refused === SET_GONE_MESSAGE || q.refused === SET_GONE_DELETE_MESSAGE;
-  if (q.stored && !gone) return sent(q, q.stored);
+  if (q.stored && !q.gone) return sent(q, q.stored);
   return updateQueued(id, () => null) !== null;
 }
 
@@ -572,7 +574,9 @@ async function drain(writes: OutboxWrites, reports: OutboxReports): Promise<void
       // An edit made while the refused write ran may be its fix: it's tried next run, taken into the
       // set itself where the server never stored it (a refusal saves nothing under the key).
       updateQueued(next.id, (q) => {
-        if (version === undefined || q.version === version) return { ...q, refused: message };
+        if (version === undefined || q.version === version) {
+          return { ...q, refused: message, gone: err instanceof SetGoneError || undefined };
+        }
         return !q.stored && q.edit ? { ...q, request: edited(q.request, q.edit), edit: undefined } : q;
       });
     }

@@ -790,7 +790,8 @@ describe('a kept change whose set moved before it was sent (#3017)', () => {
     queueChange({ id: 'key-m', macrocycleId: 'mc-a', place: PLACE, logged: LOGGED }, { deleted: true });
     const writes = fakeWrites();
     writes.remove.mockRejectedValueOnce(new ApiClientError('gone', 404));
-    await sendQueued(writes, reports);
+    // Worded by the reporter, as a later version might word it: what the entry knows can't hang on it.
+    await sendQueued(writes, { refusal: () => 'Other words.' });
     const events: string[] = [];
     const unsubscribe = subscribeOutbox((e) => events.push(e.type));
 
