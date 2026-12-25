@@ -8,8 +8,18 @@ import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
 import { isTimeable } from '@/lib/workoutStatus';
-import { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
+import { BODY_WEIGHT_ONLY, computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
 import styles from './MacrocycleDashboardGrid.module.css';
+
+/**
+ * A planned set's weight on a Day card (#2935). A bodyweight lift's is its total, body weight
+ * included, which the card can't split, having no day's weigh-in: "total" says so, as the
+ * logger's "lbs total" does, so it doesn't read as weight to add. One with no load is body weight.
+ */
+function cardWeight(weight: number, bodyweight: boolean, unit: WeightUnit): string {
+  if (!bodyweight) return formatWeight(weight, 'lbs', unit);
+  return weight === 0 ? BODY_WEIGHT_ONLY : `${formatWeight(weight, 'lbs', unit)} total`;
+}
 
 /**
  * Groups week rows into mesocycles ("blocks") of `mesocycleWeeks` weeks — 5/3/1's
@@ -103,7 +113,7 @@ function WorkoutCard({
             <ol className={styles.setList}>
               {lift.sets.map((s) => (
                 <li key={s.setLabel}>
-                  {s.setLabel}: {formatWeight(s.weight, 'lbs', unit)} × {s.reps}
+                  {s.setLabel}: {cardWeight(s.weight, lift.bodyweight === true, unit)} × {s.reps}
                 </li>
               ))}
             </ol>

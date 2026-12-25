@@ -425,7 +425,30 @@ describe('WorkoutLogger — weight-unit display preference', () => {
     );
 
     // 200 - 176.3699237 = 23.6300763… -> rounded to 23.63, never a raw float like 23.630076300000013.
-    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(23.63);
+    expect(screen.getByLabelText(/^Set \d+ added weight in lbs$/)).toHaveValue(23.63);
+  });
+
+  // #2935: a bodyweight set offered at nothing added says so, not "0 lbs ×".
+  it('labels a bodyweight set’s weight as added load, and a barbell set’s as plain weight', () => {
+    render(
+      <WorkoutLogger
+        {...makeProps({
+          initialBodyWeight: 180,
+          hasBodyweightComponent: true,
+          lifts: [
+            makeLift({
+              lift: 'Chin-up',
+              isBodyweightComponent: true,
+              workingSets: [{ setNum: 1, totalLoad: 180, reps: 5, amrap: false }],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 added weight in lbs' })).toHaveValue(0);
+    expect(screen.getByText('lbs added ×')).toBeInTheDocument();
+    expect(screen.queryByText('lbs ×')).not.toBeInTheDocument();
   });
 
   // #1613: the set carries the body weight subtracted, so the end-of-macrocycle pass adds it back.
@@ -574,7 +597,7 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
 
     // The gate's prompt, not the Body weight row (#2707), which the logger always shows.
     expect(screen.queryByText(/Enter your weight to\s+calculate added load/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(66.4);
+    expect(screen.getByLabelText(/^Set \d+ added weight in lbs$/)).toHaveValue(66.4);
     expect(mockRecordBodyWeight).not.toHaveBeenCalled();
   });
 
@@ -600,7 +623,7 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
     expect((await screen.findByText('Saved your body weight, 185 lbs.')).closest('[aria-live]')).not.toBeNull();
     expect(mockRecordBodyWeight).toHaveBeenCalledWith({ date: '2026-07-08', weight: 185, unit: 'lbs' });
     // 245 total less the new 185.
-    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(60);
+    expect(screen.getByLabelText(/^Set \d+ added weight in lbs$/)).toHaveValue(60);
   });
 
   it('has no Body weight row on a read-only workout (#2707)', () => {
@@ -697,7 +720,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     visit({ hasBodyweightComponent: true, lifts: [chinUps] });
     // The logger, not the prompt (the logger's own Body weight row has a field of that name too).
     expect(screen.queryByText(/Enter your weight to\s+calculate added load/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(64);
+    expect(screen.getByLabelText(/^Set \d+ added weight in lbs$/)).toHaveValue(64);
     expect(screen.getByLabelText('Date')).toHaveValue('2026-07-02');
     expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1);
   });
@@ -1199,7 +1222,7 @@ describe('WorkoutLogger — a logged bodyweight set (#1628)', () => {
   // An imported set stores the total; the row shows it as added weight, so editing it says it's the total.
   it.each([
     ['stored as total load', { ...LOGGED, lift: 'Chin-up', weight: 245 }, '+66.4 lbs × 5', 'Set 1 total weight in lbs, body weight included', 245],
-    ['stored as added load', { ...LOGGED, lift: 'Chin-up', weight: 66.4, loggedBodyWeight: 178.6 }, '+66.4 lbs × 5', 'Set 1 weight in lbs', 66.4],
+    ['stored as added load', { ...LOGGED, lift: 'Chin-up', weight: 66.4, loggedBodyWeight: 178.6 }, '+66.4 lbs × 5', 'Set 1 added weight in lbs', 66.4],
   ])('edits a set %s in the weight it was stored in', async (_label, existing, summary, field, value) => {
     const user = userEvent.setup();
     render(
