@@ -470,8 +470,20 @@
 /* A live region: in the page before it has text, taking no room while it is empty (#1972). */
 .doneLine {
   margin: 0 0 1rem;
-  color: var(--color-text-muted, #6b7280);
+  /* A result, set apart from the grey hint above it (#2953). */
+  color: var(--color-success-text);
   font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* A weigh-in row's Saved mark, after its edit is saved (#2953). On its own line above the
+   buttons, so it neither widens the column nor moves that row's buttons out of line. */
+.rowSaved {
+  display: block;
+  margin-bottom: 0.25em;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-success-text);
 }
 
 .doneLine:empty {
