@@ -72,9 +72,11 @@ export function formatLoggedWeight(
   unit: WeightUnit,
 ): string {
   if (!isBodyweightComponent) return formatWeight(record.weight, 'lbs', unit);
-  if (record.loggedBodyWeight !== undefined) return `+${formatWeight(record.weight, 'lbs', unit)}`;
+  // Nothing added reads as body weight, as the planned set and the details page read it (#2935).
+  const added = (load: number) => (load === 0 ? BODY_WEIGHT_ONLY : `+${formatWeight(load, 'lbs', unit)}`);
+  if (record.loggedBodyWeight !== undefined) return added(record.weight);
   if (bodyWeight === null) return `${formatWeight(record.weight, 'lbs', unit)} total, ${BODY_WEIGHT_UNKNOWN}`;
-  return `+${formatWeight(offeredAddedLoad(record.weight, bodyWeight), 'lbs', unit)}`;
+  return added(offeredAddedLoad(record.weight, bodyWeight));
 }
 
 /**

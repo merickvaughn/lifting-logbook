@@ -2823,7 +2823,8 @@ Code: `packages/view-models/src/workoutLogger/sets.ts` (`formatWarmUpWeight`)
 ([#2935](https://github.com/merickvaughn/lifting-logbook/issues/2935))
 
 A bodyweight lift's planned working set with no added load reads "Body weight", not a weight of 0:
-on the macrocycle page's Day cards, the workout details page and the logger. A set has no added load
+on the macrocycle page's Day cards, the workout details page and the logger, and so does such a
+set once logged. A set has no added load
 when its planned total is 0 (no training max), or when the total less the day's body weight is 0. A
 set with added load still shows it: as "+X lbs" where the day's body weight is known, and on a Day
 card, which has no weigh-in, as its total followed by "total". The logger's weight box on a bodyweight lift is labelled "lbs

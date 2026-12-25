@@ -41,6 +41,13 @@ describe('weight formatting', () => {
     expect(formatWorkingWeight(0, null, false, 'lbs')).toEqual({ display: '0 lbs', value: 0 });
   });
 
+  it('reads a logged bodyweight set with nothing added as body weight, as the details page does (#2935)', () => {
+    expect(formatLoggedWeight(record({ weight: 0, loggedBodyWeight: 225 }), null, true, 'lbs')).toBe('Body weight');
+    expect(formatLoggedWeight(record({ weight: 220 }), 225, true, 'lbs')).toBe('Body weight');
+    // A barbell set logged at 0 is still a number.
+    expect(formatLoggedWeight(record({ weight: 0 }), null, false, 'lbs')).toBe('0 lbs');
+  });
+
   it('shows a logged bodyweight set as added weight, and the total when the day has no weigh-in (#1628)', () => {
     expect(formatLoggedWeight(record({ weight: 20, loggedBodyWeight: 180 }), null, true, 'lbs')).toBe('+20 lbs');
     expect(formatLoggedWeight(record({ weight: 200 }), 180, true, 'lbs')).toBe('+20 lbs');
