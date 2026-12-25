@@ -485,7 +485,7 @@ const BodyWeightChart = memo(function BodyWeightChart({
   // The viewBox is as wide as the chart renders, so its labels aren't scaled down on a phone (#2863).
   const [chartRef, width] = useChartWidth(CHART.width);
   // The date whose weight the line under the chart reads; the newest until one is picked (#2991).
-  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const [pickedDate, setPickedDate] = useState<string | undefined>();
   const points = entries.map((e) => ({
     date: e.date,
     day: Date.parse(`${e.date}T00:00:00Z`) / DAY_MS,
@@ -527,7 +527,7 @@ const BodyWeightChart = memo(function BodyWeightChart({
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={label}
-      onClick={(e) => setPickedDate(dates[pickFromClick(e, width, xs)] ?? null)}
+      onClick={(e) => setPickedDate(dates[pickFromClick(e, width, xs)])}
     >
       {flat ? (
         <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>

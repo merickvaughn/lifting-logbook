@@ -20,8 +20,8 @@ export function pickFromClick(event: MouseEvent<SVGSVGElement>, viewWidth: numbe
 }
 
 /** The picked date's index: `picked` when it is one of `dates`, else the newest (#2991). */
-export function pickedIndex(dates: readonly string[], picked: string | null): number {
-  const at = picked === null ? -1 : dates.indexOf(picked);
+export function pickedIndex(dates: readonly string[], picked: string | undefined): number {
+  const at = picked === undefined ? -1 : dates.indexOf(picked);
   return at >= 0 ? at : dates.length - 1;
 }
 
