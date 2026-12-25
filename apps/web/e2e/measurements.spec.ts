@@ -358,3 +358,38 @@ test('the weigh-in and measurement lists fit a 320 px phone (#2966)', async ({ p
   await expect(page.getByRole('table', { name: 'Upper arm by date, newest first' })).toBeVisible();
   expect(await overhang('Upper arm by date, newest first')).toBeLessThanOrEqual(0.5);
 });
+
+test('a phone reads any date from the charts by tapping them or stepping (#2991)', async ({ page, request }) => {
+  for (const [date, weight] of [['2026-12-01', 182.4], ['2026-12-05', 181.6], ['2026-12-09', 181]] as const) {
+    expect((await request.put(`${MOCK_API}/v1/body-weight/${date}`, { data: { weight, unit: 'lbs' } })).ok()).toBe(true);
+  }
+  for (const [date, left, right] of [['2026-11-01', 14.5, 14.2], ['2026-11-15', 14.8, 14.7], ['2026-12-01', 15, 15]] as const) {
+    const values = [
+      { kind: 'upper_arm', side: 'left', value: left, unit: 'in' },
+      { kind: 'upper_arm', side: 'right', value: right, unit: 'in' },
+    ];
+    expect((await request.put(`${MOCK_API}/v1/measurements/${date}`, { data: { values } })).ok()).toBe(true);
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/history?tab=measurements');
+
+  // Body weight: the newest first, then a tap near the middle point picks it.
+  const weightChart = page.getByRole('img', { name: /^Body weight from/ });
+  await expect(page.getByText('2026-12-09: 181 lbs')).toBeVisible();
+  const box = await weightChart.boundingBox();
+  if (!box) throw new Error('no weight chart');
+  // A tap (a click here: the test context has no touch) off the point, 24 px left of it.
+  await weightChart.click({ position: { x: box.width / 2 - 12, y: box.height - 30 } });
+  await expect(page.getByText('2026-12-05: 181.6 lbs')).toBeVisible();
+
+  // Upper arm: both sides on the readout, and Earlier date steps back by keyboard.
+  const chartSection = page.locator('div').filter({ has: page.getByRole('combobox', { name: 'Chart' }) }).last();
+  await expect(chartSection.getByText('2026-12-01: Left 15 in, Right 15 in')).toBeVisible();
+  const earlier = chartSection.getByRole('button', { name: 'Earlier date' });
+  await earlier.focus();
+  await page.keyboard.press('Enter');
+  const readout = chartSection.getByText('2026-11-15: Left 14.8 in, Right 14.7 in');
+  await expect(readout).toBeVisible();
+  await expect(readout).toHaveAttribute('aria-live', 'polite');
+  await expect(earlier).toBeFocused();
+});

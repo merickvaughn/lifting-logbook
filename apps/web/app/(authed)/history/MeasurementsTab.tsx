@@ -38,6 +38,7 @@ import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
 import { bodyWeightError } from './bodyWeightError';
+import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
 import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
 
@@ -991,6 +992,8 @@ function MeasurementChart({
   const [picked, setPicked] = useState(options[0]?.id ?? '');
   // The chart's viewBox is as wide as it renders, so its labels aren't scaled down on a phone (#2863).
   const [chartRef, chartWidth] = useChartWidth(CHART.width);
+  // The date whose values the line under the chart reads; the newest until one is picked (#2991).
+  const { pickedDate, pick: setPickedDate, pickOnChart, readoutRef } = useChartPick();
   const kind = options.find((k) => k.id === picked) ?? options[0];
   // Body fat shows one method at a time (#2072): the recorded ones and the calculated ones the API
   // lists, starting on the newest reading's method.
@@ -1139,13 +1142,32 @@ function MeasurementChart({
   const label = `${isFat ? `${chartName},` : chartName} over time, ${sideClause}${range} ${unit}`;
   // Readings on one date are dots in an empty strip, and the table below lists them (#2862).
   const charted = dates.length > 1;
+  const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+  const xs = dates.map((d) => x(dayOf(d)));
+  const pickedAt = pickedIndex(dates, pickedDate);
+  const pick = dates[pickedAt];
+  // Each side's value on the picked date, its side named when there are sides (#2991).
+  const pickValues = series.flatMap((s) => {
+    const point = s.points.find((p) => p.date === pick);
+    return point ? [{ side: s.side, value: point.value }] : [];
+  });
+  const readout = `${pick}: ${pickValues
+    .map((v) => (v.side === 'none' ? `${v.value} ${unit}` : `${SIDE_LABEL[v.side]} ${v.value} ${unit}`))
+    .join(', ')}`;
 
   return (
     <div className={styles.measureChart}>
       {kindPicker}
       {methodPicker}
       {charted ? (
-        <svg ref={chartRef} className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+        <svg
+          ref={chartRef}
+          className={styles.bodyWeightChart}
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label={label}
+          onClick={(e) => pickOnChart(dates[pickFromClick(e, width, xs)])}
+        >
           {flat ? (
             <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
               {min} {unit}
@@ -1166,6 +1188,7 @@ function MeasurementChart({
           <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
             {lastDate}
           </text>
+          {pick && <ChartGuide x={x(dayOf(pick))} height={height} />}
           {series.map((s) => (
             <g key={s.side} data-side={s.side}>
               <polyline
@@ -1177,6 +1200,10 @@ function MeasurementChart({
               ))}
             </g>
           ))}
+          {pick &&
+            pickValues.map((v) => (
+              <PickedRing key={v.side} cx={x(dayOf(pick))} cy={y(v.value)} square={v.side === 'right'} />
+            ))}
         </svg>
       ) : (
         <p className={styles.bodyWeightHint}>The chart starts once readings are on two dates.</p>
@@ -1196,6 +1223,7 @@ function MeasurementChart({
           ))}
         </ul>
       )}
+      {charted && pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={pickedAt} onPick={setPickedDate} text={readout} />}
       <p role="status" className={styles.doneLine}>
         {deleted}
       </p>
