@@ -19,6 +19,9 @@ function dayWithYear(isoDate: string): string {
   });
 }
 
+/** The prompt's weight field, which the logger focuses after the weigh-in offer is answered (#3004). */
+export const BODY_WEIGHT_GATE_INPUT_ID = 'bw-input';
+
 /**
  * Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). `date` is
  * the workout's date, which the weigh-in is saved for: a past workout's isn't today's (#2913). The
@@ -30,7 +33,13 @@ export default function BodyWeightGate({
   onDateChange,
   onSubmit,
   unit,
+  notice,
+  held = false,
 }: {
+  /** Shown under the date: a weigh-in this workout left on another day (#3004). */
+  notice?: React.ReactNode;
+  /** A weigh-in is being moved to this date, which a save now could race (#3004). */
+  held?: boolean;
   date: string;
   /** Why the last date change failed, if it did. */
   dateError: string | null;
@@ -48,6 +57,7 @@ export default function BodyWeightGate({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (held) return;
     // Checked here, not by the browser, so the message is the app's and is tied to the field (#2873).
     const invalid = weighInError(input, unit);
     if (invalid) {
@@ -76,12 +86,13 @@ export default function BodyWeightGate({
         another day? Change the date first: the workout moves to it too.
       </p>
       <WorkoutDateRow date={date} error={dateError} onChange={onDateChange} />
+      {notice}
       <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>
-        <label className={styles.gateLabel} htmlFor="bw-input">
+        <label className={styles.gateLabel} htmlFor={BODY_WEIGHT_GATE_INPUT_ID}>
           Body weight ({unit})
         </label>
         <input
-          id="bw-input"
+          id={BODY_WEIGHT_GATE_INPUT_ID}
           ref={field}
           className={styles.gateInput}
           type="number"
@@ -100,7 +111,7 @@ export default function BodyWeightGate({
         <button
           className={styles.gateSubmit}
           type="submit"
-          disabled={submitting}
+          disabled={submitting || held}
         >
           {submitting ? 'Saving…' : 'Continue'}
         </button>

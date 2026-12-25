@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { rescheduleWorkout } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+
+/** A whole date as the Date field gives it; a cleared or partly typed field isn't one. */
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 import { browserNavigation, followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import type { DraftWorkout } from './workoutDraftStorage';
 
@@ -44,15 +47,20 @@ export function useWorkoutDate(workout: DraftWorkout, date: string, mode: Workou
   const latest = useRef({ workout, onMoved });
   latest.current = { workout, onMoved };
 
+  // Whether the last move sent reached the server, for a caller that must not act on a failed one.
+  const lastMoveSaved = useRef(true);
+
   function moveUnlogged(newDate: string): Promise<void> {
     const { program, macrocycleNum, macrocycleId, workoutNum } = latest.current.workout;
     return rescheduleWorkout(program, macrocycleNum, workoutNum, newDate, macrocycleId).then(
       () => {
         unsettled.current -= 1;
+        lastMoveSaved.current = true;
         latest.current.onMoved();
       },
       (err) => {
         unsettled.current -= 1;
+        lastMoveSaved.current = false;
         logClientError('rescheduleWorkout', err, { program, macrocycleNum, workoutNum });
         if (followMovedMacrocycle(err)) return;
         setError(writeFailureMessage(err, 'The new date wasn’t saved, so the workout keeps its old one when you leave. Sets you log here use the date shown.'));
@@ -60,15 +68,19 @@ export function useWorkoutDate(workout: DraftWorkout, date: string, mode: Workou
     );
   }
 
-  /** Sends the waiting move now, if there is one, and resolves when it's done. */
-  function flush(): Promise<void> {
+  /**
+   * Sends the waiting move now, if there is one, and resolves once every move sent is done: true if
+   * the last one reached the server (or none was sent), false if it failed.
+   */
+  function flush(): Promise<boolean> {
     const move = pending.current;
-    if (!move) return Promise.resolve();
-    clearTimeout(move.timer);
-    pending.current = null;
-    unsettled.current += 1;
-    queue.current = queue.current.then(() => moveUnlogged(move.date));
-    return queue.current;
+    if (move) {
+      clearTimeout(move.timer);
+      pending.current = null;
+      unsettled.current += 1;
+      queue.current = queue.current.then(() => moveUnlogged(move.date));
+    }
+    return queue.current.then(() => lastMoveSaved.current);
   }
 
   // A set logged before the date settles dates the workout by itself, as any partly logged
@@ -94,7 +106,7 @@ export function useWorkoutDate(workout: DraftWorkout, date: string, mode: Workou
       if (mode === 'unlogged') {
         if (pending.current) clearTimeout(pending.current.timer);
         // A cleared field isn't a date to move to.
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
+        if (!ISO_DATE.test(newDate)) {
           pending.current = null;
           return;
         }

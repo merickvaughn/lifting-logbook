@@ -131,6 +131,42 @@ test('a date changed on the prompt is kept after leaving the workout and coming 
   await expect(page.getByLabel('Body weight (lbs)', { exact: true })).toHaveValue('181');
 });
 
+// spec: requirement-271
+test('a weigh-in saved on the prompt moves with the workout when the lifter says so (#3004)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withJourney=true`);
+  await page.goto('/macrocycle/1/workout/1');
+  const date = page.getByLabel('Date', { exact: true });
+  // A date typed before React hydrates the field changes the page but not React's state (#2924).
+  await expect
+    .poll(() => date.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))))
+    .toBe(true);
+  await date.fill('2025-01-02');
+  await page.getByLabel('Body weight (lbs)', { exact: true }).fill('181');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('button', { name: 'Save body weight' })).toBeVisible();
+
+  const moved = page.waitForRequest(
+    (req) => req.method() === 'PATCH' && req.url().endsWith('/workouts/1/reschedule') && req.postDataJSON()?.newDate === '2025-01-03',
+  );
+  await date.fill('2025-01-03');
+  await expect(page.getByText('The workout is now on 2025-01-03. Your weigh-in of 181 lbs is still on 2025-01-02.')).toBeVisible();
+  const saved = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith('/body-weight/2025-01-03'));
+  const deleted = page.waitForRequest((req) => req.method() === 'DELETE' && req.url().endsWith('/body-weight/2025-01-02'));
+  await page.getByRole('button', { name: 'Move it to 2025-01-03' }).click();
+  expect((await saved).postDataJSON()).toMatchObject({ weight: 181, unit: 'lbs' });
+  await deleted;
+  await moved;
+  await expect(page.getByLabel('Body weight (lbs)', { exact: true })).toHaveValue('181');
+
+  // Away and Back: the moved workout's day has the weigh-in, so no prompt.
+  await page.getByRole('link', { name: 'Past weigh-ins' }).click();
+  await expect(page).toHaveURL(/\/history\?tab=measurements/);
+  await page.goBack();
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue('2025-01-03');
+  await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
+  await expect(page.getByLabel('Body weight (lbs)', { exact: true })).toHaveValue('181');
+});
+
 test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)', async ({ page }) => {
   await page.goto('/history');
   await page.getByRole('tab', { name: 'Measurements' }).click();

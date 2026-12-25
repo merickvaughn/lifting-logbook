@@ -15,11 +15,14 @@ import {
   fetchMissingTrainingMaxes,
   updateTrainingMaxes,
   recordBodyWeight,
+  deleteBodyWeight,
+  fetchBodyWeights,
   rescheduleWorkout,
   updateLiftRecord,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { buildDraftKey, buildModificationsDraftKey } from './workoutDraftStorage';
+import { promptWeighInKey, readPromptWeighIn, writePromptWeighIn } from './WeighInMoveOffer';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { browserNavigation } from '@/lib/macrocycleUrl';
 
@@ -36,6 +39,8 @@ jest.mock('@/lib/client-api', () => ({
   updateLiftRecord: jest.fn(),
   deleteLiftRecord: jest.fn(),
   recordBodyWeight: jest.fn(),
+  deleteBodyWeight: jest.fn(),
+  fetchBodyWeights: jest.fn(),
   rescheduleWorkout: jest.fn(),
   fetchLiftModifications: jest.fn(),
   fetchLiftModificationsByLift: jest.fn(),
@@ -623,14 +628,28 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     mockRecordBodyWeight.mockImplementation(async ({ date, weight }) => {
       server.weighIns.set(date, weight);
     });
+    jest.mocked(fetchBodyWeights).mockImplementation(async ({ from, to } = {}) =>
+      [...server.weighIns]
+        .filter(([date]) => (!from || date >= from) && (!to || date <= to))
+        .map(([date, weight]) => ({ date, weight, unit: 'lbs' as const })),
+    );
   });
 
-  /** The logger as the page renders it on a visit: at the workout's date, with that date's weigh-in. */
-  function visit(overrides: Partial<WorkoutLoggerProps> = {}) {
+  /** The logger as the page renders it: at the workout's date, with that date's weigh-in. */
+  function pageProps(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerProps {
     const date = server.overrideDate ?? '2026-07-08';
-    return render(
-      <WorkoutLogger {...makeProps({ date, initialBodyWeight: server.weighIns.get(date) ?? null, ...overrides })} />,
-    );
+    const weight = server.weighIns.get(date);
+    return makeProps({
+      date,
+      initialBodyWeight: weight === undefined ? null : weight,
+      ...(weight !== undefined && { dayWeighIn: { weight, unit: 'lbs' as const } }),
+      ...overrides,
+    });
+  }
+
+  /** A visit to the page. */
+  function visit(overrides: Partial<WorkoutLoggerProps> = {}) {
+    return render(<WorkoutLogger {...pageProps(overrides)} />);
   }
 
   it('shows the chosen date when the lifter comes back', async () => {
@@ -715,6 +734,414 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
     await new Promise((resolve) => setTimeout(resolve, 700));
     expect(rescheduleWorkout).not.toHaveBeenCalled();
+  });
+
+  // #3004: after a weigh-in from the prompt, moving the workout left it on the old day without a
+  // word, so the Body weight row went blank and the next visit asked again.
+  // spec: requirement-271
+  describe('a weigh-in left on the old day (#3004)', () => {
+    // Where this workout's prompt keeps its weigh-in.
+    const storedKey = promptWeighInKey({ program: '5-3-1', macrocycleNum: 1, macrocycleId: undefined, workoutNum: 1 });
+
+    beforeEach(() => {
+      jest.mocked(deleteBodyWeight).mockImplementation(async (date) => {
+        server.weighIns.delete(date);
+      });
+    });
+
+    /** Saves 181 lbs for 2026-07-08 from the prompt, then moves the workout to 2026-07-09. */
+    async function weighInThenMove() {
+      const user = userEvent.setup();
+      const page = visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      await user.type(screen.getByLabelText('Body weight (lbs)'), '181');
+      await user.click(screen.getByRole('button', { name: 'Continue' }));
+      await screen.findByText('Saved your body weight, 181 lbs.');
+      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-09' } });
+      return { user, page };
+    }
+
+    it('says the weigh-in stayed on its day, and moving it saves it for the new date and deletes the old', async () => {
+      const { user, page } = await weighInThenMove();
+      const offer = screen.getByText('The workout is now on 2026-07-09. Your weigh-in of 181 lbs is still on 2026-07-08.');
+      // Read before the empty weight field, which would otherwise invite a second weigh-in.
+      expect(offer.compareDocumentPosition(screen.getByLabelText('Body weight (lbs)')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      // Said to a screen reader, and shown on the page.
+      const said = await screen.findAllByText('Moved your weigh-in of 181 lbs to 2026-07-09.');
+      expect(said.map((el) => el.closest('[aria-live]') !== null).sort()).toEqual([false, true]);
+      expect(mockRecordBodyWeight).toHaveBeenLastCalledWith({ date: '2026-07-09', weight: 181, unit: 'lbs' });
+      expect(deleteBodyWeight).toHaveBeenCalledWith('2026-07-08');
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(181);
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveFocus();
+      expect([...server.weighIns]).toEqual([['2026-07-09', 181]]);
+
+      // Coming back after the move settles: no prompt, as the new day has the weigh-in.
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      expect(screen.queryByText(/Enter your weight to\s+calculate added load/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the weigh-in on its day when the lifter says so, and asks for the new date’s', async () => {
+      const { user } = await weighInThenMove();
+
+      await user.click(screen.getByRole('button', { name: 'Keep it on 2026-07-08' }));
+
+      expect(await screen.findByText('Kept your weigh-in on 2026-07-08. Enter your body weight for 2026-07-09.')).toBeInTheDocument();
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+      expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(null);
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveFocus();
+    });
+
+    it('offers nothing when the date goes back to the weigh-in’s day', async () => {
+      await weighInThenMove();
+      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-08' } });
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+    });
+
+    it('keeps the offer and says why when the new date can’t be saved', async () => {
+      const { user } = await weighInThenMove();
+      mockRecordBodyWeight.mockRejectedValueOnce(new Error('offline'));
+
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t move your weigh-in to 2026-07-09. Try again.');
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Move it to 2026-07-09' })).toBeEnabled();
+    });
+
+    it('says the old day still has it when only the delete fails', async () => {
+      const { user } = await weighInThenMove();
+      jest.mocked(deleteBodyWeight).mockRejectedValueOnce(new Error('offline'));
+
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      expect(
+        await screen.findAllByText('Moved your weigh-in of 181 lbs to 2026-07-09, but couldn’t remove it from 2026-07-08. Delete it in Past weigh-ins.'),
+      ).toHaveLength(2);
+      expect(logClientError).toHaveBeenCalledWith('deleteBodyWeight', expect.any(Error), { date: '2026-07-08' });
+    });
+
+    it('shows the outcome on the page, not only to a screen reader', async () => {
+      const { user } = await weighInThenMove();
+      // The offer itself is announced, as it appears below the field the lifter changed.
+      expect(
+        await screen.findByText('The workout is now on 2026-07-09. Your weigh-in of 181 lbs is still on 2026-07-08: move it or keep it, below.'),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Keep it on 2026-07-08' }));
+
+      const note = screen.getByText('Your weigh-in of 181 lbs stays on 2026-07-08.');
+      expect(note.closest('[aria-live]')).toBeNull();
+    });
+
+    it('takes a weight saved for the new date as the answer, so Move can’t overwrite it', async () => {
+      const { user, page } = await weighInThenMove();
+      const field = screen.getByLabelText('Body weight (lbs)');
+      await user.type(field, '182');
+      await user.click(screen.getByRole('button', { name: 'Save body weight' }));
+      await screen.findByText('Saved your body weight, 182 lbs.');
+
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+      // Says where the earlier weigh-in went, which the offer had said until now.
+      expect(
+        screen.getByText('You now have two weigh-ins: 181 lbs on 2026-07-08 and 182 lbs on 2026-07-09.'),
+      ).toBeInTheDocument();
+
+      // A lifter who didn't weigh in that day deletes it here, without going to Past weigh-ins. The
+      // first press only asks, so a stray one loses nothing.
+      await user.click(screen.getByRole('button', { name: 'Delete the 2026-07-08 weigh-in' }));
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await user.click(screen.getByRole('button', { name: 'Delete the 2026-07-08 weigh-in' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-07-08' }));
+      expect(await screen.findAllByText('Deleted your weigh-in of 181 lbs on 2026-07-08.')).toHaveLength(2);
+      expect(deleteBodyWeight).toHaveBeenCalledWith('2026-07-08');
+      expect([...server.weighIns]).toEqual([['2026-07-09', 182]]);
+      // Focus goes to the weight field, not the page body, once the button is gone.
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveFocus();
+
+      // Nor after a reload.
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      await screen.findByLabelText('Date');
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+    });
+
+    it('marks a moved weigh-in saved on the Body weight row', async () => {
+      const { user } = await weighInThenMove();
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+      await screen.findAllByText('Moved your weigh-in of 181 lbs to 2026-07-09.');
+      expect(screen.getByText('Saved')).toBeInTheDocument();
+    });
+
+    it('still offers the move after a reload, on the prompt for the new date', async () => {
+      const { user, page } = await weighInThenMove();
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+
+      expect(await screen.findByRole('button', { name: 'Move it to 2026-07-09' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      // The moved weigh-in is the workout's body weight, so the logger opens with it.
+      expect(await screen.findByLabelText('Body weight (lbs)')).toHaveValue(181);
+      expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+      expect([...server.weighIns]).toEqual([['2026-07-09', 181]]);
+    });
+
+    it('offers nothing after a reload once the lifter kept it', async () => {
+      const { user, page } = await weighInThenMove();
+      await user.click(screen.getByRole('button', { name: 'Keep it on 2026-07-08' }));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+
+      expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+    });
+
+    // The #3004 review's findings: each test fails without its fix.
+    it('never overwrites a weigh-in the new date already has', async () => {
+      server.weighIns.set('2026-07-09', 179);
+      const { user } = await weighInThenMove();
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      expect(
+        await screen.findByText('You now have two weigh-ins: 181 lbs on 2026-07-08 and 179 lbs on 2026-07-09.'),
+      ).toBeInTheDocument();
+      // The new date's weigh-in is in its Body weight field, as the note says.
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(179);
+      expect(mockRecordBodyWeight).not.toHaveBeenCalledWith(expect.objectContaining({ date: '2026-07-09' }));
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+      expect(new Map(server.weighIns)).toEqual(new Map([['2026-07-08', 181], ['2026-07-09', 179]]));
+    });
+
+    it('says both days hold a weigh-in once the page reads the new date’s own, and lets the old one go', async () => {
+      server.weighIns.set('2026-07-09', 179);
+      const { user, page } = await weighInThenMove();
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      // The refresh after the workout's move: the page reads the new date and its weigh-in.
+      page.rerender(<WorkoutLogger {...pageProps({ hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+      expect(
+        screen.getByText('You now have two weigh-ins: 181 lbs on 2026-07-08 and 179 lbs on 2026-07-09.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Delete the 2026-07-08 weigh-in' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-07-08' }));
+      await screen.findAllByText('Deleted your weigh-in of 181 lbs on 2026-07-08.');
+      expect([...server.weighIns]).toEqual([['2026-07-09', 179]]);
+    });
+
+    it('moves the weight as edited on the Body weight row, not the one the prompt first saved', async () => {
+      const user = userEvent.setup();
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      await user.type(screen.getByLabelText('Body weight (lbs)'), '181');
+      await user.click(screen.getByRole('button', { name: 'Continue' }));
+      await screen.findByText('Saved your body weight, 181 lbs.');
+      const field = screen.getByLabelText('Body weight (lbs)');
+      await user.clear(field);
+      await user.type(field, '185');
+      await user.click(screen.getByRole('button', { name: 'Save body weight' }));
+      await screen.findByText('Saved your body weight, 185 lbs.');
+
+      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-09' } });
+      expect(screen.getByText('The workout is now on 2026-07-09. Your weigh-in of 185 lbs is still on 2026-07-08.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+      await screen.findAllByText('Moved your weigh-in of 185 lbs to 2026-07-09.');
+      expect([...server.weighIns]).toEqual([['2026-07-09', 185]]);
+    });
+
+    it('doesn’t offer to move a weigh-in deleted from the kept note', async () => {
+      const { user } = await weighInThenMove();
+      await user.click(screen.getByRole('button', { name: 'Keep it on 2026-07-08' }));
+      await user.click(screen.getByRole('button', { name: 'Delete the 2026-07-08 weigh-in' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-07-08' }));
+      await screen.findAllByText('Deleted your weigh-in of 181 lbs on 2026-07-08.');
+
+      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-10' } });
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+    });
+
+    it('drops a stored weigh-in the server no longer has as saved, and clears it after a move', async () => {
+      const { user, page } = await weighInThenMove();
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+      // Edited in Past weigh-ins meanwhile.
+      server.weighIns.set('2026-07-08', 180);
+      const stale = visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      await waitFor(() => expect(fetchBodyWeights).toHaveBeenCalled());
+      await waitFor(() => expect(window.localStorage.getItem(storedKey)).toBeNull());
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      stale.unmount();
+
+      // A move answers it, so nothing is left in storage to offer again.
+      server.weighIns.set('2026-07-08', 181);
+      writePromptWeighIn(storedKey, { date: '2026-07-08', weight: 181, unit: 'lbs' });
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      await user.click(await screen.findByRole('button', { name: 'Move it to 2026-07-09' }));
+      await screen.findAllByText('Moved your weigh-in of 181 lbs to 2026-07-09.');
+      expect(window.localStorage.getItem(storedKey)).toBeNull();
+    });
+
+    it('keeps the stored weigh-in, offering nothing, when it can’t be checked on a reload', async () => {
+      const { page } = await weighInThenMove();
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+      jest.mocked(fetchBodyWeights).mockRejectedValueOnce(new Error('offline'));
+
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+
+      await waitFor(() =>
+        expect(logClientError).toHaveBeenCalledWith('fetchBodyWeights', expect.any(Error), { date: '2026-07-08' }),
+      );
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      // Kept, so the next visit can still offer it.
+      expect(readPromptWeighIn(storedKey)).toEqual({ date: '2026-07-08', weight: 181, unit: 'lbs' });
+    });
+
+    it('holds the Body weight row’s Save while a move runs, so the two can’t race', async () => {
+      const { user } = await weighInThenMove();
+      let finish: () => void = () => undefined;
+      mockRecordBodyWeight.mockImplementationOnce(
+        ({ date, weight }) =>
+          new Promise<void>((resolve) => {
+            finish = () => {
+              server.weighIns.set(date, weight);
+              resolve();
+            };
+          }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+      await waitFor(() => expect(mockRecordBodyWeight).toHaveBeenCalledTimes(2));
+
+      expect(screen.getByRole('button', { name: 'Save body weight' })).toBeDisabled();
+      await act(async () => finish());
+      await screen.findAllByText('Moved your weigh-in of 181 lbs to 2026-07-09.');
+      expect(screen.getByRole('button', { name: 'Save body weight' })).toBeEnabled();
+    });
+
+    it('takes a weight entered on the prompt after a reload as the answer, and says both days hold one', async () => {
+      const { user, page } = await weighInThenMove();
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      await screen.findByRole('button', { name: 'Move it to 2026-07-09' });
+
+      await user.type(screen.getByLabelText('Body weight (lbs)'), '182');
+      await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+      expect(
+        await screen.findByText('You now have two weigh-ins: 181 lbs on 2026-07-08 and 182 lbs on 2026-07-09.'),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('Saved your body weight, 182 lbs.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(182);
+      expect(readPromptWeighIn(storedKey)).toBeNull();
+      expect(new Map(server.weighIns)).toEqual(new Map([['2026-07-08', 181], ['2026-07-09', 182]]));
+    });
+
+    it('moves nothing when the old day’s weigh-in was edited since, and offers it as it is now', async () => {
+      const { user } = await weighInThenMove();
+      // Edited in Past weigh-ins, in another tab.
+      server.weighIns.set('2026-07-08', 180);
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Your weigh-in on 2026-07-08 is now 180 lbs, so nothing was moved. Move that one, or keep it.',
+      );
+      expect(screen.getByText('The workout is now on 2026-07-09. Your weigh-in of 180 lbs is still on 2026-07-08.')).toBeInTheDocument();
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+      expect([...server.weighIns]).toEqual([['2026-07-08', 180]]);
+    });
+
+    it('moves nothing when the old day’s weigh-in was deleted since', async () => {
+      const { user } = await weighInThenMove();
+      server.weighIns.delete('2026-07-08');
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      expect(
+        (await screen.findAllByText('Your weigh-in on 2026-07-08 was deleted since, so there’s nothing to move.')).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      expect(server.weighIns.size).toBe(0);
+    });
+
+    it('opens the logger with the new date’s weigh-in when a Move from the prompt finds one', async () => {
+      const { user, page } = await weighInThenMove();
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      // Recorded on another device after the page loaded.
+      server.weighIns.set('2026-07-09', 179);
+      await user.click(await screen.findByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      expect(
+        await screen.findByText('You now have two weigh-ins: 181 lbs on 2026-07-08 and 179 lbs on 2026-07-09.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(179);
+      await waitFor(() => expect(screen.getByLabelText('Body weight (lbs)')).toHaveFocus());
+    });
+
+    it('drops a failed move’s message once the date moves on', async () => {
+      const { user } = await weighInThenMove();
+      mockRecordBodyWeight.mockRejectedValueOnce(new Error('offline'));
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+      await screen.findByRole('alert');
+
+      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-10' } });
+
+      expect(screen.getByRole('button', { name: 'Move it to 2026-07-10' })).toBeInTheDocument();
+      expect(screen.queryByText(/Couldn’t move your weigh-in/)).not.toBeInTheDocument();
+    });
+
+    it('starts no second move when the date changes while one runs', async () => {
+      const { user } = await weighInThenMove();
+      let finish: () => void = () => undefined;
+      mockRecordBodyWeight.mockImplementationOnce(
+        ({ date, weight }) =>
+          new Promise<void>((resolve) => {
+            finish = () => {
+              server.weighIns.set(date, weight);
+              resolve();
+            };
+          }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+      await waitFor(() => expect(mockRecordBodyWeight).toHaveBeenCalledTimes(2));
+
+      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-10' } });
+      expect(screen.getByRole('button', { name: 'Moving…' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+
+      await act(async () => finish());
+      // Settled where it went; the workout moved on, so the offer comes back for the new date.
+      expect(await screen.findByRole('button', { name: 'Move it to 2026-07-10' })).toBeEnabled();
+      expect([...server.weighIns]).toEqual([['2026-07-09', 181]]);
+    });
+
+    it('moves no weigh-in when the workout’s own move fails', async () => {
+      const { user } = await weighInThenMove();
+      jest.mocked(rescheduleWorkout).mockRejectedValueOnce(new Error('offline'));
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      expect(await screen.findByText(/The new date wasn’t saved/)).toBeInTheDocument();
+      expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1);
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      expect([...server.weighIns]).toEqual([['2026-07-08', 181]]);
+    });
   });
 });
 

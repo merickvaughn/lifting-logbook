@@ -467,6 +467,24 @@ Before anything in a workout is logged, a date changed on its page (the logger's
 body-weight prompt) moves the workout to that date, so the page shows it, and the prompt asks about
 it, when the lifter leaves and comes back. Once a set is logged, the sets carry the date.
 
+### requirement-271
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [#3004][i-3004] (2026-12-24)
+
+When the date of a workout with nothing logged moves away from a day whose weigh-in the lifter saved
+from that workout's body-weight prompt, the page says the weigh-in is still on that day and offers to
+move it to the new date (saving it there and deleting the old day's) or keep it where it is. The
+offer is announced when it appears, is still made after the page is reloaded or reopened on that
+device until the lifter answers, and the lifter's choice is shown on the page. Saving a weight for the
+new date answers it: the old day's weigh-in stays, and the offer is withdrawn so it can't overwrite
+the weight just saved. The offer comes before the Body weight field. Once the weigh-in is kept, the
+page says which days now hold a weigh-in, and lets the lifter delete the old day's there, after a
+confirmation. A move never replaces a weigh-in the new date already has: when the new date has
+one, the weigh-in is kept on its day, and the page says both days hold one and offers the same
+delete. Nothing is moved while the workout's own date change hasn't
+been saved, and a weigh-in edited or deleted since the prompt saved it is offered as it now is, or
+not at all.
+
 ### requirement-35
 
 **Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
@@ -2155,3 +2173,4 @@ rest of that proposal does.
 [pr-2334]: https://github.com/merickvaughn/lifting-logbook/pull/2334
 [i-2953]: https://github.com/merickvaughn/lifting-logbook/issues/2953
 [i-2971]: https://github.com/merickvaughn/lifting-logbook/issues/2971
+[i-3004]: https://github.com/merickvaughn/lifting-logbook/issues/3004
