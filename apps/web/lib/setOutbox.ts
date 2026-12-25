@@ -634,8 +634,9 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
     } catch (err) {
       const record = renumbered(q.program, q.stored, err);
       if (record) return keep(id, (s) => ({ ...s, stored: record, request: { ...s.request, macrocycleNum: record.macrocycleNum } }));
-      // Already gone (deleted elsewhere, or its workout moved to another date): nothing to delete.
-      if (!isNotFound(err)) throw err;
+      // Deleted elsewhere, or its workout moved to another date, where the set is still stored: a
+      // 404 can't tell which, so the lifter is told rather than the delete counted as done (#3017).
+      throw isNotFound(err) ? new SetGoneError(err) : err;
     }
     if (owner === runOwner) updateQueued(id, () => null);
     return false;
@@ -649,7 +650,7 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
       if (moved) return keep(id, (s) => ({ ...s, stored: moved, request: { ...s.request, macrocycleNum: moved.macrocycleNum } }));
       // Deleted elsewhere, or its workout moved to another date: the change can't be saved, so the
       // lifter is told rather than the change dropped (#3017).
-      throw isNotFound(err) ? new SetGoneError() : err;
+      throw isNotFound(err) ? new SetGoneError(err) : err;
     }
     if (owner !== runOwner) return false;
     const now = readOutbox().find((s) => s.id === id);
@@ -666,14 +667,17 @@ function isNotFound(err: unknown): boolean {
   return err instanceof ApiClientError && err.status === 404;
 }
 
-/** What the lifter is told about a kept edit of a set that's no longer where it was (#3017). */
+/** What the lifter is told about a kept change to a set that's no longer where it was (#3017). */
 export const SET_GONE_MESSAGE =
   'it was moved to another date or deleted since you changed it. Discard the change, then make it again where the set is now.';
 
-/** A kept edit's set is no longer where it was: refused, with {@link SET_GONE_MESSAGE}. */
+/**
+ * A kept change's set is no longer where it was: refused, with {@link SET_GONE_MESSAGE}. The API's
+ * answer is its `cause`, so the error reported keeps what the server said.
+ */
 export class SetGoneError extends Error {
-  constructor() {
-    super(SET_GONE_MESSAGE);
+  constructor(cause: unknown) {
+    super(SET_GONE_MESSAGE, { cause });
     this.name = 'SetGoneError';
   }
 }

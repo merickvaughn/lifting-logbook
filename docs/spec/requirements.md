@@ -544,9 +544,9 @@ History says how many waiting sets it doesn't list yet ([#2891][i-2891]).
 
 An edit or a delete of a saved set kept on the device ([requirement-251](#requirement-251)) still
 reaches that set when its macrocycle was renumbered before the change was sent: it is sent to the
-set at the macrocycle's new number, and isn't shown as not saved. A kept edit whose set is no longer
-there, because its workout moved to another date or the set was deleted elsewhere, shows as not
-saved and says so, until the lifter discards it. A kept delete whose set is no longer there is done.
+set at the macrocycle's new number, and isn't shown as not saved. A kept edit or delete whose set is
+no longer there, because its workout moved to another date or the set was deleted elsewhere, shows
+as not saved, naming the change and saying why and what to do, until the lifter discards it.
 
 ### requirement-39
 

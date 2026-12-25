@@ -373,7 +373,9 @@ describe('sendQueued (#2878)', () => {
     expect(readOutbox()).toEqual([]);
   });
 
-  it('counts a delete the server finds already done as done', async () => {
+  // Was counted as done until #3017: a 404 can also mean its workout moved to another date, where
+  // the set is still stored, so the lifter is told.
+  it('marks a delete the server can’t find as not saved, with a message', async () => {
     const queued = queue();
     deleteQueued(queued.id);
     const writes = fakeWrites();
@@ -381,7 +383,7 @@ describe('sendQueued (#2878)', () => {
 
     await sendQueued(writes, reports);
 
-    expect(readOutbox()).toEqual([]);
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: queued.id, refused: SET_GONE_MESSAGE })]);
   });
 
   it('drops a deleted set the server refuses, since nothing was stored', async () => {
@@ -767,5 +769,31 @@ describe('a kept change whose set moved before it was sent (#3017)', () => {
     await sendQueued(writes, reports);
 
     expect(readOutbox()).toEqual([expect.objectContaining({ id: 'key-m', refused: SET_GONE_MESSAGE })]);
+  });
+
+  it('marks a delete whose set is gone (rescheduled or deleted) as not saved, keeping the 404', async () => {
+    queueChange({ id: 'key-m', macrocycleId: 'mc-a', place: PLACE, logged: LOGGED }, { deleted: true });
+    const writes = fakeWrites();
+    const notFound = new ApiClientError('gone', 404);
+    writes.remove.mockRejectedValueOnce(notFound);
+    const refusal = jest.fn((err: unknown) => (err instanceof Error ? err.message : 'refused'));
+
+    await sendQueued(writes, { refusal });
+
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: 'key-m', refused: SET_GONE_MESSAGE })]);
+    // The API's answer stays with it, so the error reported says what the server said.
+    expect((refusal.mock.calls[0]?.[0] as Error).cause).toBe(notFound);
+  });
+
+  it('marks a change refused when its set’s id can’t be read to follow a renumber', async () => {
+    const logged = { ...LOGGED, id: 'not-a-lift-record-id' };
+    queueChange({ id: 'key-m', macrocycleId: 'mc-a', place: PLACE, logged }, { edit: { weight: 230 } });
+    const writes = fakeWrites();
+    writes.update.mockRejectedValueOnce(MOVED());
+
+    await sendQueued(writes, reports);
+
+    expect(writes.update).toHaveBeenCalledTimes(1);
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: 'key-m', refused: 'moved' })]);
   });
 });
