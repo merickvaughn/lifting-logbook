@@ -87,25 +87,34 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
 
   // Once the sets that waited are sent, the notice says so for a while (#2891): it would otherwise
   // just vanish, leaving the lifter to wonder whether they were sent or lost. Sent means every entry
-  // left the queue: a set deleted while its Log waits stops counting as waiting, but its Log and
-  // delete are still to send. Another user's queue never answers for this one's.
+  // left the queue, and only for sets the lifter kept: a set deleted while its Log waits stops
+  // waiting, and its Log and delete going leave nothing to report. Another user's queue never
+  // answers for this one's.
   const [sent, setSent] = useState(false);
-  const waited = useRef(false);
+  const waited = useRef(new Set<string>());
+  // Deleted before it was stored: once its Log is stored it reads as a waiting delete, but it's
+  // still one the lifter dropped.
+  const dropped = useRef(new Set<string>());
   useEffect(() => {
-    waited.current = false;
+    waited.current = new Set();
+    dropped.current = new Set();
     setSent(false);
   }, [owner]);
   useEffect(() => {
-    if (waiting > 0) {
-      waited.current = true;
+    for (const q of queue) if (q.deleted && !q.stored) dropped.current.add(q.id);
+    const nowWaiting = waitingSets(queue);
+    for (const q of nowWaiting) if (!dropped.current.has(q.id)) waited.current.add(q.id);
+    for (const id of dropped.current) waited.current.delete(id);
+    if (nowWaiting.length > 0) {
       setSent(false);
       return;
     }
-    if (!waited.current || pending > 0) return;
-    waited.current = false;
-    if (refused.length > 0) return;
-    setSent(true);
-  }, [waiting, pending, refused.length]);
+    if (queue.some((q) => q.refused === undefined)) return;
+    const kept = waited.current.size > 0;
+    waited.current = new Set();
+    dropped.current = new Set();
+    if (kept && !queue.some((q) => q.refused !== undefined)) setSent(true);
+  }, [queue]);
   // Its own effect, so a queue change while the message shows can't cancel the timer that ends it.
   useEffect(() => {
     if (!sent) return;

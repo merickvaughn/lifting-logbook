@@ -178,7 +178,7 @@ describe('SetOutboxSender (#2878)', () => {
     const place = { program: '5-3-1', macrocycleNum: 1, workoutNum: 1, lift: 'Back Squat', date: '2026-12-23' };
     queueChange({ id: 'key-b', place: { ...place, setNum: 2 }, logged: saved }, { edit: { weight: 230 } });
     queueChange({ id: 'key-c', place: { ...place, setNum: 3 }, logged: { ...saved, id: 'rec-3' } }, { deleted: true });
-    // Deleted while its Log waited: nothing of it is sent, so it isn't named.
+    // Deleted while its Log waited: nothing of it stays, so it isn't named.
     const dropped = queueSet({ id: 'key-d', program: '5-3-1', request: { ...REQUEST, setNum: 4 } });
     if (!dropped) throw new Error('not queued');
     deleteQueued(dropped.id);
@@ -229,6 +229,26 @@ describe('SetOutboxSender (#2878)', () => {
     });
 
     expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Sets that waited are sent.')).not.toBeInTheDocument();
+  });
+
+  it('doesn’t say they were sent once a set deleted while it waited goes', async () => {
+    mockCreate.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(STORED);
+    jest.mocked(deleteLiftRecord).mockResolvedValue(undefined);
+    const queued = queueSet({ id: 'key-i', program: '5-3-1', request: REQUEST });
+    if (!queued) throw new Error('not queued');
+    render(<SetOutboxSender owner="user-a" />);
+    expect(await screen.findByRole('status')).toHaveTextContent(/^1 set waiting to send\./);
+    act(() => {
+      deleteQueued(queued.id);
+    });
+
+    // The connection returns: its Log and delete go, leaving nothing the lifter kept.
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(readOutbox()).toEqual([]));
     expect(screen.queryByText('Sets that waited are sent.')).not.toBeInTheDocument();
   });
 
