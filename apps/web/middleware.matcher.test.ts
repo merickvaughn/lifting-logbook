@@ -72,4 +72,18 @@ describe('clerkMiddleware matcher — /livez and /version bypass scope', () => {
       expect(matcher.test(path)).toBe(false);
     });
   });
+
+  // Chrome fetches the manifest and its icons without the session cookie, so a redirect to
+  // /sign-in would stop the site installing to the home screen (#3056).
+  describe('web app manifest and icons load before sign-in', () => {
+    test.each([
+      ['/manifest.webmanifest'],
+      ['/icons/icon-192.png'],
+      ['/icons/icon-512.png'],
+      ['/apple-icon.png'],
+      ['/icon.svg'],
+    ])('%s is excluded', (path) => {
+      expect(matcher.test(path)).toBe(false);
+    });
+  });
 });
