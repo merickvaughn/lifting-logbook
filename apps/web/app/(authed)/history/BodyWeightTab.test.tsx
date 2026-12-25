@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { BodyWeightResponse } from '@lifting-logbook/types';
 import BodyWeightTab from './BodyWeightTab';
 
@@ -60,6 +60,52 @@ describe('BodyWeightTab chart', () => {
     expect(axisLabels(container)).toEqual(['182 lbs', '180.5 lbs', '2026-11-20', '2026-11-30']);
     expect(container.querySelectorAll('svg circle')).toHaveLength(3);
     expect(screen.queryByText(/second weigh-in/)).not.toBeInTheDocument();
+  });
+});
+
+// Any weigh-in's date and weight can be read from the chart, by tap, click or keyboard (#2991).
+describe('BodyWeightTab chart readout', () => {
+  const entries = [weighIn('2026-11-20', 182), weighIn('2026-11-25', 181), weighIn('2026-11-30', 180.5)];
+  const readout = () => screen.getByText(/^2026-11-\d\d: /);
+  const ring = (container: HTMLElement) => container.querySelector('svg rect[data-picked]');
+
+  it('reads the newest weigh-in first, in a live line, with Later at its end', () => {
+    const { container } = renderTab(entries);
+    expect(readout()).toHaveTextContent('2026-11-30: 180.5 lbs');
+    expect(readout()).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByRole('button', { name: 'Later date' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Earlier date' })).toHaveAttribute('aria-disabled', 'false');
+    // The ring sits on the newest point, the last of the chart's 600 wide, 48 from its right.
+    expect(ring(container)).toHaveAttribute('x', String(600 - 48 - 7));
+  });
+
+  it('steps to an earlier and a later weigh-in, and stays put at the ends', () => {
+    const { container } = renderTab(entries);
+    const earlier = screen.getByRole('button', { name: 'Earlier date' });
+    fireEvent.click(earlier);
+    expect(readout()).toHaveTextContent('2026-11-25: 181 lbs');
+    fireEvent.click(earlier);
+    expect(readout()).toHaveTextContent('2026-11-20: 182 lbs');
+    expect(earlier).toHaveAttribute('aria-disabled', 'true');
+    // A press at the end changes nothing, and the button keeps focus.
+    earlier.focus();
+    fireEvent.click(earlier);
+    expect(readout()).toHaveTextContent('2026-11-20: 182 lbs');
+    expect(earlier).toHaveFocus();
+    expect(ring(container)).toHaveAttribute('x', String(72 - 7));
+    fireEvent.click(screen.getByRole('button', { name: 'Later date' }));
+    expect(readout()).toHaveTextContent('2026-11-25: 181 lbs');
+  });
+
+  it('picks the weigh-in nearest a tap or click on the chart', () => {
+    renderTab(entries);
+    const chart = screen.getByRole('img', { name: /^Body weight from/ });
+    jest.spyOn(chart, 'getBoundingClientRect').mockReturnValue({ left: 100, width: 600 } as DOMRect);
+    // 2026-11-25 is in the middle, at 312; a tap at 290 is nearest it, not on it.
+    fireEvent.click(chart, { clientX: 100 + 290 });
+    expect(readout()).toHaveTextContent('2026-11-25: 181 lbs');
+    fireEvent.click(chart, { clientX: 100 + 10 });
+    expect(readout()).toHaveTextContent('2026-11-20: 182 lbs');
   });
 });
 
