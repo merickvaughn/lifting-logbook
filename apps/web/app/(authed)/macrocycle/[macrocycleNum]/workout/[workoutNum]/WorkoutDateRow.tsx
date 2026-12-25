@@ -35,11 +35,12 @@ export default function WorkoutDateRow({
   /** Whether a change still moves the whole workout: nothing is logged yet. */
   offerToday?: boolean;
 }) {
-  // Read once mounted: the page is rendered on a server, whose day isn't the lifter's (`localToday`).
-  const [today, setToday] = useState<string | null>(null);
-  useEffect(() => setToday(localToday()), []);
+  // Today is read only once mounted, as the server's day isn't the lifter's (`localToday`), and
+  // read again at each render and click, so a page left open past midnight offers the new day.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const input = useRef<HTMLInputElement>(null);
-  const before = offerToday && today !== null && ISO_DATE.test(date) && date < today;
+  const before = offerToday && mounted && ISO_DATE.test(date) && date < localToday();
 
   return (
     <>
@@ -57,7 +58,7 @@ export default function WorkoutDateRow({
         />
         {error && <p role="alert" className={rowStyles.setError}>{error}</p>}
       </div>
-      {before && today !== null && (
+      {before && (
         <div className={styles.weighInMove}>
           {/* "Dated", not "planned": a date the lifter typed is named too, until the workout moves to it. */}
           <p className={styles.weighInMoveText}>This workout is dated {dayWithYear(date)}. Training today?</p>
@@ -65,7 +66,7 @@ export default function WorkoutDateRow({
             type="button"
             className={`${styles.bodyWeightSave} focus-ring`}
             onClick={() => {
-              onChange(today);
+              onChange(localToday());
               // The button goes with the old date, so focus stays on the date it set.
               input.current?.focus();
             }}
