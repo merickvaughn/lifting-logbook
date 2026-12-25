@@ -522,7 +522,10 @@ export default function WorkoutLogger({
       }}
     />
   ) : answeredHere?.note ? (
-    <p className={styles.weighInMoveText}>{answeredHere.note}</p>
+    // In the offer's box, so it keeps the offer's space above the weight field.
+    <div className={styles.weighInMove}>
+      <p className={styles.weighInMoveText}>{answeredHere.note}</p>
+    </div>
   ) : null;
 
   if (needsBodyWeight) {
