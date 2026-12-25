@@ -159,10 +159,16 @@ test('deletes an older value by date, and the newer one stays (#2167)', async ({
 
 test('a measurement already recorded is reached in two taps from the form link (#2988)', async ({ page, request }) => {
   const putChest = await request.put(`${MOCK_API}/v1/measurements/2026-11-01`, {
-    data: { values: [{ kind: 'chest', side: 'none', value: 40, unit: 'in' }] },
+    data: {
+      values: [
+        { kind: 'chest', side: 'none', value: 40, unit: 'in' },
+        { kind: 'calf', side: 'none', value: 15, unit: 'in' },
+      ],
+    },
   });
   expect(putChest.ok()).toBe(true);
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+  // The phone first: there the old form put Calf, the 17th field, well below the form's top.
+  for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(viewport);
     await page.goto('/history?tab=measurements');
     const form = page.getByRole('form', { name: 'Record measurements' });
@@ -170,6 +176,8 @@ test('a measurement already recorded is reached in two taps from the form link (
     await page.getByRole('link', { name: 'record new measurements' }).click();
     const chest = form.getByRole('spinbutton', { name: 'Chest (in)' });
     await expect(chest).toBeInViewport();
+    // Calf, the 17th field of the full form, is on screen beside it.
+    await expect(form.getByRole('spinbutton', { name: 'Calf (in)' })).toBeInViewport();
     await chest.click();
     await chest.fill('41');
     await form.getByRole('button', { name: 'Save measurements' }).click();
