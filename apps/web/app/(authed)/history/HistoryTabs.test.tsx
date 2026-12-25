@@ -146,6 +146,30 @@ describe('HistoryTabs — keyboard (#2261)', () => {
   });
 });
 
+describe('HistoryTabs — the tab in the address (#2987)', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('writes the chosen tab into the address, replacing the entry and keeping the rest', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/history?program=p1#top');
+    const entries = window.history.length;
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+    await user.click(tab('Measurements'));
+    expect(address()).toBe('/history?program=p1&tab=measurements#top');
+    await user.click(tab('Macrocycles'));
+    expect(address()).toBe('/history?program=p1&tab=macrocycles#top');
+    tab('Macrocycles').focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(address()).toBe('/history?program=p1&tab=timeline#top');
+    await user.click(tab('Lift History'));
+    expect(address()).toBe('/history?program=p1#top');
+    expect(window.history.length).toBe(entries);
+  });
+});
+
 describe('HistoryTabs — barbell complexes (#1721)', () => {
   const COMPLEX = 'Row, Clean, Press, Front Squat';
   const clean: EnrichedRecord = {
