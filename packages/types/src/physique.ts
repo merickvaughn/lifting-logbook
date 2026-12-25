@@ -1,4 +1,5 @@
 import type { BodyFatFormula, BodyMeasurementSide } from './api';
+import type { WeightUnit } from './domain';
 import type { FocusArea } from './focus';
 
 /**
@@ -53,6 +54,17 @@ export interface PhysiqueSettings {
   change: { enabled: boolean; thresholdPercent: number; windowMonths: number };
 }
 
+/**
+ * The lifter's maintenance body-weight range (#2874, proposal
+ * docs/proposals/2026-12-23-maintenance-weight-range.md): a bottom below a top, both inside the
+ * weigh-in bounds, stored as entered in `unit`.
+ */
+export interface MaintenanceRange {
+  bottom: number;
+  top: number;
+  unit: WeightUnit;
+}
+
 /** `GET` and `PATCH /users/me/settings/physique`. */
 export interface PhysiqueSettingsResponse {
   /** Whole years, as the lifter entered it; null until entered. */
@@ -61,17 +73,20 @@ export interface PhysiqueSettingsResponse {
   ageSetOn: string | null;
   /** The lifter's settings, defaults filling anything never set. Never null. */
   settings: PhysiqueSettings;
+  /** The maintenance body-weight range as entered (#2874); null until set. */
+  maintenanceRange: MaintenanceRange | null;
 }
 
 /**
  * `PATCH /users/me/settings/physique?today=YYYY-MM-DD`. `undefined` leaves a field unchanged.
  * `age: null` clears the age; an age stores `today` as the day it was set, so `today` is required
  * with one. `settings` replaces the whole of them, a field left out taking its default; `null`
- * puts every default back.
+ * puts every default back. `maintenanceRange` replaces the range whole, and `null` clears it.
  */
 export interface UpdatePhysiqueSettingsRequest {
   age?: number | null;
   settings?: Partial<PhysiqueSettings> | null;
+  maintenanceRange?: MaintenanceRange | null;
 }
 
 /** Why a measurement, or for a setting the setting named in `kind`, is listed as missing. */

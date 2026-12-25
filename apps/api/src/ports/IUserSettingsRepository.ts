@@ -3,6 +3,7 @@ import {
   LengthUnit,
   EquipmentItem,
   LiftProgressionType,
+  MaintenanceRange,
   UserSettingsResponse,
   UserWorkoutSchedule,
   WeightUnit,
@@ -54,6 +55,8 @@ export interface StoredPhysique {
   ageSetOn: string | null;
   /** As stored: the caller reads it with core's `storedPhysiqueSettings`. Null when never saved. */
   settings: unknown;
+  /** The maintenance body-weight range as entered (#2874); null when never set or cleared. */
+  maintenanceRange: MaintenanceRange | null;
 }
 
 /** `undefined` leaves a field unchanged; `age` and `ageSetOn` are written together. */
@@ -61,6 +64,8 @@ export interface PhysiquePatch {
   age?: { age: number; setOn: string } | null;
   /** Already checked by core's `parsePhysiqueSettings`; `null` clears it, so every default applies. */
   settings?: object | null;
+  /** Already checked by core's `findMaintenanceRangeProblem`; `null` clears it (#2874). */
+  maintenanceRange?: MaintenanceRange | null;
 }
 
 export interface IUserSettingsRepository {

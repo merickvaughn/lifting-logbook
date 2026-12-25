@@ -126,21 +126,29 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
     expect(tables.supplementChanges.map((c: { type: string }) => c.type)).toEqual(['day_types_set', 'added', 'added', 'mix_created']);
   });
 
-  it('includes the age and Physique settings, the age date as the Prisma export writes it (#2275)', async () => {
+  // spec: requirement-250
+  it('includes the age, Physique settings and maintenance range, the age date as the Prisma export writes it (#2275)', async () => {
     const user = 'export-physique';
     const saved = await inject({
       method: 'PATCH',
       url: '/users/me/settings/physique?today=2026-01-05',
       headers: { ...auth(user), 'content-type': 'application/json' },
-      payload: JSON.stringify({ age: 38, settings: { leftRight: { thresholdPercent: 4 } } }),
+      payload: JSON.stringify({
+        age: 38,
+        settings: { leftRight: { thresholdPercent: 4 } },
+        maintenanceRange: { bottom: 72.5, top: 79.4, unit: 'kg' },
+      }),
     });
     expect(saved.statusCode).toBe(200);
     const { tables } = JSON.parse(String(unzip((await exportFor(user)).rawPayload)['logbook.json']));
-    // data-export.db.e2e.spec.ts asserts the same three fields from Postgres.
+    // data-export.db.e2e.spec.ts asserts the same fields from Postgres; the range is #2874's.
     expect(tables.userSettings).toMatchObject({
       age: 38,
       ageSetOn: '2026-01-05T00:00:00.000Z',
       physiqueSettings: { leftRight: { thresholdPercent: 4 } },
+      maintenanceRangeBottom: 72.5,
+      maintenanceRangeTop: 79.4,
+      maintenanceRangeUnit: 'kg',
     });
   });
 

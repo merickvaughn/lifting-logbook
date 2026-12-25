@@ -271,6 +271,10 @@ async function seedUser(
       // Their equipment too (#2287).
       equipment: ['barbell', 'rack'],
       physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
+      // And their maintenance range, as entered (#2874).
+      maintenanceRangeBottom: 160,
+      maintenanceRangeTop: 175.5,
+      maintenanceRangeUnit: 'lbs',
     },
   });
   await prisma.focusBlock.create({
@@ -508,6 +512,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     },
   );
 
+  // spec: requirement-250
   it("holds the owner's settings, not another user's", () => {
     // The body-fat formula (#2071), the age and the Physique settings (#2275) are the lifter's data too.
     expect(logbook.tables['userSettings']).toMatchObject({
@@ -519,6 +524,9 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       ageSetOn: '2026-01-05T00:00:00.000Z',
       equipment: ['barbell', 'rack'],
       physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
+      maintenanceRangeBottom: 160,
+      maintenanceRangeTop: 175.5,
+      maintenanceRangeUnit: 'lbs',
     });
   });
 

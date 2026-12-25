@@ -94,11 +94,16 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     // `ageSetOn` is a date column, a `Date` at UTC midnight there too.
     const physique = await this.userSettings.getPhysique();
     const ageSetOn = physique.ageSetOn === null ? null : parseIsoDate(physique.ageSetOn);
+    // The maintenance range in its three columns (#2874), all null when none is set.
+    const range = physique.maintenanceRange;
     const userSettings = {
       ...settings,
       age: physique.age,
       ageSetOn,
       physiqueSettings: physique.settings,
+      maintenanceRangeBottom: range === null ? null : range.bottom,
+      maintenanceRangeTop: range === null ? null : range.top,
+      maintenanceRangeUnit: range === null ? null : range.unit,
       equipment: await this.userSettings.getEquipment(),
     };
     return {
