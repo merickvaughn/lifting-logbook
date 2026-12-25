@@ -57,7 +57,7 @@ import { useLoggedSets } from './useLoggedSets';
 import { useLoggerFocus } from './useLoggerFocus';
 import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
-import { useWorkoutDate } from './useWorkoutDate';
+import { ISO_DATE, useWorkoutDate } from './useWorkoutDate';
 import { useZoneClocks, ZoneClock } from './useZoneClocks';
 import { isQueuedFor, keptOnDevice, queuedIdOf, readOutbox, sendsInProgress } from '@/lib/setOutbox';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
@@ -202,8 +202,17 @@ export default function WorkoutLogger({
     });
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
     // The Body weight row shows it, saved, so the lifter isn't left wondering whether to press Save (#2913).
-    setGateWeighIn({ date: workoutDate.date, weight, unit });
-    writePromptWeighIn(promptWeighInKey(workout), { date: workoutDate.date, weight, unit });
+    const saved = { date: workoutDate.date, weight, unit };
+    setPromptSave(saved);
+    if (weighInLeftBehind) {
+      // Saved for the new date while the offer stood (after a reload, the prompt shows it): that
+      // answers it, as a save on the Body weight row does. The old day's stays, and the page says so.
+      writePromptWeighIn(promptWeighInKey(workout), null);
+      setAnswered({ to: workoutDate.date, kind: 'kept', kept: weighInLeftBehind, saved });
+    } else {
+      setGateWeighIn(saved);
+      writePromptWeighIn(promptWeighInKey(workout), saved);
+    }
     setGateSaves((n) => n + 1);
     refreshAfterWrite();
   }
@@ -211,15 +220,21 @@ export default function WorkoutLogger({
   // earlier one on this device, while it may still need moving with the workout (#3004). Edited on
   // the Body weight row, moved, or deleted, it follows; once nothing can be left behind it's cleared.
   const [gateWeighIn, setGateWeighIn] = useState<PromptWeighIn | null>(null);
-  // Moves of that weigh-in, so the Body weight row opens again saying "Saved" after each, and focus
-  // goes to it once it has.
+  // Moves of that weigh-in, so the Body weight row opens again saying "Saved" after each.
   const [weighInMoves, setWeighInMoves] = useState(0);
-  // How many times the prompt has saved: the "Saved your body weight" effect is keyed on this, not on
-  // `gateWeighIn`, so a weigh-in restored from storage or moved isn't said as the prompt's save.
+  // How many times the prompt has saved, and the last weigh-in it saved: the "Saved your body
+  // weight" effect is keyed on the count, not on `gateWeighIn`, so a weigh-in restored from storage
+  // or moved isn't said as the prompt's save. A save that answers the offer leaves `gateWeighIn` on
+  // the old day, so the save itself is kept here.
   const [gateSaves, setGateSaves] = useState(0);
+  const [promptSave, setPromptSave] = useState<PromptWeighIn | null>(null);
   // Only this visit's save or move: after a reload the page's own `dayWeighIn` speaks for the day.
-  const promptSaved =
-    (gateSaves > 0 || weighInMoves > 0) && gateWeighIn !== null && gateWeighIn.date === workoutDate.date;
+  const gateHere =
+    (gateSaves > 0 || weighInMoves > 0) && gateWeighIn !== null && gateWeighIn.date === workoutDate.date
+      ? gateWeighIn
+      : undefined;
+  const promptSaveHere = promptSave?.date === workoutDate.date ? promptSave : undefined;
+  const promptSaved = gateHere !== undefined || promptSaveHere !== undefined;
   // A reload, or coming back before choosing, still offers to move it (#3004). Read after mount, as
   // the server can't see the browser's storage, and kept only while it can still be left behind: the
   // workout has moved off its day, nothing is logged, and the server still has it as it was saved.
@@ -245,16 +260,17 @@ export default function WorkoutLogger({
     if (!nothingLogged) writePromptWeighIn(promptWeighInKey(workout), null);
   }, [nothingLogged]);
   // What the lifter's answer to the offer left on the page, for the date they answered it at:
-  // a message (`note`, empty once a later save makes it old), or the weigh-in kept on its day
+  // a message (`note`, dropped once a later save makes it old), or the weigh-in kept on its day
   // (`kept`), with the new date's own when that is what answered it (`saved`).
   const [answered, setAnswered] = useState<
-    | { to: string; kind: 'note'; note: string }
+    | { to: string; kind: 'note'; note?: string }
     | { to: string; kind: 'kept'; kept: PromptWeighIn; saved?: PromptWeighIn }
     | null
   >(null);
   // A move running, and why the last one failed: no second offer while one runs (#3004 review).
   const [weighInMoving, setWeighInMoving] = useState(false);
-  const [weighInMoveError, setWeighInMoveError] = useState<string | null>(null);
+  // The error is kept with the date the move was to, so it isn't shown under an offer for another.
+  const [weighInMoveError, setWeighInMoveError] = useState<{ to: string; message: string } | null>(null);
   // The date shown, for a move that finishes after the lifter changed it.
   const shownDate = useRef(workoutDate.date);
   shownDate.current = workoutDate.date;
@@ -267,7 +283,7 @@ export default function WorkoutLogger({
     answered?.to !== workoutDate.date &&
     // The workout's own move failed, which the date row says: the weigh-in stays with it.
     !workoutDate.error &&
-    /^\d{4}-\d{2}-\d{2}$/.test(workoutDate.date)
+    ISO_DATE.test(workoutDate.date)
       ? gateWeighIn
       : null;
   // The new date's own weigh-in, once the page has read it after the move. Moving would replace
@@ -286,7 +302,7 @@ export default function WorkoutLogger({
   // kept note may already know (a Move onto a date that had one) before the page refreshes.
   const knownNewDateWeighIn = answered?.to === workoutDate.date && answered.kind === 'kept' ? answered.saved : undefined;
   const rowWeighIn =
-    (workoutDate.date === date ? dayWeighIn : undefined) ?? (promptSaved ? gateWeighIn : undefined) ?? knownNewDateWeighIn;
+    (workoutDate.date === date ? dayWeighIn : undefined) ?? gateHere ?? promptSaveHere ?? knownNewDateWeighIn;
 
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
   // (#1760). Writes keep the stored `lift`, which the API matches on.
@@ -309,15 +325,16 @@ export default function WorkoutLogger({
   // empty, for the message to be read (#1838), so not from the prompt's submit. Focus goes to the
   // lift shown, the next thing to log, rather than falling to the page with the prompt's field.
   useEffect(() => {
-    if (!gateWeighIn || gateSaves === 0) return;
+    if (!promptSave || gateSaves === 0) return;
     focus.toPosition(shownPosition);
-    focus.announce(`Saved your body weight, ${gateWeighIn.weight} ${gateWeighIn.unit}.`);
+    focus.announce(`Saved your body weight, ${promptSave.weight} ${promptSave.unit}.`);
   }, [gateSaves]);
-  // After a move, once the logger shows the Body weight row it leads to (on the prompt, the move
+  // After a Move, once the logger shows the Body weight row it leads to (on the prompt, the answer
   // opens the logger): in an effect, as the row isn't in the page until this render commits.
+  const [focusWeightAfter, setFocusWeightAfter] = useState(0);
   useEffect(() => {
-    if (weighInMoves > 0) focusWeightField();
-  }, [weighInMoves]);
+    if (focusWeightAfter > 0) focusWeightField();
+  }, [focusWeightAfter]);
   // The offer appears where the lifter isn't looking, below the date they changed (#3004).
   const leftBehindKey = weighInLeftBehind && `${weighInLeftBehind.date}>${workoutDate.date}`;
   useEffect(() => {
@@ -553,15 +570,34 @@ export default function WorkoutLogger({
     setWeighInMoving(false);
     const key = promptWeighInKey(workout);
     if (outcome.kind === 'failed') {
-      setWeighInMoveError(outcome.message);
+      setWeighInMoveError({ to, message: outcome.message });
       return;
     }
     if (outcome.kind === 'not-rescheduled') return;
+    if (outcome.kind === 'changed') {
+      // Edited or deleted elsewhere since it was saved: offered as it is now, or not at all.
+      const { current } = outcome;
+      setGateWeighIn(current);
+      writePromptWeighIn(key, current);
+      const message = current
+        ? `Your weigh-in on ${weighIn.date} is now ${current.weight} ${current.unit}, so nothing was moved. Move that one, or keep it.`
+        : `Your weigh-in on ${weighIn.date} was deleted since, so there’s nothing to move.`;
+      if (current) setWeighInMoveError({ to, message });
+      else if (shownDate.current === to) setAnswered({ to, kind: 'note', note: message });
+      focus.announce(message);
+      return;
+    }
     if (outcome.kind === 'occupied') {
       // The new date's own weigh-in stays: nothing to move, and the old day's is the lifter's to keep or delete.
       writePromptWeighIn(key, null);
       const message = `${to} already has a weigh-in of ${outcome.existing.weight} ${outcome.existing.unit}, so yours stays on ${weighIn.date}.`;
-      if (shownDate.current === to) setAnswered({ to, kind: 'kept', kept: weighIn, saved: outcome.existing });
+      if (shownDate.current === to) {
+        setAnswered({ to, kind: 'kept', kept: weighIn, saved: outcome.existing });
+        // On the prompt, the new date's weigh-in is the workout's body weight, so the logger opens
+        // rather than asking for a weight the date already has.
+        setBodyWeight(convertWeight(outcome.existing.weight, outcome.existing.unit, 'lbs'));
+        setFocusWeightAfter((n) => n + 1);
+      }
       focus.announce(message);
       refreshAfterWrite();
       return;
@@ -572,6 +608,7 @@ export default function WorkoutLogger({
     writePromptWeighIn(key, null);
     if (shownDate.current === to) {
       setWeighInMoves((n) => n + 1);
+      setFocusWeightAfter((n) => n + 1);
       setAnswered({ to, kind: 'note', note: outcome.message });
       // On the prompt, the moved weigh-in is the workout's body weight, so the logger opens.
       setBodyWeight(convertWeight(moved.weight, moved.unit, 'lbs'));
@@ -585,11 +622,10 @@ export default function WorkoutLogger({
   // While a move runs its buttons are disabled, so a date changed meanwhile can't start a second.
   const weighInOffer = weighInLeftBehind && (
     <WeighInMoveOffer
-      key={leftBehindKey || undefined}
       weighIn={weighInLeftBehind}
       to={workoutDate.date}
       moving={weighInMoving}
-      error={weighInMoveError}
+      error={weighInMoveError?.to === workoutDate.date ? weighInMoveError.message : null}
       onMove={() => void moveLeftBehind(weighInLeftBehind, workoutDate.date)}
       onKept={() => {
         setAnswered({ to: workoutDate.date, kind: 'kept', kept: weighInLeftBehind });
@@ -634,6 +670,7 @@ export default function WorkoutLogger({
         dateError={workoutDate.error}
         onDateChange={workoutDate.change}
         onSubmit={handleBodyWeightSubmit}
+        held={weighInMoving}
         unit={unit}
       />
     );
@@ -959,13 +996,14 @@ export default function WorkoutLogger({
           {...(rowWeighIn && { weighIn: rowWeighIn })}
           unit={unit}
           justSaved={promptSaved}
+          held={weighInMoving}
           onSaved={(weight, savedUnit) => {
             // In lbs, as the added-load math runs (see handleBodyWeightSubmit).
             setBodyWeight(convertWeight(weight, savedUnit, 'lbs'));
             focus.announce(`Saved your body weight, ${weight} ${savedUnit}.`);
             // A weight saved for this date answers the offer: the old day's weigh-in stays, and
-            // Move can no longer overwrite the one just saved (#3004).
-            // It says so, with a way to delete it there.
+            // Move can no longer overwrite the one just saved (#3004). The kept note says both
+            // days now hold one, with a way to delete the old day's.
             const saved = { date: workoutDate.date, weight, unit: savedUnit };
             if (weighInLeftBehind) {
               writePromptWeighIn(promptWeighInKey(workout), null);
@@ -979,7 +1017,7 @@ export default function WorkoutLogger({
               }
               // A message about an earlier answer is old once a new weight is saved.
               if (answered?.to === workoutDate.date && answered.kind === 'note') {
-                setAnswered({ to: workoutDate.date, kind: 'note', note: '' });
+                setAnswered({ to: workoutDate.date, kind: 'note' });
               }
             }
             refreshAfterWrite();

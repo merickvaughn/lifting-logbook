@@ -35,12 +35,15 @@ export default function BodyWeightRow({
   weighIn,
   unit,
   justSaved = false,
+  held = false,
   onSaved,
 }: {
   date: string;
   weighIn?: { weight: number; unit: WeightUnit };
   unit: WeightUnit;
   justSaved?: boolean;
+  /** A weigh-in is being moved to this date, which a save now could race (#3004). */
+  held?: boolean;
   onSaved: (weight: number, unit: WeightUnit) => void;
 }) {
   const recorded = shownWeight(weighIn, unit);
@@ -58,6 +61,7 @@ export default function BodyWeightRow({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (held) return;
     const weight = Number(input);
     setSaved(false);
     const invalid = weighInError(input, unit);
@@ -110,7 +114,7 @@ export default function BodyWeightRow({
       <button
         type="submit"
         className={`${styles.bodyWeightSave} focus-ring`}
-        disabled={saving}
+        disabled={saving || held}
         aria-label="Save body weight"
       >
         {saving ? 'Saving…' : 'Save'}

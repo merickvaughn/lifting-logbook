@@ -34,9 +34,12 @@ export default function BodyWeightGate({
   onSubmit,
   unit,
   notice,
+  held = false,
 }: {
   /** Shown under the date: a weigh-in this workout left on another day (#3004). */
   notice?: React.ReactNode;
+  /** A weigh-in is being moved to this date, which a save now could race (#3004). */
+  held?: boolean;
   date: string;
   /** Why the last date change failed, if it did. */
   dateError: string | null;
@@ -54,6 +57,7 @@ export default function BodyWeightGate({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (held) return;
     // Checked here, not by the browser, so the message is the app's and is tied to the field (#2873).
     const invalid = weighInError(input, unit);
     if (invalid) {
@@ -107,7 +111,7 @@ export default function BodyWeightGate({
         <button
           className={styles.gateSubmit}
           type="submit"
-          disabled={submitting}
+          disabled={submitting || held}
         >
           {submitting ? 'Saving…' : 'Continue'}
         </button>

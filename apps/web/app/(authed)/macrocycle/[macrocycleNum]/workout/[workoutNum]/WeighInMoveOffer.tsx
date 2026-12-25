@@ -7,12 +7,11 @@ import { logClientError } from '@/lib/log-client-error';
 import { bodyWeightError } from '@/app/(authed)/history/bodyWeightError';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
+import { ISO_DATE } from './useWorkoutDate';
 import type { DraftWorkout } from './workoutDraftStorage';
 
 /** A weigh-in the workout's prompt saved, by its date. */
 export type PromptWeighIn = { date: string; weight: number; unit: WeightUnit };
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Where a workout keeps the weigh-in its prompt saved, so a reload still offers to move it. */
 export function promptWeighInKey({ program, macrocycleNum, macrocycleId, workoutNum }: DraftWorkout): string {
@@ -72,6 +71,8 @@ export type MoveOutcome =
   | { kind: 'occupied'; existing: PromptWeighIn }
   /** The workout's own move to the new date failed, which its date row says; nothing was written. */
   | { kind: 'not-rescheduled' }
+  /** The old day's weigh-in was edited or deleted since it was saved, so nothing was written. */
+  | { kind: 'changed'; current: PromptWeighIn | null }
   | { kind: 'failed'; message: string };
 
 /**
@@ -87,7 +88,14 @@ export async function moveWeighIn(
   const { date: from, weight, unit } = weighIn;
   if (!(await settleDate())) return { kind: 'not-rescheduled' };
   try {
-    const existing = await weighInOn(to);
+    // Both days in one read: the old day's as the server has it now (it may have been edited or
+    // deleted elsewhere since), and any the new date has.
+    const [first, last] = from < to ? [from, to] : [to, from];
+    const rows = await fetchBodyWeights({ from: first, to: last });
+    const current = rows.find((row) => row.date === from);
+    if (!current) return { kind: 'changed', current: null };
+    if (current.weight !== weight || current.unit !== unit) return { kind: 'changed', current };
+    const existing = rows.find((row) => row.date === to);
     if (existing) return { kind: 'occupied', existing };
     await recordBodyWeight({ date: to, weight, unit });
   } catch (err) {
@@ -110,7 +118,7 @@ export async function moveWeighIn(
 /**
  * Before the Body weight field, when the workout's date moved away from the day of the weigh-in its
  * prompt saved (#3004): the weigh-in stays on its day unless the lifter moves it. The move itself
- * is the logger's (`moveWeighIn`), which holds it while it runs.
+ * is the logger's (`moveLeftBehind`, through `moveWeighIn`), which holds it while it runs.
  */
 export default function WeighInMoveOffer({
   weighIn,

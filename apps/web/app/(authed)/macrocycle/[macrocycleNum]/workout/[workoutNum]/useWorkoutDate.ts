@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { rescheduleWorkout } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+
+/** A whole date as the Date field gives it; a cleared or partly typed field isn't one. */
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 import { browserNavigation, followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import type { DraftWorkout } from './workoutDraftStorage';
 
@@ -103,7 +106,7 @@ export function useWorkoutDate(workout: DraftWorkout, date: string, mode: Workou
       if (mode === 'unlogged') {
         if (pending.current) clearTimeout(pending.current.timer);
         // A cleared field isn't a date to move to.
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
+        if (!ISO_DATE.test(newDate)) {
           pending.current = null;
           return;
         }
