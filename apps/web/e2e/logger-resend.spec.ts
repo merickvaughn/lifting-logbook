@@ -36,12 +36,18 @@ test('a set logged with no connection shows as not sent yet, then is sent once w
   await expect(tag).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
   await expect(waiting).toHaveText(/^1 set waiting to send\./);
+  // The notice names the set (#2891).
+  await expect(page.getByRole('list', { name: 'Sets waiting to send' }).getByRole('listitem')).toHaveText([
+    /^Squat set 1: \d+ × \d+, workout of /,
+  ]);
   await expect(page.getByText(/^Failed to log set/)).toHaveCount(0);
 
   await context.setOffline(false);
 
   await expect(tag).toHaveCount(0);
   await expect(waiting).toHaveCount(0);
+  // And says the set went, rather than just vanishing (#2891).
+  await expect(page.getByRole('status').filter({ hasText: 'Sets that waited are sent.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
   expect(posts).toEqual([{ key: expect.any(String), status: 201 }]);
 });

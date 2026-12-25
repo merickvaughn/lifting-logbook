@@ -20,7 +20,7 @@ import {
   undoImport,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { queueSet, setOutboxOwner } from '@/lib/setOutbox';
+import { discardQueued, queueSet, setOutboxOwner } from '@/lib/setOutbox';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
 
@@ -155,6 +155,22 @@ describe('HistoryTabs — sets waiting on this device (#2891)', () => {
     expect(
       screen.getByText('2 sets waiting to send aren’t listed here yet. The notice at the top of the page names them.'),
     ).toBeInTheDocument();
+  });
+
+  it('reads the list again once a waiting set is sent, so it shows there', async () => {
+    refresh.mockClear();
+    const queued = queueSet({ id: 'key-3', program: '5-3-1', request: WAITING_REQUEST });
+    if (!queued) throw new Error('not queued');
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+    expect(refresh).not.toHaveBeenCalled();
+
+    // It leaves the queue, as it does once the notice on this page sends it.
+    act(() => {
+      discardQueued(queued.id);
+    });
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
   });
 
   it('says nothing with no set waiting', () => {

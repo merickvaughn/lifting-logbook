@@ -301,6 +301,14 @@ export default function HistoryTabs({
  */
 function WaitingSetsNote() {
   const waiting = waitingSets(useOutbox()).length;
+  // A set sent while History is open is read again, so the list shows it rather than the note just
+  // going (the #2891 tester thought the sent sets lost).
+  const router = useRouter();
+  const before = useRef(waiting);
+  useEffect(() => {
+    if (waiting < before.current) router.refresh();
+    before.current = waiting;
+  }, [waiting, router]);
   if (waiting === 0) return null;
   return (
     <p className={styles.waitingNote}>
