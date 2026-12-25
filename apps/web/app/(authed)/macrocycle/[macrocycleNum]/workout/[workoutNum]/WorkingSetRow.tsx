@@ -55,6 +55,11 @@ import { useSetEntry } from './useSetEntry';
 /** An edit or delete of a queued set while its send is in flight (#2878). */
 const SENT_MEANWHILE = 'This set was just saved. Make your change again.';
 
+/** Names a set's row on the page, for a later set's "Go to set N" (#2929). */
+function openSetKey(lift: string, occurrence: number | undefined, setNum: number): string {
+  return `${lift}#${occurrence ?? 0}#${setNum}`;
+}
+
 /** One working set: dropped for today (with Undo), logged (with Edit), or its form to log or edit it. */
 export default function WorkingSetRow({
   lift,
@@ -253,6 +258,11 @@ export default function WorkingSetRow({
   const waitId = useId();
   // A set waiting on an earlier one (#2885) can't be logged yet; its form stays open to type ahead.
   const waiting = !isEdit && waitsFor !== null && waitsFor !== undefined;
+  // Presses of the waiting Log (#2929): each one makes the note stand out again.
+  const [nudges, setNudges] = useState(0);
+  // They answered that wait only: once the set is freed, or waits on another, nothing was pressed.
+  useEffect(() => setNudges(0), [waitsFor]);
+  const waitSet = `${liftLabel === undefined ? 'set' : `${liftLabel} set`} ${waitsFor}`;
   const amrapId = useId();
   const [amrapOpen, setAmrapOpen] = useState(false);
   const weightInput = useRef<HTMLInputElement>(null);
@@ -337,8 +347,12 @@ export default function WorkingSetRow({
 
   async function handleLog(e: React.FormEvent) {
     e.preventDefault();
-    // The button only looks unavailable, and Enter in a field submits too (#2885).
-    if (waiting) return;
+    // The button only looks unavailable, and Enter in a field submits too (#2885). Either one says
+    // why, rather than looking like a missed tap (#2929).
+    if (waiting) {
+      setNudges((n) => n + 1);
+      return;
+    }
     const parsed = parseForm();
     if (!parsed) return;
     const { staged } = parsed;
@@ -627,6 +641,8 @@ export default function WorkingSetRow({
       ref={focus.row}
       className={`${styles.setRow}${timer?.current ? ` ${styles.setRowCurrent}` : ''}`}
       aria-current={timer?.current ? 'step' : undefined}
+      // Where a later set's "Go to set N" leads (#2929).
+      data-open-set={openSetKey(lift, occurrence, set.setNum)}
     >
       <form
         className={styles.setForm}
@@ -680,6 +696,7 @@ export default function WorkingSetRow({
         <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : addsLoad ? 'lbs added ×' : 'lbs ×'}</span>
         <input
           ref={repsInput}
+          data-reps
           className={styles.setInput}
           type="number"
           min="0"
@@ -805,10 +822,39 @@ export default function WorkingSetRow({
           </span>
         )}
         {waiting && (
-          <p id={waitId} className={styles.waitNote}>
-            {/* One string, so Chrome's description keeps the spaces ("Log set1 first" otherwise). */}
-            {`Log ${liftLabel === undefined ? 'set' : `${liftLabel} set`} ${waitsFor} first`}
-          </p>
+          <div className={styles.wait}>
+            {/* Seen, not only heard (the status below says it in full): bold alone was missed. */}
+            {nudges > 0 && (
+              <span key={`refused-${nudges}`} className={styles.waitRefused} aria-hidden="true">
+                Not logged.
+              </span>
+            )}
+            {/* Keyed by the presses, so each one replays the highlight. */}
+            <p
+              key={nudges}
+              id={waitId}
+              className={`${styles.waitNote}${nudges > 0 ? ` ${styles.waitNoteNudged}` : ''}`}
+            >
+              {/* One string, so Chrome's description keeps the spaces ("Log set1 first" otherwise). */}
+              {`Log ${waitSet} first`}
+            </p>
+            {/* Its reps, as the open set is where the lifter goes next; its Log is beside them (#2929). */}
+            <button
+              type="button"
+              className={`${styles.waitGo} focus-ring`}
+              onClick={() => {
+                // By the page, not the list: a superset card lists each round on its own.
+                const rows = document.querySelectorAll<HTMLElement>('[data-open-set]');
+                const open = [...rows].find((r) => r.dataset.openSet === openSetKey(lift, occurrence, waitsFor));
+                open?.querySelector<HTMLElement>('[data-reps]')?.focus();
+              }}
+            >
+              {`Go to ${waitSet}`}
+            </button>
+            <span role="status" className={styles.srOnly}>
+              {nudges > 0 ? `${setTitle} can't be logged yet. Log ${waitSet} first.` : ''}
+            </span>
+          </div>
         )}
       </form>
     </li>

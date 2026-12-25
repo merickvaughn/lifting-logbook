@@ -518,6 +518,15 @@ The lifter can reopen a logged set, change it and save it, or delete it.
 A working set can't be logged while an earlier set of its lift is still open, as [rule-321](rules.md#rule-321)
 decides. Its row says which set to log first, and its weight, reps and notes can still be typed.
 
+### requirement-273
+
+**Status:** accepted · **Authority:** owner decision, [#2929][i-2929] (2026-12-25)
+
+Pressing a waiting set's Log, or Enter in one of its fields, answers the press: the note saying which
+set to log first stands out, and a screen reader is told the set can't be logged yet and which set to
+log first. The waiting row offers to go to that set, which moves focus to its reps. The lifter stays
+where they are until they choose to go, and nothing is logged.
+
 ### requirement-251
 
 **Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); owner decision, [#2897][i-2897] (2026-12-24); [ADR-051][adr-051] (Amendment 2)
@@ -2188,3 +2197,4 @@ rest of that proposal does.
 [i-2971]: https://github.com/merickvaughn/lifting-logbook/issues/2971
 [i-3004]: https://github.com/merickvaughn/lifting-logbook/issues/3004
 [i-3017]: https://github.com/merickvaughn/lifting-logbook/issues/3017
+[i-2929]: https://github.com/merickvaughn/lifting-logbook/issues/2929
