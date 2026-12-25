@@ -105,9 +105,13 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
     waited.current = false;
     if (refused.length > 0) return;
     setSent(true);
+  }, [waiting, pending, refused.length]);
+  // Its own effect, so a queue change while the message shows can't cancel the timer that ends it.
+  useEffect(() => {
+    if (!sent) return;
     const id = window.setTimeout(() => setSent(false), SENT_NOTICE_MS);
     return () => window.clearTimeout(id);
-  }, [waiting, pending, refused.length]);
+  }, [sent]);
 
   useEffect(() => {
     const onVisible = () => {
