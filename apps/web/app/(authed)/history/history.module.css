@@ -378,8 +378,61 @@
   margin-right: 0.25rem;
 }
 
-.measureActionsCell {
-  width: 1%;
+/* A row's buttons, on one line when they fit and stacked when they don't, never touching (#2966). */
+.rowActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.rowActions .bodyWeightButton {
+  margin: 0;
+}
+
+/* A date, or a value with its unit, is read as one token, so it doesn't wrap (#2966). */
+.oneLine {
+  white-space: nowrap;
+}
+
+/* A by-date value's width, so each row's Delete starts in the same place on desktop (#2966). */
+.byDateValue {
+  min-width: 4.5rem;
+  white-space: nowrap;
+}
+
+/* On a 320 px phone a weigh-in row fits in edit and confirm modes too, and a measurement's date
+   sits level with its value when a Delete goes under them (#2966). */
+@media (max-width: 480px) {
+  .weighInTable th,
+  .weighInTable td {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .weighInTable .bodyWeightInput {
+    width: 4.5rem;
+  }
+
+  .rowActions .bodyWeightButton {
+    white-space: normal;
+  }
+
+  /* A limb's two columns fit too: Delete goes under each value, so no value needs a set width. */
+  .byDateTable th,
+  .byDateTable td {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .byDateValue {
+    min-width: 0;
+  }
+
+  .measureTable td,
+  .measureTable th,
+  .byDateTable td {
+    vertical-align: top;
+  }
 }
 
 /* A measurement's Delete, or Confirm delete and Keep stacked, narrow enough for a phone (#1999). */

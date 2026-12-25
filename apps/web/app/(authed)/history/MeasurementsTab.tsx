@@ -426,9 +426,6 @@ export default function MeasurementsTab({
                     <th scope="col">Measurement</th>
                     <th scope="col">Value</th>
                     <th scope="col">Date</th>
-                    <th scope="col">
-                      <span className={styles.srOnly}>Actions</span>
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -454,11 +451,17 @@ export default function MeasurementsTab({
                             }
                           />
                         </th>
-                        <td>
+                        <td className={styles.oneLine}>
                           {flat ? `${aroundToFlat(row.kind.id, shown)} ${unit} flat` : `${shown} ${unit}`}
                         </td>
-                        <td>{row.date}</td>
-                        <td className={styles.measureActionsCell}>{row.calculated ? null : deleteControl(row, 'latest', key, neighbours)}</td>
+                        {/* The row's Delete sits with its date, under it on a phone, as in the by-date
+                            tables, so the table fits a 320 px screen (#2966). */}
+                        <td className={styles.oneLine}>
+                          <span className={styles.measureValue}>
+                            {row.date}
+                            {row.calculated ? null : deleteControl(row, 'latest', key, neighbours)}
+                          </span>
+                        </td>
                       </tr>
                     );
                   })}
@@ -1171,7 +1174,7 @@ function MeasurementChart({
       </p>
       {deleteError}
       <div className={styles.tableWrapper}>
-        <table className={styles.table} aria-label={`${chartName} by date, newest first`}>
+        <table className={`${styles.table} ${styles.byDateTable}`} aria-label={`${chartName} by date, newest first`}>
           <thead>
             <tr>
               <th scope="col">Date</th>
@@ -1185,7 +1188,7 @@ function MeasurementChart({
           <tbody>
             {[...dates].reverse().map((date) => (
               <tr key={date}>
-                <td>{date}</td>
+                <td className={styles.oneLine}>{date}</td>
                 {series.map((s) => {
                   const point = s.points.find((p) => p.date === date);
                   const at = stored.findIndex((v) => v.date === date && v.side === s.side);
@@ -1193,7 +1196,8 @@ function MeasurementChart({
                   return (
                     <td key={s.side}>
                       <span className={styles.measureValue}>
-                        {point ? `${point.value} ${unit}` : '—'}
+                        {/* A set width, so each row's Delete starts in the same place (#2966). */}
+                        <span className={styles.byDateValue}>{point ? `${point.value} ${unit}` : '—'}</span>
                         {value && deleteControl(value, [stored[at + 1], stored[at - 1]].filter((v) => v !== undefined))}
                       </span>
                     </td>
