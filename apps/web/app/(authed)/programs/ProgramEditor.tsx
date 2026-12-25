@@ -272,7 +272,7 @@ const FIELD_GUIDE = [
     meaning: (
       <>
         The warm-up sets before the working sets: Light, Medium or Heavy, or your own as percent × reps,
-        such as 40x5, 50x4, 60x3. Numbers below 1 are fractions with 5, 4, 3… reps, so 0.4,0.5,0.6 is 40×5,
+        such as 40x5, 50x4, 60x3. Numbers up to 1 are fractions with 5, 4, 3… reps, so 0.4,0.5,0.6 is 40×5,
         50×4, 60×3. Blank is no warm-up.
       </>
     ),
