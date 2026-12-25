@@ -376,7 +376,9 @@ export function deleteQueued(id: string): boolean {
 export function discardQueued(id: string): boolean {
   const q = readOutbox().find((s) => s.id === id);
   if (!q) return false;
-  if (q.stored) return sent(q, q.stored);
+  // A set the server just said isn't there isn't swapped back in as logged (#3017).
+  const gone = q.refused === SET_GONE_MESSAGE || q.refused === SET_GONE_DELETE_MESSAGE;
+  if (q.stored && !gone) return sent(q, q.stored);
   return updateQueued(id, () => null) !== null;
 }
 
@@ -679,7 +681,8 @@ export const SET_GONE_DELETE_MESSAGE =
   'it was moved to another date or deleted since. If it moved, delete it again on its new date. Discard clears this and changes nothing.';
 
 /**
- * A kept change's set is no longer where it was: refused, with {@link SET_GONE_MESSAGE}. The API's
+ * A kept change's set is no longer where it was: refused, with {@link SET_GONE_MESSAGE} for an
+ * edit or {@link SET_GONE_DELETE_MESSAGE} for a delete. The API's
  * answer is its `cause`, so the error reported keeps what the server said.
  */
 export class SetGoneError extends Error {

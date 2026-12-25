@@ -786,6 +786,22 @@ describe('a kept change whose set moved before it was sent (#3017)', () => {
     expect((refusal.mock.calls[0]?.[0] as Error).cause).toBe(notFound);
   });
 
+  it('discards a change whose set is gone without putting that set back as logged', async () => {
+    queueChange({ id: 'key-m', macrocycleId: 'mc-a', place: PLACE, logged: LOGGED }, { deleted: true });
+    const writes = fakeWrites();
+    writes.remove.mockRejectedValueOnce(new ApiClientError('gone', 404));
+    await sendQueued(writes, reports);
+    const events: string[] = [];
+    const unsubscribe = subscribeOutbox((e) => events.push(e.type));
+
+    expect(discardQueued('key-m')).toBe(true);
+
+    unsubscribe();
+    // The server just said this set isn't there, so no stored set is swapped in.
+    expect(events).not.toContain('sent');
+    expect(readOutbox()).toEqual([]);
+  });
+
   it('marks a change refused when its set’s id can’t be read to follow a renumber', async () => {
     const logged = { ...LOGGED, id: 'not-a-lift-record-id' };
     queueChange({ id: 'key-m', macrocycleId: 'mc-a', place: PLACE, logged }, { edit: { weight: 230 } });
