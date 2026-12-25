@@ -491,9 +491,10 @@ not at all.
 
 A workout with nothing logged opens at its planned date, even when that date is past. When the date
 shown is before today, the logger's Date row and the body-weight prompt name it ("This workout
-is dated Mon, Jan 6, 2025", whether it is the planned date or one the lifter typed) and offer to move the workout to today in one action; doing so moves it as any
-date change does (requirement-269). A workout dated today or later, a completed workout, and one
-with a set logged offer nothing.
+is dated Mon, Jan 6, 2025", whether it is the planned date or one the lifter typed) and offer to
+move the workout to today in one action; doing so moves it as any date change does
+(requirement-269). A workout dated today or later, a completed workout, and one with a set logged
+offer nothing.
 
 ### requirement-35
 

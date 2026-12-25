@@ -1172,15 +1172,16 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 // #2940: a missed workout opened today showed only its planned date, so a lifter doing it today
 // could log it under that day without noticing.
 // spec: requirement-272
+// Today is read where it's compared, not when the file loads, so a run that crosses midnight
+// compares like with like.
 describe('WorkoutLogger — a missed workout offers today beside its planned date (#2940)', () => {
-  const today = localToday();
-
   it('names the planned date and moves the workout to today in one action', async () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps({ date: '2025-01-06' })} />);
 
     expect(screen.getByText(/This workout is dated Mon, Jan 6, 2025/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Move workout to today' }));
+    const today = localToday();
 
     expect(screen.getByLabelText('Date')).toHaveValue(today);
     expect(screen.getByLabelText('Date')).toHaveFocus();
@@ -1213,11 +1214,11 @@ describe('WorkoutLogger — a missed workout offers today beside its planned dat
   });
 
   it.each([
-    ['an upcoming workout', { date: '2099-01-05' }],
-    ['a workout dated today', { date: today }],
-    ['a completed workout', { date: '2025-01-06', isReadOnly: true }],
+    ['an upcoming workout', () => ({ date: '2099-01-05' })],
+    ['a workout dated today', () => ({ date: localToday() })],
+    ['a completed workout', () => ({ date: '2025-01-06', isReadOnly: true })],
   ])('offers nothing on %s', (_name, overrides) => {
-    render(<WorkoutLogger {...makeProps(overrides)} />);
+    render(<WorkoutLogger {...makeProps(overrides())} />);
     expect(screen.queryByText(/This workout is dated/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move workout to today' })).not.toBeInTheDocument();
   });
