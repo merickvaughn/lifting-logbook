@@ -226,11 +226,14 @@ describe('WorkoutLogger — a blocked Log says why and leads to the open set (#2
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
     expect(within(row('Set 2')).getByRole('status')).toHaveTextContent('');
+    expect(within(row('Set 2')).queryByText('Not logged.')).not.toBeInTheDocument();
 
     await user.click(within(row('Set 2')).getByRole('button', { name: 'Log set 2' }));
 
     expect(within(row('Set 2')).getByRole('status')).toHaveTextContent("Set 2 can't be logged yet. Log set 1 first.");
     expect(within(row('Set 2')).getByText('Log set 1 first')).toHaveClass('waitNoteNudged');
+    // Seen as well as heard: bold alone was missed by the usability tester (#2929).
+    expect(within(row('Set 2')).getByText('Not logged.')).toBeVisible();
     expect(mockCreateLiftRecord).not.toHaveBeenCalled();
   });
 

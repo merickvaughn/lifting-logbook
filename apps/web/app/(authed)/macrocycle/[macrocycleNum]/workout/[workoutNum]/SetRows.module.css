@@ -436,6 +436,20 @@
   color: var(--color-text-muted);
 }
 
+/* After a press of the waiting Log (#2929): says the press logged nothing, in the error colour. */
+.waitRefused {
+  color: var(--color-error-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  animation: waitNudge 0.4s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waitRefused {
+    animation: none;
+  }
+}
+
 /* After a press of the waiting Log (#2929): the note reads as the answer to it. */
 .waitNoteNudged {
   color: var(--color-text);

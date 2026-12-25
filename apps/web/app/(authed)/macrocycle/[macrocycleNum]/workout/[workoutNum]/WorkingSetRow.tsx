@@ -818,6 +818,12 @@ export default function WorkingSetRow({
         )}
         {waiting && (
           <div className={styles.wait}>
+            {/* Seen, not only heard (the status below says it in full): bold alone was missed. */}
+            {nudges > 0 && (
+              <span key={`refused-${nudges}`} className={styles.waitRefused} aria-hidden="true">
+                Not logged.
+              </span>
+            )}
             {/* Keyed by the presses, so each one replays the highlight. */}
             <p
               key={nudges}
