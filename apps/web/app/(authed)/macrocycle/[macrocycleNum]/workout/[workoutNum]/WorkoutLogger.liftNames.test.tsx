@@ -293,6 +293,18 @@ describe('the lift a reload opens on', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeInTheDocument();
   });
 
+  // A logged set refreshes the page, and Next writes its own address back, without `?lift=`.
+  it('puts the lift back when a refresh writes the address without it', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<WorkoutLogger {...makeProps({ lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(reloadedLift()).toBe('Deadlift');
+
+    window.history.replaceState(window.history.state, '', '/macrocycle/1/workout/1');
+    rerender(<WorkoutLogger {...makeProps({ lifts: [...lifts] })} />);
+    expect(reloadedLift()).toBe('Deadlift');
+  });
+
   it('keeps the lift that takes a removed lift’s place', async () => {
     const three = [makeLift('Back Squat'), makeLift('Deadlift'), makeLift('Bench Press')];
     const user = userEvent.setup();

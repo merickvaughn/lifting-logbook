@@ -49,24 +49,32 @@ export function useLoggerFocus(
   const sawRefresh = useRef(false);
   // A move to another position keeps its lift in the address as `?lift=`, which the page opens on,
   // so a reload, or Back from another page, opens where the lifter was (#3013). It replaces the
-  // address rather than adding a history entry; the lift opened on leaves the address alone. It
-  // follows the lift, not the position's number, so the next lift sliding into a removed one's
-  // place is written too. The state is null so Next's router takes the new address as its own: with
-  // its own state kept, it ignores the call, and the refresh after a logged set put the old address
-  // back.
+  // address rather than adding a history entry; until the lifter moves, the address is left alone.
+  // It follows the lift, not the position's number, so the next lift sliding into a removed one's
+  // place is written too.
+  //
+  // Next's own history state is kept, so its router never takes `?lift=` in: with it in, the
+  // refresh after a logged set asked for a page whose key carries the parameter, and Next treated
+  // it as a new page, remounting the logger and scrolling to the top. That refresh writes the
+  // router's address back, without `?lift=`; this runs after every render, the refresh's included,
+  // and puts it back.
   const liftAt = (at: number) => {
     const p = positions[at];
     return (p?.kind === 'group' ? p.group.members[0] : p && lifts[p.index])?.lift;
   };
-  const written = useRef<string | undefined>(undefined);
-  if (written.current === undefined) written.current = liftAt(shownPosition) ?? '';
+  const openedOn = useRef<string | undefined>(undefined);
+  if (openedOn.current === undefined) openedOn.current = liftAt(shownPosition) ?? '';
+  const moved = useRef(false);
   useEffect(() => {
     const lift = liftAt(shownPosition);
-    if (!lift || lift === written.current) return;
-    written.current = lift;
+    if (!lift) return;
+    if (!moved.current && lift === openedOn.current) return;
+    moved.current = true;
     const url = new URL(window.location.href);
+    const inAddress = url.searchParams.getAll('lift');
+    if (inAddress.length === 1 && inAddress[0] === lift) return;
     url.searchParams.set('lift', lift);
-    window.history.replaceState(null, '', url);
+    window.history.replaceState(window.history.state, '', url);
   });
   // Each target starts unseen, so one replaced mid-reload doesn't let the next fire early.
   useEffect(() => {

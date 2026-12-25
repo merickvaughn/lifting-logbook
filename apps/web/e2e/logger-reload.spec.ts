@@ -35,14 +35,20 @@ test('a reload opens the logger on the lift shown before it (#3013)', async ({ p
 });
 
 // The issue's own case: log a set, then reload to check it saved. A logged set refreshes the
-// page's server data, which must not put the address back without the lift.
+// page's server data, which must not put the address back without the lift, nor remount the
+// logger (a remount scrolled the page to the top).
 test('a reload after logging a set opens on that set’s lift (#3013)', async ({ page }) => {
   const second = await toSecondLift(page);
+  const log = page.getByRole('button', { name: 'Log set 1' }).first();
+  await log.scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
   const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('lift-records'));
-  await page.getByRole('button', { name: 'Log set 1' }).first().click();
+  await log.click();
   await saved;
   await page.waitForLoadState('networkidle');
   await expect(page).toHaveURL(/[?&]lift=/);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
 
   await page.reload();
   await expect(heading(page)).toHaveText(second);
