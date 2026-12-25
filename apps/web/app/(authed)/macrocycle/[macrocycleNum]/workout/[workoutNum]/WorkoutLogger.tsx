@@ -259,7 +259,7 @@ export default function WorkoutLogger({
   const shownDate = useRef(workoutDate.date);
   shownDate.current = workoutDate.date;
   // An unlogged workout moved away from the day of the prompt's weigh-in (#3004).
-  const weighInLeftBehind =
+  const leftBehind =
     !isReadOnly &&
     nothingLogged &&
     gateWeighIn !== null &&
@@ -267,10 +267,17 @@ export default function WorkoutLogger({
     answered?.to !== workoutDate.date &&
     // The workout's own move failed, which the date row says: the weigh-in stays with it.
     !workoutDate.error &&
-    // A day that has its own weigh-in already has its answer: moving would overwrite it.
-    !(workoutDate.date === date && dayWeighIn) &&
     /^\d{4}-\d{2}-\d{2}$/.test(workoutDate.date)
       ? gateWeighIn
+      : null;
+  // The new date's own weigh-in, once the page has read it after the move. Moving would replace
+  // it, so instead of the offer the page says both days now hold one, and lets the lifter delete
+  // the old day's (#3004 usability re-run 7: without this the offer just disappeared).
+  const newDateWeighIn = workoutDate.date === date ? dayWeighIn : undefined;
+  const weighInLeftBehind = newDateWeighIn ? null : leftBehind;
+  const weighInAlongside =
+    leftBehind && newDateWeighIn
+      ? { kept: leftBehind, saved: { date: workoutDate.date, weight: newDateWeighIn.weight, unit: newDateWeighIn.unit } }
       : null;
   /** Puts focus in the weight field the page shows: the prompt's, or the Body weight row's. */
   const focusWeightField = () =>
@@ -319,6 +326,14 @@ export default function WorkoutLogger({
       `The workout is now on ${workoutDate.date}. Your weigh-in of ${weighInLeftBehind.weight} ${weighInLeftBehind.unit} is still on ${weighInLeftBehind.date}: move it or keep it, below.`,
     );
   }, [leftBehindKey]);
+  const alongsideKey = weighInAlongside && `${weighInAlongside.kept.date}+${weighInAlongside.saved.date}`;
+  useEffect(() => {
+    if (!weighInAlongside) return;
+    const { kept, saved } = weighInAlongside;
+    focus.announce(
+      `${saved.date} already has a weigh-in of ${saved.weight} ${saved.unit}, so yours of ${kept.weight} ${kept.unit} stays on ${kept.date}. You can delete it, below.`,
+    );
+  }, [alongsideKey]);
 
   const ungroup = useUngroup({
     workout,
@@ -587,11 +602,12 @@ export default function WorkoutLogger({
   // Once answered, what happened, shown where the offer was. A weigh-in kept on its day can still
   // be deleted here, for a lifter who didn't weigh in that day after all.
   const answeredHere = !isReadOnly && answered?.to === workoutDate.date ? answered : null;
-  const answeredNotice = answeredHere?.kind === 'kept' ? (
+  const keptHere = answeredHere?.kind === 'kept' ? answeredHere : weighInAlongside;
+  const answeredNotice = keptHere ? (
     <WeighInKeptNote
-      key={answeredHere.kept.date}
-      weighIn={answeredHere.kept}
-      {...(answeredHere.saved && { saved: answeredHere.saved })}
+      key={keptHere.kept.date}
+      weighIn={keptHere.kept}
+      {...(keptHere.saved && { saved: keptHere.saved })}
       onDeleted={(message) => {
         // Gone from the server, so it's no longer offered for moving on a later date change.
         setGateWeighIn(null);

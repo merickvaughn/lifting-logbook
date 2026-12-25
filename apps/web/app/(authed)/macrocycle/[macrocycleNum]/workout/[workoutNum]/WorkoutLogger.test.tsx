@@ -634,12 +634,21 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     );
   });
 
-  /** The logger as the page renders it on a visit: at the workout's date, with that date's weigh-in. */
-  function visit(overrides: Partial<WorkoutLoggerProps> = {}) {
+  /** The logger as the page renders it: at the workout's date, with that date's weigh-in. */
+  function pageProps(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerProps {
     const date = server.overrideDate ?? '2026-07-08';
-    return render(
-      <WorkoutLogger {...makeProps({ date, initialBodyWeight: server.weighIns.get(date) ?? null, ...overrides })} />,
-    );
+    const weight = server.weighIns.get(date);
+    return makeProps({
+      date,
+      initialBodyWeight: weight ?? null,
+      ...(weight !== undefined && { dayWeighIn: { weight, unit: 'lbs' as const } }),
+      ...overrides,
+    });
+  }
+
+  /** A visit to the page. */
+  function visit(overrides: Partial<WorkoutLoggerProps> = {}) {
+    return render(<WorkoutLogger {...pageProps(overrides)} />);
   }
 
   it('shows the chosen date when the lifter comes back', async () => {
@@ -912,6 +921,23 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       expect(mockRecordBodyWeight).not.toHaveBeenCalledWith(expect.objectContaining({ date: '2026-07-09' }));
       expect(deleteBodyWeight).not.toHaveBeenCalled();
       expect(new Map(server.weighIns)).toEqual(new Map([['2026-07-08', 181], ['2026-07-09', 179]]));
+    });
+
+    it('says both days hold a weigh-in once the page reads the new date’s own, and lets the old one go', async () => {
+      server.weighIns.set('2026-07-09', 179);
+      const { user, page } = await weighInThenMove();
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      // The refresh after the workout's move: the page reads the new date and its weigh-in.
+      page.rerender(<WorkoutLogger {...pageProps({ hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+      expect(
+        screen.getByText('You now have two weigh-ins: 181 lbs on 2026-07-08 and 179 lbs on 2026-07-09.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Delete the 2026-07-08 weigh-in' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-07-08' }));
+      await screen.findAllByText('Deleted your weigh-in of 181 lbs on 2026-07-08.');
+      expect([...server.weighIns]).toEqual([['2026-07-09', 179]]);
     });
 
     it('moves the weight as edited on the Body weight row, not the one the prompt first saved', async () => {
