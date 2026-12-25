@@ -1,3 +1,4 @@
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { occurrenceKey, positionOfLift, type LiftData, type LoggerPosition } from '@lifting-logbook/view-models';
 import type { GroupMade } from './groupMade';
@@ -7,6 +8,28 @@ import type { GroupMade } from './groupMade';
  * card; or, for a lift removed for today (#2669), the position shown once the page no longer has it.
  */
 export type FocusTarget = GroupMade['focus'] | { kind: 'lift'; key: string } | { kind: 'removed'; key: string };
+
+/**
+ * Keeps the page Next's router holds in step with the address's `?lift=` (#3013). The logger
+ * keeps `?lift=` out of the router (see `useLoggerFocus`), but Back and Forward, and a restore
+ * from the browser's page cache, hand the router the whole address with the page it rendered for
+ * an address without it, and the next refresh would then remount the logger. When the logger
+ * opens with a `?lift=` other than the one its page was rendered for (`openLift`), it asks the
+ * router for the address once, without scrolling.
+ */
+export function useRouterHoldsAddress(openLift?: string) {
+  const router = useRouter();
+  useEffect(() => {
+    const resync = () => router.replace(`${location.pathname}${location.search}${location.hash}`, { scroll: false });
+    const inAddress = new URLSearchParams(location.search).getAll('lift');
+    if (inAddress.length === 1 && inAddress[0] !== openLift) resync();
+    const restored = (e: PageTransitionEvent) => {
+      if (e.persisted) resync();
+    };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, [router, openLift]);
+}
 
 /**
  * Which of the logger's positions is shown, and what the last grouping or ungrouping did (#1744):

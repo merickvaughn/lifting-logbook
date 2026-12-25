@@ -63,6 +63,27 @@ test('Back from another page opens the logger on the lift shown before leaving (
   await expect(heading(page)).toHaveText(second);
 });
 
+// Back restores Next's router with the whole address, `?lift=` included; a set logged then must
+// not remount the logger either.
+test('a set logged after Back keeps the page where it was, and the lift in the address (#3013)', async ({ page }) => {
+  await toSecondLift(page);
+  await page.getByRole('link', { name: /Workout details/ }).click();
+  await expect(page).not.toHaveURL(/\/workout\/1(\?|$)/);
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]lift=/);
+
+  const log = page.getByRole('button', { name: 'Log set 1' }).first();
+  await log.scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
+  const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('lift-records'));
+  await log.click();
+  await saved;
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveURL(/[?&]lift=/);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+});
+
 test('a first visit opens the logger on the workout’s first lift (#3013)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
   const first = (await heading(page).textContent())?.trim();

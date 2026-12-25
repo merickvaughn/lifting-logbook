@@ -9,7 +9,7 @@ import WorkoutLogger from './WorkoutLogger';
 // Where keyboard focus goes once the button that had it is gone (#2483).
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), replace: jest.fn() }),
 }));
 jest.mock('@/lib/client-api', () => ({
   createLiftRecord: jest.fn(),

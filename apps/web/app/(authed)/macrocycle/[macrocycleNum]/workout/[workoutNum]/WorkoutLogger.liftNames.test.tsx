@@ -16,8 +16,9 @@ import {
 // A program row can store its lift under a custom lift's id (#1291) or a catalog id (#1118). The
 // logger shows the lift's name and writes the stored `lift`, which the API matches on (#1760).
 
+const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), replace: mockReplace }),
 }));
 
 jest.mock('@/lib/client-api', () => ({
@@ -291,6 +292,27 @@ describe('the lift a reload opens on', () => {
     window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
     render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Back Squat' })} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeInTheDocument();
+    // ...and asks the router for the address once, so the page it holds matches and the next
+    // refresh doesn't remount the logger.
+    expect(mockReplace).toHaveBeenCalledWith('/macrocycle/1/workout/1?lift=Deadlift', { scroll: false });
+  });
+
+  it('leaves the router alone when the page was rendered for the address', () => {
+    mockReplace.mockClear();
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
+    render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Deadlift' })} />);
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1');
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('asks the router for the address when the page comes back from the browser’s page cache', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    mockReplace.mockClear();
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(mockReplace).toHaveBeenCalledWith('/macrocycle/1/workout/1?lift=Deadlift', { scroll: false });
   });
 
   // A logged set refreshes the page, and Next writes its own address back, without `?lift=`.
