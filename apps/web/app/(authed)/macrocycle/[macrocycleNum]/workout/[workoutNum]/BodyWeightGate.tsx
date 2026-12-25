@@ -5,19 +5,8 @@ import type { WeightUnit } from '@lifting-logbook/types';
 import { weighInBounds } from '@lifting-logbook/core';
 import { logClientError } from '@/lib/log-client-error';
 import { weighInError } from './weighInError';
-import WorkoutDateRow from './WorkoutDateRow';
+import WorkoutDateRow, { dayWithYear } from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
-
-/** A YYYY-MM-DD day as "Mon, Jan 6, 2025", read in UTC: with the year, as a past workout may be in another. */
-function dayWithYear(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
 
 /** The prompt's weight field, which the logger focuses after the weigh-in offer is answered (#3004). */
 export const BODY_WEIGHT_GATE_INPUT_ID = 'bw-input';
@@ -31,6 +20,7 @@ export default function BodyWeightGate({
   date,
   dateError,
   onDateChange,
+  offerToday = false,
   onSubmit,
   unit,
   notice,
@@ -44,6 +34,8 @@ export default function BodyWeightGate({
   /** Why the last date change failed, if it did. */
   dateError: string | null;
   onDateChange: (date: string) => void;
+  /** Nothing is logged yet, so a date before today is offered today (#2940). */
+  offerToday?: boolean;
   onSubmit: (weight: number) => Promise<void>;
   unit: WeightUnit;
 }) {
@@ -85,7 +77,7 @@ export default function BodyWeightGate({
         calculate added load. It’s saved as your weigh-in for {dayWithYear(date)}. Trained on
         another day? Change the date first: the workout moves to it too.
       </p>
-      <WorkoutDateRow date={date} error={dateError} onChange={onDateChange} />
+      <WorkoutDateRow date={date} error={dateError} onChange={onDateChange} offerToday={offerToday} />
       {notice}
       <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>
         <label className={styles.gateLabel} htmlFor={BODY_WEIGHT_GATE_INPUT_ID}>

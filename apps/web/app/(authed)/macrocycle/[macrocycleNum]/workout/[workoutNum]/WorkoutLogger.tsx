@@ -702,6 +702,7 @@ export default function WorkoutLogger({
         date={workoutDate.date}
         dateError={workoutDate.error}
         onDateChange={workoutDate.change}
+        offerToday={nothingLogged}
         onSubmit={handleBodyWeightSubmit}
         held={weighInMoving}
         unit={unit}
@@ -1018,7 +1019,12 @@ export default function WorkoutLogger({
         </button>
       </header>
 
-      <WorkoutDateRow date={workoutDate.date} error={workoutDate.error} onChange={workoutDate.change} />
+      <WorkoutDateRow
+        date={workoutDate.date}
+        error={workoutDate.error}
+        onChange={workoutDate.change}
+        offerToday={!isReadOnly && nothingLogged}
+      />
       {/* Before the Body weight row, so it's read before the empty field invites a second weigh-in. */}
       {weighInOffer}
       {answeredNotice}
