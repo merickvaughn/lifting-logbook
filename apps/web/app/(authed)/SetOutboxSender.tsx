@@ -172,7 +172,7 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
           {refused.map((q) => (
             <li key={q.id} className={styles.refusedItem}>
               <span>
-                {`${setName(q)} (${describeSent(q)}) couldn’t be saved: ${q.refused ?? ''}`}
+                {`${setName(q)} (${describeSent(q)}) couldn’t be ${q.deleted ? 'done' : 'saved'}: ${q.refused ?? ''}`}
               </span>
               <button
                 type="button"

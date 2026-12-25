@@ -636,7 +636,7 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
       if (record) return keep(id, (s) => ({ ...s, stored: record, request: { ...s.request, macrocycleNum: record.macrocycleNum } }));
       // Deleted elsewhere, or its workout moved to another date, where the set is still stored: a
       // 404 can't tell which, so the lifter is told rather than the delete counted as done (#3017).
-      throw isNotFound(err) ? new SetGoneError(err) : err;
+      throw isNotFound(err) ? new SetGoneError(err, SET_GONE_DELETE_MESSAGE) : err;
     }
     if (owner === runOwner) updateQueued(id, () => null);
     return false;
@@ -672,12 +672,19 @@ export const SET_GONE_MESSAGE =
   'it was moved to another date or deleted since you changed it. Discard the change, then make it again where the set is now.';
 
 /**
+ * The same for a kept delete. Discard keeps nothing to undo, so it's said to change nothing, and
+ * a set that moved is deleted again on its new date (usability round 3, #3017).
+ */
+export const SET_GONE_DELETE_MESSAGE =
+  'it was moved to another date or deleted since. If it moved, delete it again on its new date. Discard clears this and changes nothing.';
+
+/**
  * A kept change's set is no longer where it was: refused, with {@link SET_GONE_MESSAGE}. The API's
  * answer is its `cause`, so the error reported keeps what the server said.
  */
 export class SetGoneError extends Error {
-  constructor(cause: unknown) {
-    super(SET_GONE_MESSAGE, { cause });
+  constructor(cause: unknown, message: string = SET_GONE_MESSAGE) {
+    super(message, { cause });
     this.name = 'SetGoneError';
   }
 }

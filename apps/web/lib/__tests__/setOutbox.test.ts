@@ -18,6 +18,7 @@ import {
   readOutbox,
   sendQueued,
   sendsInProgress,
+  SET_GONE_DELETE_MESSAGE,
   SET_GONE_MESSAGE,
   setOutboxOwner,
   subscribeOutbox,
@@ -383,7 +384,7 @@ describe('sendQueued (#2878)', () => {
 
     await sendQueued(writes, reports);
 
-    expect(readOutbox()).toEqual([expect.objectContaining({ id: queued.id, refused: SET_GONE_MESSAGE })]);
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: queued.id, refused: SET_GONE_DELETE_MESSAGE })]);
   });
 
   it('drops a deleted set the server refuses, since nothing was stored', async () => {
@@ -780,7 +781,7 @@ describe('a kept change whose set moved before it was sent (#3017)', () => {
 
     await sendQueued(writes, { refusal });
 
-    expect(readOutbox()).toEqual([expect.objectContaining({ id: 'key-m', refused: SET_GONE_MESSAGE })]);
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: 'key-m', refused: SET_GONE_DELETE_MESSAGE })]);
     // The API's answer stays with it, so the error reported says what the server said.
     expect((refusal.mock.calls[0]?.[0] as Error).cause).toBe(notFound);
   });
