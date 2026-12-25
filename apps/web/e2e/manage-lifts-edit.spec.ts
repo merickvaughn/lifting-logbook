@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, clickOnceHydrated } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -91,9 +91,11 @@ for (const { from, start, landed } of [
   test(`saving from ${from} says so on the page it goes back to, and not after a reload (#2416)`, async ({ page }) => {
     await page.goto(start);
     await page.locator('a[href*="/manage-lifts/edit/deadlift"]').click();
-    await page.getByRole('button', { name: 'Save Changes' }).click();
 
     const saved = page.getByRole('status').filter({ hasText: 'Saved Deadlift’s settings.' });
+    // A click before the edit page hydrates does nothing, since Save Changes saves from its
+    // onClick (#3040). Retrying is safe: it stops once the saved message shows.
+    await clickOnceHydrated(page.getByRole('button', { name: 'Save Changes' }), saved);
     await expect(saved).toBeVisible();
     await expect(saved).toBeFocused();
     await expect(page).toHaveURL(landed);
