@@ -25,6 +25,7 @@ import { buildDraftKey, buildModificationsDraftKey } from './workoutDraftStorage
 import { promptWeighInKey, readPromptWeighIn, writePromptWeighIn } from './WeighInMoveOffer';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { browserNavigation } from '@/lib/macrocycleUrl';
+import { localToday } from '@/lib/calendarDay';
 
 // jest.mock is hoisted above the imports, so `createLiftRecord`/`recordBodyWeight`
 // resolve to the jest.fn() mocks below.
@@ -1142,6 +1143,62 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
       expect([...server.weighIns]).toEqual([['2026-07-08', 181]]);
     });
+  });
+});
+
+// #2940: a missed workout opened today showed only its planned date, so a lifter doing it today
+// could log it under that day without noticing.
+// spec: requirement-272
+describe('WorkoutLogger — a missed workout offers today beside its planned date (#2940)', () => {
+  const today = localToday();
+
+  it('names the planned date and moves the workout to today in one action', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ date: '2025-01-06' })} />);
+
+    expect(screen.getByText(/Planned for Mon, Jan 6, 2025/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Move workout to today' }));
+
+    expect(screen.getByLabelText('Date')).toHaveValue(today);
+    expect(screen.getByLabelText('Date')).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Move workout to today' })).not.toBeInTheDocument();
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledWith('5-3-1', 1, 1, today, undefined));
+  });
+
+  it('keeps the planned date until the lifter chooses today, for catching up on a past session', () => {
+    render(<WorkoutLogger {...makeProps({ date: '2025-01-06' })} />);
+    expect(screen.getByLabelText('Date')).toHaveValue('2025-01-06');
+    expect(rescheduleWorkout).not.toHaveBeenCalled();
+  });
+
+  it('offers it on the body-weight prompt a bodyweight workout opens with', () => {
+    const chinUps = makeLift({
+      lift: 'Chin-up',
+      isBodyweightComponent: true,
+      workingSets: [{ setNum: 1, totalLoad: 245, reps: 5, amrap: false }],
+    });
+    render(<WorkoutLogger {...makeProps({ date: '2025-01-06', lifts: [chinUps], hasBodyweightComponent: true })} />);
+    expect(screen.getByLabelText('Body weight (lbs)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Move workout to today' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['an upcoming workout', { date: '2099-01-05' }],
+    ['a workout dated today', { date: today }],
+    ['a completed workout', { date: '2025-01-06', isReadOnly: true }],
+  ])('offers nothing on %s', (_name, overrides) => {
+    render(<WorkoutLogger {...makeProps(overrides)} />);
+    expect(screen.queryByText(/Planned for/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move workout to today' })).not.toBeInTheDocument();
+  });
+
+  it('offers nothing once a set is logged on the planned date', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, date: '2025-01-06' });
+    const lifts = [makeLift({ workingSets: [1, 2].map((setNum) => ({ setNum, totalLoad: 100, reps: 5, amrap: false })) })];
+    render(<WorkoutLogger {...makeProps({ date: '2025-01-06', lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Move workout to today' })).not.toBeInTheDocument());
   });
 });
 

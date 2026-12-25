@@ -485,6 +485,16 @@ delete. Nothing is moved while the workout's own date change hasn't
 been saved, and a weigh-in edited or deleted since the prompt saved it is offered as it now is, or
 not at all.
 
+### requirement-272
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [#2940][i-2940] (2026-12-25)
+
+A workout with nothing logged opens at its planned date, even when that date is past. When the date
+shown is before today, the logger's Date row and the body-weight prompt name it ("Planned for
+Mon, Jan 6, 2025") and offer to move the workout to today in one action; doing so moves it as any
+date change does (requirement-269). A workout dated today or later, a completed workout, and one
+with a set logged offer nothing.
+
 ### requirement-35
 
 **Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
@@ -2174,3 +2184,4 @@ rest of that proposal does.
 [i-2953]: https://github.com/merickvaughn/lifting-logbook/issues/2953
 [i-2971]: https://github.com/merickvaughn/lifting-logbook/issues/2971
 [i-3004]: https://github.com/merickvaughn/lifting-logbook/issues/3004
+[i-2940]: https://github.com/merickvaughn/lifting-logbook/issues/2940
