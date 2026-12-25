@@ -746,7 +746,9 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
       await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
 
-      expect((await screen.findByText('Moved your weigh-in of 181 lbs to 2026-07-09.')).closest('[aria-live]')).not.toBeNull();
+      // Said to a screen reader, and shown on the page.
+      const said = await screen.findAllByText('Moved your weigh-in of 181 lbs to 2026-07-09.');
+      expect(said.map((el) => el.closest('[aria-live]') !== null).sort()).toEqual([false, true]);
       expect(mockRecordBodyWeight).toHaveBeenLastCalledWith({ date: '2026-07-09', weight: 181, unit: 'lbs' });
       expect(deleteBodyWeight).toHaveBeenCalledWith('2026-07-08');
       expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
@@ -798,8 +800,8 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
 
       expect(
-        await screen.findByText('Moved your weigh-in of 181 lbs to 2026-07-09, but couldn’t remove it from 2026-07-08. Delete it in Past weigh-ins.'),
-      ).toBeInTheDocument();
+        await screen.findAllByText('Moved your weigh-in of 181 lbs to 2026-07-09, but couldn’t remove it from 2026-07-08. Delete it in Past weigh-ins.'),
+      ).toHaveLength(2);
       expect(logClientError).toHaveBeenCalledWith('deleteBodyWeight', expect.any(Error), { date: '2026-07-08' });
     });
 
@@ -816,10 +818,28 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       expect(note.closest('[aria-live]')).toBeNull();
     });
 
+    it('takes a weight saved for the new date as the answer, so Move can’t overwrite it', async () => {
+      const { user, page } = await weighInThenMove();
+      const field = screen.getByLabelText('Body weight (lbs)');
+      await user.type(field, '182');
+      await user.click(screen.getByRole('button', { name: 'Save body weight' }));
+      await screen.findByText('Saved your body weight, 182 lbs.');
+
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+
+      // Nor after a reload.
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+      await screen.findByLabelText('Date');
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+    });
+
     it('marks a moved weigh-in saved on the Body weight row', async () => {
       const { user } = await weighInThenMove();
       await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
-      await screen.findByText('Moved your weigh-in of 181 lbs to 2026-07-09.');
+      await screen.findAllByText('Moved your weigh-in of 181 lbs to 2026-07-09.');
       expect(screen.getByText('Saved')).toBeInTheDocument();
     });
 

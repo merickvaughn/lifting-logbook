@@ -475,7 +475,9 @@ When the date of a workout with nothing logged moves away from a day whose weigh
 from that workout's body-weight prompt, the page says the weigh-in is still on that day and offers to
 move it to the new date (saving it there and deleting the old day's) or keep it where it is. The
 offer is announced when it appears, is still made after the page is reloaded or reopened on that
-device until the lifter answers, and the lifter's choice is shown on the page.
+device until the lifter answers, and the lifter's choice is shown on the page. Saving a weight for the
+new date answers it: the old day's weigh-in stays, and the offer is withdrawn so it can't overwrite
+the weight just saved.
 
 ### requirement-35
 

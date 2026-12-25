@@ -211,9 +211,10 @@ export default function WorkoutLogger({
     const stored = readPromptWeighIn(promptWeighInKey(workout));
     if (stored) setGateWeighIn((current) => current ?? stored);
   }, []);
-  // The weigh-in the lifter chose to keep on its day, and the date they kept it off.
-  const [kept, setKept] = useState<{ from: string; to: string } | null>(null);
-  const keptOffDate = kept?.to ?? null;
+  // The date the lifter answered the offer for (Move, Keep, or a weight saved for that date), and
+  // what the page says about it there.
+  const [answered, setAnswered] = useState<{ to: string; note: string } | null>(null);
+  const keptOffDate = answered?.to ?? null;
   // Moves of that weigh-in, so the Body weight row opens again saying "Saved" after each.
   const [weighInMoves, setWeighInMoves] = useState(0);
   // An unlogged workout moved away from the day of the weigh-in saved on this visit (#3004).
@@ -223,6 +224,8 @@ export default function WorkoutLogger({
     gateWeighIn !== null &&
     gateWeighIn.date !== workoutDate.date &&
     keptOffDate !== workoutDate.date &&
+    // A day that has its own weigh-in already has its answer: moving would overwrite it.
+    !(workoutDate.date === date && dayWeighIn) &&
     /^\d{4}-\d{2}-\d{2}$/.test(workoutDate.date)
       ? gateWeighIn
       : null;
@@ -481,6 +484,7 @@ export default function WorkoutLogger({
         setGateWeighIn(moved);
         writePromptWeighIn(promptWeighInKey(workout), moved);
         setWeighInMoves((n) => n + 1);
+        setAnswered({ to: workoutDate.date, note: message });
         // On the prompt, the moved weigh-in is the workout's body weight, so the logger opens.
         setBodyWeight(convertWeight(moved.weight, moved.unit, 'lbs'));
         focus.announce(message);
@@ -488,7 +492,10 @@ export default function WorkoutLogger({
         refreshAfterWrite();
       }}
       onKept={() => {
-        setKept({ from: weighInLeftBehind.date, to: workoutDate.date });
+        setAnswered({
+          to: workoutDate.date,
+          note: `Your weigh-in stays on ${weighInLeftBehind.date}. Enter your body weight for ${workoutDate.date} above.`,
+        });
         writePromptWeighIn(promptWeighInKey(workout), null);
         focus.announce(`Kept your weigh-in on ${weighInLeftBehind.date}. Enter your body weight for ${workoutDate.date}.`);
         document.getElementById(needsBodyWeight ? 'bw-input' : 'workout-body-weight')?.focus();
@@ -830,15 +837,19 @@ export default function WorkoutLogger({
             // In lbs, as the added-load math runs (see handleBodyWeightSubmit).
             setBodyWeight(convertWeight(weight, savedUnit, 'lbs'));
             focus.announce(`Saved your body weight, ${weight} ${savedUnit}.`);
+            // A weight saved for this date answers the offer: the old day's weigh-in stays, and
+            // Move can no longer overwrite the one just saved (#3004).
+            if (weighInLeftBehind) writePromptWeighIn(promptWeighInKey(workout), null);
+            if (weighInLeftBehind || answered?.to === workoutDate.date) {
+              setAnswered({ to: workoutDate.date, note: '' });
+            }
             refreshAfterWrite();
           }}
         />
       )}
       {weighInOffer}
-      {!isReadOnly && kept?.to === workoutDate.date && !rowWeighIn && (
-        <p className={styles.weighInMoveText}>
-          Your weigh-in stays on {kept.from}. Enter your body weight for {kept.to} above.
-        </p>
+      {!isReadOnly && answered?.to === workoutDate.date && answered.note && (
+        <p className={styles.weighInMoveText}>{answered.note}</p>
       )}
 
       {/* Navigation dots: a group of lifts is one position (#1744). */}
