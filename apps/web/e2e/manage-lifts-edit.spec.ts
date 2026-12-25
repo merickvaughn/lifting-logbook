@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, clickOnceHydrated } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -90,8 +90,11 @@ for (const { from, start, landed } of [
 ]) {
   test(`saving from ${from} says so on the page it goes back to, and not after a reload (#2416)`, async ({ page }) => {
     await page.goto(start);
-    await page.locator('a[href*="/manage-lifts/edit/deadlift"]').click();
-    await page.getByRole('button', { name: 'Save Changes' }).click();
+    // The first click after the load: on a loaded runner it can land before hydration and be lost,
+    // leaving the link focused on the page it was meant to leave (#3040).
+    const save = page.getByRole('button', { name: 'Save Changes' });
+    await clickOnceHydrated(page.locator('a[href*="/manage-lifts/edit/deadlift"]'), save);
+    await save.click();
 
     const saved = page.getByRole('status').filter({ hasText: 'Saved Deadlift’s settings.' });
     await expect(saved).toBeVisible();

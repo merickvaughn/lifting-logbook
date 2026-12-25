@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from './fixtures';
+import { test, expect, clickOnceHydrated, type BrowserContext, type Page } from './fixtures';
 
 // The "How to" video link beside a lift (#2284, #2292): a plain link that opens in a new tab,
 // loads nothing from YouTube until it is tapped, and leaves the workout as it was.
@@ -141,11 +141,13 @@ test('a link set in Manage Lifts shows in the logger, on the lift’s page and i
 test('Change sets and clears a lift’s link from the workout, and keeps the sets typed', async ({ page }) => {
   const LINK = 'https://www.instagram.com/p/deadlift-form/';
   await page.goto('/macrocycle/1/workout/1');
-  await page.getByRole('button', { name: 'Go to Deadlift' }).click();
+  const heading = page.getByRole('heading', { level: 2, name: 'Deadlift' });
+  // The first click after the load can land before hydration and be lost, leaving the logger on
+  // Squat (#3042).
+  await clickOnceHydrated(page.getByRole('button', { name: 'Go to Deadlift' }), heading);
   const weight = page.getByRole('region', { name: 'Working sets' }).getByLabel('Weight in lbs').first();
   await weight.fill('275');
 
-  const heading = page.getByRole('heading', { level: 2, name: 'Deadlift' });
   const change = page.getByRole('link', { name: 'Change the how-to link for Deadlift' });
   const input = page.getByLabel('Your how-to video link (optional)');
   const save = page.getByRole('button', { name: 'Save Changes' });
@@ -202,8 +204,9 @@ test('Change clears a link stored under the lift’s other spelling, and keeps t
   const own = page.getByRole('link', { name: /^How to \(instagram\.com\): Deadlift, your video link/ });
   await expect(own).toHaveAttribute('href', link);
 
-  await page.getByRole('link', { name: 'Change the how-to link for Deadlift' }).click();
+  // The first click after the load can land before hydration and be lost (#3042).
   const input = page.getByLabel('Your how-to video link (optional)');
+  await clickOnceHydrated(page.getByRole('link', { name: 'Change the how-to link for Deadlift' }), input);
   await expect(input).toHaveValue(link);
   await expect(page.getByLabel('Progression', { exact: true })).toHaveValue('double');
   await input.fill('');
