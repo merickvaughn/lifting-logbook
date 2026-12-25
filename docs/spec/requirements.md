@@ -516,7 +516,9 @@ apart on a shared device, and sent only while that user is signed in. Finishing 
 not sent yet says so first, and offers no training-max reset for a lift with a set still not sent
 when the resets are offered; a send already going is waited for briefly first ([#2898][i-2898]). A
 set the server refuses on a resend shows as not saved, and is listed with the server's message
-until the lifter discards it.
+until the lifter discards it. Every signed-in page names each set waiting to send (its lift, set,
+what is sent and the workout's date), says for a while once the sets that waited are sent, and
+History says how many waiting sets it doesn't list yet ([#2891][i-2891]).
 
 ### requirement-39
 
@@ -2141,6 +2143,7 @@ rest of that proposal does.
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
+[i-2891]: https://github.com/merickvaughn/lifting-logbook/issues/2891
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
 [i-2975]: https://github.com/merickvaughn/lifting-logbook/issues/2975
 [i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927

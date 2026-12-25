@@ -5,6 +5,7 @@ import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyWeightNoteCandidate,
   BodyWeightResponse,
+  CreateLiftRecordRequest,
   ImportBatchSummary,
   MacrocycleSummaryResponse,
   PhaseStretchResponse,
@@ -19,6 +20,7 @@ import {
   undoImport,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { queueSet, setOutboxOwner } from '@/lib/setOutbox';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
 
@@ -90,6 +92,17 @@ const RECORD: EnrichedRecord = {
   isPR: false,
 };
 
+const WAITING_REQUEST: CreateLiftRecordRequest = {
+  program: '5-3-1',
+  macrocycleNum: 1,
+  workoutNum: 1,
+  date: '2026-06-01',
+  lift: 'Back Squat',
+  setNum: 1,
+  weight: 225,
+  reps: 5,
+};
+
 const TM_ENTRY: TrainingMaxHistoryEntryResponse = {
   id: 'tm-1',
   lift: 'Back Squat',
@@ -123,6 +136,31 @@ describe('HistoryTabs — unit conversion', () => {
 
     await user.click(screen.getByRole('tab', { name: 'TM Timeline' }));
     expect(screen.getByText('142.88 kg')).toBeInTheDocument();
+  });
+});
+
+// spec: requirement-251
+describe('HistoryTabs — sets waiting on this device (#2891)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setOutboxOwner('user-a');
+  });
+
+  it('says how many waiting sets it doesn’t list yet, and where they’re named', () => {
+    queueSet({ id: 'key-1', program: '5-3-1', request: { ...WAITING_REQUEST, setNum: 2 } });
+    queueSet({ id: 'key-2', program: '5-3-1', request: { ...WAITING_REQUEST, setNum: 3 } });
+
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    expect(
+      screen.getByText('2 sets waiting to send aren’t listed here yet. The notice at the top of the page names them.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says nothing with no set waiting', () => {
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
   });
 });
 

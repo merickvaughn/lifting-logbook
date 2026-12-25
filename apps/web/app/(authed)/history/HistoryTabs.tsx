@@ -31,6 +31,7 @@ import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import { complexTag } from '@/lib/complexTag';
 import { groupPartners, setStructureTags } from '@/lib/setStructureTags';
 import { rovingKeyDown } from '@/lib/rovingKeys';
+import { useOutbox, waitingSets } from '@/lib/setOutbox';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
 import MeasurementsTab from './MeasurementsTab';
@@ -255,6 +256,7 @@ export default function HistoryTabs({
       </div>
 
       <div role="tabpanel">
+        {tab === 'history' && <WaitingSetsNote />}
         {tab === 'history' && (
           <LiftHistoryTab
             records={records}
@@ -290,6 +292,22 @@ export default function HistoryTabs({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * History lists the sets the server has, so a set waiting on this device isn't in it (#2891): says
+ * how many aren't listed, and where they're named, rather than leave the lifter to think them lost.
+ */
+function WaitingSetsNote() {
+  const waiting = waitingSets(useOutbox()).length;
+  if (waiting === 0) return null;
+  return (
+    <p className={styles.waitingNote}>
+      {waiting === 1
+        ? '1 set waiting to send isn’t listed here yet. The notice at the top of the page names it.'
+        : `${waiting} sets waiting to send aren’t listed here yet. The notice at the top of the page names them.`}
+    </p>
   );
 }
 

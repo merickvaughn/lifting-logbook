@@ -186,6 +186,15 @@
   margin-top: 1rem;
 }
 
+/* Sets waiting on this device, not in the list yet (#2891). */
+.waitingNote {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-status-overran);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+}
+
 /* Lift History's empty search: the message, then its Clear button (#2281). */
 .noMatches .empty {
   margin-bottom: 0.5rem;

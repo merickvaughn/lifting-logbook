@@ -25,6 +25,8 @@ import type {
   UpdateLiftRecordRequest,
 } from '@lifting-logbook/types';
 import type { LoggedSet } from '@lifting-logbook/view-models';
+import { formatDay } from './formatSchedule';
+import { liftListing, NO_CUSTOM_LIFTS } from './liftNames';
 import { movedMacrocycleNum } from './macrocycleUrl';
 import { withTimeout } from './with-timeout';
 
@@ -436,6 +438,27 @@ export function queuedLoggedSet(queued: QueuedSet): LoggedSet {
     ...(r.stages !== undefined && { stages: r.stages }),
     ...(r.setGroup !== undefined && { setGroup: r.setGroup }),
   };
+}
+
+/**
+ * The queue's entries a lifter waits on (#2891): a Log, an edit or a delete of a stored set not
+ * sent yet and not refused. A set deleted while its Log waited is left out: nothing of it is sent.
+ */
+export function waitingSets(list: readonly QueuedSet[]): QueuedSet[] {
+  return list.filter((q) => q.refused === undefined && !(q.deleted && !q.stored));
+}
+
+/**
+ * A waiting entry in a line (#2891): the lift and set, what is sent (the set as logged or as
+ * changed, or its delete) and the workout's date, which tells two workouts' sets apart.
+ */
+export function describeWaiting(q: QueuedSet): string {
+  const r = edited(q.request, q.edit);
+  // A catalog lift stored under its id reads by its name; a custom lift's id has no name here.
+  const set = `${liftListing([r.lift], NO_CUSTOM_LIFTS)(r.lift)} set ${r.setNum}`;
+  const what = q.deleted ? 'delete' : q.stored ? `change to ${r.weight} × ${r.reps}` : `${r.weight} × ${r.reps}`;
+  const workout = r.date ? `workout of ${formatDay(r.date)}` : `workout ${r.workoutNum}`;
+  return `${set}: ${what}, ${workout}`;
 }
 
 /** The sentence the waiting notice and Finish workout share about where waiting sets are. */

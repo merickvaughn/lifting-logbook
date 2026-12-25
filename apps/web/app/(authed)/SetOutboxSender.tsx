@@ -1,17 +1,19 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import {
   announceOutboxOwner,
+  describeWaiting,
   discardQueued,
   keptOnDevice,
   sendQueued,
   setOutboxOwner,
   useOutbox,
+  waitingSets,
   type OutboxReports,
   type OutboxWrites,
   type QueuedSet,
@@ -20,6 +22,9 @@ import styles from './SetOutboxSender.module.css';
 
 /** How often a queue with sets to send is tried again while the page is open. */
 export const RESEND_INTERVAL_MS = 30_000;
+
+/** How long the notice says the sets that waited are sent (#2891). */
+export const SENT_NOTICE_MS = 8_000;
 
 const writes: OutboxWrites = {
   create: (q) => createLiftRecord(q.program, q.request, q.macrocycleId, q.id),
@@ -76,7 +81,27 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
   const queue = useOutbox();
   // A set deleted while it waits is still sent (its delete is), but isn't one the lifter waits on.
   const pending = queue.filter((q) => q.refused === undefined).length;
-  const waiting = queue.filter((q) => q.refused === undefined && !q.deleted).length;
+  const waitingList = waitingSets(queue);
+  const waiting = waitingList.length;
+  const refused = queue.filter((q) => q.refused !== undefined);
+
+  // Once the sets that waited are sent, the notice says so for a while (#2891): it would otherwise
+  // just vanish, leaving the lifter to wonder whether they were sent or lost.
+  const [sent, setSent] = useState(false);
+  const waited = useRef(false);
+  useEffect(() => {
+    if (waiting > 0) {
+      waited.current = true;
+      setSent(false);
+      return;
+    }
+    if (!waited.current) return;
+    waited.current = false;
+    if (refused.length > 0) return;
+    setSent(true);
+    const id = window.setTimeout(() => setSent(false), SENT_NOTICE_MS);
+    return () => window.clearTimeout(id);
+  }, [waiting, refused.length]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -98,14 +123,26 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
     return () => window.clearInterval(id);
   }, [pending]);
 
-  const refused = queue.filter((q) => q.refused !== undefined);
   return (
     <>
       {/* Only while sets wait: an empty status region on every page would be a second one for each
-          page's own announcements. */}
+          page's own announcements. The list, outside the status, is read when the lifter reaches
+          it, not each time the queue changes. */}
       {waiting > 0 && (
+        <div className={styles.waiting}>
+          <p className={styles.waitingCount} role="status">
+            {`${waiting === 1 ? '1 set' : `${waiting} sets`} waiting to send. ${keptOnDevice(waiting)}`}
+          </p>
+          <ul className={styles.waitingList} aria-label="Sets waiting to send">
+            {waitingList.map((q) => (
+              <li key={q.id}>{describeWaiting(q)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {sent && (
         <p className={styles.waiting} role="status">
-          {`${waiting === 1 ? '1 set' : `${waiting} sets`} waiting to send. ${keptOnDevice(waiting)}`}
+          Sets that waited are sent.
         </p>
       )}
       {refused.length > 0 && (
