@@ -138,7 +138,7 @@ describe('ProgramEditor — back-off percentage', () => {
     const field = screen.getByLabelText(BACK_OFF('Bench Press', 1));
     expect(field).toHaveAttribute('title', expect.stringContaining('heavier'));
     // The tooltip doesn't show on a phone, so the row says it climbs in words too.
-    expect(field).toHaveAccessibleDescription(/^Sets climb How much lighter each set is than the one before/);
+    expect(field).toHaveAccessibleDescription(/^Sets climb: each set heavier How much lighter each set is than the one before/);
   });
 
   // The slot-id counter differs between the server's render and the browser's, so note ids built
@@ -159,7 +159,7 @@ describe('ProgramEditor — back-off percentage', () => {
     render(editor, { container, hydrate: true });
     expect(errSpy).not.toHaveBeenCalled();
     errSpy.mockRestore();
-    expect(screen.getByLabelText(BACK_OFF('Bench Press', 1))).toHaveAccessibleDescription(/^Sets climb How much lighter each set is than the one before/);
+    expect(screen.getByLabelText(BACK_OFF('Bench Press', 1))).toHaveAccessibleDescription(/^Sets climb: each set heavier How much lighter each set is than the one before/);
   });
 
   it('explains the field in words tied to it, as its tooltip does not show on a phone (#2909)', () => {

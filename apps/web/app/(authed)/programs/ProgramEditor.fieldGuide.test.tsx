@@ -39,7 +39,11 @@ async function renderWithTwoLifts() {
 // Activation and group letters sat below all the day's lifts, far from the controls.
 describe('ProgramEditor — field guide', () => {
   it.each([
-    ['Week 1 warmup percents', /^The warm-up sets before the working sets/],
+    ['Week 1 sets', /^How many working sets that week, and the reps each set aims for\.$/],
+    ['Week 1 reps', /^How many working sets that week, and the reps each set aims for\.$/],
+    ['Week 1 AMRAP', /on the heaviest working set: keep going past the target\./],
+    ['Week 1 increment', /^How much the lift's training max goes up when it earns a raise/],
+    ['Week 1 warmup percents', /^The warm-up sets before the working sets.*0\.4,0\.5,0\.6 is 40×5, 50×4, 60×3\./],
     ['Week 1 load percent', /^How heavy the top working set is, as a percent of the lift's training max/],
     ['Week 2 holds max', /^When ticked, sets logged that week don't change the lift's training max/],
     ['Week 3 last set', /^Whether the week's last working set goes on past its target/],
@@ -47,6 +51,19 @@ describe('ProgramEditor — field guide', () => {
   ])('ties %s to its meaning', async (field, meaning) => {
     await renderWithTwoLifts();
     expect(screen.getByLabelText(`Back Squat #1 Day 1 ${field}`)).toHaveAccessibleDescription(meaning);
+  });
+
+  it("ties a last set plan's stage fields to the Last set entry, which explains them", async () => {
+    const user = await renderWithTwoLifts();
+    const field = 'Back Squat #1 Day 1 Week 1';
+    await user.selectOptions(screen.getByLabelText(`${field} last set`), 'drop');
+    for (const name of ['stages', 'stage reps', 'drop percent', 'stage rule']) {
+      expect(screen.getByLabelText(`${field} ${name}`)).toHaveAccessibleDescription(/Stages is how many follow the set/);
+    }
+    await user.selectOptions(screen.getByLabelText(`${field} last set`), 'rest_pause');
+    expect(screen.getByLabelText(`${field} stage rest seconds`)).toHaveAccessibleDescription(
+      /Stage rest, the seconds before each stage/,
+    );
   });
 
   it('ties the Activation and Group controls to their meanings', async () => {

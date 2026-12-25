@@ -194,8 +194,9 @@ value the app would refuse ([rule-83](rules.md#rule-83)) can't be saved, and the
 
 **Status:** accepted · **Authority:** owner decision, [#2909][i-2909] (2026-12-25)
 
-The program editor says what each of a row's less familiar fields means (Group, Activation, Warmup %,
-Load %, Back-off % and Holds Max for each week, and Last set) next to that row, in words a phone
+The program editor says what each of a row's less familiar fields means (Group, Activation, and for each week
+Sets and Reps, AMRAP, Increment, Warmup %, Load %, Back-off %, Holds Max, Last set and its stage
+fields) next to that row, in words a phone
 shows, and each field is tied to its meaning so a screen reader reads it with the field.
 
 ### requirement-17

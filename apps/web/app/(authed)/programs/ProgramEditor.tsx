@@ -242,12 +242,38 @@ const FIELD_GUIDE = [
     ),
   },
   {
+    key: 'sets-reps',
+    term: 'Sets and Reps',
+    meaning: <>How many working sets that week, and the reps each set aims for.</>,
+  },
+  {
+    key: 'amrap',
+    term: 'AMRAP',
+    meaning: (
+      <>
+        <Link href="/glossary#amrap">As many reps as possible</Link> on the heaviest working set: keep going
+        past the target. Meeting the target can raise the training max.
+      </>
+    ),
+  },
+  {
+    key: 'increment',
+    term: 'Increment',
+    meaning: (
+      <>
+        How much the lift&apos;s training max goes up when it earns a raise, in your weight unit. Planned
+        weights round to it too.
+      </>
+    ),
+  },
+  {
     key: 'warmup',
     term: 'Warmup %',
     meaning: (
       <>
         The warm-up sets before the working sets: Light, Medium or Heavy, or your own as percent × reps,
-        such as 40x5, 50x4, 60x3. Blank is no warm-up.
+        such as 40x5, 50x4, 60x3. Numbers below 1 are fractions with 5, 4, 3… reps, so 0.4,0.5,0.6 is 40×5,
+        50×4, 60×3. Blank is no warm-up.
       </>
     ),
   },
@@ -288,7 +314,10 @@ const FIELD_GUIDE = [
     meaning: (
       <>
         Whether the week&apos;s last working set goes on past its target: Drop adds lighter stages,
-        Rest-pause adds stages after a short rest. None ends it as planned.
+        Rest-pause adds stages after a short rest. None ends it as planned. Stages is how many follow the
+        set; Stage reps, each stage&apos;s target (blank is as many as possible); Drop %, how
+        much lighter each stage is; Stage rest, the seconds before each stage; Stage rule, whether the first
+        stage alone or every stage must reach its reps for the training max to go up.
       </>
     ),
   },
@@ -1459,6 +1488,7 @@ export default function ProgramEditor({
                                     max={20}
                                     value={p.sets}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} sets`}
+                                    aria-describedby={guideId('sets-reps')}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'sets', v)}
                                   />
                                 </td>
@@ -1469,6 +1499,7 @@ export default function ProgramEditor({
                                     max={20}
                                     value={p.reps}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} reps`}
+                                    aria-describedby={guideId('sets-reps')}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'reps', v)}
                                   />
                                 </td>
@@ -1477,6 +1508,7 @@ export default function ProgramEditor({
                                     type="checkbox"
                                     checked={p.amrap}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} AMRAP`}
+                                    aria-describedby={guideId('amrap')}
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'amrap', e.target.checked)}
                                   />
                                 </td>
@@ -1487,6 +1519,7 @@ export default function ProgramEditor({
                                     step={2.5}
                                     value={p.increment}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} increment`}
+                                    aria-describedby={guideId('increment')}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'increment', v)}
                                   />
                                 </td>
@@ -1532,7 +1565,7 @@ export default function ProgramEditor({
                                   {/* The tooltip doesn't show on a phone, so a climbing row says so in words. */}
                                   {p.ascending === true && (
                                     <span id={`${backOffId}-climb`} className={styles.fieldNote}>
-                                      Sets climb
+                                      Sets climb: each set heavier
                                     </span>
                                   )}
                                   {backOff !== null && (
@@ -1584,6 +1617,7 @@ export default function ProgramEditor({
                                           value={plan.stages}
                                           title="How many stages follow the set's first"
                                           aria-label={`${field} stages`}
+                                          aria-describedby={guideId('last-set')}
                                           onCommit={(v) => editPlan({ stages: v })}
                                         />
                                       </label>
@@ -1596,6 +1630,7 @@ export default function ProgramEditor({
                                           placeholder="AMRAP"
                                           title="The reps each stage aims for. Blank is as many as possible."
                                           aria-label={`${field} stage reps`}
+                                          aria-describedby={guideId('last-set')}
                                           onCommit={(v) => editPlan({ reps: v })}
                                         />
                                       </label>
@@ -1611,6 +1646,7 @@ export default function ProgramEditor({
                                             value={plan.dropPct}
                                             title="How much lighter each stage is than the one before"
                                             aria-label={`${field} drop percent`}
+                                            aria-describedby={guideId('last-set')}
                                             onCommit={(v) => editPlan({ dropPct: v })}
                                           />
                                         </label>
@@ -1625,6 +1661,7 @@ export default function ProgramEditor({
                                             placeholder={String(SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS)}
                                             title="Seconds of rest before each stage"
                                             aria-label={`${field} stage rest seconds`}
+                                            aria-describedby={guideId('last-set')}
                                             onCommit={(v) => editPlan({ restSeconds: v })}
                                           />
                                         </label>
@@ -1635,6 +1672,7 @@ export default function ProgramEditor({
                                           value={plan.rule === 'all' ? 'all' : 'first'}
                                           title="What a set must do for the lift's max to go up"
                                           aria-label={`${field} stage rule`}
+                                          aria-describedby={guideId('last-set')}
                                           onChange={(e) => editPlan({ rule: e.target.value })}
                                         >
                                           <option value="first">First stage</option>
