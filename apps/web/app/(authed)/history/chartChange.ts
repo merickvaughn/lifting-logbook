@@ -44,10 +44,20 @@ export function changeLine(series: readonly ChangeSeries[], unit: string): strin
   if (!lines.some((l) => l.count > 1)) return undefined;
   const firstDates = new Set(lines.map((l) => l.first.date));
   const shared = firstDates.size === 1 ? lines[0]?.first.date : undefined;
+  // How long the change took, so charts over different periods aren't compared as equals.
+  const end = lines.map((l) => l.last.date).sort().at(-1);
+  const over = shared && end ? `over ${periodText(shared, end)}, ` : '';
   const parts = lines.map((l) => {
     const what = l.count > 1 ? changeText(l.first.value, l.last.value, unit) : 'one reading';
     const since = shared || l.count === 1 ? '' : ` since ${l.first.date}`;
     return `${l.name ? `${l.name} ` : ''}${what}${since}`;
   });
-  return shared ? `Change since ${shared}: ${parts.join(', ')}` : `Change: ${parts.join(', ')}`;
+  return shared ? `Change ${over}since ${shared}: ${parts.join(', ')}` : `Change: ${parts.join(', ')}`;
+}
+
+/** "5 days", "6 weeks", "3 months": the time between two dates, in the unit a lifter counts in. */
+export function periodText(from: string, to: string): string {
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+  const [n, unit] = days < 14 ? [days, 'day'] : days < 63 ? [Math.round(days / 7), 'week'] : [Math.round(days / 30.44), 'month'];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
 }

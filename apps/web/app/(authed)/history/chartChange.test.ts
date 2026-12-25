@@ -1,4 +1,4 @@
-import { changeLine, changeText } from './chartChange';
+import { changeLine, changeText, periodText } from './chartChange';
 
 const MINUS = '\u{2212}';
 
@@ -32,9 +32,16 @@ describe('changeText (#2996)', () => {
 describe('changeLine (#2996)', () => {
   const p = (date: string, value: number) => ({ date, value });
 
+  it('says how long each chart took, in days, weeks or months', () => {
+    expect(periodText('2026-11-01', '2026-11-02')).toBe('1 day');
+    expect(periodText('2026-11-20', '2026-11-30')).toBe('10 days');
+    expect(periodText('2026-11-01', '2026-12-13')).toBe('6 weeks');
+    expect(periodText('2026-09-01', '2026-12-01')).toBe('3 months');
+  });
+
   it('names the shared first date once', () => {
     expect(changeLine([{ points: [p('2026-11-01', 41.5), p('2026-11-15', 41), p('2026-12-01', 40.5)] }], 'in')).toBe(
-      `Change since 2026-11-01: ${MINUS}1 in (${MINUS}2.4%)`,
+      `Change over 4 weeks, since 2026-11-01: ${MINUS}1 in (${MINUS}2.4%)`,
     );
   });
 
@@ -47,7 +54,7 @@ describe('changeLine (#2996)', () => {
         ],
         'in',
       ),
-    ).toBe('Change since 2026-11-01: Left +0.6 in (+4.1%), Right +0.3 in (+2.1%)');
+    ).toBe('Change over 4 weeks, since 2026-11-01: Left +0.6 in (+4.1%), Right +0.3 in (+2.1%)');
     expect(
       changeLine(
         [

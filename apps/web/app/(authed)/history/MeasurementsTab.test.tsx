@@ -1102,9 +1102,9 @@ describe('The measurement chart states its change (#2996)', () => {
       m('2026-12-01', 'skinfold_triceps', 12.5, 'none', 'mm'),
     ]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
-    expect(change()).toHaveTextContent(`Change since 2026-11-01: ${MINUS}1 in (${MINUS}2.4%)`);
+    expect(change()).toHaveTextContent(`Change over 4 weeks, since 2026-11-01: ${MINUS}1 in (${MINUS}2.4%)`);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Triceps skinfold');
-    expect(change()).toHaveTextContent(`Change since 2026-11-01: ${MINUS}1.5 mm (${MINUS}10.7%)`);
+    expect(change()).toHaveTextContent(`Change over 4 weeks, since 2026-11-01: ${MINUS}1.5 mm (${MINUS}10.7%)`);
   });
 
   it('names each side, each from its own first date when the sides start apart', async () => {
