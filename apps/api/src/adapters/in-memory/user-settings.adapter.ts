@@ -107,10 +107,11 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
     this.equipment = equipment && [...equipment];
   }
 
-  private physique: StoredPhysique = { age: null, ageSetOn: null, settings: null };
+  private physique: StoredPhysique = { age: null, ageSetOn: null, settings: null, maintenanceRange: null };
 
   async getPhysique(): Promise<StoredPhysique> {
-    return { ...this.physique };
+    const { maintenanceRange } = this.physique;
+    return { ...this.physique, maintenanceRange: maintenanceRange && { ...maintenanceRange } };
   }
 
   async getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }> {
@@ -125,6 +126,9 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
     }
     if (patch.settings !== undefined) {
       this.physique.settings = patch.settings === null ? null : JSON.parse(JSON.stringify(patch.settings));
+    }
+    if (patch.maintenanceRange !== undefined) {
+      this.physique.maintenanceRange = patch.maintenanceRange && { ...patch.maintenanceRange };
     }
     return this.getPhysique();
   }

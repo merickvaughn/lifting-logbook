@@ -219,6 +219,50 @@ test('a Physique setting changes the findings, and the settings page passes axe'
   await expect(findings(page).getByRole('heading', { name: /^\d+\. Calf, left/ })).toBeVisible();
 });
 
+// spec: requirement-245, quality-13
+test('the maintenance range saves, stays across a reload, clears, and the form passes axe with it (#2874)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/settings/physique');
+  const range = page.getByRole('group', { name: 'Maintenance range' });
+  await range.getByRole('spinbutton', { name: /^Bottom, / }).fill('160');
+  await range.getByRole('spinbutton', { name: /^Top, / }).fill('175');
+  await page.getByRole('button', { name: 'Save Physique settings' }).click();
+  await expect(page.getByText('Saved your Physique settings.')).toBeVisible();
+
+  await page.reload();
+  await expect(range.getByRole('spinbutton', { name: /^Bottom, / })).toHaveValue('160');
+  await expect(range.getByRole('spinbutton', { name: /^Top, / })).toHaveValue('175');
+  await axe(page);
+  await range.screenshot({ path: test.info().outputPath('maintenance-range.png') });
+
+  // A refusal points at the edge it is about.
+  await range.getByRole('spinbutton', { name: /^Bottom, / }).fill('180');
+  await page.getByRole('button', { name: 'Save Physique settings' }).click();
+  // Scoped to the form: Next's route announcer is an alert too.
+  await expect(page.getByRole('form', { name: 'Physique settings' }).getByRole('alert')).toHaveText('The bottom must be below the top.');
+  await expect(range.getByRole('spinbutton', { name: /^Bottom, / })).toHaveAttribute('aria-invalid', 'true');
+  await axe(page);
+
+  await range.getByRole('spinbutton', { name: /^Bottom, / }).fill('');
+  await range.getByRole('spinbutton', { name: /^Top, / }).fill('');
+  await page.getByRole('button', { name: 'Save Physique settings' }).click();
+  await expect(page.getByText('Saved your Physique settings.')).toBeVisible();
+  await page.reload();
+  await expect(range.getByRole('spinbutton', { name: /^Bottom, / })).toHaveValue('');
+});
+
+test('on a 320 px wide phone, the maintenance range fits without scrolling sideways (#2874)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/settings/physique');
+  const range = page.getByRole('group', { name: 'Maintenance range' });
+  await range.getByRole('spinbutton', { name: /^Bottom, / }).fill('160');
+  await range.getByRole('spinbutton', { name: /^Top, / }).fill('175');
+  await range.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await range.screenshot({ path: test.info().outputPath('maintenance-range-phone.png') });
+});
+
 test('a frame area measured differently from the formula says so in its setting and its finding (#2438)', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/settings/physique');

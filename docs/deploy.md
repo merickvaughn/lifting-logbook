@@ -1442,6 +1442,28 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261224120000_scheduled_workout_first_due_date'"
 ```
 
+#### The maintenance range migration (#2874)
+
+`20261224160000_maintenance_range` adds three nullable columns to `user_settings`:
+`maintenanceRangeBottom`, `maintenanceRangeTop` and `maintenanceRangeUnit`, with CHECKs holding
+all three set or all null, the unit `lbs` or `kg`, and the bottom below the top. The old API
+revision never reads or writes them, so it keeps working while the new one starts. It locks
+`user_settings` briefly, waiting up to 40 seconds, and runs in one transaction, so a failure
+changes nothing: mark it rolled back as above, naming this migration, and re-run the failed deploy
+jobs.
+
+To reverse it after it succeeded, deploy an API revision from before #2874 first, since the
+current one reads the new columns, then run `down.sql` as the migrator and delete the migration's
+row from `_prisma_migrations` in one transaction. `down.sql` drops every lifter's maintenance
+range; back them up first if they matter. From the `infra/terraform` directory the migrator block
+runs in:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f ../../apps/api/prisma/migrations/20261224160000_maintenance_range/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261224160000_maintenance_range'"
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

@@ -7,7 +7,7 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { DEFAULT_PHYSIQUE_SETTINGS } from '@lifting-logbook/core';
-import type { PhysiqueResponse } from '@lifting-logbook/types';
+import type { PhysiqueResponse, PhysiqueSettingsResponse } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
 import { deleteUserRows } from '../testing/db-cleanup';
 import { measurementClient } from '../testing/measurement-client';
@@ -87,7 +87,7 @@ describeOrSkip('physique explorer (full app, lifting_app role, #2275)', () => {
 
     // The other lifter: no age, the defaults, and no finding or figure from the owner's data.
     const theirs = await lifter(OTHER).send('GET', '/users/me/settings/physique');
-    expect(theirs.json()).toEqual({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS });
+    expect(theirs.json()).toEqual({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null });
     const other = await physique(OTHER);
     expect(other.settings).toEqual(DEFAULT_PHYSIQUE_SETTINGS);
     for (const check of Object.values(other.checks)) expect(check.findings).toEqual([]);
@@ -121,6 +121,67 @@ describeOrSkip('physique explorer (full app, lifting_app role, #2275)', () => {
       });
     expect(await read(SEEDED)).toEqual([{ age: 41, physiqueSettings: SEEDED_SETTINGS }]);
     expect(await read(OTHER)).toEqual([]);
+  });
+
+  describe('maintenance range (#2874)', () => {
+    const RANGER = `${PREFIX}range`;
+    const RANGE_OTHER = `${PREFIX}range-other`;
+    const rangeOf = async (user: string) =>
+      ((await lifter(user).send('GET', '/users/me/settings/physique')).json() as PhysiqueSettingsResponse).maintenanceRange;
+
+    it('stores the range as entered on user_settings, in lb and in kg, and clears all three columns', async () => {
+      const a = lifter(RANGER);
+      expect((await a.send('PATCH', '/users/me/settings/physique', { maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } })).statusCode).toBe(
+        200,
+      );
+      expect(await owner.userSettings.findUnique({ where: { userId: RANGER } })).toMatchObject({
+        maintenanceRangeBottom: 160,
+        maintenanceRangeTop: 175,
+        maintenanceRangeUnit: 'lbs',
+      });
+      await a.send('PATCH', '/users/me/settings/physique', { maintenanceRange: { bottom: 72.575, top: 79.38, unit: 'kg' } });
+      expect(await rangeOf(RANGER)).toEqual({ bottom: 72.575, top: 79.38, unit: 'kg' });
+      await a.send('PATCH', '/users/me/settings/physique', { maintenanceRange: null });
+      expect(await owner.userSettings.findUnique({ where: { userId: RANGER } })).toMatchObject({
+        maintenanceRangeBottom: null,
+        maintenanceRangeTop: null,
+        maintenanceRangeUnit: null,
+      });
+      expect(await rangeOf(RANGER)).toBeNull();
+    });
+
+    it("keeps a lifter's range from another lifter, who neither reads nor changes it", async () => {
+      await lifter(RANGER).send('PATCH', '/users/me/settings/physique', { maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } });
+      expect(await rangeOf(RANGE_OTHER)).toBeNull();
+      await lifter(RANGE_OTHER).send('PATCH', '/users/me/settings/physique', { maintenanceRange: null });
+      expect(await rangeOf(RANGER)).toEqual({ bottom: 160, top: 175, unit: 'lbs' });
+
+      // lifting_app itself, under the other lifter's id, reads no row.
+      const read = (userId: string) =>
+        appDb.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
+          return tx.$queryRaw<{ maintenanceRangeTop: number | null }[]>`
+            SELECT "maintenanceRangeTop" FROM "user_settings" WHERE "userId" = ${RANGER}`;
+        });
+      expect(await read(RANGER)).toEqual([{ maintenanceRangeTop: 175 }]);
+      expect(await read(RANGE_OTHER)).toEqual([]);
+    });
+
+    it('holds the CHECKs: all three columns or none, a weight unit, and the bottom below the top', async () => {
+      const update = (data: object) => owner.userSettings.update({ where: { userId: SEEDED }, data });
+      await expect(update({ maintenanceRangeBottom: 160 })).rejects.toThrow(/user_settings_maintenanceRange_set_check/);
+      await expect(update({ maintenanceRangeBottom: 160, maintenanceRangeTop: 175 })).rejects.toThrow(
+        /user_settings_maintenanceRange_set_check/,
+      );
+      await expect(update({ maintenanceRangeBottom: 160, maintenanceRangeTop: 175, maintenanceRangeUnit: 'st' })).rejects.toThrow(
+        /user_settings_maintenanceRangeUnit_check/,
+      );
+      await expect(update({ maintenanceRangeBottom: 175, maintenanceRangeTop: 160, maintenanceRangeUnit: 'lbs' })).rejects.toThrow(
+        /user_settings_maintenanceRange_order_check/,
+      );
+      await expect(update({ maintenanceRangeBottom: 160, maintenanceRangeTop: 175, maintenanceRangeUnit: 'lbs' })).resolves.toBeTruthy();
+      await update({ maintenanceRangeBottom: null, maintenanceRangeTop: null, maintenanceRangeUnit: null });
+    });
   });
 
   it('holds the CHECKs: an age out of range, or without the day it was set, is refused', async () => {

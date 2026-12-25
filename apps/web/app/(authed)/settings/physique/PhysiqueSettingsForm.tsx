@@ -1,21 +1,32 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_PHYSIQUE_SETTINGS,
+  displayWeight,
+  findMaintenanceRangeProblem,
   FRAME_MEASUREMENT_NOTES,
   getMeasurementKind,
+  maintenanceRangeLimits,
   PHYSIQUE_RATIOS,
   POPULAR_RATIO_CONVENTIONS,
 } from '@lifting-logbook/core';
-import { AGE_LIMITS, PHYSIQUE_FRAME_AREAS, PHYSIQUE_RATIO_IDS, PHYSIQUE_SETTINGS_LIMITS } from '@lifting-logbook/types/values';
+import {
+  AGE_LIMITS,
+  PHYSIQUE_FRAME_AREAS,
+  PHYSIQUE_RATIO_IDS,
+  PHYSIQUE_SETTINGS_LIMITS,
+  WEIGHT_UNIT_OPTIONS,
+} from '@lifting-logbook/types/values';
 import type {
+  MaintenanceRange,
   PhysiqueRatioBand,
   PhysiqueRatioId,
   PhysiqueSettings,
   PhysiqueSettingsResponse,
   UpdatePhysiqueSettingsRequest,
+  WeightUnit,
 } from '@lifting-logbook/types';
 import buttons from '@/components/button.module.css';
 import { localToday } from '@/lib/calendarDay';
@@ -26,6 +37,9 @@ import styles from './physiqueSettings.module.css';
 /** The form's fields: each number as typed, so a half-typed value never reads as another. */
 interface Fields {
   age: string;
+  rangeBottom: string;
+  rangeTop: string;
+  rangeUnit: WeightUnit;
   leftRightOn: boolean;
   leftRightPercent: string;
   frameOn: boolean;
@@ -39,7 +53,7 @@ interface Fields {
 }
 
 /** The fields typed as text. */
-type TextKey = 'age' | 'leftRightPercent' | 'framePercent' | 'changePercent' | 'changeMonths';
+type TextKey = 'age' | 'rangeBottom' | 'rangeTop' | 'leftRightPercent' | 'framePercent' | 'changePercent' | 'changeMonths';
 
 /** An input a problem can name: a text field, or one end of a ratio band. */
 type InputKey = TextKey | `${PhysiqueRatioId}.${'min' | 'max'}`;
@@ -47,10 +61,14 @@ type InputKey = TextKey | `${PhysiqueRatioId}.${'min' | 'max'}`;
 const text = (n: number | undefined) => (n === undefined ? '' : String(n));
 const DEFAULTS = DEFAULT_PHYSIQUE_SETTINGS;
 
-function fieldsOf({ age, settings }: PhysiqueSettingsResponse): Fields {
+/** `unit` is the lifter's preferred weight unit, which a range not yet set starts in. */
+function fieldsOf({ age, settings, maintenanceRange }: PhysiqueSettingsResponse, unit: WeightUnit): Fields {
   const bandText = (id: PhysiqueRatioId) => ({ min: text(settings.ratio.bands[id]?.min), max: text(settings.ratio.bands[id]?.max) });
   return {
     age: text(age ?? undefined),
+    rangeBottom: text(maintenanceRange?.bottom),
+    rangeTop: text(maintenanceRange?.top),
+    rangeUnit: maintenanceRange?.unit ?? unit,
     leftRightOn: settings.leftRight.enabled,
     leftRightPercent: text(settings.leftRight.thresholdPercent),
     frameOn: settings.frame.enabled,
@@ -123,6 +141,29 @@ function settingsOf(f: Fields): PhysiqueSettings {
   };
 }
 
+/**
+ * The maintenance range to send (#2874): null with both edges empty, which clears it. Throws a
+ * `FieldProblem` for one edge alone, or for a range core's rule refuses (the API applies the same).
+ */
+function rangeOf(f: Fields): MaintenanceRange | null {
+  const bottom = f.rangeBottom.trim();
+  const top = f.rangeTop.trim();
+  if (bottom === '' && top === '') return null;
+  if (bottom === '' || top === '') {
+    throw new FieldProblem(
+      'Enter both the bottom and the top of the range, or leave both empty to clear it.',
+      bottom === '' ? 'rangeBottom' : 'rangeTop',
+    );
+  }
+  const range = { bottom: Number(bottom), top: Number(top), unit: f.rangeUnit };
+  const problem = findMaintenanceRangeProblem(range);
+  if (problem !== null) throw new FieldProblem(problem.message, problem.edge === 'top' ? 'rangeTop' : 'rangeBottom');
+  return range;
+}
+
+const sameRange = (a: MaintenanceRange | null, b: MaintenanceRange | null) =>
+  a === null || b === null ? a === b : a.bottom === b.bottom && a.top === b.top && a.unit === b.unit;
+
 /** True when `setOn` (YYYY-MM-DD) is a year or more before `today`, so the age may have moved on. */
 function yearOld(setOn: string, today: string): boolean {
   const [y, m, d] = setOn.split('-').map(Number) as [number, number, number];
@@ -136,9 +177,9 @@ function yearOld(setOn: string, today: string): boolean {
  * puts every check's default back. The values are health data: nothing here is logged but the
  * failed operation's name.
  */
-export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSettingsResponse }) {
+export default function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResponse; unit: WeightUnit }) {
   const [saved, setSaved] = useState(initial);
-  const [fields, setFields] = useState(() => fieldsOf(initial));
+  const [fields, setFields] = useState(() => fieldsOf(initial, unit));
   const [busy, setBusy] = useState(false);
   /** The last problem, and the input it is in (none for a failed save). */
   const [error, setError] = useState<{ message: string; field: InputKey | null } | null>(null);
@@ -148,8 +189,11 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
   // server's day (UTC) can differ, and the age hint would then not match on hydration.
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => setToday(localToday()), []);
+  /** The range's edges as the lifter last typed them, and their unit; cleared on any typing in an edge. */
+  const rangeEntered = useRef<{ bottom: string; top: string; unit: WeightUnit } | null>(null);
 
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => {
+    if (key === 'rangeBottom' || key === 'rangeTop') rangeEntered.current = null;
     setFields((f) => ({ ...f, [key]: value }));
     setStatus(null);
     setError(null);
@@ -160,7 +204,8 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
     try {
       const stored = await updatePhysiqueSettings(body, localToday());
       setSaved(stored);
-      setFields(fieldsOf(stored));
+      setFields(fieldsOf(stored, unit));
+      rangeEntered.current = null;
       setStatus(done);
     } catch (err) {
       logClientError('updatePhysiqueSettings', err);
@@ -184,6 +229,9 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
       const age =
         fields.age.trim() === '' ? null : numberIn(fields.age, 'age', 'Age', { min: AGE_LIMITS.MIN_YEARS, max: AGE_LIMITS.MAX_YEARS }, true);
       if (age !== saved.age) body.age = age;
+      // Sent only when changed, like the age.
+      const range = rangeOf(fields);
+      if (!sameRange(range, saved.maintenanceRange)) body.maintenanceRange = range;
     } catch (problem) {
       if (!(problem instanceof FieldProblem)) throw problem;
       setError({ message: problem.message, field: problem.field });
@@ -197,6 +245,35 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
     setStatus(null);
     void send({ settings: null }, 'Restored the default Physique settings.');
   }
+
+  /**
+   * A new unit converts the edges already typed, so 160 lb doesn't become 160 kg (#2874 usability
+   * test). Rounded to 2 places as any converted weight is shown; an edge that isn't a number stays.
+   */
+  const setRangeUnit = (next: WeightUnit) => {
+    // Converted from the edges as last entered, so switching back gives them exactly (160, not 159.99).
+    const entered = rangeEntered.current ?? { bottom: fields.rangeBottom, top: fields.rangeTop, unit: fields.rangeUnit };
+    rangeEntered.current = entered;
+    // An edge the rule accepts stays accepted: 20 lb becomes 9.08 kg, the lowest kg edge, not
+    // 9.07 kg, which is under 20 lb. An edge outside the bounds converts as it is and is refused.
+    const was = maintenanceRangeLimits(entered.unit);
+    const to = maintenanceRangeLimits(next);
+    const convert = (raw: string) => {
+      const n = Number(raw.trim());
+      if (raw.trim() === '' || !Number.isFinite(n)) return raw;
+      const converted = displayWeight(n, entered.unit, next);
+      return String(n >= was.min && n <= was.max ? Math.min(to.max, Math.max(to.min, converted)) : converted);
+    };
+    setFields((f) => ({ ...f, rangeUnit: next, rangeBottom: convert(entered.bottom), rangeTop: convert(entered.top) }));
+    setStatus(null);
+    setError(null);
+  };
+  const rangeError = error?.field === 'rangeBottom' || error?.field === 'rangeTop';
+  // A refused range brings its edge into view and focus, since Save is far below it.
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (rangeError) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [error, rangeError]);
 
   /** Only the input a problem is in points at the message, and is marked invalid. */
   const problemProps = (key: InputKey) =>
@@ -237,7 +314,7 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
   );
 
   return (
-    <form className={styles.form} onSubmit={handleSubmit} aria-label="Physique settings" noValidate>
+    <form ref={formRef} className={styles.form} onSubmit={handleSubmit} aria-label="Physique settings" noValidate>
       <section>
         <h2>Physique</h2>
         <p>
@@ -257,6 +334,38 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
             yearOld(saved.ageSetOn, today) &&
             ' That was a year or more ago: check it is still right.'}
         </p>
+      </fieldset>
+
+      <fieldset className={styles.group}>
+        <legend>Maintenance range</legend>
+        <p className={styles.hint}>
+          The body weight you aim to stay within when you aren’t cutting or bulking. Leave both empty to clear it.
+        </p>
+        <div className={styles.inputRow}>
+          {numberField('rangeBottom', 'Bottom', fields.rangeUnit, fields.rangeUnit === 'kg' ? 'kilograms' : 'pounds', maintenanceRangeLimits(fields.rangeUnit))}
+          {numberField('rangeTop', 'Top', fields.rangeUnit, fields.rangeUnit === 'kg' ? 'kilograms' : 'pounds', maintenanceRangeLimits(fields.rangeUnit))}
+          <label className={styles.field}>
+            <span>Unit</span>
+            <select
+              className={styles.input}
+              value={fields.rangeUnit}
+              aria-label="Maintenance range unit"
+              onChange={(e) => setRangeUnit(e.target.value as WeightUnit)}
+            >
+              {WEIGHT_UNIT_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {/* A range problem shows beside the range, not at the foot of a long page (#2874 usability test). */}
+        {error && rangeError && (
+          <p id={errorId} role="alert" className={styles.error}>
+            {error.message}
+          </p>
+        )}
       </fieldset>
 
       <fieldset className={styles.group}>
@@ -365,7 +474,7 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
         </p>
       </fieldset>
 
-      {error && (
+      {error && !rangeError && (
         <p id={errorId} role="alert" className={styles.error}>
           {error.message}
         </p>
