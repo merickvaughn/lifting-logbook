@@ -59,7 +59,14 @@ import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
 import { useZoneClocks, ZoneClock } from './useZoneClocks';
-import { isQueuedFor, keptOnDevice, queuedIdOf, readOutbox, sendsInProgress } from '@/lib/setOutbox';
+import {
+  isQueuedFor,
+  keptOnDevice,
+  queuedChangesByRecord,
+  queuedIdOf,
+  readOutbox,
+  sendsInProgress,
+} from '@/lib/setOutbox';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
 import BodyWeightRow from './BodyWeightRow';
 import WorkoutDateRow from './WorkoutDateRow';
@@ -556,13 +563,16 @@ export default function WorkoutLogger({
       },
       onEditSave: (key, record, setNum) => handleEdited(lift, key, record, setNum),
       onDeleted: (key, setNum, row) => {
-        // Read before `deleted` takes it: a queued set's delete wrote nothing to refresh for (#2878).
-        const wasQueued = queuedIdOf(loggedSets.get(key)?.id ?? '') !== null;
+        // Read before `deleted` takes it: a queued set's delete wrote nothing to refresh for (#2878),
+        // nor did a saved set's delete kept to send later (#2897), and offline a refresh can't load.
+        const id = loggedSets.get(key)?.id ?? '';
+        const wasQueued = queuedIdOf(id) !== null;
+        const kept = !wasQueued && queuedChangesByRecord(readOutbox()).get(id)?.deleted === true;
         sets.deleted(key);
         deletedFrom.current = { lift: occurrenceKey(lift), position: shownPosition };
         rowDeleted(row);
-        focus.announce(`Deleted ${liftName(lift.lift)}, set ${setNum}.`);
-        if (!wasQueued) refreshAfterWrite();
+        focus.announce(`Deleted ${liftName(lift.lift)}, set ${setNum}${kept ? ', not sent yet' : ''}.`);
+        if (!wasQueued && !kept) refreshAfterWrite();
       },
     };
   }

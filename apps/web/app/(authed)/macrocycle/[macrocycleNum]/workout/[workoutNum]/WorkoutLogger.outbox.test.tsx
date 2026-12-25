@@ -36,8 +36,9 @@ class FakeBroadcastChannel {
 Object.assign(globalThis, { BroadcastChannel: FakeBroadcastChannel });
 
 const mockPush = jest.fn();
+const mockRefresh = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, refresh: jest.fn() }),
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
 }));
 
 jest.mock('@/lib/client-api', () => ({
@@ -437,6 +438,9 @@ describe('WorkoutLogger — an edit or delete of a saved set that can’t reach 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Log set 1' })).toBeInTheDocument());
     expect(screen.queryByText('Failed to delete set. Try again.')).not.toBeInTheDocument();
     expect(readOutbox()).toEqual([expect.objectContaining({ deleted: true })]);
+    expect(screen.getByText('Deleted Back Squat, set 1, not sent yet.')).toBeInTheDocument();
+    // Nothing was written, and offline a refresh can't load the page.
+    expect(mockRefresh).not.toHaveBeenCalled();
 
     // Still not logged after a reload, though the server still has it.
     unmount();
