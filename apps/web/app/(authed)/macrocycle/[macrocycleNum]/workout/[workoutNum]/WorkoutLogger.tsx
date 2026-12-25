@@ -138,8 +138,6 @@ export default function WorkoutLogger({
   const [openedLoggable] = useState(!everySetLogged);
   const zoneRunning = capped.some((g) => zones.stateOf(g).status === 'running');
   const isReadOnly = isWorkoutReadOnly(everySetLogged, openedLoggable, lifts, state) && !zoneRunning;
-  // Editable date — initialized from the server-provided scheduled date, user can override.
-  const workoutDate = useWorkoutDate(workout, date, isReadOnly);
   // The timer, when it runs on this page (#2709): each set's ▶ starts it there.
   const timer = useTimerRowState();
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
@@ -161,6 +159,17 @@ export default function WorkoutLogger({
     setComplexLogged((prev) => new Map(prev).set(slot.ordinal, update(prev.get(slot.ordinal) ?? slot.logged)));
   }
 
+  // Editable date — initialized from the server-provided scheduled date, user can override. Before
+  // anything is logged, a changed date moves the workout, so it's kept when the lifter leaves (#2971).
+  const nothingLogged =
+    loggedSets.size === 0 && complexes.every((slot) => (complexLogged.get(slot.ordinal) ?? slot.logged).length === 0);
+  const workoutDate = useWorkoutDate(
+    workout,
+    date,
+    isReadOnly ? 'logged' : nothingLogged ? 'unlogged' : 'partly-logged',
+    refreshAfterWrite,
+  );
+
   // The ordinals of the complexes whose card has a save running, which the overview doesn't stop (#2180).
   const [savingComplexes, setSavingComplexes] = useState<readonly number[]>([]);
 
@@ -171,6 +180,9 @@ export default function WorkoutLogger({
   const needsBodyWeight = hasBodyweightComponent && !isReadOnly && bodyWeight === null;
 
   async function handleBodyWeightSubmit(weight: number) {
+    // The workout moves to a date changed on the prompt before the refresh below reads the page, so
+    // going Back to it later finds the new date and this weigh-in (#2971).
+    await workoutDate.flush();
     // The gate collects body weight in the preferred unit, and body-weight records
     // persist a per-record unit, so save it as entered. Keep the in-memory bodyWeight
     // in lbs, though — every added-load calculation subtracts it from an lbs plan load.
