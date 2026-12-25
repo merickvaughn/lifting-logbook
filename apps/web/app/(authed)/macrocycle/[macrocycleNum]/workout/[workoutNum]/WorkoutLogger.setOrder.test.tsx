@@ -219,3 +219,61 @@ describe('WorkoutLogger — a set waits for the sets before it (#2885)', () => {
     ).not.toHaveAttribute('aria-disabled');
   });
 });
+
+// spec: requirement-273
+describe('WorkoutLogger — a blocked Log says why and leads to the open set (#2929)', () => {
+  it('answers a tap on a waiting Log: the note stands out and says which set to log', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+    expect(within(row('Set 2')).getByRole('status')).toHaveTextContent('');
+
+    await user.click(within(row('Set 2')).getByRole('button', { name: 'Log set 2' }));
+
+    expect(within(row('Set 2')).getByRole('status')).toHaveTextContent("Set 2 can't be logged yet. Log set 1 first.");
+    expect(within(row('Set 2')).getByText('Log set 1 first')).toHaveClass('waitNoteNudged');
+    expect(mockCreateLiftRecord).not.toHaveBeenCalled();
+  });
+
+  it('answers Enter in a waiting set the same way', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('spinbutton', { name: 'Set 3 reps' }));
+    await user.keyboard('{Enter}');
+
+    expect(within(row('Set 3')).getByRole('status')).toHaveTextContent("Set 3 can't be logged yet. Log set 1 first.");
+    expect(within(row('Set 3')).getByText('Log set 1 first')).toHaveClass('waitNoteNudged');
+  });
+
+  it("goes to the open set's reps in one action from the waiting row", async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(within(row('Set 3')).getByRole('button', { name: 'Go to set 1' }));
+
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 reps' })).toHaveFocus();
+  });
+
+  it("names and goes to the waiting lift's own set on a superset card", async () => {
+    const user = userEvent.setup();
+    const lifts = [
+      makeLift('Bench Press', { workingSets: sets(2), group: 'A' }),
+      makeLift('Barbell Row', { workingSets: sets(2), group: 'A' }),
+    ];
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+
+    await user.click(within(row('Barbell Row, set 2')).getByRole('button', { name: 'Log Barbell Row, set 2' }));
+    expect(within(row('Barbell Row, set 2')).getByRole('status')).toHaveTextContent(
+      "Barbell Row, set 2 can't be logged yet. Log Barbell Row set 1 first.",
+    );
+    await user.click(within(row('Barbell Row, set 2')).getByRole('button', { name: 'Go to Barbell Row set 1' }));
+
+    expect(screen.getByRole('spinbutton', { name: 'Barbell Row set 1 reps' })).toHaveFocus();
+  });
+
+  it('offers no jump on a set that waits on nothing', () => {
+    render(<WorkoutLogger {...makeProps()} />);
+    expect(within(row('Set 1')).queryByRole('button', { name: /^Go to/ })).not.toBeInTheDocument();
+    expect(within(row('Set 1')).queryByRole('status')).not.toBeInTheDocument();
+  });
+});
