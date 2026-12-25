@@ -220,7 +220,7 @@ export default function WorkoutLogger({
   // The date the lifter answered the offer for (Move, Keep, or a weight saved for that date), and
   // what the page says about it there.
   const [answered, setAnswered] = useState<{ to: string; note?: string; kept?: PromptWeighIn } | null>(null);
-  const keptOffDate = answered?.to ?? null;
+  const keptOffDate = answered ? answered.to : null;
   // Moves of that weigh-in, so the Body weight row opens again saying "Saved" after each.
   const [weighInMoves, setWeighInMoves] = useState(0);
   // An unlogged workout moved away from the day of the weigh-in saved on this visit (#3004).
