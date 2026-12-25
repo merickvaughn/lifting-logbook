@@ -830,13 +830,22 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
       expect(deleteBodyWeight).not.toHaveBeenCalled();
       // Says where the earlier weigh-in went, which the offer had said until now.
-      expect(screen.getByText('Your weigh-in of 181 lbs stays on 2026-07-08.')).toBeInTheDocument();
+      expect(
+        screen.getByText('You now have two weigh-ins: 181 lbs on 2026-07-08 and 182 lbs on 2026-07-09.'),
+      ).toBeInTheDocument();
 
-      // A lifter who didn't weigh in that day deletes it here, without going to Past weigh-ins.
+      // A lifter who didn't weigh in that day deletes it here, without going to Past weigh-ins. The
+      // first press only asks, so a stray one loses nothing.
       await user.click(screen.getByRole('button', { name: 'Delete the 2026-07-08 weigh-in' }));
+      expect(deleteBodyWeight).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await user.click(screen.getByRole('button', { name: 'Delete the 2026-07-08 weigh-in' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-07-08' }));
       expect(await screen.findAllByText('Deleted your weigh-in of 181 lbs on 2026-07-08.')).toHaveLength(2);
       expect(deleteBodyWeight).toHaveBeenCalledWith('2026-07-08');
       expect([...server.weighIns]).toEqual([['2026-07-09', 182]]);
+      // Focus goes to the weight field, not the page body, once the button is gone.
+      expect(screen.getByLabelText('Body weight (lbs)')).toHaveFocus();
 
       // Nor after a reload.
       await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));

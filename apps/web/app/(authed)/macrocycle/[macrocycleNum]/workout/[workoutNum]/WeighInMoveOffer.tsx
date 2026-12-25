@@ -115,12 +115,16 @@ export default function WeighInMoveOffer({
  */
 export function WeighInKeptNote({
   weighIn,
+  saved,
   onDeleted,
 }: {
   weighIn: PromptWeighIn;
+  /** The weigh-in saved for the workout's new date, when that is what answered the offer. */
+  saved?: PromptWeighIn;
   /** Gets what to tell the lifter. */
   onDeleted: (message: string) => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { date, weight, unit } = weighIn;
@@ -142,12 +146,35 @@ export function WeighInKeptNote({
   return (
     <div className={styles.weighInMove}>
       <p className={styles.weighInMoveText}>
-        Your weigh-in of {weight} {unit} stays on {date}.
+        {saved
+          ? `You now have two weigh-ins: ${weight} ${unit} on ${date} and ${saved.weight} ${saved.unit} on ${saved.date}.`
+          : `Your weigh-in of ${weight} ${unit} stays on ${date}.`}
       </p>
       <div className={styles.weighInMoveActions}>
-        <button type="button" className={`${styles.bodyWeightSave} focus-ring`} disabled={deleting} onClick={remove}>
-          {deleting ? 'Deleting…' : `Delete the ${date} weigh-in`}
-        </button>
+        {confirming ? (
+          <>
+            <button type="button" className={`${styles.bodyWeightSave} focus-ring`} disabled={deleting} onClick={remove}>
+              {deleting ? 'Deleting…' : `Confirm delete: weigh-in of ${date}`}
+            </button>
+            <button
+              type="button"
+              className={`${styles.bodyWeightSave} focus-ring`}
+              disabled={deleting}
+              onClick={() => setConfirming(false)}
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className={`${styles.bodyWeightSave} focus-ring`}
+            // One press asks; the confirm, as on Past weigh-ins, keeps a stray press from losing a real weigh-in.
+            onClick={() => setConfirming(true)}
+          >
+            Delete the {date} weigh-in
+          </button>
+        )}
       </div>
       {error && (
         <p role="alert" className={rowStyles.setError}>

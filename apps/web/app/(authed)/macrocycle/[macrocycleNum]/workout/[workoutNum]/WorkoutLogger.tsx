@@ -219,7 +219,7 @@ export default function WorkoutLogger({
   }, []);
   // The date the lifter answered the offer for (Move, Keep, or a weight saved for that date), and
   // what the page says about it there.
-  const [answered, setAnswered] = useState<{ to: string; note?: string; kept?: PromptWeighIn } | null>(null);
+  const [answered, setAnswered] = useState<{ to: string; note?: string; kept?: PromptWeighIn; saved?: PromptWeighIn } | null>(null);
   const keptOffDate = answered ? answered.to : null;
   // Moves of that weigh-in, so the Body weight row opens again saying "Saved" after each.
   const [weighInMoves, setWeighInMoves] = useState(0);
@@ -512,9 +512,12 @@ export default function WorkoutLogger({
     <WeighInKeptNote
       key={answeredHere.kept.date}
       weighIn={answeredHere.kept}
+      {...(answeredHere.saved && { saved: answeredHere.saved })}
       onDeleted={(message) => {
         setAnswered({ to: workoutDate.date, note: message });
         focus.announce(message);
+        // The button is gone, so focus goes to the weight field rather than the page body.
+        document.getElementById(needsBodyWeight ? 'bw-input' : 'workout-body-weight')?.focus();
         refreshAfterWrite();
       }}
     />
@@ -864,7 +867,11 @@ export default function WorkoutLogger({
             // It says so, with a way to delete it there.
             if (weighInLeftBehind) {
               writePromptWeighIn(promptWeighInKey(workout), null);
-              setAnswered({ to: workoutDate.date, kept: weighInLeftBehind });
+              setAnswered({
+                to: workoutDate.date,
+                kept: weighInLeftBehind,
+                saved: { date: workoutDate.date, weight, unit: savedUnit },
+              });
             } else if (answered?.to === workoutDate.date && !answered.kept) {
               setAnswered({ to: workoutDate.date });
             }
