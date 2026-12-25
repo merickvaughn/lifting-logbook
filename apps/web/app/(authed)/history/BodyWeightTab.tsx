@@ -17,6 +17,7 @@ import { deleteBodyWeight, recordBodyWeight } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { bodyWeightError } from './bodyWeightError';
+import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
 import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
 import WeighInNoteScan from './WeighInNoteScan';
@@ -483,6 +484,8 @@ const BodyWeightChart = memo(function BodyWeightChart({
 }) {
   // The viewBox is as wide as the chart renders, so its labels aren't scaled down on a phone (#2863).
   const [chartRef, width] = useChartWidth(CHART.width);
+  // The date whose weight the line under the chart reads; the newest until one is picked (#2991).
+  const { pickedDate, pick: setPickedDate, pickOnChart, readoutRef } = useChartPick();
   const points = entries.map((e) => ({
     date: e.date,
     day: Date.parse(`${e.date}T00:00:00Z`) / DAY_MS,
@@ -512,32 +515,48 @@ const BodyWeightChart = memo(function BodyWeightChart({
   const label = flat
     ? `Body weight from ${first} to ${last}, steady at ${minWeight} ${unit}`
     : `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
+  const dates = points.map((p) => p.date);
+  const xs = points.map((p) => x(p.day));
+  const picked = pickedIndex(dates, pickedDate);
+  const pick = points[picked];
   return (
-    <svg ref={chartRef} className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
-      {flat ? (
-        <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
-          {minWeight} {unit}
-        </text>
-      ) : (
-        <>
-          <text x={4} y={highY} dominantBaseline="middle" className={styles.chartLabel}>
-            {maxWeight} {unit}
-          </text>
-          <text x={4} y={lowY} dominantBaseline="middle" className={styles.chartLabel}>
+    <>
+      <svg
+        ref={chartRef}
+        className={styles.bodyWeightChart}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={label}
+        onClick={(e) => pickOnChart(dates[pickFromClick(e, width, xs)])}
+      >
+        {flat ? (
+          <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
             {minWeight} {unit}
           </text>
-        </>
-      )}
-      <text x={padLeft} y={height - 2} className={styles.chartLabel}>
-        {first}
-      </text>
-      <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
-        {last}
-      </text>
-      <polyline points={line} className={styles.chartLine} />
-      {points.map((p) => (
-        <circle key={p.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />
-      ))}
-    </svg>
+        ) : (
+          <>
+            <text x={4} y={highY} dominantBaseline="middle" className={styles.chartLabel}>
+              {maxWeight} {unit}
+            </text>
+            <text x={4} y={lowY} dominantBaseline="middle" className={styles.chartLabel}>
+              {minWeight} {unit}
+            </text>
+          </>
+        )}
+        <text x={padLeft} y={height - 2} className={styles.chartLabel}>
+          {first}
+        </text>
+        <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
+          {last}
+        </text>
+        {pick && <ChartGuide x={x(pick.day)} height={height} />}
+        <polyline points={line} className={styles.chartLine} />
+        {points.map((p) => (
+          <circle key={p.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />
+        ))}
+        {pick && <PickedRing cx={x(pick.day)} cy={y(pick.weight)} />}
+      </svg>
+      {pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={picked} onPick={setPickedDate} text={`${pick.date}: ${pick.weight} ${unit}`} />}
+    </>
   );
 });
