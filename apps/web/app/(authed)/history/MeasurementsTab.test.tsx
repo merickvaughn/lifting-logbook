@@ -394,6 +394,7 @@ describe('The measurements a lifter records come first in the form (#2988)', () 
   it('puts the kinds already recorded first, once each, and Chest is two Tabs from the date', async () => {
     const user = await openTab([m('2026-11-01', 'chest', 40), m('2026-11-01', 'upper_arm', 15, 'left'), m('2026-10-01', 'chest', 39)]);
     expect(legends()[0]).toBe('Measurements you record');
+    expect(within(yours()).getByText('The kinds you’ve recorded before. Every other kind is below, in its group.')).toBeInTheDocument();
     expect(within(yours()).getAllByRole('spinbutton').map((f) => f.getAttribute('aria-label'))).toEqual(['Chest (in)', 'Upper arm (in)']);
     expect(within(form()).getAllByRole('spinbutton', { name: 'Chest (in)' })).toHaveLength(1);
     expect(within(form()).getAllByRole('spinbutton', { name: 'Upper arm (in)' })).toHaveLength(1);

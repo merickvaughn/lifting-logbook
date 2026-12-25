@@ -666,6 +666,9 @@ function RecordMeasurements({
       {sections.map(([key, legend, kinds]) => (
         <fieldset key={key} className={styles.measureGroup}>
           <legend>{legend}</legend>
+          {key === 'yours' && (
+            <p className={styles.bodyWeightHint}>The kinds you’ve recorded before. Every other kind is below, in its group.</p>
+          )}
           {kinds.map((kind) => {
             const unit = displayUnitFor(kind, lengthUnit);
             const isSplit = split.has(kind.id);
