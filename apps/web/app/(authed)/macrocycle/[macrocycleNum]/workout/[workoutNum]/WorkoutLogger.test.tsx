@@ -1156,13 +1156,20 @@ describe('WorkoutLogger — a missed workout offers today beside its planned dat
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps({ date: '2025-01-06' })} />);
 
-    expect(screen.getByText(/Planned for Mon, Jan 6, 2025/)).toBeInTheDocument();
+    expect(screen.getByText(/This workout is dated Mon, Jan 6, 2025/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Move workout to today' }));
 
     expect(screen.getByLabelText('Date')).toHaveValue(today);
     expect(screen.getByLabelText('Date')).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Move workout to today' })).not.toBeInTheDocument();
     await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledWith('5-3-1', 1, 1, today, undefined));
+  });
+
+  // The usability test (#2940): "Planned for" named a date the lifter had just typed.
+  it('names a past date the lifter typed as the date, not as the plan', () => {
+    render(<WorkoutLogger {...makeProps({ date: '2025-01-06' })} />);
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2025-01-08' } });
+    expect(screen.getByText('This workout is dated Wed, Jan 8, 2025. Training today?')).toBeInTheDocument();
   });
 
   it('keeps the planned date until the lifter chooses today, for catching up on a past session', () => {
@@ -1188,7 +1195,7 @@ describe('WorkoutLogger — a missed workout offers today beside its planned dat
     ['a completed workout', { date: '2025-01-06', isReadOnly: true }],
   ])('offers nothing on %s', (_name, overrides) => {
     render(<WorkoutLogger {...makeProps(overrides)} />);
-    expect(screen.queryByText(/Planned for/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/This workout is dated/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move workout to today' })).not.toBeInTheDocument();
   });
 

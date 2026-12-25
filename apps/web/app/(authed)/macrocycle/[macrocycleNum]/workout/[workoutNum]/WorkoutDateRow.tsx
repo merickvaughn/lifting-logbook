@@ -59,7 +59,8 @@ export default function WorkoutDateRow({
       </div>
       {before && today !== null && (
         <div className={styles.weighInMove}>
-          <p className={styles.weighInMoveText}>Planned for {dayWithYear(date)}. Training today?</p>
+          {/* "Dated", not "planned": a date the lifter typed is named too, until the workout moves to it. */}
+          <p className={styles.weighInMoveText}>This workout is dated {dayWithYear(date)}. Training today?</p>
           <button
             type="button"
             className={`${styles.bodyWeightSave} focus-ring`}
