@@ -233,6 +233,71 @@ export function queueSet(
   return writeOutbox([...readOutbox(), queued]) ? queued : null;
 }
 
+/** Where a set the server has sits: what a queued change to it is shown and matched by. */
+export type SetPlace = Pick<
+  CreateLiftRecordRequest,
+  'program' | 'macrocycleNum' | 'workoutNum' | 'lift' | 'occurrence' | 'setNum'
+> & { date: string };
+
+/**
+ * Queues an edit or a delete of a set the server already has, whose write couldn't reach it (#2897,
+ * the owner's decision). The set is queued as stored, `logged` being what the server holds, so its
+ * send is the edit or the delete alone, never a create. The logger shows it under its queued id: as
+ * edited and "Not sent yet", or, deleted, as not logged. `null` when storage refused it, so the
+ * caller shows the failure instead.
+ */
+export function queueChange(
+  set: { id: string; macrocycleId?: string | undefined; place: SetPlace; logged: LoggedSet },
+  change: { edit: UpdateLiftRecordRequest; modifications?: LiftModificationRef[] | undefined } | { deleted: true },
+): QueuedSet | null {
+  if (typeof window === 'undefined') return null;
+  const { id, macrocycleId, place, logged } = set;
+  const queued: QueuedSet = {
+    id,
+    program: place.program,
+    macrocycleId,
+    request: requestOf(place, logged),
+    modifications: logged.modifications,
+    stored: { ...place, ...logged },
+    version: 0,
+  };
+  const withChange: QueuedSet =
+    'deleted' in change
+      ? { ...queued, deleted: true }
+      : {
+          ...queued,
+          edit: 'notes' in change.edit ? { ...change.edit, notes: change.edit.notes ?? '' } : change.edit,
+          ...(change.edit.modifications !== undefined && { modifications: change.modifications }),
+        };
+  return writeOutbox([...readOutbox(), withChange]) ? withChange : null;
+}
+
+/** The set `logged`, at `place`, as a set logged there: what a queued change shows it from. */
+function requestOf(place: SetPlace, logged: LoggedSet): CreateLiftRecordRequest {
+  const refs = logged.modifications ?? [];
+  const amounts = refs.flatMap((m) => (m.amount !== undefined ? [[m.id, m.amount] as const] : []));
+  return {
+    ...place,
+    weight: logged.weight,
+    reps: logged.reps,
+    ...(logged.notes && { notes: logged.notes }),
+    ...(refs.length > 0 && { modifications: refs.map((m) => m.id) }),
+    ...(amounts.length > 0 && { modificationAmounts: Object.fromEntries(amounts) }),
+    ...(logged.holdsMax && { holdsMax: true }),
+    ...(logged.overTime && { overTime: true }),
+    ...(logged.plannedWeight !== undefined && { plannedWeight: logged.plannedWeight }),
+    ...(logged.loggedBodyWeight !== undefined && { loggedBodyWeight: logged.loggedBodyWeight }),
+    ...(logged.setStyle !== undefined && { setStyle: logged.setStyle }),
+    ...(logged.stages !== undefined && { stages: logged.stages }),
+    ...(logged.setGroup !== undefined && { setGroup: logged.setGroup }),
+  };
+}
+
+/** The queued changes to stored sets, by the id the server knows the set under. */
+export function queuedChangesByRecord(list: readonly QueuedSet[]): Map<string, QueuedSet> {
+  return new Map(list.flatMap((q) => (q.stored ? [[q.stored.id, q] as const] : [])));
+}
+
 /**
  * Applies an edit to the queued set `id` (#2878, the owner's decision). It's sent to the stored set
  * once the set is stored, and the logger shows the set as edited meanwhile. A set the server refused

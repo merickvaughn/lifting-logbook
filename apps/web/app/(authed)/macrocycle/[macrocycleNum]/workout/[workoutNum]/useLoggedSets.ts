@@ -10,6 +10,7 @@ import {
 import {
   isQueuedFor,
   queuedIdOf,
+  queuedChangesByRecord,
   queuedLoggedSet,
   queuedRecordId,
   readOutbox,
@@ -27,12 +28,20 @@ export function withQueuedSets(
   prev: ReadonlyMap<string, LoggedSet>,
   workout: DraftWorkout,
 ): ReadonlyMap<string, LoggedSet> {
+  const ours = readOutbox().filter((q) => isQueuedFor(q, workout));
   // A set deleted while it waits reads as not logged.
-  const queued = readOutbox().filter((q) => !q.deleted && isQueuedFor(q, workout));
+  const queued = ours.filter((q) => !q.deleted);
   const byId = new Map(queued.map((q) => [queuedRecordId(q.id), q]));
+  // A change to a set the server has, kept until it's sent (#2897), shows over the stored set.
+  const changes = queuedChangesByRecord(ours);
   const next = new Map(prev);
   for (const [key, set] of prev) {
-    if (queuedIdOf(set.id) === null) continue;
+    if (queuedIdOf(set.id) === null) {
+      const change = changes.get(set.id);
+      if (change?.deleted) next.delete(key);
+      else if (change) next.set(key, queuedLoggedSet(change));
+      continue;
+    }
     const q = byId.get(set.id);
     if (q) next.set(key, queuedLoggedSet(q));
     else next.delete(key);
