@@ -38,7 +38,7 @@ import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
 import { bodyWeightError } from './bodyWeightError';
-import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex } from './ChartPick';
+import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
 import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
 
@@ -966,7 +966,7 @@ function MeasurementChart({
   // The chart's viewBox is as wide as it renders, so its labels aren't scaled down on a phone (#2863).
   const [chartRef, chartWidth] = useChartWidth(CHART.width);
   // The date whose values the line under the chart reads; the newest until one is picked (#2991).
-  const [pickedDate, setPickedDate] = useState<string | undefined>();
+  const { pickedDate, pick: setPickedDate, pickOnChart, readoutRef } = useChartPick();
   const kind = options.find((k) => k.id === picked) ?? options[0];
   // Body fat shows one method at a time (#2072): the recorded ones and the calculated ones the API
   // lists, starting on the newest reading's method.
@@ -1139,7 +1139,7 @@ function MeasurementChart({
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-label={label}
-          onClick={(e) => setPickedDate(dates[pickFromClick(e, width, xs)])}
+          onClick={(e) => pickOnChart(dates[pickFromClick(e, width, xs)])}
         >
           {flat ? (
             <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
@@ -1196,7 +1196,7 @@ function MeasurementChart({
           ))}
         </ul>
       )}
-      {charted && pick && <ChartReadout dates={dates} picked={pickedAt} onPick={setPickedDate} text={readout} />}
+      {charted && pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={pickedAt} onPick={setPickedDate} text={readout} />}
       <p role="status" className={styles.doneLine}>
         {deleted}
       </p>

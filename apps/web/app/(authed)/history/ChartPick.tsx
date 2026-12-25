@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import buttons from '@/components/button.module.css';
 import styles from './history.module.css';
 
@@ -50,6 +50,30 @@ export function PickedRing({ cx, cy, square = false }: { cx: number; cy: number;
 }
 
 /**
+ * A chart's picked date, undefined until one is picked, and the readout's box (#2991). A pick made
+ * on the chart can leave the readout below the screen, so `pickOnChart` brings it into view; a step
+ * from its own buttons, or the newest date moving when a weigh-in is added, scrolls nothing.
+ */
+export function useChartPick(): {
+  pickedDate: string | undefined;
+  pick: (date: string) => void;
+  pickOnChart: (date: string | undefined) => void;
+  readoutRef: RefObject<HTMLDivElement | null>;
+} {
+  const [state, setState] = useState<{ date?: string; shows: number }>({ shows: 0 });
+  const readoutRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.shows > 0) readoutRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [state.shows]);
+  return {
+    pickedDate: state.date,
+    pick: (date) => setState((s) => ({ ...s, date })),
+    pickOnChart: (date) => setState((s) => ({ date, shows: s.shows + 1 })),
+    readoutRef,
+  };
+}
+
+/**
  * The picked date's values in words, and buttons that step to the next date either way (#2991).
  * The line is a polite live region, so a step is announced. A button at its end is marked disabled
  * but keeps focus, so a keyboard user isn't dropped to the page.
@@ -59,6 +83,7 @@ export function ChartReadout({
   picked,
   onPick,
   text,
+  boxRef,
 }: {
   /** Oldest first. */
   dates: readonly string[];
@@ -66,21 +91,15 @@ export function ChartReadout({
   onPick: (date: string) => void;
   /** The picked date and its values, as the line shows them. */
   text: string;
+  /** `useChartPick`'s `readoutRef`. */
+  boxRef: RefObject<HTMLDivElement | null>;
 }) {
   const step = (by: number) => {
     const next = dates[picked + by];
     if (next !== undefined) onPick(next);
   };
-  // A pick made on the chart can leave this line below the screen: bring it into view, but not
-  // when the chart first shows the newest date (#2991).
-  const box = useRef<HTMLDivElement>(null);
-  const shown = useRef(false);
-  useEffect(() => {
-    if (shown.current) box.current?.scrollIntoView?.({ block: 'nearest' });
-    shown.current = true;
-  }, [picked]);
   return (
-    <div ref={box} className={styles.chartReadout}>
+    <div ref={boxRef} className={styles.chartReadout}>
       <p aria-live="polite" className={styles.chartReadoutText}>
         {text}
       </p>

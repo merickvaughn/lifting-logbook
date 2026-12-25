@@ -97,14 +97,18 @@ describe('BodyWeightTab chart readout', () => {
     expect(readout()).toHaveTextContent('2026-11-25: 181 lbs');
   });
 
-  it('says what the dashed line is, and brings the line into view after a pick, not before', () => {
+  it('says what the dashed line is, and brings the line into view after a pick on the chart only', () => {
     const scroll = jest.fn();
     Element.prototype.scrollIntoView = scroll;
-    renderTab(entries);
+    const { rerender } = renderTab(entries);
     expect(screen.getByText(/a dashed line marks it/)).toBeInTheDocument();
+    // Neither a step from the buttons beside the line nor a new weigh-in moves the page.
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier date' }));
+    rerender(
+      <BodyWeightTab entries={[...entries, weighIn('2026-12-02', 180)]} onSaved={jest.fn()} onDeleted={jest.fn()} unit="lbs" />,
+    );
     expect(scroll).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('img', { name: /^Body weight from/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Earlier date' }));
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
