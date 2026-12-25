@@ -477,7 +477,9 @@ move it to the new date (saving it there and deleting the old day's) or keep it 
 offer is announced when it appears, is still made after the page is reloaded or reopened on that
 device until the lifter answers, and the lifter's choice is shown on the page. Saving a weight for the
 new date answers it: the old day's weigh-in stays, and the offer is withdrawn so it can't overwrite
-the weight just saved.
+the weight just saved. The offer comes before the Body weight field. Once the weigh-in is kept, the
+page says which days now hold a weigh-in, and lets the lifter delete the old day's there, after a
+confirmation.
 
 ### requirement-35
 
