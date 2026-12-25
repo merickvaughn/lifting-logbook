@@ -54,7 +54,7 @@ import { useDeletedRow } from './useDeletedRow';
 import { useFinishWorkout } from './useFinishWorkout';
 import { useLiftModifications } from './useLiftModifications';
 import { useLoggedSets } from './useLoggedSets';
-import { useLoggerFocus, useRouterHoldsAddress } from './useLoggerFocus';
+import { useLoggerFocus } from './useLoggerFocus';
 import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { ISO_DATE, useWorkoutDate } from './useWorkoutDate';
@@ -327,7 +327,6 @@ export default function WorkoutLogger({
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
   const focus = useLoggerFocus(positions, lifts, complexes, openLift, changes.refreshing);
-  useRouterHoldsAddress(openLift);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
   // Said once the logger has replaced the prompt: its status line must already be in the page,
   // empty, for the message to be read (#1838), so not from the prompt's submit. Focus goes to the

@@ -25,7 +25,7 @@ import { buildDraftKey, readDraft, writeDraft } from './workoutDraftStorage';
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, refresh: mockRefresh, replace: jest.fn() }),
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
 }));
 
 jest.mock('@/lib/client-api', () => ({

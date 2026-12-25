@@ -16,9 +16,8 @@ import {
 // A program row can store its lift under a custom lift's id (#1291) or a catalog id (#1118). The
 // logger shows the lift's name and writes the stored `lift`, which the API matches on (#1760).
 
-const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), replace: mockReplace }),
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
 }));
 
 jest.mock('@/lib/client-api', () => ({
@@ -292,27 +291,55 @@ describe('the lift a reload opens on', () => {
     window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
     render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Back Squat' })} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeInTheDocument();
-    // ...and asks the router for the address once, so the page it holds matches and the next
-    // refresh doesn't remount the logger.
-    expect(mockReplace).toHaveBeenCalledWith('/macrocycle/1/workout/1?lift=Deadlift', { scroll: false });
   });
 
-  it('leaves the router alone when the page was rendered for the address', () => {
-    mockReplace.mockClear();
+  // After Back, Next's router holds the address with `?lift=` but the page rendered without it, and
+  // the next refresh would remount the logger. `null` state is how the router is told an address.
+  it('gives Next’s router the address its page was rendered for after Back, then puts the lift back', async () => {
     window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
-    render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Deadlift' })} />);
-    window.history.replaceState(null, '', '/macrocycle/1/workout/1');
-    render(<WorkoutLogger {...makeProps({ lifts })} />);
-    expect(mockReplace).not.toHaveBeenCalled();
+    const writes = jest.spyOn(window.history, 'replaceState');
+    const { rerender } = render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Back Squat' })} />);
+
+    expect(writes).toHaveBeenCalledWith(null, '', expect.objectContaining({ search: '?lift=Back+Squat' }));
+    await waitFor(() => expect(reloadedLift()).toBe('Deadlift'));
+    // Next writes the router's address, and the lift goes back after it.
+    window.history.replaceState(window.history.state, '', '/macrocycle/1/workout/1?lift=Back+Squat');
+    rerender(<WorkoutLogger {...makeProps({ lifts: [...lifts], openLift: 'Back Squat' })} />);
+    expect(reloadedLift()).toBe('Deadlift');
+    writes.mockRestore();
   });
 
-  it('asks the router for the address when the page comes back from the browser’s page cache', async () => {
+  it('gives the router the address without a lift when the page was rendered without one', () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
+    const writes = jest.spyOn(window.history, 'replaceState');
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    expect(writes).toHaveBeenCalledWith(null, '', expect.objectContaining({ search: '' }));
+    writes.mockRestore();
+  });
+
+  it('leaves the router alone when the page was rendered for the address, or on a first visit', () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
+    const writes = jest.spyOn(window.history, 'replaceState');
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Deadlift' })} />);
+    unmount();
+    window.history.replaceState(window.history.state, '', '/macrocycle/1/workout/1');
+    writes.mockClear();
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    expect(writes).not.toHaveBeenCalled();
+    writes.mockRestore();
+  });
+
+  it('gives the router its page’s address when the page comes back from the browser’s page cache', async () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps({ lifts })} />);
     await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
-    mockReplace.mockClear();
+    const writes = jest.spyOn(window.history, 'replaceState');
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
-    expect(mockReplace).toHaveBeenCalledWith('/macrocycle/1/workout/1?lift=Deadlift', { scroll: false });
+    // A task later, so Next's own `pageshow` handler, which restores the router, has run first.
+    expect(writes).not.toHaveBeenCalledWith(null, '', expect.anything());
+    await waitFor(() => expect(writes).toHaveBeenCalledWith(null, '', expect.objectContaining({ search: '' })));
+    await waitFor(() => expect(reloadedLift()).toBe('Deadlift'));
+    writes.mockRestore();
   });
 
   // A logged set refreshes the page, and Next writes its own address back, without `?lift=`.

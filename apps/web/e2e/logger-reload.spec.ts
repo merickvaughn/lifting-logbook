@@ -64,18 +64,30 @@ test('Back from another page opens the logger on the lift shown before leaving (
 });
 
 // Back restores Next's router with the whole address, `?lift=` included; a set logged then must
-// not remount the logger either.
+// not remount the logger either. Coming back asks the server for nothing, so it works offline.
 test('a set logged after Back keeps the page where it was, and the lift in the address (#3013)', async ({ page }) => {
-  await toSecondLift(page);
+  const second = await toSecondLift(page);
   await page.getByRole('link', { name: /Workout details/ }).click();
   await expect(page).not.toHaveURL(/\/workout\/1(\?|$)/);
+  await page.waitForLoadState('networkidle');
+  const pageRequests: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/macrocycle/1/workout/1') pageRequests.push(r.url());
+  });
   await page.goBack();
   await expect(page).toHaveURL(/[?&]lift=/);
+  await expect(heading(page)).toHaveText(second);
 
   const log = page.getByRole('button', { name: 'Log set 1' }).first();
   await log.scrollIntoViewIfNeeded();
   const scrolled = await page.evaluate(() => window.scrollY);
   expect(scrolled).toBeGreaterThan(0);
+  // Settled: nothing was fetched for the page, nothing remounted it, and the lift stayed in the address.
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(500);
+  expect(pageRequests).toEqual([]);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expect(page).toHaveURL(/[?&]lift=/);
   const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('lift-records'));
   await log.click();
   await saved;

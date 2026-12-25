@@ -24,7 +24,7 @@ import { readOutbox, setOutboxOwner } from '@/lib/setOutbox';
 
 const mockRefresh = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), refresh: mockRefresh, replace: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), refresh: mockRefresh }),
 }));
 
 jest.mock('@/lib/client-api', () => ({
