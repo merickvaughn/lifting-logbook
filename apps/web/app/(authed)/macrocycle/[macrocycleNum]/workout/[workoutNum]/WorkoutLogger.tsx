@@ -251,13 +251,16 @@ export default function WorkoutLogger({
   // that line stands, which the lifter's next action replaces or clears (#2485).
   const [saved, setSaved] = useState<{ key: string; message: string } | null>(null);
 
-  // A status line saying a set is "not sent yet" goes once a set is sent (#2897): left standing, it
-  // would tell a screen reader user the set still waits after it reached the server.
+  // A status line saying a set is "not sent yet" goes once nothing waits to be sent (#2897): left
+  // standing, it would tell a screen reader user the set still waits after it reached the server.
+  // Any change counts, as a sent delete says nothing more, and another tab may have sent it.
   const { clearStatusIf } = focus;
   useEffect(
     () =>
-      subscribeOutbox((event) => {
-        if (event.type === 'sent') clearStatusIf((status) => status.endsWith(', not sent yet.'));
+      subscribeOutbox(() => {
+        clearStatusIf(
+          (status) => status.endsWith(', not sent yet.') && readOutbox().every((q) => q.refused !== undefined),
+        );
       }),
     [clearStatusIf],
   );

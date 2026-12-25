@@ -123,10 +123,13 @@ test.describe('a change to a saved set made with no connection (#2897)', () => {
 
     await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();
     await expect(page.getByText(/^Failed to delete set/)).toHaveCount(0);
+    await expect(page.getByText(/^Deleted .*, set 1, not sent yet\.$/)).toBeVisible();
 
     const deleted = page.waitForResponse((res) => res.request().method() === 'DELETE' && /\/lift-records\//.test(res.url()));
     await context.setOffline(false);
     expect((await deleted).status()).toBe(204);
+    // Once sent, nothing says it still waits.
+    await expect(page.getByText(/not sent yet\.$/)).toHaveCount(0);
 
     await page.reload();
     await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();

@@ -459,6 +459,23 @@ describe('WorkoutLogger — an edit or delete of a saved set that can’t reach 
     expect(readOutbox()).toEqual([]);
   });
 
+  it('stops saying a kept delete is not sent once it is sent', async () => {
+    const user = userEvent.setup();
+    jest.mocked(deleteLiftRecord).mockRejectedValue(offline());
+    render(<WorkoutLogger {...savedProps()} />);
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+    expect(await screen.findByText('Deleted Back Squat, set 1, not sent yet.')).toBeInTheDocument();
+
+    // A sent delete leaves the queue with nothing more to say about it.
+    const writes = { create: jest.fn(), update: jest.fn(), remove: jest.fn().mockResolvedValue(undefined) };
+    await act(async () => {
+      await sendQueued(writes, { refusal: () => 'refused' });
+    });
+    expect(readOutbox()).toEqual([]);
+    expect(screen.queryByText(/not sent yet\.$/)).not.toBeInTheDocument();
+  });
+
   it('shows a refused edit as before, and keeps nothing', async () => {
     const user = userEvent.setup();
     jest.mocked(updateLiftRecord).mockRejectedValue(new ApiClientError('Weight is too heavy', 400));
