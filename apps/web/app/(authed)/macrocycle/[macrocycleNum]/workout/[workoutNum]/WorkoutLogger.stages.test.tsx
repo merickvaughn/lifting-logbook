@@ -377,7 +377,7 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
       />,
     );
 
-    expect(within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(20);
+    expect(within(setRow(1)).getByLabelText(/^Set \d+ added weight in lbs$/)).toHaveValue(20);
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 1 weight in lbs$/)).toHaveValue(15);
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 2 weight in lbs$/)).toHaveValue(10);
   });
@@ -415,7 +415,7 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     // 20 added: 20 × 0.75 = 15, then 11.25 → 10.
-    expect(await within(setRow(1)).findByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(20);
+    expect(await within(setRow(1)).findByLabelText(/^Set \d+ added weight in lbs$/)).toHaveValue(20);
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 1 weight in lbs$/)).toHaveValue(15);
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 2 weight in lbs$/)).toHaveValue(10);
   });

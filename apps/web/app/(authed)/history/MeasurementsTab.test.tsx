@@ -1070,3 +1070,59 @@ describe('Measurement chart width (#2863)', () => {
     expect(chart).toHaveAttribute('viewBox', '0 0 340 200');
   });
 });
+
+// Any date's values can be read from the measurement chart, by tap, click or keyboard (#2991).
+describe('The measurement chart reads a picked date (#2991)', () => {
+  const arms = [
+    m('2026-11-01', 'upper_arm', 14.5, 'left'),
+    m('2026-11-01', 'upper_arm', 14.2, 'right'),
+    m('2026-11-20', 'upper_arm', 15, 'left'),
+    m('2026-11-30', 'upper_arm', 15.2, 'left'),
+    m('2026-11-30', 'upper_arm', 14.8, 'right'),
+  ];
+  const readout = () => screen.getByText(/^2026-11-\d\d: /);
+
+  it('reads the newest date first, each side named with its unit, in a live line', async () => {
+    await openTab(arms);
+    expect(readout()).toHaveTextContent('2026-11-30: Left 15.2 in, Right 14.8 in');
+    expect(readout()).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByRole('button', { name: 'Later date' })).toHaveAttribute('aria-disabled', 'true');
+    // A ring for each side's point: round on the left, square on the right.
+    const rings = [...screen.getByRole('img', { name: /^Upper arm over time/ }).querySelectorAll('rect[data-picked]')];
+    expect(rings.map((r) => r.getAttribute('rx'))).toEqual(['7', '0']);
+  });
+
+  it('steps by keyboard through the dates, naming only the sides read that date', async () => {
+    const user = await openTab(arms);
+    const earlier = screen.getByRole('button', { name: 'Earlier date' });
+    earlier.focus();
+    await user.keyboard('{Enter}');
+    expect(readout()).toHaveTextContent('2026-11-20: Left 15 in');
+    expect(readout()).not.toHaveTextContent('Right');
+    await user.keyboard('{Enter}');
+    expect(readout()).toHaveTextContent('2026-11-01: Left 14.5 in, Right 14.2 in');
+    expect(earlier).toHaveAttribute('aria-disabled', 'true');
+    expect(earlier).toHaveFocus();
+  });
+
+  it('picks the date nearest a tap on the chart, and reads a one-value kind without a side', async () => {
+    const user = await openTab([...arms, m('2026-11-01', 'chest', 40), m('2026-11-30', 'chest', 41)]);
+    expect(readout()).toHaveTextContent('2026-11-30: 41 in');
+    const chart = screen.getByRole('img', { name: /^Chest over time/ });
+    jest.spyOn(chart, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 600 } as DOMRect);
+    // 2026-11-01 is at 72; a tap at 90 is nearest it, not on it.
+    act(() => {
+      chart.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 90 }));
+    });
+    expect(readout()).toHaveTextContent('2026-11-01: 40 in');
+    // Another kind with a reading that date keeps it picked.
+    const picker = screen.getByRole('combobox', { name: 'Chart' });
+    await user.selectOptions(picker, 'Upper arm');
+    expect(readout()).toHaveTextContent('2026-11-01: Left 14.5 in, Right 14.2 in');
+    // One without reads its own newest: Chest has no 2026-11-20.
+    await user.click(screen.getByRole('button', { name: 'Later date' }));
+    expect(readout()).toHaveTextContent('2026-11-20: Left 15 in');
+    await user.selectOptions(picker, 'Chest');
+    expect(readout()).toHaveTextContent('2026-11-30: 41 in');
+  });
+});

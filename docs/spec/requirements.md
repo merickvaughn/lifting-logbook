@@ -528,6 +528,15 @@ The lifter can reopen a logged set, change it and save it, or delete it.
 A working set can't be logged while an earlier set of its lift is still open, as [rule-321](rules.md#rule-321)
 decides. Its row says which set to log first, and its weight, reps and notes can still be typed.
 
+### requirement-273
+
+**Status:** accepted · **Authority:** owner decision, [#2929][i-2929] (2026-12-25)
+
+Pressing a waiting set's Log, or Enter in one of its fields, answers the press: the note saying which
+set to log first stands out, and a screen reader is told the set can't be logged yet and which set to
+log first. The waiting row offers to go to that set, which moves focus to its reps. The lifter stays
+where they are until they choose to go, and nothing is logged.
+
 ### requirement-251
 
 **Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); owner decision, [#2897][i-2897] (2026-12-24); [ADR-051][adr-051] (Amendment 2)
@@ -544,7 +553,9 @@ apart on a shared device, and sent only while that user is signed in. Finishing 
 not sent yet says so first, and offers no training-max reset for a lift with a set still not sent
 when the resets are offered; a send already going is waited for briefly first ([#2898][i-2898]). A
 set the server refuses on a resend shows as not saved, and is listed with the server's message
-until the lifter discards it.
+until the lifter discards it. Every signed-in page names each set waiting to send (its lift, set,
+what is sent and the workout's date), says for a while once the sets that waited are sent, and
+History says how many waiting sets it doesn't list yet ([#2891][i-2891]).
 
 ### requirement-39
 
@@ -2169,6 +2180,7 @@ rest of that proposal does.
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
+[i-2891]: https://github.com/merickvaughn/lifting-logbook/issues/2891
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
 [i-2975]: https://github.com/merickvaughn/lifting-logbook/issues/2975
 [i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
@@ -2185,3 +2197,4 @@ rest of that proposal does.
 [i-2971]: https://github.com/merickvaughn/lifting-logbook/issues/2971
 [i-3004]: https://github.com/merickvaughn/lifting-logbook/issues/3004
 [i-2940]: https://github.com/merickvaughn/lifting-logbook/issues/2940
+[i-2929]: https://github.com/merickvaughn/lifting-logbook/issues/2929

@@ -174,6 +174,43 @@ describe('MacrocycleDashboardPage (#1118)', () => {
     expect(bench?.sets.filter((s) => s.type === 'work').map((s) => s.weight)).toEqual([200]);
   });
 
+  // #2935: the card reads a bodyweight lift's unloaded set as body weight, so it marks the lift.
+  it('marks a bodyweight lift on the card, and not a barbell lift', async () => {
+    (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+      program: 'p',
+      macrocycleNum: 1,
+      macrocycleStartDate: '2026-01-05',
+      weeks: [],
+    });
+    const row = (lift: string, order: number) => ({
+      week: 1,
+      offset: 0,
+      lift,
+      order,
+      increment: 5,
+      sets: 1,
+      reps: 5,
+      amrap: false,
+      warmUpPct: '',
+      wtDecrementPct: 0,
+      activation: '',
+    });
+    (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row('Chin-up', 1), row('Bench Press', 2)]);
+    (fetchTrainingMaxes as unknown as jest.Mock).mockResolvedValue([]);
+
+    const element = (await MacrocycleDashboardPage({
+      params: Promise.resolve({ macrocycleNum: '1' }),
+    })) as ReactElement;
+    const encoded = renderToStaticMarkup(element).match(/data-weeks="([^"]*)"/)?.[1];
+    if (encoded === undefined) throw new Error('data-weeks attribute not found');
+    const weeks = JSON.parse(encoded.replace(/&quot;/g, '"')) as WeekRow[];
+
+    expect(weeks[0]?.workouts[0]?.lifts.map((l) => [l.name, l.bodyweight])).toEqual([
+      ['Chin-up', true],
+      ['Bench Press', undefined],
+    ]);
+  });
+
   it('names a complex row by the complex and plans it from its weakest lift (#1495)', async () => {
     (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
       program: 'p',

@@ -186,6 +186,15 @@
   margin-top: 1rem;
 }
 
+/* Sets waiting on this device, not in the list yet (#2891). */
+.waitingNote {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-status-overran);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+}
+
 /* Lift History's empty search: the message, then its Clear button (#2281). */
 .noMatches .empty {
   margin-bottom: 0.5rem;
@@ -556,6 +565,46 @@
 .chartLineDashed {
   composes: chartLine;
   stroke-dasharray: 8 5;
+}
+
+/* Tapping or clicking a chart picks the nearest date (#2991). */
+.bodyWeightChart {
+  cursor: pointer;
+}
+
+/* The picked date: a dashed line across the chart, and a ring around its points (#2991). */
+.chartGuide {
+  stroke: var(--color-text-muted, #6b7280);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.chartPointPicked {
+  fill: none;
+  stroke: var(--color-accent-mark);
+  stroke-width: 2;
+}
+
+/* The picked date's values, and buttons that step to the date either side (#2991). */
+.chartReadout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -0.5rem 0 1rem;
+}
+
+.chartReadoutText {
+  flex: 1 0 100%;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.chartReadoutHint {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 /* The right side's points: hollow squares, so a left point at the same value shows inside (#2939). */
