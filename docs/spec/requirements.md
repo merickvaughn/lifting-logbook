@@ -467,6 +467,14 @@ Before anything in a workout is logged, a date changed on its page (the logger's
 body-weight prompt) moves the workout to that date, so the page shows it, and the prompt asks about
 it, when the lifter leaves and comes back. Once a set is logged, the sets carry the date.
 
+### requirement-271
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [#3004][i-3004] (2026-12-24)
+
+When the date of a workout with nothing logged moves away from a day whose weigh-in the lifter saved
+on that visit, the page says the weigh-in is still on that day and offers to move it to the new date
+(saving it there and deleting the old day's) or keep it where it is.
+
 ### requirement-35
 
 **Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
@@ -2143,3 +2151,4 @@ rest of that proposal does.
 [pr-1934]: https://github.com/merickvaughn/lifting-logbook/pull/1934
 [pr-2334]: https://github.com/merickvaughn/lifting-logbook/pull/2334
 [i-2971]: https://github.com/merickvaughn/lifting-logbook/issues/2971
+[i-3004]: https://github.com/merickvaughn/lifting-logbook/issues/3004

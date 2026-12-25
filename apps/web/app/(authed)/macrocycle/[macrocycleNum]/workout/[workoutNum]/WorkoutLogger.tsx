@@ -62,6 +62,7 @@ import { useZoneClocks, ZoneClock } from './useZoneClocks';
 import { isQueuedFor, keptOnDevice, queuedIdOf, readOutbox, sendsInProgress } from '@/lib/setOutbox';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
 import BodyWeightRow from './BodyWeightRow';
+import WeighInMoveOffer from './WeighInMoveOffer';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
 import WorkoutOverview from './WorkoutOverview';
@@ -194,11 +195,27 @@ export default function WorkoutLogger({
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
     // The Body weight row shows it, saved, so the lifter isn't left wondering whether to press Save (#2913).
     setGateWeighIn({ date: workoutDate.date, weight, unit });
+    setGateSaves((n) => n + 1);
     refreshAfterWrite();
   }
-  // The weigh-in the prompt above saved, until the page reads it back as `dayWeighIn`.
+  // The weigh-in the prompt above saved, until the page reads it back as `dayWeighIn`. Moving it
+  // with the workout (#3004) changes its date.
   const [gateWeighIn, setGateWeighIn] = useState<(NonNullable<WorkoutLoggerProps['dayWeighIn']> & { date: string }) | null>(null);
+  // How many times the prompt has saved, so moving that weigh-in isn't said as the prompt's save.
+  const [gateSaves, setGateSaves] = useState(0);
   const promptSaved = gateWeighIn !== null && gateWeighIn.date === workoutDate.date;
+  // The date the lifter chose to keep that weigh-in off, so it isn't offered again for it.
+  const [keptOffDate, setKeptOffDate] = useState<string | null>(null);
+  // An unlogged workout moved away from the day of the weigh-in saved on this visit (#3004).
+  const weighInLeftBehind =
+    !isReadOnly &&
+    nothingLogged &&
+    gateWeighIn !== null &&
+    gateWeighIn.date !== workoutDate.date &&
+    keptOffDate !== workoutDate.date &&
+    /^\d{4}-\d{2}-\d{2}$/.test(workoutDate.date)
+      ? gateWeighIn
+      : null;
   // The page read the weigh-in for the date it loaded with; a moved date has its own.
   const rowWeighIn = (workoutDate.date === date ? dayWeighIn : undefined) ?? (promptSaved ? gateWeighIn : undefined);
 
@@ -223,10 +240,10 @@ export default function WorkoutLogger({
   // empty, for the message to be read (#1838), so not from the prompt's submit. Focus goes to the
   // lift shown, the next thing to log, rather than falling to the page with the prompt's field.
   useEffect(() => {
-    if (!gateWeighIn) return;
+    if (!gateWeighIn || gateSaves === 0) return;
     focus.toPosition(shownPosition);
     focus.announce(`Saved your body weight, ${gateWeighIn.weight} ${gateWeighIn.unit}.`);
-  }, [gateWeighIn]);
+  }, [gateSaves]);
 
   const ungroup = useUngroup({
     workout,
@@ -767,6 +784,25 @@ export default function WorkoutLogger({
             setBodyWeight(convertWeight(weight, savedUnit, 'lbs'));
             focus.announce(`Saved your body weight, ${weight} ${savedUnit}.`);
             refreshAfterWrite();
+          }}
+        />
+      )}
+      {weighInLeftBehind && (
+        <WeighInMoveOffer
+          key={`${weighInLeftBehind.date}>${workoutDate.date}`}
+          weighIn={weighInLeftBehind}
+          to={workoutDate.date}
+          onMoved={(message) => {
+            setGateWeighIn({ ...weighInLeftBehind, date: workoutDate.date });
+            focus.announce(message);
+            // The offer is gone; the Body weight row now shows the moved weigh-in.
+            document.getElementById('workout-body-weight')?.focus();
+            refreshAfterWrite();
+          }}
+          onKept={() => {
+            setKeptOffDate(workoutDate.date);
+            focus.announce(`Kept your weigh-in on ${weighInLeftBehind.date}. Enter your body weight for ${workoutDate.date}.`);
+            document.getElementById('workout-body-weight')?.focus();
           }}
         />
       )}
