@@ -19,6 +19,9 @@ function dayWithYear(isoDate: string): string {
   });
 }
 
+/** The prompt's weight field, which the logger focuses after the weigh-in offer is answered (#3004). */
+export const BODY_WEIGHT_GATE_INPUT_ID = 'bw-input';
+
 /**
  * Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). `date` is
  * the workout's date, which the weigh-in is saved for: a past workout's isn't today's (#2913). The
@@ -81,11 +84,11 @@ export default function BodyWeightGate({
       <WorkoutDateRow date={date} error={dateError} onChange={onDateChange} />
       {notice}
       <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>
-        <label className={styles.gateLabel} htmlFor="bw-input">
+        <label className={styles.gateLabel} htmlFor={BODY_WEIGHT_GATE_INPUT_ID}>
           Body weight ({unit})
         </label>
         <input
-          id="bw-input"
+          id={BODY_WEIGHT_GATE_INPUT_ID}
           ref={field}
           className={styles.gateInput}
           type="number"

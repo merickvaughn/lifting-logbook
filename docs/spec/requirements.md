@@ -479,7 +479,10 @@ device until the lifter answers, and the lifter's choice is shown on the page. S
 new date answers it: the old day's weigh-in stays, and the offer is withdrawn so it can't overwrite
 the weight just saved. The offer comes before the Body weight field. Once the weigh-in is kept, the
 page says which days now hold a weigh-in, and lets the lifter delete the old day's there, after a
-confirmation.
+confirmation. A move never replaces a weigh-in the new date already has: the weigh-in is kept on
+its day instead, and the page says so. Nothing is moved while the workout's own date change hasn't
+been saved, and a weigh-in edited or deleted since the prompt saved it is offered as it now is, or
+not at all.
 
 ### requirement-35
 

@@ -21,6 +21,9 @@ function shownWeight(weighIn: { weight: number; unit: WeightUnit } | undefined, 
   return String(Math.round(convertWeight(weighIn.weight, weighIn.unit, unit) * 10) / 10);
 }
 
+/** The row's weight field, which the logger focuses after the weigh-in offer is answered (#3004). */
+export const BODY_WEIGHT_ROW_INPUT_ID = 'workout-body-weight';
+
 /**
  * The workout date's body weight (#2707), under the Date row: a lifter at the gym weighs in where
  * they log. Saving replaces the date's weigh-in (`PUT /body-weight/:date`), so a change edits it.
@@ -83,11 +86,11 @@ export default function BodyWeightRow({
 
   return (
     <form className={`${styles.dateRow} ${styles.bodyWeightRow}`} onSubmit={handleSubmit} noValidate>
-      <label className={styles.dateLabel} htmlFor="workout-body-weight">
+      <label className={styles.dateLabel} htmlFor={BODY_WEIGHT_ROW_INPUT_ID}>
         Body weight ({unit})
       </label>
       <input
-        id="workout-body-weight"
+        id={BODY_WEIGHT_ROW_INPUT_ID}
         className={`${styles.dateInput} ${styles.bodyWeightInput}`}
         type="number"
         inputMode="decimal"
