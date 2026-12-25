@@ -6,7 +6,7 @@ export type HistoryTab = (typeof HISTORY_TABS)[number];
 
 /** The tab `?tab=` names; Lift History for none, an unknown name, or a repeated parameter. */
 export function historyTab(value: string | string[] | null | undefined): HistoryTab {
-  return HISTORY_TABS.find((tab) => tab !== 'history' && tab === value) ?? 'history';
+  return HISTORY_TABS.find((tab) => tab === value) ?? 'history';
 }
 
 /**
