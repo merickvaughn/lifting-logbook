@@ -152,6 +152,18 @@ describe('SetOutboxSender (#2878)', () => {
     confirm.mockRestore();
   });
 
+  it('says why a kept change wasn’t saved when its set is no longer there (#3017)', async () => {
+    jest.mocked(updateLiftRecord).mockRejectedValue(new ApiClientError('Lift record not found', 404));
+    const place = { program: '5-3-1', macrocycleNum: 1, workoutNum: 1, lift: 'Back Squat', date: '2026-12-23', setNum: 2 };
+    queueChange({ id: 'key-g', place, logged: { id: 'rec-2', weight: 225, reps: 5, notes: '' } }, { edit: { weight: 230 } });
+    render(<SetOutboxSender owner="user-a" />);
+
+    const list = await screen.findByRole('list', { name: 'Sets that couldn’t be saved' });
+    expect(list).toHaveTextContent(
+      'Back Squat set 2 (225 × 5) couldn’t be saved: it was moved to another date or deleted since you changed it.',
+    );
+  });
+
   it('sends an edit made while waiting, and a delete, to the stored set', async () => {
     mockCreate.mockImplementation(async (_p, request) => ({ ...STORED, id: `rec-${request.setNum}` }));
     jest.mocked(updateLiftRecord).mockResolvedValue({ ...STORED, weight: 235 });

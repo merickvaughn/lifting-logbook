@@ -18,6 +18,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
+import { buildLiftRecordId, parseLiftRecordId } from '@lifting-logbook/core';
 import type {
   CreateLiftRecordRequest,
   LiftModificationRef,
@@ -203,6 +204,7 @@ const BUSY_CODES = new Set(['idempotency-key-in-use', 'import-in-progress', 'mac
  * other answer is a refusal, which a resend repeats.
  */
 export function isResendable(err: unknown): boolean {
+  if (err instanceof SetGoneError) return false;
   if (!(err instanceof ApiClientError)) return true;
   return (
     err.status >= 500 ||
@@ -621,7 +623,9 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
     try {
       await writes.remove(q, q.stored.id);
     } catch (err) {
-      // Already gone: deleted elsewhere.
+      const record = renumbered(q.program, q.stored, err);
+      if (record) return keep(id, (s) => ({ ...s, stored: record, request: { ...s.request, macrocycleNum: record.macrocycleNum } }));
+      // Already gone (deleted elsewhere, or its workout moved to another date): nothing to delete.
       if (!isNotFound(err)) throw err;
     }
     if (owner === runOwner) updateQueued(id, () => null);
@@ -632,10 +636,11 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
     try {
       record = await writes.update(q, q.stored.id, q.edit);
     } catch (err) {
-      // Deleted elsewhere: there's no set left to change.
-      if (!isNotFound(err)) throw err;
-      if (owner === runOwner) updateQueued(id, () => null);
-      return false;
+      const moved = renumbered(q.program, q.stored, err);
+      if (moved) return keep(id, (s) => ({ ...s, stored: moved, request: { ...s.request, macrocycleNum: moved.macrocycleNum } }));
+      // Deleted elsewhere, or its workout moved to another date: the change can't be saved, so the
+      // lifter is told rather than the change dropped (#3017).
+      throw isNotFound(err) ? new SetGoneError() : err;
     }
     if (owner !== runOwner) return false;
     const now = readOutbox().find((s) => s.id === id);
@@ -650,6 +655,29 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
 
 function isNotFound(err: unknown): boolean {
   return err instanceof ApiClientError && err.status === 404;
+}
+
+/** What the lifter is told about a kept edit of a set that's no longer where it was (#3017). */
+export const SET_GONE_MESSAGE = 'it was moved to another date or deleted since you changed it.';
+
+/** A kept edit's set is no longer where it was: refused, with {@link SET_GONE_MESSAGE}. */
+export class SetGoneError extends Error {
+  constructor() {
+    super(SET_GONE_MESSAGE);
+    this.name = 'SetGoneError';
+  }
+}
+
+/**
+ * The set `stored` at its macrocycle's new number, when `err` says the macrocycle was renumbered;
+ * otherwise null. A set's id names its place, so it's built again for the new one (#3017).
+ */
+function renumbered(program: string, stored: LiftRecordResponse, err: unknown): LiftRecordResponse | null {
+  const num = movedMacrocycleNum(err);
+  if (num === null || num === stored.macrocycleNum) return null;
+  const key = parseLiftRecordId(program, stored.id);
+  if (!key) return null;
+  return { ...stored, macrocycleNum: num, id: buildLiftRecordId(program, { ...key, macrocycleNum: num }) };
 }
 
 /** The set `q` is stored as `record`: listeners here and in other tabs swap it in, then it leaves. */

@@ -1,4 +1,5 @@
 import { ApiClientError } from '@lifting-logbook/api-client';
+import { buildLiftRecordId } from '@lifting-logbook/core';
 import type { CreateLiftRecordRequest, LiftRecordResponse } from '@lifting-logbook/types';
 import {
   deleteQueued,
@@ -17,6 +18,7 @@ import {
   readOutbox,
   sendQueued,
   sendsInProgress,
+  SET_GONE_MESSAGE,
   setOutboxOwner,
   subscribeOutbox,
   type OutboxEvent,
@@ -24,7 +26,7 @@ import {
   type QueuedSet,
 } from '../setOutbox';
 
-// spec: requirement-251
+// spec: requirement-251, requirement-274
 
 const REQUEST: CreateLiftRecordRequest = {
   program: '5-3-1',
@@ -51,7 +53,7 @@ function fakeWrites() {
       ...stored(recordId, q.request),
       ...(changes.weight !== undefined && { weight: changes.weight }),
     })),
-    remove: jest.fn(async () => undefined),
+    remove: jest.fn(async (_q: QueuedSet, _recordId: string) => undefined),
   };
   return writes satisfies OutboxWrites;
 }
@@ -524,7 +526,8 @@ describe('sendQueued (#2878)', () => {
     expect(readOutbox()).toEqual([]);
   });
 
-  it('drops a set whose stored set was deleted elsewhere before its edit arrived', async () => {
+  // Was dropped without a word until #3017: the lifter's edit is lost, so they're told.
+  it('marks a set whose stored set was deleted elsewhere before its edit arrived as not saved', async () => {
     const queued = queue();
     editQueued(queued.id, { weight: 235 });
     const writes = fakeWrites();
@@ -532,7 +535,7 @@ describe('sendQueued (#2878)', () => {
 
     await sendQueued(writes, reports);
 
-    expect(readOutbox()).toEqual([]);
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: queued.id, refused: SET_GONE_MESSAGE })]);
   });
 
   it('stops the run, and keeps the set, when storage refuses what the send must keep', async () => {
@@ -715,5 +718,54 @@ describe('queueChange (#2897)', () => {
       expect.objectContaining({ type: 'sent', id: 'key-c', record: expect.objectContaining({ id: 'rec-1', weight: 225 }) }),
     );
     expect(readOutbox()).toEqual([]);
+  });
+});
+
+describe('a kept change whose set moved before it was sent (#3017)', () => {
+  const PLACE = {
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 2,
+    date: '2026-12-23',
+    lift: 'Back Squat',
+    setNum: 1,
+  };
+  // The API's ids name the set's place, so a renumber changes them.
+  const AT_1 = buildLiftRecordId('5-3-1', { ...PLACE, macrocycleNum: 1, date: new Date(2026, 11, 23) });
+  const AT_3 = buildLiftRecordId('5-3-1', { ...PLACE, macrocycleNum: 3, date: new Date(2026, 11, 23) });
+  const LOGGED = { id: AT_1, weight: 225, reps: 5, notes: '', plannedWeight: 225 };
+  const MOVED = () => new ApiClientError('moved', 409, 'macrocycle-moved', { macrocycleNum: 3 });
+
+  it('sends an edit to the set at its macrocycle’s new number, and isn’t refused', async () => {
+    queueChange({ id: 'key-m', macrocycleId: 'mc-a', place: PLACE, logged: LOGGED }, { edit: { weight: 230 } });
+    const writes = fakeWrites();
+    writes.update.mockRejectedValueOnce(MOVED());
+
+    await sendQueued(writes, reports);
+
+    expect(writes.update.mock.calls.map((c) => c[1])).toEqual([AT_1, AT_3]);
+    expect(writes.update.mock.calls[1]?.[0].request.macrocycleNum).toBe(3);
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('sends a delete to the set at its macrocycle’s new number', async () => {
+    queueChange({ id: 'key-m', macrocycleId: 'mc-a', place: PLACE, logged: LOGGED }, { deleted: true });
+    const writes = fakeWrites();
+    writes.remove.mockRejectedValueOnce(MOVED());
+
+    await sendQueued(writes, reports);
+
+    expect(writes.remove.mock.calls.map((c) => c[1])).toEqual([AT_1, AT_3]);
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('marks an edit whose set is gone (rescheduled or deleted) as not saved, with a message', async () => {
+    queueChange({ id: 'key-m', macrocycleId: 'mc-a', place: PLACE, logged: LOGGED }, { edit: { weight: 230 } });
+    const writes = fakeWrites();
+    writes.update.mockRejectedValueOnce(new ApiClientError('gone', 404));
+
+    await sendQueued(writes, reports);
+
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: 'key-m', refused: SET_GONE_MESSAGE })]);
   });
 });

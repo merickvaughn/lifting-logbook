@@ -11,6 +11,7 @@ import {
   discardQueued,
   keptOnDevice,
   sendQueued,
+  SetGoneError,
   setOutboxOwner,
   useOutbox,
   waitingSets,
@@ -35,6 +36,7 @@ const writes: OutboxWrites = {
 const reports: OutboxReports = {
   refusal(err) {
     logClientError('resendLiftRecord', err);
+    if (err instanceof SetGoneError) return err.message;
     return writeFailureMessage(err, 'The app couldn’t save this set.');
   },
   // Once a run, and only for the server's answers: a set that can't reach it reports nothing.
