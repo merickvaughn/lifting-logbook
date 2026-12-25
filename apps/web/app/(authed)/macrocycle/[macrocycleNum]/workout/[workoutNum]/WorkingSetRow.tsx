@@ -573,7 +573,8 @@ export default function WorkingSetRow({
         {/* For the eye only: the logger's status line says it to a screen reader. */}
         {isSaved && (
           <span className={styles.savedTag} aria-hidden="true">
-            Saved
+            {/* Beside "Not sent yet", a bare "Saved" read as saved to the account (#2891). */}
+            {loggedRecord && queuedIdOf(loggedRecord.id) !== null ? 'Saved on this device' : 'Saved'}
           </span>
         )}
         <span className={styles.setNum}>{setTitle}</span>

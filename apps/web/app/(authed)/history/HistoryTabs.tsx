@@ -31,6 +31,7 @@ import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import { complexTag } from '@/lib/complexTag';
 import { groupPartners, setStructureTags } from '@/lib/setStructureTags';
 import { rovingKeyDown } from '@/lib/rovingKeys';
+import { useOutbox, waitingSets } from '@/lib/setOutbox';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
 import MeasurementsTab from './MeasurementsTab';
@@ -255,6 +256,7 @@ export default function HistoryTabs({
       </div>
 
       <div role="tabpanel">
+        {tab === 'history' && <WaitingSetsNote />}
         {tab === 'history' && (
           <LiftHistoryTab
             records={records}
@@ -290,6 +292,33 @@ export default function HistoryTabs({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * History lists the sets the server has, so a set waiting on this device isn't in it (#2891): says
+ * how many aren't listed, and where they're named, rather than leave the lifter to think them lost.
+ */
+function WaitingSetsNote() {
+  const queue = useOutbox();
+  const waiting = waitingSets(queue).length;
+  // A set sent while History is open is read again, so the list shows it rather than the note just
+  // going (the #2891 tester thought the sent sets lost). Only once an entry leaves the queue: a set
+  // deleted offline stops waiting with nothing sent, and a refresh with no connection would fail.
+  const unsent = queue.filter((q) => q.refused === undefined).length;
+  const router = useRouter();
+  const before = useRef(unsent);
+  useEffect(() => {
+    if (unsent < before.current) router.refresh();
+    before.current = unsent;
+  }, [unsent, router]);
+  if (waiting === 0) return null;
+  return (
+    <p className={styles.waitingNote}>
+      {waiting === 1
+        ? '1 set waiting to send isn’t listed here yet. The notice at the top of the page names it.'
+        : `${waiting} sets waiting to send aren’t listed here yet. The notice at the top of the page names them.`}
+    </p>
   );
 }
 

@@ -291,6 +291,9 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     expect(await screen.findByText('Not sent yet')).toBeInTheDocument();
     expect(screen.getByText(/105 lbs × 5/)).toBeInTheDocument();
     expect(screen.getByText('Saved Back Squat, set 1, not sent yet.')).toBeInTheDocument();
+    // Beside "Not sent yet", the row's tag says where the change is saved (#2891).
+    expect(screen.getByText('Saved on this device')).toBeInTheDocument();
+    expect(screen.queryByText('Saved', { exact: true })).not.toBeInTheDocument();
   });
 
   it('deletes the waiting copy, with nothing sent to the server until the set is', async () => {

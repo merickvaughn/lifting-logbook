@@ -5,6 +5,7 @@ import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyWeightNoteCandidate,
   BodyWeightResponse,
+  CreateLiftRecordRequest,
   ImportBatchSummary,
   MacrocycleSummaryResponse,
   PhaseStretchResponse,
@@ -19,6 +20,7 @@ import {
   undoImport,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { deleteQueued, discardQueued, queueSet, setOutboxOwner } from '@/lib/setOutbox';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
 
@@ -90,6 +92,17 @@ const RECORD: EnrichedRecord = {
   isPR: false,
 };
 
+const WAITING_REQUEST: CreateLiftRecordRequest = {
+  program: '5-3-1',
+  macrocycleNum: 1,
+  workoutNum: 1,
+  date: '2026-06-01',
+  lift: 'Back Squat',
+  setNum: 1,
+  weight: 225,
+  reps: 5,
+};
+
 const TM_ENTRY: TrainingMaxHistoryEntryResponse = {
   id: 'tm-1',
   lift: 'Back Squat',
@@ -123,6 +136,62 @@ describe('HistoryTabs — unit conversion', () => {
 
     await user.click(screen.getByRole('tab', { name: 'TM Timeline' }));
     expect(screen.getByText('142.88 kg')).toBeInTheDocument();
+  });
+});
+
+// spec: requirement-251
+describe('HistoryTabs — sets waiting on this device (#2891)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setOutboxOwner('user-a');
+  });
+
+  it('says how many waiting sets it doesn’t list yet, and where they’re named', () => {
+    queueSet({ id: 'key-1', program: '5-3-1', request: { ...WAITING_REQUEST, setNum: 2 } });
+    queueSet({ id: 'key-2', program: '5-3-1', request: { ...WAITING_REQUEST, setNum: 3 } });
+
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    expect(
+      screen.getByText('2 sets waiting to send aren’t listed here yet. The notice at the top of the page names them.'),
+    ).toBeInTheDocument();
+  });
+
+  it('reads the list again once a waiting set is sent, so it shows there', async () => {
+    refresh.mockClear();
+    const queued = queueSet({ id: 'key-3', program: '5-3-1', request: WAITING_REQUEST });
+    if (!queued) throw new Error('not queued');
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+    expect(refresh).not.toHaveBeenCalled();
+
+    // It leaves the queue, as it does once the notice on this page sends it.
+    act(() => {
+      discardQueued(queued.id);
+    });
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+  });
+
+  it('doesn’t read the list again when a waiting set is deleted, with nothing sent', () => {
+    refresh.mockClear();
+    const queued = queueSet({ id: 'key-4', program: '5-3-1', request: WAITING_REQUEST });
+    if (!queued) throw new Error('not queued');
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    // Offline: the delete waits with its Log, so a refresh would only fail.
+    act(() => {
+      deleteQueued(queued.id);
+    });
+
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('says nothing with no set waiting', () => {
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
   });
 });
 
