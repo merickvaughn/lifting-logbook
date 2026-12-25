@@ -293,6 +293,25 @@ describe('the lift a reload opens on', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeInTheDocument();
   });
 
+  it('keeps the lift that takes a removed lift’s place', async () => {
+    const three = [makeLift('Back Squat'), makeLift('Deadlift'), makeLift('Bench Press')];
+    const user = userEvent.setup();
+    const { rerender } = render(<WorkoutLogger {...makeProps({ lifts: three })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(reloadedLift()).toBe('Deadlift');
+
+    // The page's data comes back without Deadlift, and Bench Press is shown in its place.
+    rerender(<WorkoutLogger {...makeProps({ lifts: [three[0]!, three[2]!] })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Bench Press' })).toBeInTheDocument();
+    expect(reloadedLift()).toBe('Bench Press');
+  });
+
+  it('ignores a repeated lift in the address, as the server does', () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift&lift=Back+Squat');
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Back Squat' })).toBeInTheDocument();
+  });
+
   it('opens a first visit on the first lift, and leaves its address alone', () => {
     render(<WorkoutLogger {...makeProps({ lifts })} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Back Squat' })).toBeInTheDocument();

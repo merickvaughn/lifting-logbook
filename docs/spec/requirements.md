@@ -532,8 +532,10 @@ where they are until they choose to go, and nothing is logged.
 **Status:** accepted · **Authority:** [#3013][i-3013] (2026-12-25)
 
 Reloading the workout logger, or coming back to it with Back, opens it on the lift that was shown,
-or on the superset holding it. Opening the workout any other way, such as from the workout list,
-opens it on its first lift.
+or on the superset holding it, including after sets were logged there. Opening the workout any
+other way, such as from the workout list, opens it on its first lift. Two places aren't kept: a
+lift the workout has twice reopens on its first occurrence, and a barbell complex reopens on the
+lift shown before it.
 
 ### requirement-251
 

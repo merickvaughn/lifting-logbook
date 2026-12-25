@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, clickOnceHydrated, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
@@ -11,42 +11,58 @@ test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
 });
 
+const heading = (page: Page) => page.locator('[data-position-heading]');
+
+/** Opens workout 1, moves to its second lift once the page is hydrated, and returns that lift's name. */
+async function toSecondLift(page: Page): Promise<string> {
+  await page.goto('/macrocycle/1/workout/1');
+  const next = page.getByRole('button', { name: /^Next: / });
+  const second = (await next.getAttribute('aria-label'))?.replace(/^Next: /, '') ?? '';
+  expect(second).not.toBe('');
+  await clickOnceHydrated(next, heading(page).filter({ hasText: second }));
+  return second;
+}
+
 test('a reload opens the logger on the lift shown before it (#3013)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
-  const lift = page.locator('[data-position-heading]');
-  const first = (await lift.textContent())?.trim();
-  expect(first).toBeTruthy();
-
-  const next = page.getByRole('button', { name: /^Next: / });
-  const second = (await next.getAttribute('aria-label'))?.replace(/^Next: /, '') ?? (await next.textContent())?.replace(/^Next: /, '');
-  await next.click();
-  await expect(lift).toHaveText(second ?? '');
+  const first = (await heading(page).textContent())?.trim();
+  const second = await toSecondLift(page);
+  expect(second).not.toBe(first);
   expect(new URL(page.url()).pathname).toBe('/macrocycle/1/workout/1');
 
   await page.reload();
-  await expect(page.locator('[data-position-heading]')).toHaveText(second ?? '');
-  expect(second).not.toBe(first);
+  await expect(heading(page)).toHaveText(second);
+});
+
+// The issue's own case: log a set, then reload to check it saved. A logged set refreshes the
+// page's server data, which must not put the address back without the lift.
+test('a reload after logging a set opens on that set’s lift (#3013)', async ({ page }) => {
+  const second = await toSecondLift(page);
+  const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('lift-records'));
+  await page.getByRole('button', { name: 'Log set 1' }).first().click();
+  await saved;
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveURL(/[?&]lift=/);
+
+  await page.reload();
+  await expect(heading(page)).toHaveText(second);
 });
 
 test('Back from another page opens the logger on the lift shown before leaving (#3013)', async ({ page }) => {
-  await page.goto('/macrocycle/1/workout/1');
-  const next = page.getByRole('button', { name: /^Next: / });
-  const second = (await next.getAttribute('aria-label'))?.replace(/^Next: /, '');
-  await next.click();
-  await expect(page.locator('[data-position-heading]')).toHaveText(second ?? '');
+  const second = await toSecondLift(page);
 
   await page.getByRole('link', { name: /Workout details/ }).click();
   await expect(page).not.toHaveURL(/\/workout\/1(\?|$)/);
   await page.goBack();
-  await expect(page.locator('[data-position-heading]')).toHaveText(second ?? '');
+  await expect(heading(page)).toHaveText(second);
 });
 
 test('a first visit opens the logger on the workout’s first lift (#3013)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
-  const first = (await page.locator('[data-position-heading]').textContent())?.trim();
-  await page.getByRole('button', { name: /^Next: / }).click();
+  const first = (await heading(page).textContent())?.trim();
+  await toSecondLift(page);
 
-  // Leaving and coming back by a link to the workout, not a reload, starts at the first lift.
+  // Coming back by a link to the workout, not a reload, starts at the first lift.
   await page.goto('/macrocycle/1/workout/1');
-  await expect(page.locator('[data-position-heading]')).toHaveText(first ?? '');
+  await expect(heading(page)).toHaveText(first ?? '');
 });

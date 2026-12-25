@@ -26,8 +26,10 @@ export function useLoggerFocus(
   const [shownPosition, setPosition] = useState(() => {
     // The address's `?lift=` first (#3013): Back can bring the page back with the server render
     // cached for the address it was opened at, before a move rewrote it. On a document load the two
-    // agree, so the server's render and the browser's match.
-    const wanted = (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lift')) || openLift;
+    // agree, so the server's render and the browser's match. A repeated `lift` is ignored, as the
+    // server ignores it.
+    const inAddress = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).getAll('lift') : [];
+    const wanted = inAddress.length === 1 ? inAddress[0] : openLift;
     const opened = lifts.find((l) => l.lift === wanted);
     return opened ? Math.max(positionOfLift(positions, lifts, occurrenceKey(opened)), 0) : 0;
   });
@@ -47,18 +49,25 @@ export function useLoggerFocus(
   const sawRefresh = useRef(false);
   // A move to another position keeps its lift in the address as `?lift=`, which the page opens on,
   // so a reload, or Back from another page, opens where the lifter was (#3013). It replaces the
-  // address rather than adding a history entry; the position opened on leaves the address alone.
-  const opened = useRef(shownPosition);
+  // address rather than adding a history entry; the lift opened on leaves the address alone. It
+  // follows the lift, not the position's number, so the next lift sliding into a removed one's
+  // place is written too. The state is null so Next's router takes the new address as its own: with
+  // its own state kept, it ignores the call, and the refresh after a logged set put the old address
+  // back.
+  const liftAt = (at: number) => {
+    const p = positions[at];
+    return (p?.kind === 'group' ? p.group.members[0] : p && lifts[p.index])?.lift;
+  };
+  const written = useRef<string | undefined>(undefined);
+  if (written.current === undefined) written.current = liftAt(shownPosition) ?? '';
   useEffect(() => {
-    if (shownPosition === opened.current) return;
-    opened.current = shownPosition;
-    const at = positions[shownPosition];
-    const lift = at?.kind === 'group' ? at.group.members[0] : at && lifts[at.index];
-    if (!lift) return;
+    const lift = liftAt(shownPosition);
+    if (!lift || lift === written.current) return;
+    written.current = lift;
     const url = new URL(window.location.href);
-    url.searchParams.set('lift', lift.lift);
-    window.history.replaceState(window.history.state, '', url);
-  }, [shownPosition, positions, lifts]);
+    url.searchParams.set('lift', lift);
+    window.history.replaceState(null, '', url);
+  });
   // Each target starts unseen, so one replaced mid-reload doesn't let the next fire early.
   useEffect(() => {
     sawRefresh.current = false;
