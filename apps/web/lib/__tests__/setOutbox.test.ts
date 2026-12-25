@@ -6,7 +6,10 @@ import {
   editQueued,
   isQueuedFor,
   isResendable,
+  keptDeleteWaits,
   keptOnDevice,
+  queueChange,
+  queuedChangesByRecord,
   queueSet,
   queuedIdOf,
   queuedLoggedSet,
@@ -567,5 +570,150 @@ describe('sendQueued (#2878)', () => {
     // The first set is resent under its key, which the server answers with the stored set.
     expect(readOutbox().map((q) => q.id)).toContain(a.id);
     expect(readOutbox()).toHaveLength(2);
+  });
+});
+
+describe('queueChange (#2897)', () => {
+  const PLACE = {
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 2,
+    date: '2026-12-23',
+    lift: 'Back Squat',
+    setNum: 1,
+  };
+  const LOGGED = {
+    id: 'rec-1',
+    weight: 225,
+    reps: 5,
+    notes: 'belt',
+    modifications: [{ id: 'mod-vest', name: 'Vest', amount: 20 }],
+    plannedWeight: 225,
+  };
+
+  function change(edit: { weight: number }) {
+    const queued = queueChange({ id: 'key-c', macrocycleId: 'mc-a', place: PLACE, logged: LOGGED }, { edit });
+    if (!queued) throw new Error('not queued');
+    return queued;
+  }
+
+  it('shows the saved set with the edit applied, under its queued id, for its workout', () => {
+    const queued = change({ weight: 230 });
+
+    expect(queuedLoggedSet(queued)).toEqual(
+      expect.objectContaining({ id: queuedRecordId('key-c'), weight: 230, reps: 5, notes: 'belt', plannedWeight: 225 }),
+    );
+    expect(queued.request).toEqual(
+      expect.objectContaining({ modifications: ['mod-vest'], modificationAmounts: { 'mod-vest': 20 } }),
+    );
+    expect(isQueuedFor(queued, { program: '5-3-1', macrocycleNum: 1, macrocycleId: 'mc-a', workoutNum: 2 })).toBe(true);
+    expect(queuedChangesByRecord(readOutbox()).get('rec-1')?.id).toBe('key-c');
+  });
+
+  it('sends the edit alone to the saved set, and the set leaves the queue as the server stored it', async () => {
+    change({ weight: 230 });
+    const writes = fakeWrites();
+    const events: OutboxEvent[] = [];
+    const stop = subscribeOutbox((e) => events.push(e));
+
+    await sendQueued(writes, reports);
+    stop();
+
+    expect(writes.create).not.toHaveBeenCalled();
+    expect(writes.update).toHaveBeenCalledWith(expect.anything(), 'rec-1', expect.objectContaining({ weight: 230 }));
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'sent', id: 'key-c', record: expect.objectContaining({ id: 'rec-1', weight: 230 }) }),
+    );
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('sends a delete alone to the saved set', async () => {
+    queueChange({ id: 'key-d', place: PLACE, logged: LOGGED }, { deleted: true });
+    const writes = fakeWrites();
+
+    await sendQueued(writes, reports);
+
+    expect(writes.create).not.toHaveBeenCalled();
+    expect(writes.remove).toHaveBeenCalledWith(expect.anything(), 'rec-1');
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('shows a kept change from the set as logged, every field it carries kept', () => {
+    // Every field a logged set can carry: a field `requestOf` leaves out would vanish from the row.
+    const full = {
+      ...LOGGED,
+      holdsMax: true as const,
+      overTime: true as const,
+      loggedBodyWeight: 180,
+      setStyle: 'drop' as const,
+      stages: [{ weight: 185, reps: 4 }],
+      setGroup: 'A',
+    };
+    const queued = queueChange({ id: 'key-f', place: PLACE, logged: full }, { edit: {} });
+    if (!queued) throw new Error('queueChange kept nothing');
+    const { id: _id, ...shown } = queuedLoggedSet(queued);
+    const { id: _loggedId, ...expected } = full;
+    expect(shown).toEqual(expect.objectContaining(expected));
+  });
+
+  it('sends a Log of the same set only after its kept delete, even past a failed delete', async () => {
+    queueChange({ id: 'key-d', place: PLACE, logged: LOGGED }, { deleted: true });
+    expect(keptDeleteWaits(REQUEST)).toBe(true);
+    queueSet({ id: 'key-log', program: '5-3-1', request: REQUEST });
+    const writes = fakeWrites();
+    writes.remove.mockRejectedValueOnce(new ApiClientError('down', 503));
+
+    await sendQueued(writes, reports);
+    // The delete failed in a way a resend can fix; the Log behind it waits too.
+    expect(writes.create).not.toHaveBeenCalled();
+    expect(readOutbox().map((q) => q.id)).toEqual(['key-d', 'key-log']);
+
+    await sendQueued(writes, reports);
+    expect(writes.remove).toHaveBeenCalledTimes(2);
+    expect(writes.create).toHaveBeenCalledTimes(1);
+    expect(writes.remove.mock.invocationCallOrder[1]).toBeLessThan(writes.create.mock.invocationCallOrder[0] ?? 0);
+    expect(readOutbox()).toEqual([]);
+    expect(keptDeleteWaits(REQUEST)).toBe(false);
+  });
+
+  it('keeps the change while the connection is still down, to be tried again', async () => {
+    change({ weight: 230 });
+    const writes = fakeWrites();
+    writes.update.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await sendQueued(writes, reports);
+
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: 'key-c', edit: { weight: 230 } })]);
+  });
+
+  it('takes a later edit into the waiting change, and a later delete over it', async () => {
+    change({ weight: 230 });
+    editQueued('key-c', { weight: 235 });
+    expect(readOutbox()[0]?.edit).toEqual({ weight: 235 });
+
+    expect(deleteQueued('key-c')).toBe(true);
+    const writes = fakeWrites();
+    await sendQueued(writes, reports);
+
+    expect(writes.update).not.toHaveBeenCalled();
+    expect(writes.remove).toHaveBeenCalledWith(expect.anything(), 'rec-1');
+  });
+
+  it('puts the saved set back when a refused change is discarded', async () => {
+    change({ weight: 230 });
+    const writes = fakeWrites();
+    writes.update.mockRejectedValueOnce(new ApiClientError('Weight is too heavy', 400));
+    await sendQueued(writes, reports);
+    expect(readOutbox()[0]?.refused).toBe('Weight is too heavy');
+
+    const events: OutboxEvent[] = [];
+    const stop = subscribeOutbox((e) => events.push(e));
+    expect(discardQueued('key-c')).toBe(true);
+    stop();
+
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'sent', id: 'key-c', record: expect.objectContaining({ id: 'rec-1', weight: 225 }) }),
+    );
+    expect(readOutbox()).toEqual([]);
   });
 });

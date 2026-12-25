@@ -32,7 +32,18 @@ import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { selectOnFocus } from '@/lib/selectOnFocus';
-import { deleteQueued, editQueued, isResendable, queueSet, queuedIdOf, queuedLoggedSet, useOutbox } from '@/lib/setOutbox';
+import {
+  deleteQueued,
+  editQueued,
+  isResendable,
+  keptDeleteWaits,
+  queueChange,
+  queueSet,
+  queuedIdOf,
+  queuedLoggedSet,
+  useOutbox,
+  type SetPlace,
+} from '@/lib/setOutbox';
 import { AmrapBadge, AmrapExplanation } from './AmrapBadge';
 import { ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
@@ -115,7 +126,8 @@ export default function WorkingSetRow({
    * The logged set was deleted (#1996). Where given, the edit form offers Delete, which asks to
    * confirm first. `row` is the set's row, which the delete may take off the page (`useDeletedRow`).
    */
-  onDeleted?: (row: HTMLElement | null) => void;
+  /** `keptId`: the queue id of a delete kept to send later (#2897). */
+  onDeleted?: (row: HTMLElement | null, keptId?: string) => void;
   /** The group the set is logged in (#1744): a new set logs with it as its `setGroup`. */
   setGroup?: string | undefined;
   /**
@@ -318,6 +330,11 @@ export default function WorkingSetRow({
     return { ...parsed, staged };
   }
 
+  /** Where this set sits, for a change to it kept on the device (#2897). */
+  function setPlace(): SetPlace {
+    return { program, macrocycleNum, workoutNum, date, lift, ...withOccurrence(occurrence), setNum: set.setNum };
+  }
+
   async function handleLog(e: React.FormEvent) {
     e.preventDefault();
     // The button only looks unavailable, and Enter in a field submits too (#2885).
@@ -370,6 +387,15 @@ export default function WorkingSetRow({
     // The set's idempotency key from its first send (#2878): if that send reaches the server but its
     // answer doesn't come back, the resend under the same key is answered with the stored set.
     const key = newKey();
+    // Logged again while its delete waits to be sent (#2897): kept behind the delete, which the
+    // server must take first, or the Log would meet the stored set the delete is for.
+    if (!saveSet && keptDeleteWaits(request)) {
+      const queued = queueSet({ id: key, program, macrocycleId, request, modifications: modificationRefs(sent, sentAmounts) });
+      if (queued) {
+        logged(queuedLoggedSet(queued));
+        return;
+      }
+    }
     try {
       logged(await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId, key)));
     } catch (err) {
@@ -411,17 +437,17 @@ export default function WorkingSetRow({
     setError(null);
     setSubmitting(true);
     const { before, changed, sent } = editedModifications(modifications, editModifications, choices, loggedRecord);
+    const changes: UpdateLiftRecordRequest = {
+      weight: parsed.weight,
+      reps: parsed.reps,
+      notes: entry.notes || undefined,
+      ...(changed && { modifications: sent }),
+      // The stages as edited; every stage removed makes it a set of one stage again (#1741).
+      ...(staged.setStyle !== null
+        ? { setStyle: staged.setStyle, stages: staged.stages }
+        : loggedRecord.setStyle && { setStyle: null, stages: null }),
+    };
     try {
-      const changes: UpdateLiftRecordRequest = {
-        weight: parsed.weight,
-        reps: parsed.reps,
-        notes: entry.notes || undefined,
-        ...(changed && { modifications: sent }),
-        // The stages as edited; every stage removed makes it a set of one stage again (#1741).
-        ...(staged.setStyle !== null
-          ? { setStyle: staged.setStyle, stages: staged.stages }
-          : loggedRecord.setStyle && { setStyle: null, stages: null }),
-      };
       // A set not sent yet is edited where it waits, and sent as edited (#2878).
       const queuedId = queuedIdOf(loggedRecord.id);
       if (queuedId !== null) {
@@ -441,6 +467,21 @@ export default function WorkingSetRow({
     } catch (err) {
       logClientError('updateLiftRecord', err, { program, id: loggedRecord.id });
       if (followMovedMacrocycle(err)) return;
+      // An edit a resend can fix is kept on the device and sent when the connection returns
+      // (#2897), as a Log is; the set shows as edited and "Not sent yet".
+      const queued =
+        !updateSet && isResendable(err)
+          ? queueChange(
+              { id: newKey(), macrocycleId, place: setPlace(), logged: loggedRecord },
+              { edit: changes, modifications: modificationRefs(sent) },
+            )
+          : null;
+      if (queued) {
+        focus.moveTo('edit');
+        onEditSave(queuedLoggedSet(queued));
+        setSubmitting(false);
+        return;
+      }
       const stale = await staleModificationMessage(err, sent, onRefreshModifications, before);
       focus.moveTo('submit');
       setError(stale ?? writeFailureMessage(err, 'Failed to save changes. Try again.'));
@@ -464,9 +505,23 @@ export default function WorkingSetRow({
       setSubmitting(false);
       return;
     }
+    // The queue id of a delete kept to send later, which the logger says is not sent yet.
+    let keptId: string | undefined;
     try {
       if (queuedId === null) {
-        await (deleteSet ? deleteSet(loggedRecord.id) : deleteLiftRecord(program, loggedRecord.id, macrocycleId));
+        try {
+          await (deleteSet ? deleteSet(loggedRecord.id) : deleteLiftRecord(program, loggedRecord.id, macrocycleId));
+        } catch (err) {
+          // A delete a resend can fix is kept on the device and sent when the connection returns
+          // (#2897), as a Log is; the set reads as not logged meanwhile.
+          const kept =
+            !deleteSet && isResendable(err)
+              ? queueChange({ id: newKey(), macrocycleId, place: setPlace(), logged: loggedRecord }, { deleted: true })
+              : null;
+          if (!kept) throw err;
+          keptId = kept.id;
+          logClientError('deleteLiftRecord', err, { program, id: loggedRecord.id });
+        }
       }
       // The set comes back as the plan offers it, as it does after a reload (#2502).
       entry.resetToPlan();
@@ -474,7 +529,7 @@ export default function WorkingSetRow({
       setStagesTyped(false);
       setSubmitting(false);
       focus.moveTo('submit');
-      onDeleted(row);
+      onDeleted(row, keptId);
     } catch (err) {
       logClientError('deleteLiftRecord', err, { program, id: loggedRecord.id });
       if (followMovedMacrocycle(err)) return;

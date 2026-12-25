@@ -82,3 +82,57 @@ test('a set deleted while it waits is deleted on the server too, so a reload doe
   await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit set 1' })).toHaveCount(0);
 });
+
+// An edit or a delete of a set already saved is kept and sent the same way (#2897).
+test.describe('a change to a saved set made with no connection (#2897)', () => {
+  test.beforeEach(async ({ page, request }) => {
+    // The mock lists the sets it stores on the workout page under withGroups, so a reload shows them.
+    await request.get(`${MOCK_API}/__reset?withGroups=true`);
+    page.on('dialog', (dialog) => void dialog.accept());
+    await page.goto('/macrocycle/1/workout/1');
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: 'Log set 1' }).click();
+    await expect(page.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+  });
+
+  test('an edit shows as not sent yet, then is stored when the connection returns', async ({ page, context }) => {
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Edit set 1' }).click();
+    const weight = page.getByLabel(/^Set 1 weight in lbs$/);
+    await weight.fill('123');
+    await page.getByRole('button', { name: 'Save set 1' }).click();
+
+    await expect(page.getByText('Not sent yet', { exact: true })).toBeVisible();
+    await expect(page.getByText(/123 lbs × /)).toBeVisible();
+    await expect(page.getByText(/^Failed to save changes/)).toHaveCount(0);
+
+    const patched = page.waitForResponse((res) => res.request().method() === 'PATCH' && /\/lift-records\//.test(res.url()));
+    await context.setOffline(false);
+    expect((await patched).status()).toBe(200);
+    await expect(page.getByText('Not sent yet', { exact: true })).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByText(/123 lbs × /)).toBeVisible();
+  });
+
+  test('a delete reads as not logged, then deletes the set when the connection returns', async ({ page, context }) => {
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Edit set 1' }).click();
+    await page.getByRole('button', { name: 'Delete set 1' }).click();
+
+    await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();
+    await expect(page.getByText(/^Failed to delete set/)).toHaveCount(0);
+    await expect(page.getByText(/^Deleted .*, set 1, not sent yet\.$/)).toBeVisible();
+
+    const deleted = page.waitForResponse((res) => res.request().method() === 'DELETE' && /\/lift-records\//.test(res.url()));
+    await context.setOffline(false);
+    expect((await deleted).status()).toBe(204);
+    // Once sent, nothing says it still waits.
+    await expect(page.getByText(/not sent yet\.$/)).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit set 1' })).toHaveCount(0);
+  });
+});

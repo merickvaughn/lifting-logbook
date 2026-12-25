@@ -502,13 +502,16 @@ decides. Its row says which set to log first, and its weight, reps and notes can
 
 ### requirement-251
 
-**Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); [ADR-051][adr-051] (Amendment 2)
+**Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); owner decision, [#2897][i-2897] (2026-12-24); [ADR-051][adr-051] (Amendment 2)
 
 A set is saved when the lifter logs it. When the save can't reach the server (no connection, a
 timeout or a server error), the set is kept on the device, shown as logged and not sent yet, and
 sent again when the connection returns, from any signed-in page, as first logged and carrying the
 same idempotency key each time. A set not sent yet can be edited or deleted on the device; the edit
-or delete is sent to the stored set once the set is stored. Each signed-in user's sets are kept
+or delete is sent to the stored set once the set is stored. An edit or a delete of a set already
+saved that can't reach the server is kept on the device the same way: an edited set shows as edited
+and not sent yet, a deleted one as not logged, and the edit or delete alone is sent to the saved set
+when the connection returns ([#2897][i-2897]). Each signed-in user's sets are kept
 apart on a shared device, and sent only while that user is signed in. Finishing a workout with sets
 not sent yet says so first, and offers no training-max reset for a lift with a set still not sent
 when the resets are offered; a send already going is waited for briefly first ([#2898][i-2898]). A
@@ -2136,6 +2139,7 @@ rest of that proposal does.
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
+[i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
 [i-2975]: https://github.com/merickvaughn/lifting-logbook/issues/2975

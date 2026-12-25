@@ -220,6 +220,33 @@ function stopsRun(err: unknown): boolean {
   return !(err instanceof ApiClientError) || err.status === 401 || err.status === 429;
 }
 
+/** An edit as the queue keeps it: notes left empty are cleared, as `undefined` won't survive JSON. */
+function keptEdit(changes: UpdateLiftRecordRequest): UpdateLiftRecordRequest {
+  return 'notes' in changes ? { ...changes, notes: changes.notes ?? '' } : changes;
+}
+
+type Place = Pick<CreateLiftRecordRequest, 'program' | 'macrocycleNum' | 'workoutNum' | 'date' | 'lift' | 'occurrence' | 'setNum'>;
+
+function samePlace(a: Place, b: Place): boolean {
+  return (
+    a.program === b.program &&
+    a.macrocycleNum === b.macrocycleNum &&
+    a.workoutNum === b.workoutNum &&
+    a.date === b.date &&
+    a.lift === b.lift &&
+    (a.occurrence ?? 1) === (b.occurrence ?? 1) &&
+    a.setNum === b.setNum
+  );
+}
+
+/**
+ * Whether a delete of the set the server has at `place`, kept to send later (#2897), still waits.
+ * A Log of that place waits behind it: sent first, it would meet the stored set the delete is for.
+ */
+export function keptDeleteWaits(place: Place, list: readonly QueuedSet[] = readOutbox()): boolean {
+  return list.some((q) => q.deleted && q.stored !== undefined && q.refused === undefined && samePlace(q.request, place));
+}
+
 /**
  * Queues a set under `id`, the idempotency key its failed first send carried, so a resend of a set
  * that did reach the server is answered with the stored set. `null` when storage refused it, so the
@@ -231,6 +258,71 @@ export function queueSet(
   if (typeof window === 'undefined') return null;
   const queued: QueuedSet = { ...set, version: 0 };
   return writeOutbox([...readOutbox(), queued]) ? queued : null;
+}
+
+/** Where a set the server has sits: what a queued change to it is shown and matched by. */
+export type SetPlace = Pick<
+  CreateLiftRecordRequest,
+  'program' | 'macrocycleNum' | 'workoutNum' | 'lift' | 'occurrence' | 'setNum'
+> & { date: string };
+
+/**
+ * Queues an edit or a delete of a set the server already has, whose write couldn't reach it (#2897,
+ * the owner's decision). The set is queued as stored, `logged` being what the server holds, so its
+ * send is the edit or the delete alone, never a create. The logger shows it under its queued id: as
+ * edited and "Not sent yet", or, deleted, as not logged. `null` when storage refused it, so the
+ * caller shows the failure instead.
+ */
+export function queueChange(
+  set: { id: string; macrocycleId?: string | undefined; place: SetPlace; logged: LoggedSet },
+  change: { edit: UpdateLiftRecordRequest; modifications?: LiftModificationRef[] | undefined } | { deleted: true },
+): QueuedSet | null {
+  if (typeof window === 'undefined') return null;
+  const { id, macrocycleId, place, logged } = set;
+  const queued: QueuedSet = {
+    id,
+    program: place.program,
+    macrocycleId,
+    request: requestOf(place, logged),
+    modifications: logged.modifications,
+    stored: { ...place, ...logged },
+    version: 0,
+  };
+  const withChange: QueuedSet =
+    'deleted' in change
+      ? { ...queued, deleted: true }
+      : {
+          ...queued,
+          edit: keptEdit(change.edit),
+          ...(change.edit.modifications !== undefined && { modifications: change.modifications }),
+        };
+  return writeOutbox([...readOutbox(), withChange]) ? withChange : null;
+}
+
+/** The set `logged`, at `place`, as a set logged there: what a queued change shows it from. */
+function requestOf(place: SetPlace, logged: LoggedSet): CreateLiftRecordRequest {
+  const refs = logged.modifications ?? [];
+  const amounts = refs.flatMap((m) => (m.amount !== undefined ? [[m.id, m.amount] as const] : []));
+  return {
+    ...place,
+    weight: logged.weight,
+    reps: logged.reps,
+    ...(logged.notes && { notes: logged.notes }),
+    ...(refs.length > 0 && { modifications: refs.map((m) => m.id) }),
+    ...(amounts.length > 0 && { modificationAmounts: Object.fromEntries(amounts) }),
+    ...(logged.holdsMax && { holdsMax: true }),
+    ...(logged.overTime && { overTime: true }),
+    ...(logged.plannedWeight !== undefined && { plannedWeight: logged.plannedWeight }),
+    ...(logged.loggedBodyWeight !== undefined && { loggedBodyWeight: logged.loggedBodyWeight }),
+    ...(logged.setStyle !== undefined && { setStyle: logged.setStyle }),
+    ...(logged.stages !== undefined && { stages: logged.stages }),
+    ...(logged.setGroup !== undefined && { setGroup: logged.setGroup }),
+  };
+}
+
+/** The queued changes to stored sets, by the id the server knows the set under. */
+export function queuedChangesByRecord(list: readonly QueuedSet[]): Map<string, QueuedSet> {
+  return new Map(list.flatMap((q) => (q.stored ? [[q.stored.id, q] as const] : [])));
 }
 
 /**
@@ -245,8 +337,7 @@ export function editQueued(
   changes: UpdateLiftRecordRequest,
   modifications?: LiftModificationRef[],
 ): QueuedSet | null {
-  // Notes left empty are cleared on the stored set; `undefined` alone wouldn't survive JSON.
-  const change: UpdateLiftRecordRequest = 'notes' in changes ? { ...changes, notes: changes.notes ?? '' } : changes;
+  const change = keptEdit(changes);
   return updateQueued(id, (q) => {
     const edit = { ...q.edit, ...change };
     const refusedUnstored = q.refused !== undefined && !q.stored;
@@ -423,7 +514,11 @@ async function drain(writes: OutboxWrites, reports: OutboxReports): Promise<void
   let reported = false;
   for (;;) {
     if (runOwner === null || owner !== runOwner) return;
-    const next = readOutbox().find((q) => q.refused === undefined && !tried.has(q.id));
+    const list = readOutbox();
+    // A Log of a place whose kept delete waits is sent once that delete is (#2897).
+    const next = list.find(
+      (q) => q.refused === undefined && !tried.has(q.id) && (q.stored !== undefined || !keptDeleteWaits(q.request, list)),
+    );
     if (!next) return;
     tried.add(next.id);
     try {

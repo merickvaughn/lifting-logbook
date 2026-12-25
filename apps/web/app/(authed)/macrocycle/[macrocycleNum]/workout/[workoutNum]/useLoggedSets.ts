@@ -10,6 +10,7 @@ import {
 import {
   isQueuedFor,
   queuedIdOf,
+  queuedChangesByRecord,
   queuedLoggedSet,
   queuedRecordId,
   readOutbox,
@@ -27,12 +28,20 @@ export function withQueuedSets(
   prev: ReadonlyMap<string, LoggedSet>,
   workout: DraftWorkout,
 ): ReadonlyMap<string, LoggedSet> {
+  const ours = readOutbox().filter((q) => isQueuedFor(q, workout));
   // A set deleted while it waits reads as not logged.
-  const queued = readOutbox().filter((q) => !q.deleted && isQueuedFor(q, workout));
+  const queued = ours.filter((q) => !q.deleted);
   const byId = new Map(queued.map((q) => [queuedRecordId(q.id), q]));
+  // A change to a set the server has, kept until it's sent (#2897), shows over the stored set.
+  const changes = queuedChangesByRecord(ours);
   const next = new Map(prev);
   for (const [key, set] of prev) {
-    if (queuedIdOf(set.id) === null) continue;
+    if (queuedIdOf(set.id) === null) {
+      const change = changes.get(set.id);
+      if (change?.deleted) next.delete(key);
+      else if (change) next.set(key, queuedLoggedSet(change));
+      continue;
+    }
     const q = byId.get(set.id);
     if (q) next.set(key, queuedLoggedSet(q));
     else next.delete(key);
@@ -80,9 +89,17 @@ export function useLoggedSets(lifts: readonly LiftData[], workout: DraftWorkout)
   useEffect(() => {
     setLoggedSets((prev) => {
       const next = withExistingSets(prev, lifts);
-      if (next === prev || deletedKeys.current.size === 0) return next;
+      if (next === prev) return next;
       const kept = new Map(next);
       for (const key of deletedKeys.current) kept.delete(key);
+      // A set the refresh brings whose change waits in the queue (#2897), as after a reload or a
+      // change made in another tab: a kept delete keeps it out, a kept edit shows over it.
+      const changes = queuedChangesByRecord(readOutbox());
+      for (const [key, set] of next) {
+        const change = prev.has(key) ? undefined : changes.get(set.id);
+        if (change?.deleted) kept.delete(key);
+        else if (change) kept.set(key, queuedLoggedSet(change));
+      }
       return kept;
     });
   }, [lifts]);
