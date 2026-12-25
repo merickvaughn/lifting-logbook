@@ -72,7 +72,8 @@ export default function BodyWeightGate({
       <h2 className={styles.gateHeading}>Body Weight</h2>
       <p className={styles.gateHint}>
         This workout includes bodyweight lifts. Enter your weight to
-        calculate added load. It’s saved as your weigh-in for {dayWithYear(date)}.
+        calculate added load. It’s saved as your weigh-in for {dayWithYear(date)}. Trained on
+        another day? Change the date first: the workout moves to it too.
       </p>
       <WorkoutDateRow date={date} error={dateError} onChange={onDateChange} />
       <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>

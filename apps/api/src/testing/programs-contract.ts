@@ -2056,6 +2056,27 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
           const key = liftRecordNaturalKey({ macrocycleNum: 1, workoutNum: to, date, lift: 'Squat', setNum: 1 });
           expect(Object.keys(batches.find((b) => b.id === 'batch-length-move')?.preImage ?? {})).toEqual([key]);
         });
+
+        // #2802: the cleared workouts' skips and lift changes go in one write each, through each
+        // backend's batched delete; a kept workout's stay.
+        it('shortening clears the skips and lift changes of every workout past the new end, and keeps the rest', async () => {
+          const { send, bundle } = await startScheduled('length-e2e-clear-batched');
+          const last = (await bundle.macrocycleScheduledWorkout.getScheduledWorkouts(SEED_PROGRAM, 1)).length;
+          const swap = { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat' } as const;
+          for (const workoutNum of [1, last - 1, last]) {
+            await bundle.workoutSkipOverride.skipWorkout(SEED_PROGRAM, 1, workoutNum);
+            await bundle.workoutLiftOverride.upsertOverride(SEED_PROGRAM, 1, workoutNum, swap);
+          }
+
+          const res = await send('POST', `${API}/programs/${SEED_PROGRAM}/macrocycles/1/length`, { lengthWeeks: 3, today: '2026-05-21' });
+          expect(res.statusCode).toBe(200);
+          expect(res.json()).toMatchObject({ applied: true, moved: [] });
+
+          expect([...(await bundle.workoutSkipOverride.getSkipsForMacrocycle(SEED_PROGRAM, 1))]).toEqual([1]);
+          const overrides = await bundle.workoutLiftOverride.getOverridesForMacrocycle(SEED_PROGRAM, 1);
+          expect([...overrides.keys()]).toEqual([1]);
+          expect(overrides.get(1)).toEqual([expect.objectContaining(swap)]);
+        });
       });
     });
 

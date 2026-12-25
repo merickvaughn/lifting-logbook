@@ -232,11 +232,20 @@ describe('segmentLiftHistory', () => {
       expect(result.stretches[0]?.completedWorkouts).toBe(10);
     });
 
-    it('numbers blank sessions from the one above, and counts up to the first number', () => {
+    // spec: rule-324
+    it("numbers a blank session past the one above with a number the file doesn't use, and counts each (#1297)", () => {
       // Sessions numbered blank, blank, 3, blank, 5.
       const rows = run(RPT_DAYS, 0, 5, { extra: (i) => ({ workoutNum: i === 2 ? 3 : i === 4 ? 5 : null }) });
       const result = segment(rows);
-      expect(result.stretches[0]?.sessions.map((s) => s.workoutNum)).toEqual([1, 2, 3, 3, 5]);
+      expect(result.stretches[0]?.sessions.map((s) => s.workoutNum)).toEqual([1, 2, 3, 4, 5]);
+      expect(result.stretches[0]?.completedWorkouts).toBe(5);
+    });
+
+    it('skips a number the file uses later in the stretch (#1297)', () => {
+      // Sessions A (blank), #5, C (blank), #6.
+      const rows = run(RPT_DAYS, 0, 4, { extra: (i) => ({ workoutNum: i === 1 ? 5 : i === 3 ? 6 : null }) });
+      const result = segment(rows);
+      expect(result.stretches[0]?.sessions.map((s) => s.workoutNum)).toEqual([1, 5, 7, 6]);
       expect(result.stretches[0]?.completedWorkouts).toBe(4);
     });
 

@@ -34,7 +34,7 @@ test('records measurements and shows the latest values after a reload', async ({
       { kind: 'upper_arm', side: 'right', value: 14.5, unit: 'in' },
     ],
   });
-  await expect(form.getByText('Saved 3 measurements for 2026-12-01.')).toBeVisible();
+  await expect(form.getByText('Saved 3 measurements for 2026-12-01: Chest 40 in; Upper arm (left) 15 in; Upper arm (right) 14.5 in.')).toBeVisible();
 
   await page.reload();
   await page.getByRole('tab', { name: 'Measurements' }).click();
@@ -79,7 +79,7 @@ test('deletes one side of a measurement after confirming, and it stays gone afte
   await form.getByRole('spinbutton', { name: 'Upper arm, left (in)', exact: true }).fill('15');
   await form.getByRole('spinbutton', { name: 'Upper arm, right (in)', exact: true }).fill('14.5');
   await form.getByRole('button', { name: 'Save measurements' }).click();
-  await expect(form.getByText('Saved 2 measurements for 2026-12-01.')).toBeVisible();
+  await expect(form.getByText('Saved 2 measurements for 2026-12-01: Upper arm (left) 15 in; Upper arm (right) 14.5 in.')).toBeVisible();
 
   const latest = page.getByRole('table', { name: 'Latest measurements' });
   await latest.getByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }).click();
@@ -109,7 +109,7 @@ test('records body fat by method, filters its chart by method, and deletes one m
     const put = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith(`/measurements/${date}`));
     await form.getByRole('button', { name: 'Save measurements' }).click();
     expect((await put).postDataJSON().values).toContainEqual(expect.objectContaining({ kind: 'body_fat', method: expect.any(String) }));
-    await expect(form.getByText(`Saved 1 measurement for ${date}.`)).toBeVisible();
+    await expect(form.getByText(`Saved 1 measurement for ${date}:`)).toBeVisible();
   }
 
   await page.reload();
@@ -142,7 +142,7 @@ test('deletes an older value by date, and the newer one stays (#2167)', async ({
     await form.getByLabel('Measurement date').fill(date);
     await form.getByRole('spinbutton', { name: 'Chest (in)' }).fill(value);
     await form.getByRole('button', { name: 'Save measurements' }).click();
-    await expect(form.getByText(`Saved 1 measurement for ${date}.`)).toBeVisible();
+    await expect(form.getByText(`Saved 1 measurement for ${date}:`)).toBeVisible();
   }
   await page.getByRole('combobox', { name: 'Chart' }).selectOption('Chest');
   const byDate = page.getByRole('table', { name: 'Chest by date, newest first' });
@@ -223,4 +223,109 @@ for (const [name, viewport] of [
     // With room to spare, no hint leaves its button.
     if (viewport.width > 1000) expect(besideButton).toBe(count);
   });
+
+  // The chart and latest values come before the long record form, and a save says what it saved
+  // where the lifter pressed Save (#2938).
+  test(`the chart comes before the record form, and a save names its values in view, on ${name} (#2938)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/history');
+    await page.getByRole('tab', { name: 'Measurements' }).click();
+    const form = page.getByRole('form', { name: 'Record measurements' });
+    for (const [date, value] of [['2026-11-01', '41'], ['2026-12-01', '40.5']] as const) {
+      await form.getByLabel('Measurement date').fill(date);
+      await form.getByRole('spinbutton', { name: 'Chest (in)' }).fill(value);
+      await form.getByRole('button', { name: 'Save measurements' }).click();
+      const saved = form.getByText(`Saved 1 measurement for ${date}: Chest ${value} in.`);
+      await expect(saved).toBeInViewport();
+    }
+    await form.getByRole('link', { name: 'See your latest values' }).click();
+    await expect(page.getByRole('heading', { name: 'Latest' })).toBeInViewport();
+
+    await page.reload();
+    await page.getByRole('tab', { name: 'Measurements' }).click();
+    const chart = page.getByRole('img', { name: /^Chest over time/ });
+    await expect(chart).toBeVisible();
+    const chartTop = (await chart.boundingBox())?.y ?? Infinity;
+    const formTop = (await form.boundingBox())?.y ?? -Infinity;
+    expect(chartTop).toBeLessThan(formTop);
+    // The link lands on the chart's picker, with the whole chart on screen.
+    await page.getByRole('link', { name: 'measurement chart' }).click();
+    await expect(chart).toBeInViewport({ ratio: 1 });
+    await page.getByRole('link', { name: 'record new measurements' }).click();
+    await expect(form.getByRole('heading', { name: 'Record measurements' })).toBeFocused();
+
+    // Enter in a field near the form's top saves, and Save and its message stay on screen (#2938).
+    await form.getByLabel('Measurement date').fill('2026-12-20');
+    await form.getByRole('spinbutton', { name: 'Chest (in)' }).fill('40');
+    await form.getByRole('spinbutton', { name: 'Chest (in)' }).press('Enter');
+    await expect(form.getByText('Saved 1 measurement for 2026-12-20: Chest 40 in.')).toBeInViewport();
+    await expect(form.getByRole('button', { name: 'Save measurements' })).toBeInViewport();
+  });
 }
+
+test('the weigh-in and measurement lists fit a 320 px phone (#2966)', async ({ page, request }) => {
+  for (const [date, weight] of [['2026-12-01', 182.4], ['2026-12-09', 181]] as const) {
+    expect((await request.put(`${MOCK_API}/v1/body-weight/${date}`, { data: { weight, unit: 'lbs' } })).ok()).toBe(true);
+  }
+  for (const [date, chest] of [['2026-11-01', 41.5], ['2026-12-01', 40.5]] as const) {
+    const values = [
+      { kind: 'chest', side: 'none', value: chest, unit: 'in' },
+      { kind: 'upper_arm', side: 'left', value: 15.1, unit: 'in' },
+      { kind: 'upper_arm', side: 'right', value: 14.9, unit: 'in' },
+    ];
+    expect((await request.put(`${MOCK_API}/v1/measurements/${date}`, { data: { values } })).ok()).toBe(true);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+
+  // Edit and Delete never touch, whether side by side or stacked.
+  const edit = await page.getByRole('button', { name: 'Edit weigh-in of 2026-12-09' }).boundingBox();
+  const del = await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-09' }).boundingBox();
+  if (!edit || !del) throw new Error('weigh-in buttons not laid out');
+  const gap = Math.max(del.y - (edit.y + edit.height), del.x - (edit.x + edit.width));
+  expect(gap).toBeGreaterThanOrEqual(8);
+
+  // Each table fits its column, so no button hangs past the edge, the weigh-in rows in edit and
+  // confirm modes included.
+  const overhang = (name: string) =>
+    page
+      .getByRole('table', { name })
+      .evaluate((t) => t.getBoundingClientRect().right - (t.parentElement ?? t).getBoundingClientRect().right);
+  const weighIns = 'Weigh-ins, newest first';
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('button', { name: 'Edit weigh-in of 2026-12-09' }).click();
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('table', { name: weighIns }).getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-09' }).click();
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('button', { name: 'Keep the weigh-in of 2026-12-09' }).click();
+
+  const latest = page.getByRole('table', { name: 'Latest measurements' });
+  await expect(latest.getByRole('row', { name: /Chest.*40\.5 in 2026-12-01/ })).toBeVisible();
+  expect(await overhang('Latest measurements')).toBeLessThanOrEqual(0.5);
+
+  // Every date in the weigh-in, Latest and by-date tables is one line.
+  await page.getByLabel('Chart').selectOption({ label: 'Chest' });
+  await expect(page.getByRole('table', { name: 'Chest by date, newest first' })).toBeVisible();
+  const dates = await page.locator('td').evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const lines: number[] = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!/^\d{4}-\d\d-\d\d$/.test(n.textContent ?? '')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        lines.push(range.getClientRects().length);
+      }
+      return lines;
+    }),
+  );
+  expect(dates.length).toBeGreaterThanOrEqual(6);
+  expect(dates.filter((lines) => lines > 1)).toEqual([]);
+
+  // A limb's by-date table, with a Left and a Right column, fits too.
+  await page.getByLabel('Chart').selectOption({ label: 'Upper arm' });
+  await expect(page.getByRole('table', { name: 'Upper arm by date, newest first' })).toBeVisible();
+  expect(await overhang('Upper arm by date, newest first')).toBeLessThanOrEqual(0.5);
+});

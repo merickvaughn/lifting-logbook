@@ -278,11 +278,11 @@ saved, the row is gone from every week and an entry names its lift, the program 
 
 ### requirement-240
 
-**Status:** superseded by [requirement-262](#requirement-262) · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** superseded by [requirement-268](#requirement-268) · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 A program's details on the Browse view list the proposed additions that name that program.
 
-### requirement-262
+### requirement-268
 
 **Status:** accepted · **Authority:** [#2854][i-2854] (2026-12-24): the Browse view lists only built-in programs, and an entry can name only a custom program, so the list goes where custom programs are listed
 
@@ -459,6 +459,14 @@ The body-weight prompt offers the workout's date, so the lifter can change it be
 weigh-in is then saved for the new date, and the workout moves to it as the logger's Date row moves
 it.
 
+### requirement-269
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [#2971][i-2971] (2026-12-24)
+
+Before anything in a workout is logged, a date changed on its page (the logger's Date row or the
+body-weight prompt) moves the workout to that date, so the page shows it, and the prompt asks about
+it, when the lifter leaves and comes back. Once a set is logged, the sets carry the date.
+
 ### requirement-35
 
 **Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
@@ -502,7 +510,8 @@ sent again when the connection returns, from any signed-in page, as first logged
 same idempotency key each time. A set not sent yet can be edited or deleted on the device; the edit
 or delete is sent to the stored set once the set is stored. Each signed-in user's sets are kept
 apart on a shared device, and sent only while that user is signed in. Finishing a workout with sets
-not sent yet says so first, and offers no training-max reset for a lift with a set not sent yet. A
+not sent yet says so first, and offers no training-max reset for a lift with a set still not sent
+when the resets are offered; a send already going is waited for briefly first ([#2898][i-2898]). A
 set the server refuses on a resend shows as not saved, and is listed with the server's message
 until the lifter discards it.
 
@@ -1554,10 +1563,18 @@ The mobile app has a physique page.
 
 ### requirement-246
 
-**Status:** accepted · **Authority:** owner decision, [#2842][i-2842] (2026-12-23)
+**Status:** superseded by [requirement-268](#requirement-268) · **Authority:** owner decision, [#2842][i-2842] (2026-12-23)
 
 The physique page, on web and mobile, always links to the weigh-in form, beside its link to the
 body measurement form, whether or not a weigh-in is missing.
+
+### requirement-268
+
+**Status:** accepted · **Authority:** owner decision, [#2842][i-2842] (2026-12-23); [#2882][i-2882] (2026-12-24)
+
+The physique page always offers a weigh-in, whether or not one is missing. On the web it links to
+the weigh-in form, beside its link to the body measurement form. On mobile it records today's
+weigh-in in the app, with no second sign-in, in its first section, above the findings.
 
 ### requirement-168
 
@@ -1615,6 +1632,14 @@ The data export carries the maintenance range.
 
 History shows logged sets by lift, a timeline of training max changes, the program's macrocycles
 with the imports that can be undone, and measurements.
+
+### requirement-267
+
+**Status:** accepted · **Authority:** owner decision, [#2975][i-2975] (2026-12-24)
+
+History shows a set of a lift with a body-weight component as its total load, body weight included,
+with the added load as a note, and works out its percentage of training max and its record from the
+total. Editing such a set from History takes the total.
 
 ## Import
 
@@ -2109,8 +2134,11 @@ rest of that proposal does.
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
+[i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
+[i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
+[i-2975]: https://github.com/merickvaughn/lifting-logbook/issues/2975
 [i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
@@ -2122,3 +2150,4 @@ rest of that proposal does.
 [pr-1934]: https://github.com/merickvaughn/lifting-logbook/pull/1934
 [pr-2334]: https://github.com/merickvaughn/lifting-logbook/pull/2334
 [i-2953]: https://github.com/merickvaughn/lifting-logbook/issues/2953
+[i-2971]: https://github.com/merickvaughn/lifting-logbook/issues/2971

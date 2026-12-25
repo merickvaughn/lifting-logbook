@@ -361,27 +361,30 @@ export class MacrocycleLengthService {
       });
     }
     await repos.workoutDateOverride.deleteOverrides(program, macrocycleNum, plan.cleared);
-    // A skip on a cleared workout goes, and so does one on a day a logged workout moved onto.
-    for (const workoutNum of [...plan.cleared, ...plan.moves.values()]) {
-      if (skipped.has(workoutNum)) await repos.workoutSkipOverride.unskipWorkout(program, macrocycleNum, workoutNum);
-    }
+    // A skip on a cleared workout goes, and so does one on a day a logged workout moved onto. Each
+    // is one write over them all, while the lock is held (#2802).
+    const clearedOrTarget = [...plan.cleared, ...plan.moves.values()];
+    await repos.workoutSkipOverride.unskipWorkouts(
+      program,
+      macrocycleNum,
+      clearedOrTarget.filter((workoutNum) => skipped.has(workoutNum)),
+    );
     // A moved workout keeps the lift changes and focus choices it was logged under, in place of its
     // new day's, so its plan still frames its sets. A cleared workout's go with it.
     const liftOverrides = await repos.workoutLiftOverride.getOverridesForMacrocycle(program, macrocycleNum);
     const focusStates = await repos.focus.getDayStatesForMacrocycle(program, macrocycleNum);
+    await repos.workoutLiftOverride.deleteOverridesForWorkouts(
+      program,
+      macrocycleNum,
+      clearedOrTarget.filter((workoutNum) => liftOverrides.get(workoutNum)?.length),
+    );
     for (const [from, to] of plan.moves) {
-      const replaced = liftOverrides.get(to);
-      if (replaced?.length) await repos.workoutLiftOverride.dropOverrides(program, macrocycleNum, to, replaced);
       for (const override of liftOverrides.get(from) ?? []) {
         await repos.workoutLiftOverride.upsertOverride(program, macrocycleNum, to, override);
       }
       const state = focusStates.get(from);
       if (state) await repos.focus.saveDayState(program, macrocycleNum, to, state);
       else if (focusStates.has(to)) await repos.focus.deleteDayStates(program, macrocycleNum, [to]);
-    }
-    for (const workoutNum of plan.cleared) {
-      const list = liftOverrides.get(workoutNum);
-      if (list?.length) await repos.workoutLiftOverride.dropOverrides(program, macrocycleNum, workoutNum, list);
     }
     await repos.focus.deleteDayStates(program, macrocycleNum, plan.cleared);
     // A moved workout stays ended on its new day, and a cleared day or one a workout moved onto

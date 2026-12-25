@@ -114,6 +114,27 @@ describe('HistoryPage across stored spellings', () => {
     expect(byId.get('name-row')?.tmAtTime).toBe(250);
   });
 
+  // #2976: a bodyweight lift's max is total load, so its sets are read as totals.
+  it('works out % of TM and the PR from a bodyweight set’s total load', async () => {
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([
+      { ...record('light', 'Chin-up', '2026-02-01', 30), loggedBodyWeight: 170 },
+      { ...record('heavy', 'Chin-up', '2026-03-01', 25), loggedBodyWeight: 180 },
+      record('imported', 'Chin-up', '2026-01-01', 190),
+    ]);
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({
+      entries: [
+        { id: 't', lift: 'Chin-up', weight: 205, unit: 'lbs', date: '2025-12-01', isPR: false, source: 'program', goalMet: false },
+      ],
+    });
+
+    const byId = new Map((await renderRecords()).map((r) => [r.id, r]));
+
+    expect(byId.get('heavy')).toMatchObject({ tmPercent: 100, isPR: true });
+    expect(byId.get('light')).toMatchObject({ tmPercent: 97.6, isPR: false });
+    // Stored as its whole load: read as it is.
+    expect(byId.get('imported')).toMatchObject({ tmPercent: 92.7, isPR: false });
+  });
+
   it('gives the PR to the earlier of two sets at the same best weight on one day (#1897)', async () => {
     (fetchLiftRecords as jest.Mock).mockResolvedValue([
       record('set-1', 'Bench Press', '2026-02-01', 185),

@@ -118,6 +118,8 @@ beforeEach(() => {
   mockFetchLiftModifications.mockResolvedValue([]);
   // No lift is missing a training max unless a test says otherwise (#1272).
   mockFetchMissingTrainingMaxes.mockResolvedValue([]);
+  // A changed date moves an unlogged workout (#2971); the move succeeds unless a test says otherwise.
+  jest.mocked(rescheduleWorkout).mockResolvedValue(undefined);
   // The page load reads every lift in one request (#1242). By default it answers each lift with
   // what the single-lift read would, so a test sets a lift's list once for the load and the
   // refresh alike; one failed lift fails the whole request, as one failed response would.
@@ -599,6 +601,120 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
   it('has no Body weight row on a read-only workout (#2707)', () => {
     render(<WorkoutLogger {...makeProps({ isReadOnly: true })} />);
     expect(screen.queryByLabelText('Body weight (lbs)')).not.toBeInTheDocument();
+  });
+});
+
+// #2971: an unlogged workout's changed date lived only in the page, so leaving put it back on its
+// planned day and the body-weight prompt asked again for that day.
+// spec: requirement-269
+describe('WorkoutLogger — an unlogged workout keeps a changed date after the lifter leaves (#2971)', () => {
+  // What the API holds: the workout's moved date and the weigh-ins, which the page reads on each visit.
+  let server: { overrideDate: string | null; weighIns: Map<string, number> };
+  const chinUps = makeLift({
+    lift: 'Chin-up',
+    isBodyweightComponent: true,
+    workingSets: [{ setNum: 1, totalLoad: 245, reps: 5, amrap: false }],
+  });
+  beforeEach(() => {
+    server = { overrideDate: null, weighIns: new Map() };
+    jest.mocked(rescheduleWorkout).mockImplementation(async (_p, _m, _w, newDate) => {
+      server.overrideDate = newDate;
+    });
+    mockRecordBodyWeight.mockImplementation(async ({ date, weight }) => {
+      server.weighIns.set(date, weight);
+    });
+  });
+
+  /** The logger as the page renders it on a visit: at the workout's date, with that date's weigh-in. */
+  function visit(overrides: Partial<WorkoutLoggerProps> = {}) {
+    const date = server.overrideDate ?? '2026-07-08';
+    return render(
+      <WorkoutLogger {...makeProps({ date, initialBodyWeight: server.weighIns.get(date) ?? null, ...overrides })} />,
+    );
+  }
+
+  it('shows the chosen date when the lifter comes back', async () => {
+    const first = visit();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
+    first.unmount();
+
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledWith('5-3-1', 1, 1, '2026-07-06', undefined));
+    visit();
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-06');
+  });
+
+  it('moves the workout once the date settles, and refreshes so Back shows it', async () => {
+    visit();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
+
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+  });
+
+  it('keeps a newer date when the refresh after an earlier move brings the earlier one', async () => {
+    const page = visit();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-05' } });
+
+    // The refresh the first move started arrives, at the first date, before the second move is sent.
+    page.rerender(<WorkoutLogger {...makeProps({ date: '2026-07-06' })} />);
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05');
+
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenLastCalledWith('5-3-1', 1, 1, '2026-07-05', undefined));
+    page.rerender(<WorkoutLogger {...makeProps({ date: '2026-07-05' })} />);
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05');
+  });
+
+  it('skips the body-weight prompt on return when the chosen date has a weigh-in', async () => {
+    const user = userEvent.setup();
+    const first = visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-02' } });
+    await user.type(screen.getByLabelText('Body weight (lbs)'), '181');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText('Saved your body weight, 181 lbs.');
+    first.unmount();
+
+    visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+    // The logger, not the prompt (the logger's own Body weight row has a field of that name too).
+    expect(screen.queryByText(/Enter your weight to\s+calculate added load/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(64);
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-02');
+    expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the date for this visit and says it wasn’t saved when the move fails', async () => {
+    jest.mocked(rescheduleWorkout).mockRejectedValue(new Error('offline'));
+    visit();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The new date wasn’t saved');
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-06');
+  });
+
+  it('doesn’t move a workout with a set logged: the sets carry the date', async () => {
+    visit();
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(LOGGED);
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
+
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(rescheduleWorkout).not.toHaveBeenCalled();
+  });
+
+  it('drops the waiting move when a set is logged before the date settles, even on leaving', async () => {
+    const page = visit();
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(LOGGED);
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
+    page.unmount();
+
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(rescheduleWorkout).not.toHaveBeenCalled();
   });
 });
 

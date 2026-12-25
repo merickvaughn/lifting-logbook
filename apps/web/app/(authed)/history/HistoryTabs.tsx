@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
 import { DEFAULT_MID_THIGH_DISTANCE_CM, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
+import { addedLoadNote, loggedTotalLoad } from '@lifting-logbook/view-models';
 import type {
   BodyMeasurementResponse,
   BodyMeasurementValue,
@@ -782,7 +783,11 @@ function LiftHistoryTab({
                     )}
                   </td>
                   <td>
-                    {formatWeight(r.weight, 'lbs', unit)} × {r.reps}
+                    {formatWeight(loggedTotalLoad(r), 'lbs', unit)} × {r.reps}
+                    {/* A bodyweight lift's set shows its total; the load added to body weight is its note (#2976). */}
+                    {r.loggedBodyWeight !== undefined && (
+                      <div className={styles.loadNote}>{addedLoadNote(r.weight, unit)}</div>
+                    )}
                   </td>
                   <td>
                     {r.tmAtTime !== null

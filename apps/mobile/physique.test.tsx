@@ -7,6 +7,7 @@ import {
   physiqueView,
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Linking, ScrollView } from 'react-native';
 
@@ -113,13 +114,34 @@ function physique({ largeGap = true, empty = false } = {}): PhysiqueResponse {
 let res: PhysiqueResponse;
 /** Makes the physique read, or the settings read, fail while it names it. */
 let failing: 'physique' | 'settings' | null;
+/** How the weigh-in save answers: saved, refused with the API's words, or no connection. */
+let saving: 'ok' | 'refused' | 'offline';
 const realFetch = global.fetch;
 
 beforeEach(() => {
   resetClerk();
   res = physique();
   failing = null;
-  global.fetch = jest.fn((input: unknown) => {
+  saving = 'ok';
+  let latest: object | null = null;
+  global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+    if (String(input).endsWith('/body-weight/latest')) {
+      return Promise.resolve(latest === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(latest), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    if (String(input).includes('/body-weight?')) {
+      const today = `from=${localToday()}&to=${localToday()}`;
+      const entries = latest !== null && String(input).endsWith(today) ? [latest] : [];
+      return Promise.resolve(new Response(JSON.stringify(entries), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    if (String(input).includes('/body-weight/')) {
+      if (saving === 'offline') return Promise.reject(new TypeError('Network request failed'));
+      if (saving === 'refused') {
+        const body = { statusCode: 400, error: 'Bad Request', code: 'invalid-input', message: 'Weight must be at most 1500 lbs.' };
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+      }
+      latest = { date: String(input).split('/').pop(), ...JSON.parse(String(init?.body)) };
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     const isSettings = String(input).endsWith('/users/me/settings');
     const status = failing === (isSettings ? 'settings' : 'physique') ? 500 : 200;
     const body = status === 500 ? { code: 'internal-error', message: 'x' } : isSettings ? { unit: 'lbs', lengthUnit: 'in' } : res;
@@ -157,6 +179,20 @@ describe('the Physique screen (#2277)', () => {
     // The native header is a host element with its title as a prop, `hidden` when the layout turns it off.
     const headers = screen.root.findAll((n: { type: unknown; props: Record<string, unknown> }) => String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === 'Physique');
     expect(headers.map((h: { props: { hidden?: boolean } }) => h.props.hidden ?? false)).toEqual([false]);
+  });
+
+  it('shows a weigh-in saved on Physique on home after going back (#2882)', async () => {
+    renderRouter(
+      { _layout: RootLayout, '(authed)/_layout': AuthedLayout, '(authed)/index': HomeScreen, '(authed)/physique': PhysiqueScreen },
+      { initialUrl: '/' },
+    );
+    expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Physique' }));
+    fireEvent.changeText(await screen.findByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
+    fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
+    act(() => appRouter.back());
+    expect(await screen.findByText(`181.4 lbs on ${localToday()}`)).toBeTruthy();
   });
 
   it('shows the shared view-model’s findings in its order, for the phone’s own date and the lifter’s length unit', async () => {
@@ -279,16 +315,115 @@ describe('the Physique screen (#2277)', () => {
     expect(Linking.openURL).toHaveBeenLastCalledWith('https://example.org/tape');
   });
 
-  // spec: requirement-246
-  it('always offers the weigh-in form, whether or not one is missing (#2842)', async () => {
+  // spec: requirement-268
+  it('puts the weigh-in form and the record links first, above the findings (#2882)', async () => {
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Record a weigh-in' }));
-    expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/history?tab=measurements#weight-heading`);
+    const headers = screen.getAllByRole('header').map((h) => h.props.children);
+    expect(headers.slice(0, 2)).toEqual(['Record', 'Findings']);
+    // Nothing here opens the web's weigh-in form, which asked the phone's browser to sign in.
+    expect(screen.queryByRole('link', { name: 'Record a weigh-in' })).toBeNull();
+    expect(screen.getByLabelText(`Weight today, ${localToday()} (lbs)`)).toBeTruthy();
+    // Shown whether or not a weigh-in is missing (#2842).
     screen.unmount();
     res.checks.change = { status: 'on', unavailableReason: null, findings: [], missing: [{ kind: 'weight', side: 'none', reason: 'not_recorded' }] };
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Record a weigh-in' }));
-    expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/history?tab=measurements#weight-heading`);
+    expect(screen.getByLabelText(`Weight today, ${localToday()} (lbs)`)).toBeTruthy();
+  });
+
+  // spec: requirement-268
+  it('saves today’s weigh-in through the signed-in client, in the lifter’s unit, and reads the findings again', async () => {
+    await show();
+    const field = screen.getByLabelText(`Weight today, ${localToday()} (lbs)`);
+    // A comma-decimal keyboard's "181,4".
+    fireEvent.changeText(field, '181,4');
+    fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
+    const put = jest.mocked(global.fetch).mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(String(put?.[0]).endsWith(`/body-weight/${localToday()}`)).toBe(true);
+    expect(put?.[1]?.method).toBe('PUT');
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ weight: 181.4, unit: 'lbs' });
+    expect(new Headers(put?.[1]?.headers).get('Authorization')).toMatch(/^Bearer /);
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    await waitFor(() => expect(physiqueReads()).toHaveLength(2));
+    expect(screen.getByLabelText(`Weight today, ${localToday()} (lbs)`).props.value).toBe('');
+  });
+
+  it('shows today’s recorded weigh-in and says what a save replaced (#2872)', async () => {
+    await show();
+    const field = () => screen.getByLabelText(`Weight today, ${localToday()} (lbs)`);
+    const save = () => fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    expect(screen.queryByText(/^Recorded today/)).toBeNull();
+    fireEvent.changeText(field(), '185');
+    save();
+    expect(await screen.findByText(`Saved 185 lbs for ${localToday()}.`)).toBeTruthy();
+    // Shown with the saved line, so the button doesn't move when it is hidden again.
+    expect(screen.getByText('Recorded today: 185 lbs. Saving again replaces it.')).toBeTruthy();
+    fireEvent.changeText(field(), '183.5');
+    save();
+    expect(await screen.findByText(`Saved 183.5 lbs for ${localToday()}, replacing 185 lbs.`)).toBeTruthy();
+    fireEvent.changeText(field(), '183.5');
+    save();
+    expect(await screen.findByText(`Saved 183.5 lbs for ${localToday()}, the weight it already had.`)).toBeTruthy();
+    // Coming back to the screen reads it from the API.
+    screen.unmount();
+    await show();
+    expect(await screen.findByText('Recorded today: 183.5 lbs. Saving again replaces it.')).toBeTruthy();
+  });
+
+  it('keeps a save’s weigh-in when the read of today’s answers after it', async () => {
+    const answer = jest.mocked(global.fetch).getMockImplementation() as typeof fetch;
+    let answerRead: (r: Response) => void = () => {};
+    jest.mocked(global.fetch).mockImplementation((input, init) =>
+      String(input).includes('/body-weight?')
+        ? new Promise<Response>((resolve) => (answerRead = resolve))
+        : answer(input, init),
+    );
+    await show();
+    fireEvent.changeText(screen.getByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
+    fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
+    const older = [{ date: localToday(), weight: 185, unit: 'lbs' }];
+    await act(async () => answerRead(new Response(JSON.stringify(older), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    expect(screen.getByText('Recorded today: 181.4 lbs. Saving again replaces it.')).toBeTruthy();
+  });
+
+  it('saves in kg for a lifter who uses kg', async () => {
+    const answer = jest.mocked(global.fetch).getMockImplementation() as typeof fetch;
+    jest.mocked(global.fetch).mockImplementation((input, init) =>
+      String(input).endsWith('/users/me/settings')
+        ? Promise.resolve(new Response(JSON.stringify({ unit: 'kg', lengthUnit: 'cm' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+        : answer(input, init),
+    );
+    await show();
+    fireEvent.changeText(screen.getByLabelText(`Weight today, ${localToday()} (kg)`), '82.3');
+    fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    expect(await screen.findByText(`Saved 82.3 kg for ${localToday()}.`)).toBeTruthy();
+  });
+
+  it('refuses an empty or out-of-range weight without a request, naming the range, and says why a save failed', async () => {
+    await show();
+    const field = () => screen.getByLabelText(`Weight today, ${localToday()} (lbs)`);
+    const save = () => fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    const puts = () => jest.mocked(global.fetch).mock.calls.filter(([, init]) => init?.method === 'PUT');
+    // The workout prompt's range (weighInBounds): a missed decimal point is caught here.
+    for (const typed of ['', '0', '-183', '1832', 'abc']) {
+      fireEvent.changeText(field(), typed);
+      save();
+      expect(await screen.findByText('Enter a weight between 50 and 500 lbs.')).toBeTruthy();
+    }
+    expect(puts()).toHaveLength(0);
+
+    saving = 'refused';
+    fireEvent.changeText(field(), '300');
+    save();
+    expect(await screen.findByText('Weight must be at most 1500 lbs.')).toBeTruthy();
+    // What was typed stays, to correct it.
+    expect(field().props.value).toBe('300');
+
+    saving = 'offline';
+    save();
+    expect(await screen.findByText('Couldn’t save the weigh-in. Check your connection and try again.')).toBeTruthy();
+    expect(screen.queryByText(/^Saved /)).toBeNull();
   });
 
   it('gives the address when no browser opens', async () => {
