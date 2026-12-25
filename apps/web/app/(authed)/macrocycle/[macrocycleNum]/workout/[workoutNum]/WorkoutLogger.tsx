@@ -840,7 +840,12 @@ export default function WorkoutLogger({
             // A weight saved for this date answers the offer: the old day's weigh-in stays, and
             // Move can no longer overwrite the one just saved (#3004).
             if (weighInLeftBehind) writePromptWeighIn(promptWeighInKey(workout), null);
-            if (weighInLeftBehind || answered?.to === workoutDate.date) {
+            if (weighInLeftBehind) {
+              setAnswered({
+                to: workoutDate.date,
+                note: `Your weigh-in of ${weighInLeftBehind.weight} ${weighInLeftBehind.unit} stays on ${weighInLeftBehind.date}.`,
+              });
+            } else if (answered?.to === workoutDate.date) {
               setAnswered({ to: workoutDate.date, note: '' });
             }
             refreshAfterWrite();

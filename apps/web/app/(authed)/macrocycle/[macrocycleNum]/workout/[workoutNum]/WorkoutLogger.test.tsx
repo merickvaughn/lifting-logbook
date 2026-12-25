@@ -827,6 +827,8 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
       expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
       expect(deleteBodyWeight).not.toHaveBeenCalled();
+      // Says where the earlier weigh-in went, which the offer had said until now.
+      expect(screen.getByText('Your weigh-in of 181 lbs stays on 2026-07-08.')).toBeInTheDocument();
 
       // Nor after a reload.
       await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
