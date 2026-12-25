@@ -551,9 +551,11 @@ describe('HistoryPage ?tab=', () => {
   const initialTab = async (tab?: string) =>
     renderToStaticMarkup((await historyPage(tab === undefined ? {} : { tab })) as ReactElement).match(/data-initial-tab="([^"]*)"/)?.[1];
 
-  it('opens on the Measurements tab for tab=measurements, and the default tab otherwise', async () => {
+  it('opens on the tab the address names, and Lift History otherwise (#2276, #2987)', async () => {
     expect(await initialTab('measurements')).toBe('measurements');
-    expect(await initialTab()).toBe('default');
-    expect(await initialTab('nope')).toBe('default');
+    expect(await initialTab('timeline')).toBe('timeline');
+    expect(await initialTab('macrocycles')).toBe('macrocycles');
+    expect(await initialTab()).toBe('history');
+    expect(await initialTab('nope')).toBe('history');
   });
 });

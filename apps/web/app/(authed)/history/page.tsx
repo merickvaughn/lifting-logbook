@@ -27,6 +27,7 @@ import { buildTmAtTimeIndex, loggedTotalLoad } from '@lifting-logbook/view-model
 import FinishedNotice from '@/components/FinishedNotice';
 import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import HistoryTabs from './HistoryTabs';
+import { historyTab } from './historyTab';
 import styles from './history.module.css';
 import type { Metadata } from 'next';
 import { pageTitle } from '@/lib/page-title';
@@ -216,7 +217,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         midThighDistanceCm={midThighDistanceCm}
         phaseStretches={phaseStretches}
         unit={unit}
-        initialTab={tab === 'measurements' ? 'measurements' : undefined}
+        initialTab={historyTab(tab)}
       />
     </main>
   );

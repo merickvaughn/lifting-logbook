@@ -36,8 +36,7 @@ import BodyWeightTab from './BodyWeightTab';
 import MeasurementsTab from './MeasurementsTab';
 import EditSetForm from './EditSetForm';
 import styles from './history.module.css';
-
-type Tab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
+import { historyTabHref, type HistoryTab as Tab } from './historyTab';
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
@@ -93,10 +92,17 @@ export default function HistoryTabs({
   /** The lifter's diet and training phases, for each Lift History row's tag (#1564). */
   phaseStretches?: readonly PhaseStretchResponse[];
   unit: WeightUnit;
-  /** The tab shown first: `/history?tab=measurements` opens Measurements, as the Physique page links it (#2276). */
+  /** The tab shown first, from the address: `/history?tab=measurements` opens Measurements (#2276, #2987). */
   initialTab?: Tab;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  // The address names the tab (#2987), so a reload, Back or a link opens it. Replacing the entry,
+  // not adding one, keeps Back leaving the page, as the workout timer's tabs do (#2399). The native
+  // call, which Next.js keeps its router in step with.
+  const chooseTab = (next: Tab) => {
+    setTab(next);
+    window.history.replaceState(window.history.state, '', historyTabHref(window.location.href, next));
+  };
   // The weigh-ins read here, each time the Measurements tab opens rather than with the page (#1681),
   // so one an import's Undo removed is gone the next time. The last list stays shown while a read
   // runs; a read cut short by leaving the tab is dropped.
@@ -210,7 +216,7 @@ export default function HistoryTabs({
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'history' ? styles.tabActive : ''}`}
-          onClick={() => setTab('history')}
+          onClick={() => chooseTab('history')}
           aria-selected={tab === 'history'}
           tabIndex={tab === 'history' ? 0 : -1}
         >
@@ -220,7 +226,7 @@ export default function HistoryTabs({
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'timeline' ? styles.tabActive : ''}`}
-          onClick={() => setTab('timeline')}
+          onClick={() => chooseTab('timeline')}
           aria-selected={tab === 'timeline'}
           tabIndex={tab === 'timeline' ? 0 : -1}
         >
@@ -230,7 +236,7 @@ export default function HistoryTabs({
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'macrocycles' ? styles.tabActive : ''}`}
-          onClick={() => setTab('macrocycles')}
+          onClick={() => chooseTab('macrocycles')}
           aria-selected={tab === 'macrocycles'}
           tabIndex={tab === 'macrocycles' ? 0 : -1}
         >
@@ -240,7 +246,7 @@ export default function HistoryTabs({
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'measurements' ? styles.tabActive : ''}`}
-          onClick={() => setTab('measurements')}
+          onClick={() => chooseTab('measurements')}
           aria-selected={tab === 'measurements'}
           tabIndex={tab === 'measurements' ? 0 : -1}
         >
