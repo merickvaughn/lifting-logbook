@@ -190,6 +190,14 @@ The program editor shows each row's back-off percentage for each week, as stored
 change it there. A lift added in the editor starts with the default, which the lifter can see. A
 value the app would refuse ([rule-83](rules.md#rule-83)) can't be saved, and the field says why.
 
+### requirement-276
+
+**Status:** accepted · **Authority:** owner decision, [#2909][i-2909] (2026-12-25)
+
+The program editor says what each of a row's less familiar fields means (Group, Activation, Warmup %,
+Load %, Back-off % and Holds Max for each week, and Last set) next to that row, in words a phone
+shows, and each field is tied to its meaning so a screen reader reads it with the field.
+
 ### requirement-17
 
 **Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]
@@ -2161,6 +2169,7 @@ rest of that proposal does.
 [i-2853]: https://github.com/merickvaughn/lifting-logbook/issues/2853
 [i-2854]: https://github.com/merickvaughn/lifting-logbook/issues/2854
 [i-2858]: https://github.com/merickvaughn/lifting-logbook/issues/2858
+[i-2909]: https://github.com/merickvaughn/lifting-logbook/issues/2909
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871

@@ -214,6 +214,88 @@ function OptionalNumberField({ value, onCommit, ...inputProps }: OptionalNumberF
  */
 const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Back-off %', 'Holds Max', 'Last set'] as const;
 
+/**
+ * What each of a lift row's fields means (#2909), in the guide beneath the lift's name. Each field
+ * names its entry with `aria-describedby`, so the meaning is reachable from the field itself, on a
+ * phone too, where a title tooltip doesn't show.
+ */
+const FIELD_GUIDE = [
+  {
+    key: 'group',
+    term: 'Group',
+    meaning: (
+      <>
+        Lifts of this day with the same letter are done together: two make a{' '}
+        <Link href="/glossary#superset">superset</Link>, three or more a circuit. A group&apos;s timing is
+        set below the day&apos;s lifts.
+      </>
+    ),
+  },
+  {
+    key: 'activation',
+    term: 'Activation',
+    meaning: (
+      <>
+        A movement you do before the lift&apos;s first set, such as Glute Bridge. Leave it blank for none.
+        Typing in a lift that varies by week sets the same movement every week.
+      </>
+    ),
+  },
+  {
+    key: 'warmup',
+    term: 'Warmup %',
+    meaning: (
+      <>
+        The warm-up sets before the working sets: Light, Medium or Heavy, or your own as percent × reps,
+        such as 40x5, 50x4, 60x3. Blank is no warm-up.
+      </>
+    ),
+  },
+  {
+    key: 'load',
+    term: 'Load %',
+    meaning: (
+      <>
+        How heavy the top working set is, as a percent of the lift&apos;s{' '}
+        <Link href="/glossary#training-max">training max</Link>. Blank is the whole training max.
+      </>
+    ),
+  },
+  {
+    key: 'back-off',
+    term: 'Back-off %',
+    meaning: (
+      <>
+        How much lighter each set is than the one before, as a percent of the load (on a row whose sets
+        climb, how much heavier). 0 keeps every set at one weight. With more sets the most it can be is
+        lower, so the last set&apos;s weight stays above zero.
+      </>
+    ),
+  },
+  {
+    key: 'holds-max',
+    term: 'Holds Max',
+    meaning: (
+      <>
+        When ticked, sets logged that week don&apos;t change the lift&apos;s training max, as for a lighter
+        second slot of a lift.
+      </>
+    ),
+  },
+  {
+    key: 'last-set',
+    term: 'Last set',
+    meaning: (
+      <>
+        Whether the week&apos;s last working set goes on past its target: Drop adds lighter stages,
+        Rest-pause adds stages after a short rest. None ends it as planned.
+      </>
+    ),
+  },
+] as const;
+
+type FieldGuideKey = (typeof FIELD_GUIDE)[number]['key'];
+
 /** The Last set select's options (#1740). Never the bare words "drop set" as a control's name. */
 const LAST_SET_STYLES: readonly { value: SetStyle; label: string }[] = [
   { value: 'drop', label: 'Drop' },
@@ -1257,7 +1339,9 @@ export default function ProgramEditor({
               {day.instances.length === 0 ? (
                 <p className={styles.infoText}>No lifts yet — add one below.</p>
               ) : (
-                day.instances.map((inst, i) => (
+                day.instances.map((inst, i) => {
+                  const guideId = (key: FieldGuideKey) => `${idPrefix}d${n}l${i + 1}-guide-${key}`;
+                  return (
                   <div key={inst.id} className={styles.instanceRow}>
                     <div className={styles.instanceHeader}>
                       <strong>{liftLabel(inst.lift)}</strong>
@@ -1284,12 +1368,24 @@ export default function ProgramEditor({
                         </button>
                       </span>
                     </div>
+                    <details className={styles.fieldGuide}>
+                      <summary>What these fields mean</summary>
+                      <dl>
+                        {FIELD_GUIDE.map(({ key, term, meaning }) => (
+                          <div key={key}>
+                            <dt>{term}</dt>
+                            <dd id={guideId(key)}>{meaning}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
                     <label className={styles.groupField}>
                       Group{' '}
                       <select
                         value={slotGroup(inst)}
                         title="Lifts of this day with the same letter are done together: two make a superset, three or more a circuit"
                         aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} group`}
+                        aria-describedby={guideId('group')}
                         onChange={(e) => setInstanceGroup(day.id, inst.id, e.target.value)}
                       >
                         {/* Weeks a spec file grouped differently keep their groups until a letter is picked. */}
@@ -1314,6 +1410,7 @@ export default function ProgramEditor({
                         placeholder={slotActivation(inst) === null ? 'Varies by week' : 'None'}
                         title="A movement done before this lift's first set, such as a glute bridge. The rest timer gives it a phase of its own."
                         aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} activation`}
+                        aria-describedby={guideId('activation')}
                         onChange={(e) => setInstanceActivation(day.id, inst.id, e.target.value)}
                       />
                     </label>
@@ -1400,6 +1497,7 @@ export default function ProgramEditor({
                                     type="text"
                                     value={p.warmUpPct}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} warmup percents`}
+                                    aria-describedby={guideId('warmup')}
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'warmUpPct', e.target.value)}
                                     placeholder="0.4,0.5,0.6"
                                   />
@@ -1409,6 +1507,7 @@ export default function ProgramEditor({
                                     className={styles.specInput}
                                     value={p.loadPct}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} load percent`}
+                                    aria-describedby={guideId('load')}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'loadPct', v)}
                                   />
                                 </td>
@@ -1424,9 +1523,9 @@ export default function ProgramEditor({
                                     aria-label={`${field} back-off percent`}
                                     aria-invalid={backOff !== null || undefined}
                                     aria-describedby={
-                                      [p.ascending === true && `${backOffId}-climb`, backOff !== null && backOffId]
+                                      [p.ascending === true && `${backOffId}-climb`, backOff !== null && backOffId, guideId('back-off')]
                                         .filter(Boolean)
-                                        .join(' ') || undefined
+                                        .join(' ')
                                     }
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'wtDecrementPct', v)}
                                   />
@@ -1448,6 +1547,7 @@ export default function ProgramEditor({
                                     checked={p.holdsMax === true}
                                     title="Sets logged on this row don't move the lift's max"
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} holds max`}
+                                    aria-describedby={guideId('holds-max')}
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'holdsMax', e.target.checked)}
                                   />
                                 </td>
@@ -1456,6 +1556,7 @@ export default function ProgramEditor({
                                     value={plan?.style ?? ''}
                                     title="How this week's last working set goes on past its first stage"
                                     aria-label={`${field} last set`}
+                                    aria-describedby={guideId('last-set')}
                                     onChange={(e) => {
                                       const style = LAST_SET_STYLES.find((s) => s.value === e.target.value)?.value;
                                       setLastSet(day.id, inst.id, week, style === undefined ? undefined : withStyle(plan, style));
@@ -1551,24 +1652,10 @@ export default function ProgramEditor({
                       </table>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
 
-              {/* A title tooltip doesn't show on a phone, so the activation field is explained here (#973). */}
-              {day.instances.length > 0 && (
-                <p className={styles.infoText}>
-                  Activation: a movement you do before a lift&apos;s first set, such as Glute Bridge. Leave it
-                  blank for none. Typing in a lift that varies by week sets the same movement every week.
-                </p>
-              )}
-              {/* The back-off field is explained here too, as its tooltip doesn't show on a phone (#2858). */}
-              {day.instances.length > 0 && (
-                <p className={styles.infoText}>
-                  Back-off %: how much lighter each set is than the one before, as a percent of the load
-                  (on a row whose sets climb, how much heavier). 0 keeps every set at one weight. With more
-                  sets the most it can be is lower, so the last set&apos;s weight stays above zero.
-                </p>
-              )}
               {/* One Timing select per group of the day (#2067), written to every slot of the group.
                   A group of one lift is offered only work/rest, the one timing it may have (#2150). */}
               {/* Timing is set per group, so a day with lifts and no group says how to time one (#2150). */}
