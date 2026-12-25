@@ -160,7 +160,7 @@ describe('SetOutboxSender (#2878)', () => {
 
     const list = await screen.findByRole('list', { name: 'Sets that couldn’t be saved' });
     expect(list).toHaveTextContent(
-      'Back Squat set 2 (225 × 5) couldn’t be saved: it was moved to another date or deleted since you changed it.',
+      'Back Squat set 2 (change to 230 × 5) couldn’t be saved: it was moved to another date or deleted since you changed it. Discard the change, then make it again where the set is now.',
     );
   });
 

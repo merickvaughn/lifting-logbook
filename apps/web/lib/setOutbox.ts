@@ -459,9 +459,18 @@ export function describeWaiting(q: QueuedSet): string {
   const r = edited(q.request, q.edit);
   // A catalog lift stored under its id reads by its name; a custom lift's id has no name here.
   const set = `${liftListing([r.lift], NO_CUSTOM_LIFTS)(r.lift)} set ${r.setNum}`;
-  const what = q.deleted ? 'delete' : q.stored ? `change to ${r.weight} × ${r.reps}` : `${r.weight} × ${r.reps}`;
+  const what = describeSent(q);
   const workout = r.date ? `workout of ${formatDay(r.date)}` : `workout ${r.workoutNum}`;
   return `${set}: ${what}, ${workout}`;
+}
+
+/**
+ * What a queued entry sends: the set as logged, a change to a saved set as changed, or its delete.
+ * A refused change names the change, not the set it was made to (#3017).
+ */
+export function describeSent(q: QueuedSet): string {
+  const r = edited(q.request, q.edit);
+  return q.deleted ? 'delete' : q.stored ? `change to ${r.weight} × ${r.reps}` : `${r.weight} × ${r.reps}`;
 }
 
 /** The sentence the waiting notice and Finish workout share about where waiting sets are. */
@@ -658,7 +667,8 @@ function isNotFound(err: unknown): boolean {
 }
 
 /** What the lifter is told about a kept edit of a set that's no longer where it was (#3017). */
-export const SET_GONE_MESSAGE = 'it was moved to another date or deleted since you changed it.';
+export const SET_GONE_MESSAGE =
+  'it was moved to another date or deleted since you changed it. Discard the change, then make it again where the set is now.';
 
 /** A kept edit's set is no longer where it was: refused, with {@link SET_GONE_MESSAGE}. */
 export class SetGoneError extends Error {

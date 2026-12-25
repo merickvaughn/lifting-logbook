@@ -7,6 +7,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import {
   announceOutboxOwner,
+  describeSent,
   describeWaiting,
   discardQueued,
   keptOnDevice,
@@ -171,7 +172,7 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
           {refused.map((q) => (
             <li key={q.id} className={styles.refusedItem}>
               <span>
-                {`${setName(q)} (${q.request.weight} × ${q.request.reps}) couldn’t be saved: ${q.refused ?? ''}`}
+                {`${setName(q)} (${describeSent(q)}) couldn’t be saved: ${q.refused ?? ''}`}
               </span>
               <button
                 type="button"
