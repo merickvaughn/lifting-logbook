@@ -274,6 +274,31 @@ describe('WorkoutLogger — a blocked Log says why and leads to the open set (#2
     expect(screen.getByRole('spinbutton', { name: 'Barbell Row set 1 reps' })).toHaveFocus();
   });
 
+  // Review of PR #3032: the count of refused presses outlived the wait it answered.
+  it('forgets a refused press once the set waits on another, so it says nothing unprompted', async () => {
+    const user = userEvent.setup();
+    jest.mocked(deleteLiftRecord).mockResolvedValueOnce(undefined);
+    jest.spyOn(window, 'confirm').mockReturnValueOnce(true);
+    render(<WorkoutLogger {...makeProps()} />);
+    await user.click(within(row('Set 3')).getByRole('button', { name: 'Log set 3' }));
+    expect(within(row('Set 3')).getByText('Not logged.')).toBeInTheDocument();
+
+    await logSet(user, 1);
+    expect(within(row('Set 3')).queryByText('Not logged.')).not.toBeInTheDocument();
+    expect(within(row('Set 3')).getByRole('status')).toHaveTextContent('');
+
+    await logSet(user, 2);
+    await user.click(within(row('Set 1')).getByRole('button', { name: 'Edit set 1' }));
+    await user.click(within(row('Set 1')).getByRole('button', { name: 'Delete set 1' }));
+    await waitFor(() =>
+      expect(within(row('Set 3')).getByRole('button', { name: 'Log set 3' })).toHaveAccessibleDescription(
+        'Log set 1 first',
+      ),
+    );
+    expect(within(row('Set 3')).queryByText('Not logged.')).not.toBeInTheDocument();
+    expect(within(row('Set 3')).getByRole('status')).toHaveTextContent('');
+  });
+
   it('offers no jump on a set that waits on nothing', () => {
     render(<WorkoutLogger {...makeProps()} />);
     expect(within(row('Set 1')).queryByRole('button', { name: /^Go to/ })).not.toBeInTheDocument();

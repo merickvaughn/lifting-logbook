@@ -260,6 +260,8 @@ export default function WorkingSetRow({
   const waiting = !isEdit && waitsFor !== null && waitsFor !== undefined;
   // Presses of the waiting Log (#2929): each one makes the note stand out again.
   const [nudges, setNudges] = useState(0);
+  // They answered that wait only: once the set is freed, or waits on another, nothing was pressed.
+  useEffect(() => setNudges(0), [waitsFor]);
   const waitSet = `${liftLabel === undefined ? 'set' : `${liftLabel} set`} ${waitsFor}`;
   const amrapId = useId();
   const [amrapOpen, setAmrapOpen] = useState(false);
