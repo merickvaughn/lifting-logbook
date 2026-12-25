@@ -21,6 +21,19 @@ function axisLabels(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll('svg text')).map((t) => t.textContent ?? '');
 }
 
+// Edit and Delete sit in one group with a gap, so stacked on a phone they never touch (#2966).
+describe('BodyWeightTab weigh-in buttons', () => {
+  it('puts each row Edit and Delete in one group', () => {
+    renderTab([weighIn('2026-12-01', 182), weighIn('2026-12-05', 181)]);
+    for (const date of ['2026-12-01', '2026-12-05']) {
+      const edit = screen.getByRole('button', { name: `Edit weigh-in of ${date}` });
+      const del = screen.getByRole('button', { name: `Delete weigh-in of ${date}` });
+      expect(edit.parentElement).toBe(del.parentElement);
+      expect(edit.parentElement?.tagName).toBe('SPAN');
+    }
+  });
+});
+
 // The weight chart with fewer than two distinct points (#2848).
 describe('BodyWeightTab chart', () => {
   it('draws no chart for one weigh-in, and says when one appears', () => {

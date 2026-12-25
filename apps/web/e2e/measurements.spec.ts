@@ -291,3 +291,70 @@ for (const [name, viewport] of [
     await expect(form.getByRole('button', { name: 'Save measurements' })).toBeInViewport();
   });
 }
+
+test('the weigh-in and measurement lists fit a 320 px phone (#2966)', async ({ page, request }) => {
+  for (const [date, weight] of [['2026-12-01', 182.4], ['2026-12-09', 181]] as const) {
+    expect((await request.put(`${MOCK_API}/v1/body-weight/${date}`, { data: { weight, unit: 'lbs' } })).ok()).toBe(true);
+  }
+  for (const [date, chest] of [['2026-11-01', 41.5], ['2026-12-01', 40.5]] as const) {
+    const values = [
+      { kind: 'chest', side: 'none', value: chest, unit: 'in' },
+      { kind: 'upper_arm', side: 'left', value: 15.1, unit: 'in' },
+      { kind: 'upper_arm', side: 'right', value: 14.9, unit: 'in' },
+    ];
+    expect((await request.put(`${MOCK_API}/v1/measurements/${date}`, { data: { values } })).ok()).toBe(true);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+
+  // Edit and Delete never touch, whether side by side or stacked.
+  const edit = await page.getByRole('button', { name: 'Edit weigh-in of 2026-12-09' }).boundingBox();
+  const del = await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-09' }).boundingBox();
+  if (!edit || !del) throw new Error('weigh-in buttons not laid out');
+  const gap = Math.max(del.y - (edit.y + edit.height), del.x - (edit.x + edit.width));
+  expect(gap).toBeGreaterThanOrEqual(8);
+
+  // Each table fits its column, so no button hangs past the edge, the weigh-in rows in edit and
+  // confirm modes included.
+  const overhang = (name: string) =>
+    page
+      .getByRole('table', { name })
+      .evaluate((t) => t.getBoundingClientRect().right - (t.parentElement ?? t).getBoundingClientRect().right);
+  const weighIns = 'Weigh-ins, newest first';
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('button', { name: 'Edit weigh-in of 2026-12-09' }).click();
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('table', { name: weighIns }).getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-09' }).click();
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('button', { name: 'Keep the weigh-in of 2026-12-09' }).click();
+
+  const latest = page.getByRole('table', { name: 'Latest measurements' });
+  await expect(latest.getByRole('row', { name: /Chest.*40\.5 in 2026-12-01/ })).toBeVisible();
+  expect(await overhang('Latest measurements')).toBeLessThanOrEqual(0.5);
+
+  // Every date in the weigh-in, Latest and by-date tables is one line.
+  await page.getByLabel('Chart').selectOption({ label: 'Chest' });
+  await expect(page.getByRole('table', { name: 'Chest by date, newest first' })).toBeVisible();
+  const dates = await page.locator('td').evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const lines: number[] = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!/^\d{4}-\d\d-\d\d$/.test(n.textContent ?? '')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        lines.push(range.getClientRects().length);
+      }
+      return lines;
+    }),
+  );
+  expect(dates.length).toBeGreaterThanOrEqual(6);
+  expect(dates.filter((lines) => lines > 1)).toEqual([]);
+
+  // A limb's by-date table, with a Left and a Right column, fits too.
+  await page.getByLabel('Chart').selectOption({ label: 'Upper arm' });
+  await expect(page.getByRole('table', { name: 'Upper arm by date, newest first' })).toBeVisible();
+  expect(await overhang('Upper arm by date, newest first')).toBeLessThanOrEqual(0.5);
+});
