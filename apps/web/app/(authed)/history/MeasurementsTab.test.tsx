@@ -1088,3 +1088,39 @@ describe('The measurement chart reads a picked date (#2991)', () => {
     expect(readout()).toHaveTextContent('2026-11-30: 41 in');
   });
 });
+
+describe('The measurement chart states its change (#2996)', () => {
+  const MINUS = String.fromCodePoint(0x2212);
+  const change = () => screen.getByText(/^Change/);
+
+  it('states each kind its change with its unit and as a percentage, so kinds compare', async () => {
+    // The issue's case: an 11% skinfold drop drew shallower than a 2.4% chest drop.
+    const user = await openTab([
+      m('2026-11-01', 'chest', 41.5),
+      m('2026-12-01', 'chest', 40.5),
+      m('2026-11-01', 'skinfold_triceps', 14, 'none', 'mm'),
+      m('2026-12-01', 'skinfold_triceps', 12.5, 'none', 'mm'),
+    ]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
+    expect(change()).toHaveTextContent(`Change since 2026-11-01: ${MINUS}1 in (${MINUS}2.4%)`);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Triceps skinfold');
+    expect(change()).toHaveTextContent(`Change since 2026-11-01: ${MINUS}1.5 mm (${MINUS}10.7%)`);
+  });
+
+  it('names each side, each from its own first date when the sides start apart', async () => {
+    await openTab([
+      m('2026-10-01', 'upper_arm', 14, 'left'),
+      m('2026-11-01', 'upper_arm', 14.2, 'right'),
+      m('2026-12-01', 'upper_arm', 15, 'left'),
+      m('2026-12-01', 'upper_arm', 14.5, 'right'),
+    ]);
+    expect(change()).toHaveTextContent(
+      'Change: Left +1 in (+7.1%) since 2026-10-01, Right +0.3 in (+2.1%) since 2026-11-01',
+    );
+  });
+
+  it('states nothing until the chart has two dates', async () => {
+    await openTab([m('2026-12-01', 'chest', 40.5)]);
+    expect(screen.queryByText(/^Change/)).not.toBeInTheDocument();
+  });
+});

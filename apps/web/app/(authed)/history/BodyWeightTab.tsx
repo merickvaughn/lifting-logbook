@@ -17,6 +17,7 @@ import { deleteBodyWeight, recordBodyWeight } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { bodyWeightError } from './bodyWeightError';
+import { changeLine } from './chartChange';
 import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
 import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
@@ -519,6 +520,8 @@ const BodyWeightChart = memo(function BodyWeightChart({
   const xs = points.map((p) => x(p.day));
   const picked = pickedIndex(dates, pickedDate);
   const pick = points[picked];
+  // The change over the chart's period, stated so it compares with the measurement charts (#2996).
+  const change = changeLine([{ points: points.map((p) => ({ date: p.date, value: p.weight })) }], unit);
   return (
     <>
       <svg
@@ -556,6 +559,7 @@ const BodyWeightChart = memo(function BodyWeightChart({
         ))}
         {pick && <PickedRing cx={x(pick.day)} cy={y(pick.weight)} />}
       </svg>
+      {change && <p className={styles.chartChange}>{change}</p>}
       {pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={picked} onPick={setPickedDate} text={`${pick.date}: ${pick.weight} ${unit}`} />}
     </>
   );

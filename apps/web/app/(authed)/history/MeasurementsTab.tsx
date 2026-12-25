@@ -38,6 +38,7 @@ import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
 import { bodyWeightError } from './bodyWeightError';
+import { changeLine } from './chartChange';
 import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
 import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
@@ -1115,7 +1116,12 @@ function MeasurementChart({
   const label = `${isFat ? `${chartName},` : chartName} over time, ${sideClause}${range} ${unit}`;
   // Readings on one date are dots in an empty strip, and the table below lists them (#2862).
   const charted = dates.length > 1;
-  const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+  // Each line's change over the chart's period, so kinds drawn to different scales compare (#2996).
+  const change = changeLine(
+    series.map((s) => ({ name: s.side === 'none' ? undefined : SIDE_LABEL[s.side], points: s.points })),
+    unit,
+  );
+  const dayOf =(date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
   const xs = dates.map((d) => x(dayOf(d)));
   const pickedAt = pickedIndex(dates, pickedDate);
   const pick = dates[pickedAt];
@@ -1196,6 +1202,7 @@ function MeasurementChart({
           ))}
         </ul>
       )}
+      {charted && change && <p className={styles.chartChange}>{change}</p>}
       {charted && pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={pickedAt} onPick={setPickedDate} text={readout} />}
       <p role="status" className={styles.doneLine}>
         {deleted}

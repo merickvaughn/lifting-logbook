@@ -577,6 +577,12 @@
 }
 
 /* The picked date's values, and buttons that step to the date either side (#2991). */
+/* The change over the chart's period, so charts drawn to different scales compare by number (#2996). */
+.chartChange {
+  margin: -0.5rem 0 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .chartReadout {
   display: flex;
   flex-wrap: wrap;

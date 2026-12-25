@@ -199,3 +199,19 @@ describe('BodyWeightTab chart width', () => {
     expect(container.querySelectorAll('svg circle')[1]).toHaveAttribute('cx', String(340 - 48));
   });
 });
+
+describe('BodyWeightTab chart change (#2996)', () => {
+  it('states the change from the first weigh-in to the last, with its unit and as a percentage', () => {
+    renderTab([weighIn('2026-11-20', 182.4), weighIn('2026-11-25', 181), weighIn('2026-11-30', 180.5)]);
+    expect(screen.getByText(/^Change/)).toHaveTextContent(
+      `Change since 2026-11-20: ${String.fromCodePoint(0x2212)}1.9 lbs (${String.fromCodePoint(0x2212)}1%)`,
+    );
+  });
+
+  it('says no change, and nothing for a single weigh-in', () => {
+    const { rerender } = renderTab([weighIn('2026-11-20', 182), weighIn('2026-11-30', 182)]);
+    expect(screen.getByText(/^Change/)).toHaveTextContent('Change since 2026-11-20: no change');
+    rerender(<BodyWeightTab entries={[weighIn('2026-11-20', 182)]} onSaved={jest.fn()} onDeleted={jest.fn()} unit="lbs" />);
+    expect(screen.queryByText(/^Change/)).not.toBeInTheDocument();
+  });
+});
