@@ -220,6 +220,33 @@ function stopsRun(err: unknown): boolean {
   return !(err instanceof ApiClientError) || err.status === 401 || err.status === 429;
 }
 
+/** An edit as the queue keeps it: notes left empty are cleared, as `undefined` won't survive JSON. */
+function keptEdit(changes: UpdateLiftRecordRequest): UpdateLiftRecordRequest {
+  return 'notes' in changes ? { ...changes, notes: changes.notes ?? '' } : changes;
+}
+
+type Place = Pick<CreateLiftRecordRequest, 'program' | 'macrocycleNum' | 'workoutNum' | 'date' | 'lift' | 'occurrence' | 'setNum'>;
+
+function samePlace(a: Place, b: Place): boolean {
+  return (
+    a.program === b.program &&
+    a.macrocycleNum === b.macrocycleNum &&
+    a.workoutNum === b.workoutNum &&
+    a.date === b.date &&
+    a.lift === b.lift &&
+    (a.occurrence ?? 1) === (b.occurrence ?? 1) &&
+    a.setNum === b.setNum
+  );
+}
+
+/**
+ * Whether a delete of the set the server has at `place`, kept to send later (#2897), still waits.
+ * A Log of that place waits behind it: sent first, it would meet the stored set the delete is for.
+ */
+export function keptDeleteWaits(place: Place, list: readonly QueuedSet[] = readOutbox()): boolean {
+  return list.some((q) => q.deleted && q.stored !== undefined && q.refused === undefined && samePlace(q.request, place));
+}
+
 /**
  * Queues a set under `id`, the idempotency key its failed first send carried, so a resend of a set
  * that did reach the server is answered with the stored set. `null` when storage refused it, so the
@@ -266,7 +293,7 @@ export function queueChange(
       ? { ...queued, deleted: true }
       : {
           ...queued,
-          edit: 'notes' in change.edit ? { ...change.edit, notes: change.edit.notes ?? '' } : change.edit,
+          edit: keptEdit(change.edit),
           ...(change.edit.modifications !== undefined && { modifications: change.modifications }),
         };
   return writeOutbox([...readOutbox(), withChange]) ? withChange : null;
@@ -310,8 +337,7 @@ export function editQueued(
   changes: UpdateLiftRecordRequest,
   modifications?: LiftModificationRef[],
 ): QueuedSet | null {
-  // Notes left empty are cleared on the stored set; `undefined` alone wouldn't survive JSON.
-  const change: UpdateLiftRecordRequest = 'notes' in changes ? { ...changes, notes: changes.notes ?? '' } : changes;
+  const change = keptEdit(changes);
   return updateQueued(id, (q) => {
     const edit = { ...q.edit, ...change };
     const refusedUnstored = q.refused !== undefined && !q.stored;
@@ -488,7 +514,11 @@ async function drain(writes: OutboxWrites, reports: OutboxReports): Promise<void
   let reported = false;
   for (;;) {
     if (runOwner === null || owner !== runOwner) return;
-    const next = readOutbox().find((q) => q.refused === undefined && !tried.has(q.id));
+    const list = readOutbox();
+    // A Log of a place whose kept delete waits is sent once that delete is (#2897).
+    const next = list.find(
+      (q) => q.refused === undefined && !tried.has(q.id) && (q.stored !== undefined || !keptDeleteWaits(q.request, list)),
+    );
     if (!next) return;
     tried.add(next.id);
     try {

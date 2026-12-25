@@ -89,9 +89,17 @@ export function useLoggedSets(lifts: readonly LiftData[], workout: DraftWorkout)
   useEffect(() => {
     setLoggedSets((prev) => {
       const next = withExistingSets(prev, lifts);
-      if (next === prev || deletedKeys.current.size === 0) return next;
+      if (next === prev) return next;
       const kept = new Map(next);
       for (const key of deletedKeys.current) kept.delete(key);
+      // A set the refresh brings whose change waits in the queue (#2897), as after a reload or a
+      // change made in another tab: a kept delete keeps it out, a kept edit shows over it.
+      const changes = queuedChangesByRecord(readOutbox());
+      for (const [key, set] of next) {
+        const change = prev.has(key) ? undefined : changes.get(set.id);
+        if (change?.deleted) kept.delete(key);
+        else if (change) kept.set(key, queuedLoggedSet(change));
+      }
       return kept;
     });
   }, [lifts]);

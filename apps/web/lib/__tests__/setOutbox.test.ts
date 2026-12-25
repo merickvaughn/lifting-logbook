@@ -6,6 +6,7 @@ import {
   editQueued,
   isQueuedFor,
   isResendable,
+  keptDeleteWaits,
   keptOnDevice,
   queueChange,
   queuedChangesByRecord,
@@ -635,6 +636,44 @@ describe('queueChange (#2897)', () => {
     expect(writes.create).not.toHaveBeenCalled();
     expect(writes.remove).toHaveBeenCalledWith(expect.anything(), 'rec-1');
     expect(readOutbox()).toEqual([]);
+  });
+
+  it('shows a kept change from the set as logged, every field it carries kept', () => {
+    // Every field a logged set can carry: a field `requestOf` leaves out would vanish from the row.
+    const full = {
+      ...LOGGED,
+      holdsMax: true as const,
+      overTime: true as const,
+      loggedBodyWeight: 180,
+      setStyle: 'drop' as const,
+      stages: [{ weight: 185, reps: 4 }],
+      setGroup: 'A',
+    };
+    const queued = queueChange({ id: 'key-f', place: PLACE, logged: full }, { edit: {} });
+    if (!queued) throw new Error('queueChange kept nothing');
+    const { id: _id, ...shown } = queuedLoggedSet(queued);
+    const { id: _loggedId, ...expected } = full;
+    expect(shown).toEqual(expect.objectContaining(expected));
+  });
+
+  it('sends a Log of the same set only after its kept delete, even past a failed delete', async () => {
+    queueChange({ id: 'key-d', place: PLACE, logged: LOGGED }, { deleted: true });
+    expect(keptDeleteWaits(REQUEST)).toBe(true);
+    queueSet({ id: 'key-log', program: '5-3-1', request: REQUEST });
+    const writes = fakeWrites();
+    writes.remove.mockRejectedValueOnce(new ApiClientError('down', 503));
+
+    await sendQueued(writes, reports);
+    // The delete failed in a way a resend can fix; the Log behind it waits too.
+    expect(writes.create).not.toHaveBeenCalled();
+    expect(readOutbox().map((q) => q.id)).toEqual(['key-d', 'key-log']);
+
+    await sendQueued(writes, reports);
+    expect(writes.remove).toHaveBeenCalledTimes(2);
+    expect(writes.create).toHaveBeenCalledTimes(1);
+    expect(writes.remove.mock.invocationCallOrder[1]).toBeLessThan(writes.create.mock.invocationCallOrder[0] ?? 0);
+    expect(readOutbox()).toEqual([]);
+    expect(keptDeleteWaits(REQUEST)).toBe(false);
   });
 
   it('keeps the change while the connection is still down, to be tried again', async () => {

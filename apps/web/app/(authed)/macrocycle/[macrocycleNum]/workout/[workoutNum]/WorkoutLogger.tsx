@@ -62,7 +62,6 @@ import { useZoneClocks, ZoneClock } from './useZoneClocks';
 import {
   isQueuedFor,
   keptOnDevice,
-  queuedChangesByRecord,
   queuedIdOf,
   readOutbox,
   sendsInProgress,
@@ -251,19 +250,32 @@ export default function WorkoutLogger({
   // that line stands, which the lifter's next action replaces or clears (#2485).
   const [saved, setSaved] = useState<{ key: string; message: string } | null>(null);
 
-  // A status line saying a set is "not sent yet" goes once nothing waits to be sent (#2897): left
-  // standing, it would tell a screen reader user the set still waits after it reached the server.
-  // Any change counts, as a sent delete says nothing more, and another tab may have sent it.
+  // A status line saying a set is not sent yet, and the queue entry it's about: the line goes once
+  // that entry has left the queue or been refused (#2897). Left standing, it would tell a screen
+  // reader user the set still waits after it reached the server. Any change counts, as a sent
+  // delete says nothing more, and another tab may have sent it.
+  const notSent = useRef<{ message: string; queueId: string } | null>(null);
   const { clearStatusIf } = focus;
   useEffect(
     () =>
       subscribeOutbox(() => {
-        clearStatusIf(
-          (status) => status.endsWith(', not sent yet.') && readOutbox().every((q) => q.refused !== undefined),
-        );
+        const line = notSent.current;
+        if (!line) return;
+        const entry = readOutbox().find((q) => q.id === line.queueId);
+        if (entry && entry.refused === undefined) return;
+        notSent.current = null;
+        clearStatusIf((status) => status === line.message);
       }),
     [clearStatusIf],
   );
+
+  /** Says `done` on the status line, adding that it's not sent yet when `queueId` names its entry. */
+  function announceWrite(done: string, queueId: string | null): string {
+    const message = queueId === null ? `${done}.` : `${done}, not sent yet.`;
+    focus.announce(message);
+    notSent.current = queueId === null ? null : { message, queueId };
+    return message;
+  }
 
   // The lift a set was last deleted from, and the position shown then: a lifter who has moved to
   // another position isn't brought back (#2483).
@@ -280,10 +292,10 @@ export default function WorkoutLogger({
     mods.logged(lift, record);
     sets.logged(key, record);
     // Said on the status line, as the colour and check mark aren't (#1877).
-    const queued = queuedIdOf(record.id) !== null;
-    focus.announce(`Logged ${liftName(lift.lift)}, set ${setNum}${queued ? ', not sent yet' : ''}.`);
+    const queueId = queuedIdOf(record.id);
+    announceWrite(`Logged ${liftName(lift.lift)}, set ${setNum}`, queueId);
     // A set kept to send later wrote nothing, and offline a refresh can't load (#2878).
-    if (!queued) refreshAfterWrite();
+    if (queueId === null) refreshAfterWrite();
   }
 
   const onLift = shownComplex === null;
@@ -304,11 +316,10 @@ export default function WorkoutLogger({
     const changed = record !== loggedSets.get(key);
     sets.edited(key, record);
     if (!changed) return;
-    const queued = queuedIdOf(record.id) !== null;
-    const message = `Saved ${liftName(lift.lift)}, set ${setNum}${queued ? ', not sent yet' : ''}.`;
-    focus.announce(message);
+    const queueId = queuedIdOf(record.id);
+    const message = announceWrite(`Saved ${liftName(lift.lift)}, set ${setNum}`, queueId);
     setSaved({ key, message });
-    if (!queued) refreshAfterWrite();
+    if (queueId === null) refreshAfterWrite();
   }
 
   /** Adds a set after the lift's last, prefilled from it: what was logged, or else what was planned. */
@@ -577,17 +588,15 @@ export default function WorkoutLogger({
         sets.startEdit(key);
       },
       onEditSave: (key, record, setNum) => handleEdited(lift, key, record, setNum),
-      onDeleted: (key, setNum, row) => {
+      onDeleted: (key, setNum, row, keptId) => {
         // Read before `deleted` takes it: a queued set's delete wrote nothing to refresh for (#2878),
         // nor did a saved set's delete kept to send later (#2897), and offline a refresh can't load.
-        const id = loggedSets.get(key)?.id ?? '';
-        const wasQueued = queuedIdOf(id) !== null;
-        const kept = !wasQueued && queuedChangesByRecord(readOutbox()).get(id)?.deleted === true;
+        const wasQueued = queuedIdOf(loggedSets.get(key)?.id ?? '') !== null;
         sets.deleted(key);
         deletedFrom.current = { lift: occurrenceKey(lift), position: shownPosition };
         rowDeleted(row);
-        focus.announce(`Deleted ${liftName(lift.lift)}, set ${setNum}${kept ? ', not sent yet' : ''}.`);
-        if (!wasQueued && !kept) refreshAfterWrite();
+        announceWrite(`Deleted ${liftName(lift.lift)}, set ${setNum}`, keptId ?? null);
+        if (!wasQueued && keptId === undefined) refreshAfterWrite();
       },
     };
   }
