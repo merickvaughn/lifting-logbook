@@ -157,6 +157,27 @@ test('deletes an older value by date, and the newer one stays (#2167)', async ({
   await expect(byDate.getByRole('row', { name: /2026-11-01/ })).toHaveCount(0);
 });
 
+test('a measurement already recorded is reached in two taps from the form link (#2988)', async ({ page, request }) => {
+  const putChest = await request.put(`${MOCK_API}/v1/measurements/2026-11-01`, {
+    data: { values: [{ kind: 'chest', side: 'none', value: 40, unit: 'in' }] },
+  });
+  expect(putChest.ok()).toBe(true);
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/history?tab=measurements');
+    const form = page.getByRole('form', { name: 'Record measurements' });
+    // Tap 1: to the form. Tap 2: Chest, already on screen, first after the date.
+    await page.getByRole('link', { name: 'record new measurements' }).click();
+    const chest = form.getByRole('spinbutton', { name: 'Chest (in)' });
+    await expect(chest).toBeInViewport();
+    await chest.click();
+    await chest.fill('41');
+    await form.getByRole('button', { name: 'Save measurements' }).click();
+    await expect(form.getByText('Saved 1 measurement for')).toBeVisible();
+    await expect(form.getByRole('group', { name: 'Measurements you record' }).getByRole('spinbutton', { name: 'Chest (in)' })).toBeVisible();
+  }
+});
+
 test('"Show flat widths" is at least 24 px tall on a phone (#2168)', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/history');

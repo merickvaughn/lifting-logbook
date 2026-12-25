@@ -387,6 +387,43 @@ describe('MeasurementsTab (#1866)', () => {
   });
 });
 
+describe('The measurements a lifter records come first in the form (#2988)', () => {
+  const legends = () => within(form()).getAllByRole('group').filter((g) => g.tagName === 'FIELDSET').map((g) => g.querySelector('legend')?.textContent);
+  const yours = () => within(form()).getByRole('group', { name: 'Measurements you record' });
+
+  it('puts the kinds already recorded first, once each, and Chest is two Tabs from the date', async () => {
+    const user = await openTab([m('2026-11-01', 'chest', 40), m('2026-11-01', 'upper_arm', 15, 'left'), m('2026-10-01', 'chest', 39)]);
+    expect(legends()[0]).toBe('Measurements you record');
+    expect(within(yours()).getAllByRole('spinbutton').map((f) => f.getAttribute('aria-label'))).toEqual(['Chest (in)', 'Upper arm (in)']);
+    expect(within(form()).getAllByRole('spinbutton', { name: 'Chest (in)' })).toHaveLength(1);
+    expect(within(form()).getAllByRole('spinbutton', { name: 'Upper arm (in)' })).toHaveLength(1);
+
+    await user.click(within(form()).getByLabelText('Measurement date'));
+    // Chest's info button, then Chest; on main Chest is about 16 Tabs away.
+    await user.tab();
+    expect(within(form()).getByRole('button', { name: 'How to measure Chest' })).toHaveFocus();
+    await user.tab();
+    expect(within(form()).getByRole('spinbutton', { name: 'Chest (in)' })).toHaveFocus();
+  });
+
+  it('keeps the catalog groups as they are before anything is recorded', async () => {
+    await openTab();
+    expect(within(form()).queryByRole('group', { name: 'Measurements you record' })).not.toBeInTheDocument();
+    expect(legends()).not.toContain('Measurements you record');
+  });
+
+  it('still records any kind, and a save moves no field', async () => {
+    const user = await openTab([m('2026-11-01', 'chest', 40)]);
+    const before = legends();
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Calf (in)' }), '15');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await within(form()).findByText(/^Saved 1 measurement for/);
+    expect(mockRecord).toHaveBeenCalledWith(expect.any(String), [{ kind: 'calf', side: 'none', value: 15, unit: 'in' }]);
+    expect(legends()).toEqual(before);
+    expect(within(yours()).queryByRole('spinbutton', { name: 'Calf (in)' })).not.toBeInTheDocument();
+  });
+});
+
 describe('Deleting a measurement (#1999)', () => {
   const mockDelete = deleteMeasurement as jest.MockedFunction<typeof deleteMeasurement>;
   const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;

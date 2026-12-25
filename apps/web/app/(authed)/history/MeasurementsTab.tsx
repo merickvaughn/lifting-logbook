@@ -489,6 +489,7 @@ export default function MeasurementsTab({
         )}
 
         <RecordMeasurements
+          measurements={measurements}
           lengthUnit={lengthUnit}
           midThighDistanceCm={midThighDistanceCm}
           onRecorded={(date, values) => {
@@ -508,14 +509,34 @@ export default function MeasurementsTab({
 
 type Fields = Record<string, string>;
 
+/**
+ * The form's field groups: the kinds in `recorded` first, as "Measurements you record", then each
+ * catalog group with the rest. A group left with no kinds isn't shown.
+ */
+function formSections(recorded: ReadonlySet<string>): [string, string, MeasurementKindDef[]][] {
+  const yours = RECORDABLE_MEASUREMENT_KINDS.filter((k) => recorded.has(k.id));
+  const sections: [string, string, MeasurementKindDef[]][] = [
+    ['yours', 'Measurements you record', yours],
+    ...GROUPS.map(([group, legend]): [string, string, MeasurementKindDef[]] => [
+      group,
+      legend,
+      RECORDABLE_MEASUREMENT_KINDS.filter((k) => k.group === group && !recorded.has(k.id)),
+    ]),
+  ];
+  return sections.filter(([, , kinds]) => kinds.length > 0);
+}
+
 /** The dated form: every field optional, grouped by catalog group, limbs split on request. */
 function RecordMeasurements({
+  measurements,
   lengthUnit,
   midThighDistanceCm,
   onRecorded,
   formula,
   onFormulaSaved,
 }: {
+  /** The lifter's recorded measurements, whose kinds the form puts first (#2988). */
+  measurements: readonly BodyMeasurementResponse[];
   lengthUnit: LengthUnit;
   midThighDistanceCm: number;
   onRecorded: (date: string, values: BodyMeasurementValue[]) => void;
@@ -524,6 +545,9 @@ function RecordMeasurements({
   onFormulaSaved: (formula: BodyFatFormula) => void;
 }) {
   const [date, setDate] = useState(localToday);
+  // The kinds the lifter has recorded come first, so one measured now and then is the first field
+  // after the date, not two swipes down (#2988). Read once, so a save doesn't move fields about.
+  const [sections] = useState(() => formSections(new Set(measurements.map((m) => m.kind))));
   const [fields, setFields] = useState<Fields>({});
   const [split, setSplit] = useState<ReadonlySet<string>>(new Set());
   const [flat, setFlat] = useState<ReadonlySet<string>>(new Set());
@@ -639,10 +663,10 @@ function RecordMeasurements({
           required
         />
       </label>
-      {GROUPS.map(([group, legend]) => (
-        <fieldset key={group} className={styles.measureGroup}>
+      {sections.map(([key, legend, kinds]) => (
+        <fieldset key={key} className={styles.measureGroup}>
           <legend>{legend}</legend>
-          {RECORDABLE_MEASUREMENT_KINDS.filter((k) => k.group === group).map((kind) => {
+          {kinds.map((kind) => {
             const unit = displayUnitFor(kind, lengthUnit);
             const isSplit = split.has(kind.id);
             const isFlat = flat.has(kind.id);
