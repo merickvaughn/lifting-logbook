@@ -30,7 +30,10 @@ export default function BodyWeightGate({
   onDateChange,
   onSubmit,
   unit,
+  notice,
 }: {
+  /** Shown under the date: a weigh-in this workout left on another day (#3004). */
+  notice?: React.ReactNode;
   date: string;
   /** Why the last date change failed, if it did. */
   dateError: string | null;
@@ -76,6 +79,7 @@ export default function BodyWeightGate({
         another day? Change the date first: the workout moves to it too.
       </p>
       <WorkoutDateRow date={date} error={dateError} onChange={onDateChange} />
+      {notice}
       <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>
         <label className={styles.gateLabel} htmlFor="bw-input">
           Body weight ({unit})

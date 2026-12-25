@@ -62,7 +62,7 @@ import { useZoneClocks, ZoneClock } from './useZoneClocks';
 import { isQueuedFor, keptOnDevice, queuedIdOf, readOutbox, sendsInProgress } from '@/lib/setOutbox';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
 import BodyWeightRow from './BodyWeightRow';
-import WeighInMoveOffer from './WeighInMoveOffer';
+import WeighInMoveOffer, { promptWeighInKey, readPromptWeighIn, writePromptWeighIn } from './WeighInMoveOffer';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
 import WorkoutOverview from './WorkoutOverview';
@@ -195,6 +195,7 @@ export default function WorkoutLogger({
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
     // The Body weight row shows it, saved, so the lifter isn't left wondering whether to press Save (#2913).
     setGateWeighIn({ date: workoutDate.date, weight, unit });
+    writePromptWeighIn(promptWeighInKey(workout), { date: workoutDate.date, weight, unit });
     setGateSaves((n) => n + 1);
     refreshAfterWrite();
   }
@@ -204,8 +205,17 @@ export default function WorkoutLogger({
   // How many times the prompt has saved, so moving that weigh-in isn't said as the prompt's save.
   const [gateSaves, setGateSaves] = useState(0);
   const promptSaved = gateWeighIn !== null && gateWeighIn.date === workoutDate.date;
-  // The date the lifter chose to keep that weigh-in off, so it isn't offered again for it.
-  const [keptOffDate, setKeptOffDate] = useState<string | null>(null);
+  // A reload, or coming back before choosing, still offers to move it (#3004). Read after mount:
+  // the server can't see the browser's storage.
+  useEffect(() => {
+    const stored = readPromptWeighIn(promptWeighInKey(workout));
+    if (stored) setGateWeighIn((current) => current ?? stored);
+  }, []);
+  // The weigh-in the lifter chose to keep on its day, and the date they kept it off.
+  const [kept, setKept] = useState<{ from: string; to: string } | null>(null);
+  const keptOffDate = kept?.to ?? null;
+  // Moves of that weigh-in, so the Body weight row opens again saying "Saved" after each.
+  const [weighInMoves, setWeighInMoves] = useState(0);
   // An unlogged workout moved away from the day of the weigh-in saved on this visit (#3004).
   const weighInLeftBehind =
     !isReadOnly &&
@@ -244,6 +254,14 @@ export default function WorkoutLogger({
     focus.toPosition(shownPosition);
     focus.announce(`Saved your body weight, ${gateWeighIn.weight} ${gateWeighIn.unit}.`);
   }, [gateSaves]);
+  // The offer appears where the lifter isn't looking, below the date they changed (#3004).
+  const leftBehindKey = weighInLeftBehind && `${weighInLeftBehind.date}>${workoutDate.date}`;
+  useEffect(() => {
+    if (!weighInLeftBehind) return;
+    focus.announce(
+      `The workout is now on ${workoutDate.date}. Your weigh-in of ${weighInLeftBehind.weight} ${weighInLeftBehind.unit} is still on ${weighInLeftBehind.date}: move it or keep it, below.`,
+    );
+  }, [leftBehindKey]);
 
   const ungroup = useUngroup({
     workout,
@@ -451,9 +469,37 @@ export default function WorkoutLogger({
   );
 
   // Body weight gate
+  // The offer to move a weigh-in the workout left on another day (#3004), on the prompt or under
+  // the Body weight row. Either choice puts focus in the weight field it leads to.
+  const weighInOffer = weighInLeftBehind && (
+    <WeighInMoveOffer
+      key={`${weighInLeftBehind.date}>${workoutDate.date}`}
+      weighIn={weighInLeftBehind}
+      to={workoutDate.date}
+      onMoved={(message) => {
+        const moved = { ...weighInLeftBehind, date: workoutDate.date };
+        setGateWeighIn(moved);
+        writePromptWeighIn(promptWeighInKey(workout), moved);
+        setWeighInMoves((n) => n + 1);
+        // On the prompt, the moved weigh-in is the workout's body weight, so the logger opens.
+        setBodyWeight(convertWeight(moved.weight, moved.unit, 'lbs'));
+        focus.announce(message);
+        setTimeout(() => document.getElementById('workout-body-weight')?.focus());
+        refreshAfterWrite();
+      }}
+      onKept={() => {
+        setKept({ from: weighInLeftBehind.date, to: workoutDate.date });
+        writePromptWeighIn(promptWeighInKey(workout), null);
+        focus.announce(`Kept your weigh-in on ${weighInLeftBehind.date}. Enter your body weight for ${workoutDate.date}.`);
+        document.getElementById(needsBodyWeight ? 'bw-input' : 'workout-body-weight')?.focus();
+      }}
+    />
+  );
+
   if (needsBodyWeight) {
     return (
       <BodyWeightGate
+        notice={weighInOffer}
         date={workoutDate.date}
         dateError={workoutDate.error}
         onDateChange={workoutDate.change}
@@ -774,7 +820,8 @@ export default function WorkoutLogger({
       <WorkoutDateRow date={workoutDate.date} error={workoutDate.error} onChange={workoutDate.change} />
       {!isReadOnly && (
         <BodyWeightRow
-          key={workoutDate.date}
+          // Opened again after a weigh-in moves here, so it says "Saved" (#3004).
+          key={`${workoutDate.date}:${weighInMoves}`}
           date={workoutDate.date}
           {...(rowWeighIn && { weighIn: rowWeighIn })}
           unit={unit}
@@ -787,24 +834,11 @@ export default function WorkoutLogger({
           }}
         />
       )}
-      {weighInLeftBehind && (
-        <WeighInMoveOffer
-          key={`${weighInLeftBehind.date}>${workoutDate.date}`}
-          weighIn={weighInLeftBehind}
-          to={workoutDate.date}
-          onMoved={(message) => {
-            setGateWeighIn({ ...weighInLeftBehind, date: workoutDate.date });
-            focus.announce(message);
-            // The offer is gone; the Body weight row now shows the moved weigh-in.
-            document.getElementById('workout-body-weight')?.focus();
-            refreshAfterWrite();
-          }}
-          onKept={() => {
-            setKeptOffDate(workoutDate.date);
-            focus.announce(`Kept your weigh-in on ${weighInLeftBehind.date}. Enter your body weight for ${workoutDate.date}.`);
-            document.getElementById('workout-body-weight')?.focus();
-          }}
-        />
+      {weighInOffer}
+      {!isReadOnly && kept?.to === workoutDate.date && !rowWeighIn && (
+        <p className={styles.weighInMoveText}>
+          Your weigh-in stays on {kept.from}. Enter your body weight for {kept.to} above.
+        </p>
       )}
 
       {/* Navigation dots: a group of lifts is one position (#1744). */}

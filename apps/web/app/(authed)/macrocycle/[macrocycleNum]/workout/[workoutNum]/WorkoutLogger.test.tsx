@@ -802,6 +802,55 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       ).toBeInTheDocument();
       expect(logClientError).toHaveBeenCalledWith('deleteBodyWeight', expect.any(Error), { date: '2026-07-08' });
     });
+
+    it('shows the outcome on the page, not only to a screen reader', async () => {
+      const { user } = await weighInThenMove();
+      // The offer itself is announced, as it appears below the field the lifter changed.
+      expect(
+        await screen.findByText('The workout is now on 2026-07-09. Your weigh-in of 181 lbs is still on 2026-07-08: move it or keep it, below.'),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Keep it on 2026-07-08' }));
+
+      const note = screen.getByText('Your weigh-in stays on 2026-07-08. Enter your body weight for 2026-07-09 above.');
+      expect(note.closest('[aria-live]')).toBeNull();
+    });
+
+    it('marks a moved weigh-in saved on the Body weight row', async () => {
+      const { user } = await weighInThenMove();
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+      await screen.findByText('Moved your weigh-in of 181 lbs to 2026-07-09.');
+      expect(screen.getByText('Saved')).toBeInTheDocument();
+    });
+
+    it('still offers the move after a reload, on the prompt for the new date', async () => {
+      const { user, page } = await weighInThenMove();
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+
+      expect(await screen.findByRole('button', { name: 'Move it to 2026-07-09' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Move it to 2026-07-09' }));
+
+      // The moved weigh-in is the workout's body weight, so the logger opens with it.
+      expect(await screen.findByLabelText('Body weight (lbs)')).toHaveValue(181);
+      expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+      expect([...server.weighIns]).toEqual([['2026-07-09', 181]]);
+    });
+
+    it('offers nothing after a reload once the lifter kept it', async () => {
+      const { user, page } = await weighInThenMove();
+      await user.click(screen.getByRole('button', { name: 'Keep it on 2026-07-08' }));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      page.unmount();
+
+      visit({ hasBodyweightComponent: true, lifts: [chinUps] });
+
+      expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Move it to/ })).not.toBeInTheDocument();
+    });
   });
 });
 

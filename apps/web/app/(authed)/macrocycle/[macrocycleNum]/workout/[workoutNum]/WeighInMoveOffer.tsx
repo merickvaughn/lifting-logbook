@@ -7,6 +7,41 @@ import { logClientError } from '@/lib/log-client-error';
 import { bodyWeightError } from '@/app/(authed)/history/bodyWeightError';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
+import type { DraftWorkout } from './workoutDraftStorage';
+
+/** A weigh-in the workout's prompt saved, by its date. */
+export type PromptWeighIn = { date: string; weight: number; unit: WeightUnit };
+
+/** Where a workout keeps the weigh-in its prompt saved, so a reload still offers to move it. */
+export function promptWeighInKey({ program, macrocycleNum, macrocycleId, workoutNum }: DraftWorkout): string {
+  return `prompt-weigh-in:${program}:${macrocycleId ?? macrocycleNum}:${workoutNum}`;
+}
+
+/** The weigh-in stored at `key`, or `null` when there is none or it can't be read. */
+export function readPromptWeighIn(key: string): PromptWeighIn | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const { date, weight, unit } = parsed as Record<string, unknown>;
+    return typeof date === 'string' && typeof weight === 'number' && (unit === 'lbs' || unit === 'kg')
+      ? { date, weight, unit }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stores the weigh-in at `key`, or clears it; best effort, as the drafts are. */
+export function writePromptWeighIn(key: string, weighIn: PromptWeighIn | null): void {
+  try {
+    if (weighIn) window.localStorage.setItem(key, JSON.stringify(weighIn));
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Without storage the offer lasts until the page is left, as before.
+  }
+}
 
 /**
  * Under the Body weight row, when the workout's date moved away from a day whose weigh-in was saved
@@ -19,7 +54,7 @@ export default function WeighInMoveOffer({
   onMoved,
   onKept,
 }: {
-  weighIn: { date: string; weight: number; unit: WeightUnit };
+  weighIn: PromptWeighIn;
   to: string;
   /** Gets what to tell the lifter: the move, or that the old day's weigh-in couldn't be removed. */
   onMoved: (message: string) => void;
