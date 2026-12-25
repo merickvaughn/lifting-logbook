@@ -97,6 +97,18 @@ describe('BodyWeightTab chart readout', () => {
     expect(readout()).toHaveTextContent('2026-11-25: 181 lbs');
   });
 
+  it('says what the dashed line is, and brings the line into view after a pick, not before', () => {
+    const scroll = jest.fn();
+    Element.prototype.scrollIntoView = scroll;
+    renderTab(entries);
+    expect(screen.getByText(/a dashed line marks it/)).toBeInTheDocument();
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('img', { name: /^Body weight from/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier date' }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
   it('picks the weigh-in nearest a tap or click on the chart', () => {
     renderTab(entries);
     const chart = screen.getByRole('img', { name: /^Body weight from/ });

@@ -591,6 +591,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.chartReadoutHint {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 /* The right side's points: hollow squares, so a left point at the same value shows inside (#2939). */
 .chartPointHollow {
   fill: none;

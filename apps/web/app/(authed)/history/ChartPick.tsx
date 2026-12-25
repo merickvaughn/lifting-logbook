@@ -1,6 +1,6 @@
 'use client';
 
-import type { MouseEvent } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import buttons from '@/components/button.module.css';
 import styles from './history.module.css';
 
@@ -71,11 +71,20 @@ export function ChartReadout({
     const next = dates[picked + by];
     if (next !== undefined) onPick(next);
   };
+  // A pick made on the chart can leave this line below the screen: bring it into view, but not
+  // when the chart first shows the newest date (#2991).
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current) box.current?.scrollIntoView?.({ block: 'nearest' });
+    shown.current = true;
+  }, [picked]);
   return (
-    <div className={styles.chartReadout}>
+    <div ref={box} className={styles.chartReadout}>
       <p aria-live="polite" className={styles.chartReadoutText}>
         {text}
       </p>
+      <p className={styles.chartReadoutHint}>Tap the chart or use these buttons to read another date; a dashed line marks it.</p>
       <button type="button" className={buttons.button} aria-disabled={picked <= 0} onClick={() => step(-1)}>
         <span aria-hidden="true">‹ </span>Earlier date
       </button>
