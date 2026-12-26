@@ -584,8 +584,11 @@ export function useWorkoutTimer(
       const now = Date.now();
       const current = runRef.current;
       if (!current) return;
-      const at = Math.min(now, Math.max(tappedAt, current.startedAt, current.pausedAt ?? 0));
-      for (let i = 0; i <= queue.length && runRef.current && dispatch({ type: 'tick' }, at, 'silent'); i += 1);
+      const at = Math.min(now, Math.max(tappedAt, current.startedAt + current.pausedMs, current.pausedAt ?? 0));
+      // `dispatch` returns whether the run moved on: tick until it settles, at most once a phase.
+      for (let i = 0; i <= queue.length && runRef.current; i += 1) {
+        if (!dispatch({ type: 'tick' }, at, 'silent')) break;
+      }
       if (!runRef.current) return;
       const paused = runRef.current.pausedAt != null;
       if (action === 'skip') dispatch({ type: 'next' }, at);

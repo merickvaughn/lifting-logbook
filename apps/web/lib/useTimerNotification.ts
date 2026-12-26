@@ -22,6 +22,8 @@ export const NOTIFY_ASKED_KEY = 'll.timer.notifyAsked';
 /** The recent button taps applied, so a tap that reaches two pages, or one twice, acts once. */
 export const NOTIFY_HANDLED_KEY = 'll.timer.notifyHandled';
 const HANDLED_KEPT = 20;
+/** How long the service worker may take to become active before a show is given up and logged. */
+const READY_MS = 10_000;
 
 function supported(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator;
@@ -58,8 +60,9 @@ function applyOnce(id: string, apply: () => void): void {
     handled = []; // An unreadable list reads as empty.
   }
   if (id && handled.includes(id)) return;
-  if (id) writeStored(NOTIFY_HANDLED_KEY, JSON.stringify([...handled, id].slice(-HANDLED_KEPT)));
   apply();
+  // Recorded once applied, so a tap whose apply threw isn't counted as handled.
+  if (id) writeStored(NOTIFY_HANDLED_KEY, JSON.stringify([...handled, id].slice(-HANDLED_KEPT)));
 }
 
 export interface UseTimerNotificationArgs {
@@ -144,7 +147,20 @@ export function useTimerNotification({
       }
       registeredRef.current = true;
     }
-    return navigator.serviceWorker.ready;
+    // A worker that registered but never activates would hold the chain forever: give up, log
+    // it, and register again at the next show.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('service worker not active')), READY_MS);
+    });
+    try {
+      return await Promise.race([navigator.serviceWorker.ready, late]);
+    } catch (error) {
+      registeredRef.current = false;
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }, []);
 
   // Bumped after a button tap: the service worker leaves the notification showing, and a tap that
@@ -153,9 +169,13 @@ export function useTimerNotification({
 
   // The phase the notification last showed, as `idx:startedAt`: a new one is a phase that began.
   const shownRef = useRef<string | null>(null);
-  // Whether this tab's notification is showing. Only the tab that showed it closes it: another
-  // workout's page, or a page still reading its run, has no business with it.
+  // Whether this tab's notification is showing. Only the tab that showed it closes it, and only
+  // its own: another workout's page, a page still reading its run, or a tab whose run another tab
+  // replaced leaves the one showing alone. `owner` marks this tab's in the notification's data.
   const ownsRef = useRef(false);
+  const [owner] = useState(() => `${Date.now()}-${Math.random()}`);
+  // Set by a button tap: the change it makes is the lifter's own, so it doesn't sound.
+  const tapChangeRef = useRef(false);
   useEffect(() => {
     if (!supported()) return;
     if (!active || !run || !phase) {
@@ -165,7 +185,9 @@ export function useTimerNotification({
       enqueue('timerNotificationClose', async () => {
         const ready = await navigator.serviceWorker.getRegistration();
         const shown = (await ready?.getNotifications({ tag: TIMER_NOTIFICATION_TAG })) ?? [];
-        shown.forEach((notification) => notification.close());
+        shown
+          .filter((notification) => (notification.data as { owner?: unknown } | null)?.owner === owner)
+          .forEach((notification) => notification.close());
       });
       return;
     }
@@ -174,17 +196,21 @@ export function useTimerNotification({
     shownRef.current = phaseKey;
     // In front, the page beeps and speaks for itself; the notification sounds only for a phase
     // this tab began while hidden (#3081).
-    const alert = began && !fromOtherTab && document.visibilityState === 'hidden';
-    const { title, options } = timerNotificationContent(phase, run, Date.now(), {
+    // A button tap's change is the lifter's own, and doesn't sound either.
+    const alert = began && !fromOtherTab && !tapChangeRef.current && document.visibilityState === 'hidden';
+    tapChangeRef.current = false;
+    const content = timerNotificationContent(phase, run, Date.now(), {
       url: window.location.pathname,
       alert,
     });
+    const title = content.title;
+    const options = { ...content.options, data: { ...content.options.data, owner } };
     ownsRef.current = true;
     enqueue('timerNotificationShow', async () => {
       const ready = await registration();
       await ready?.showNotification(title, options);
     });
-  }, [active, run, phase, fromOtherTab, tapped, enqueue, registration]);
+  }, [active, run, phase, fromOtherTab, tapped, enqueue, registration, owner]);
 
   // A button tap, from the service worker. The answer on the port tells it this page applied it;
   // until the saved run is read there is no run, so it asks again.
@@ -203,6 +229,7 @@ export function useTimerNotification({
       if (type !== TIMER_ACTION_MESSAGE || !isTimerNotificationAction(action)) return;
       const live = runLiveRef.current !== null && typeof at === 'number' && Number.isFinite(at);
       if (live) {
+        tapChangeRef.current = true;
         applyOnce(typeof id === 'string' ? id : '', () => applyRef.current(action, at));
         setTapped((count) => count + 1);
       }

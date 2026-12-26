@@ -23,10 +23,11 @@ const [first, second] = queue;
 if (!first || !second) throw new Error('the fixture plan has two phases');
 
 // The browser pieces jsdom lacks: Notification, and a service worker that records what it shows.
-type Shown = { title: string; options: Record<string, unknown>; close: jest.Mock };
+// `data` is the notification's own copy of `options.data`, as on a real Notification.
+type Shown = { title: string; options: Record<string, unknown>; data?: unknown; close: jest.Mock };
 const shown: Shown[] = [];
 const showNotification = async (title: string, options: Record<string, unknown>) => {
-  shown.push({ title, options, close: jest.fn() });
+  shown.push({ title, options, data: options.data, close: jest.fn() });
 };
 const registration = {
   showNotification: jest.fn(showNotification),
@@ -73,8 +74,16 @@ beforeEach(() => {
   localStorage.clear();
   setVisibility('visible');
   jest.clearAllMocks();
-  register.mockImplementation(async () => registration);
-  registration.showNotification.mockImplementation(showNotification);
+  // Reset, not cleared: a test that failed before using a `…Once` would leave it for the next.
+  register.mockReset().mockImplementation(async () => registration);
+  registration.showNotification.mockReset().mockImplementation(showNotification);
+  registration.getNotifications
+    .mockReset()
+    .mockImplementation(async ({ tag }: { tag: string }) => shown.filter((n) => n.options.tag === tag));
+  requestPermission.mockReset().mockImplementation(async () => {
+    permission = 'granted';
+    return permission;
+  });
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -152,11 +161,47 @@ describe('useTimerNotification (#3081)', () => {
     expect(running.close).not.toHaveBeenCalled();
   });
 
+  it("removes only its own: another tab's notification for a run that replaced this one stays", async () => {
+    const { rerender } = mount();
+    await waitFor(() => expect(shown).toHaveLength(1));
+    // Another tab started another workout and showed its own; this tab's run ends.
+    const theirs: Shown = { title: 'Rest · ends 10:05', options: { tag: TIMER_NOTIFICATION_TAG }, data: { owner: 'tab-b' }, close: jest.fn() };
+    shown.push(theirs);
+    rerender(args({ run: null, phase: null }));
+    await waitFor(() => expect(shown[0]?.close).toHaveBeenCalled());
+    expect(theirs.close).not.toHaveBeenCalled();
+  });
+
+  it('gives up a show when the service worker never activates, and registers again next time', async () => {
+    jest.useFakeTimers();
+    const container = navigator.serviceWorker as unknown as { ready: Promise<unknown> };
+    const ready = container.ready;
+    container.ready = new Promise(() => undefined);
+    try {
+      const { rerender } = mount();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+      expect(logClientError).toHaveBeenCalledWith('timerNotificationShow', expect.any(Error));
+
+      container.ready = ready;
+      rerender(args({ run: makeRun({ idx: 1, startedAt: Date.now() }), phase: second }));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(shown).toHaveLength(1);
+      expect(register).toHaveBeenCalledTimes(2);
+    } finally {
+      container.ready = ready;
+      jest.useRealTimers();
+    }
+  });
+
   it('removes it even when the run ends while it is still being shown', async () => {
     const showing = held();
     registration.showNotification.mockImplementationOnce(async (title: string, options: Record<string, unknown>) => {
       await showing.promise;
-      shown.push({ title, options, close: jest.fn() });
+      shown.push({ title, options, data: options.data, close: jest.fn() });
     });
     const { rerender } = mount();
     rerender(args({ run: null, phase: null }));
@@ -258,6 +303,32 @@ describe('useTimerNotification (#3081)', () => {
     expect(tap('pause', 'tap-1')).toBe(true);
     expect(tap('resume', 'tap-2')).toBe(true);
     expect(apply).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts a tap as handled only once it applied', async () => {
+    const apply = jest.fn().mockImplementationOnce(() => {
+      throw new Error('apply failed');
+    });
+    mount(args({ apply }));
+    expect(() => tap('skip', 'tap-7')).toThrow('apply failed');
+    // Asked again (the service worker had no answer): applied this time.
+    expect(tap('skip', 'tap-7')).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't sound for a phase the lifter's own tap began", async () => {
+    // A Skip on the lock screen: the page applies it, and the next phase is shown silently.
+    const skipped: { rerender?: (props: UseTimerNotificationArgs) => void } = {};
+    const apply: jest.Mock<void, []> = jest.fn((): void =>
+      skipped.rerender?.(args({ apply, run: makeRun({ idx: 1, startedAt: Date.now() + 1 }), phase: second })),
+    );
+    const { rerender } = mount(args({ apply }));
+    skipped.rerender = rerender;
+    await waitFor(() => expect(shown).toHaveLength(1));
+    setVisibility('hidden');
+    tap('skip', 'tap-8');
+    await waitFor(() => expect(shown.some((n) => n.title.includes(second.label))).toBe(true));
+    expect(shown.at(-1)?.options).toMatchObject({ silent: true });
   });
 
   it('shows the notification again after a tap, which the service worker leaves in place', async () => {

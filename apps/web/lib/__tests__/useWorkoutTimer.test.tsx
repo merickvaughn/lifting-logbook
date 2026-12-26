@@ -1575,5 +1575,12 @@ describe('a button on the phone notification (#3081)', () => {
     tap('resume', startedAt + 3_600_000);
     expect(result.current.paused).toBe(false);
     expect(result.current.run?.pausedMs).toBe(3000);
+
+    // Paused and resumed in the page after the tap was made: never dated into the time paused.
+    act(() => {
+      jest.setSystemTime(startedAt + 5000);
+    });
+    tap('pause', startedAt + 1000);
+    expect(result.current.run?.pausedAt).toBe(startedAt + 3000);
   });
 });

@@ -24,8 +24,9 @@
 const TIMER_MESSAGE = 'll-timer-action';
 // Under the second Firefox allows `focus()` and `openWindow()` after a click.
 const ANSWER_MS = 800;
-// A page just opened answers once it has read its saved run; asked again until then.
-const OPENED_TRIES = 15;
+// A page just opened answers once it has read its saved run: asked every 2 s (up to 1 s for its
+// answer, then a 1 s wait), 10 times, so a slow cold start still gets the tap within about 20 s.
+const OPENED_TRIES = 10;
 const OPENED_RETRY_MS = 1000;
 
 self.addEventListener('install', () => {
@@ -86,8 +87,12 @@ async function handleClick(event) {
   if (ofWorkout[0]) return attempt(ofWorkout[0].focus());
   const opened = await attempt(self.clients.openWindow(url));
   if (!opened) return undefined;
+  // Looked up again each time: a page that redirects while it loads is a new window.
   for (let i = 0; i < OPENED_TRIES; i += 1) {
-    if (await ask(opened, message, OPENED_RETRY_MS)) return undefined;
+    const current = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(
+      (client) => new URL(client.url).pathname === url,
+    );
+    if (await anyAnswers(current.length > 0 ? current : [opened], message)) return undefined;
     await new Promise((resolve) => setTimeout(resolve, OPENED_RETRY_MS));
   }
   return undefined;
