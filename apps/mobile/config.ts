@@ -34,6 +34,13 @@ export type AppEnv = keyof typeof ENVIRONMENTS;
 
 export const DEFAULT_APP_ENV: AppEnv = 'staging';
 
+/**
+ * Names the environment this bundle was built for in one string, so the release build can read it
+ * back from the packaged bundle (scripts/apk-bundle-env.js, #3102). The API URLs can't tell, since
+ * ENVIRONMENTS puts every environment's URLs in every bundle.
+ */
+export const BUNDLE_APP_ENV_MARKER = `lifting-logbook-app-env=${process.env.EXPO_PUBLIC_APP_ENV || DEFAULT_APP_ENV}`;
+
 /** The environment named by `appEnv`, or staging when it is unset. An unknown name throws. */
 export function resolveConfig(appEnv: string | undefined = process.env.EXPO_PUBLIC_APP_ENV): AppConfig {
   const name = appEnv || DEFAULT_APP_ENV;
