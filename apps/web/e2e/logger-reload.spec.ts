@@ -13,6 +13,19 @@ test.beforeEach(async ({ request }) => {
 
 const heading = (page: Page) => page.locator('[data-position-heading]');
 
+// A remount replaces the logger's elements and scrolls the page to the top. Tag the heading's
+// element, then check the same element is still there and the page isn't back at the top. The page's
+// scroll position itself can move: logging the first set removes the missed-workout line above the
+// logger (#2940), and the browser's scroll anchoring then keeps the sets where they were on screen.
+async function tagLogger(page: Page): Promise<void> {
+  await heading(page).evaluate((el) => el.setAttribute('data-e2e-kept', ''));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+}
+async function expectNotRemounted(page: Page): Promise<void> {
+  await expect(page.locator('[data-position-heading][data-e2e-kept]')).toHaveCount(1);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+}
+
 /** Opens workout 1, moves to its second lift once the page is hydrated, and returns that lift's name. */
 async function toSecondLift(page: Page): Promise<string> {
   await page.goto('/macrocycle/1/workout/1');
@@ -41,14 +54,13 @@ test('a reload after logging a set opens on that set’s lift (#3013)', async ({
   const second = await toSecondLift(page);
   const log = page.getByRole('button', { name: 'Log set 1' }).first();
   await log.scrollIntoViewIfNeeded();
-  const scrolled = await page.evaluate(() => window.scrollY);
-  expect(scrolled).toBeGreaterThan(0);
+  await tagLogger(page);
   const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('lift-records'));
   await log.click();
   await saved;
   await page.waitForLoadState('networkidle');
   await expect(page).toHaveURL(/[?&]lift=/);
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expectNotRemounted(page);
 
   await page.reload();
   await expect(heading(page)).toHaveText(second);
@@ -80,20 +92,19 @@ test('a set logged after Back keeps the page where it was, and the lift in the a
 
   const log = page.getByRole('button', { name: 'Log set 1' }).first();
   await log.scrollIntoViewIfNeeded();
-  const scrolled = await page.evaluate(() => window.scrollY);
-  expect(scrolled).toBeGreaterThan(0);
+  await tagLogger(page);
   // Settled: nothing was fetched for the page, nothing remounted it, and the lift stayed in the address.
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(500);
   expect(pageRequests).toEqual([]);
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expectNotRemounted(page);
   await expect(page).toHaveURL(/[?&]lift=/);
   const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('lift-records'));
   await log.click();
   await saved;
   await page.waitForLoadState('networkidle');
   await expect(page).toHaveURL(/[?&]lift=/);
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expectNotRemounted(page);
 });
 
 test('a first visit opens the logger on the workout’s first lift (#3013)', async ({ page }) => {
