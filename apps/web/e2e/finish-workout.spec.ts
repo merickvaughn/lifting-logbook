@@ -88,6 +88,14 @@ test('ends a partly logged workout, leaving the rest unlogged', async ({ page, r
   expect((await logged).postDataJSON()).toMatchObject({ lift: 'Squat', setNum: 1 });
   await expect(sets.getByRole('button', { name: 'Log' })).toHaveCount(2);
 
+  // Not ended yet, its details page reads Partly logged and still leads back in (#2851). In
+  // another tab, so the logger keeps its place.
+  const details = await page.context().newPage();
+  await details.goto('/macrocycle/1/workout/1/detail');
+  await expect(details.getByText('Partly logged', { exact: true })).toBeVisible();
+  await expect(details.getByRole('link', { name: 'Continue Logging' })).toBeVisible();
+  await details.close();
+
   // Named for what it leads to once a set is logged, with no sideways scrolling (#2176).
   await page.setViewportSize({ width: 320, height: 812 });
   await expect(page.getByRole('button', { name: 'Overview and finish' })).toBeVisible();
@@ -103,10 +111,15 @@ test('ends a partly logged workout, leaving the rest unlogged', async ({ page, r
     expect(d.message()).toBe('End the workout with 8 sets unlogged? They stay unlogged, and you can still log them here later.');
     void d.accept();
   });
+  const ended = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith('/macrocycles/1/workouts/1/end'));
   await page.getByRole('button', { name: 'End workout' }).click();
 
+  await ended;
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
   expect(writes).toEqual([]);
+  // Ended, with sets unlogged, it reads as done (#2051, #2851).
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await expect(page.getByText('✓ Done', { exact: true })).toBeVisible();
 
   // The one squat set logged is listed; the sets left unlogged add nothing.
   expect(await history()).toEqual({ ...before, squat: before.squat + 1 });

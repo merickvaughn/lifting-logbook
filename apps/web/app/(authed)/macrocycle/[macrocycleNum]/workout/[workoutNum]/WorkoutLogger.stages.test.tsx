@@ -22,6 +22,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@/lib/client-api', () => ({
+  endWorkout: jest.fn(() => Promise.resolve()),
   createLiftRecord: jest.fn(),
   updateLiftRecord: jest.fn(),
   recordBodyWeight: jest.fn(),

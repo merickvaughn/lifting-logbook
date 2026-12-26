@@ -323,6 +323,8 @@ function createInitialState() {
     missingMaxDismissals: new Set(),
     strengthGoals: [],
     skippedWorkouts: new Map(), // workoutNum → the reason given, else null
+    // Workouts Finish workout or End workout marked ended (#2850, #2851).
+    endedWorkouts: new Set(),
     // Dates workouts were rescheduled to, by workoutNum.
     dateOverrides: {},
     // The current macrocycle's weeks once a re-date has dated a custom program's workouts (#2239).
@@ -3557,7 +3559,18 @@ const server = createServer(async (req, res) => {
         lifts,
         skipped: state.skippedWorkouts.has(workoutNum),
         ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
+        // As the API (#2850): a workout with sets and no mark reads as partly logged (#2851).
+        ended: state.endedWorkouts.has(workoutNum),
       });
+      return;
+    }
+
+    // PUT and DELETE /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/end (#2850)
+    if (rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'end' && (method === 'PUT' || method === 'DELETE')) {
+      const workoutNum = Number(rest[3]);
+      if (method === 'PUT') state.endedWorkouts.add(workoutNum);
+      else state.endedWorkouts.delete(workoutNum);
+      noContent(res);
       return;
     }
 

@@ -116,6 +116,8 @@ export const {
   changeMacrocycleLength,
   skipWorkout,
   unskipWorkout,
+  // Finish workout and End workout mark the workout ended (#2851).
+  endWorkout,
   recordBodyWeight,
   deleteBodyWeight,
   // The weigh-ins, read when History's Measurements tab first opens rather than with the page (#1681).

@@ -305,6 +305,64 @@ describe('WorkoutDetailPage — accessory classification', () => {
   });
 });
 
+// spec: rule-327
+describe('WorkoutDetailPage — partly logged (#2851)', () => {
+  // Squat and Cable Curls plan six working sets; one Squat set is logged.
+  const oneOfSix = (ended: boolean | undefined) => ({
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 1,
+    week: 1,
+    date: '2020-01-01',
+    skipped: false,
+    ...(ended !== undefined && { ended }),
+    lifts: ['Squat', 'Cable Curls'].map((lift, i) => ({
+      lift,
+      sets: i === 0 ? [{ setNum: 1, weight: 225, reps: 5, notes: '' }] : [],
+      planned: false,
+    })),
+  });
+  beforeEach(() => {
+    jest.clearAllMocks();
+    seedWorkout(['Squat', 'Cable Curls']);
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+    mockedCustomLifts.mockResolvedValue([]);
+  });
+
+  it('reads Partly logged, and still offers the logger and the timer, when it wasn’t ended', async () => {
+    mockedWorkout.mockResolvedValue(oneOfSix(false));
+    const html = await renderPage();
+    document.body.innerHTML = html;
+
+    expect(screen.getByText('Partly logged')).toBeInTheDocument();
+    expect(screen.queryByText('✓ Done')).not.toBeInTheDocument();
+    expect(screen.getByText('Sets Logged').nextSibling?.textContent).toBe('1 of 6');
+    // Named for picking up where the lifter stopped, not starting over.
+    expect(screen.getByRole('link', { name: 'Continue Logging' })).toHaveAttribute('href', '/macrocycle/1/workout/1');
+    expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
+    // The timer's provider is mounted, which is what Start timed workout and each set's ▶ need.
+    expect(html).toContain('data-lifts');
+  });
+
+  it('reads Done when the lifter ended it with sets unlogged (#2051)', async () => {
+    mockedWorkout.mockResolvedValue(oneOfSix(true));
+    const html = await renderPage();
+    document.body.innerHTML = html;
+
+    expect(screen.getByText('✓ Done')).toBeInTheDocument();
+    expect(screen.queryByText('Partly logged')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^(Start|Continue) Logging$/ })).not.toBeInTheDocument();
+    expect(html).not.toContain('data-lifts');
+  });
+
+  it('reads Done from an API that predates the end mark', async () => {
+    mockedWorkout.mockResolvedValue(oneOfSix(undefined));
+    document.body.innerHTML = await renderPage();
+
+    expect(screen.getByText('✓ Done')).toBeInTheDocument();
+  });
+});
+
 describe('WorkoutDetailPage — use a workout already logged (#2790)', () => {
   const mockedLogged = loadLoggedWorkouts as unknown as jest.Mock;
   const offered = [{ macrocycleId: 'mc-n', workoutNum: 3, date: '2026-10-28', sets: 4, belongsTo: 'a non-cycle workout, in no macrocycle' }];

@@ -839,6 +839,17 @@ export function createApiClient(config: ApiClientConfig) {
       );
     },
 
+    /**
+     * Marks a workout ended (#2850): Finish workout and End workout send it, so a workout with sets
+     * and no mark reads as partly logged (#2797, #2851).
+     */
+    endWorkout(program: string, macrocycleNum: number, workoutNum: number, macrocycleId?: string): Promise<void> {
+      return request(
+        `/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/end`,
+        { method: 'PUT', headers: macrocycleHeaders(macrocycleId, false), cache: 'no-store' },
+      );
+    },
+
     // -- Lift records ------------------------------------------------------
     fetchLiftRecords(program: string): Promise<LiftRecordResponse[]> {
       return request(`/programs/${enc(program)}/lift-records`, { cache: 'no-store' }, LIFT_RECORDS);

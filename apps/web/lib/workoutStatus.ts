@@ -7,25 +7,40 @@
  * same call or it would happily hand out a full working timer for a session that
  * is already done.
  */
-export type WorkoutStatus = 'completed' | 'upcoming' | 'missed' | 'skipped';
+export type WorkoutStatus = 'completed' | 'partial' | 'upcoming' | 'missed' | 'skipped';
 
 /**
- * Completed wins over skipped, intentionally: a partially-logged workout can also
+ * A workout with logged sets is completed once the lifter ended it (Finish workout or End
+ * workout, #2850), else partly logged (#2797, #2851). `ended` is undefined only from an API
+ * that predates the mark, which read any logged workout as completed, so this does too.
+ *
+ * Logged sets win over skipped, intentionally: a partially-logged workout can also
  * be marked skipped, because the two are independent records. When both are true
- * the workout still reads as completed, and the detail page hides its SkipForm.
+ * the workout reads as completed or partly logged, and the detail page hides its SkipForm.
  *
  * `today` is the user's calendar day (`getUserToday`), not the server's UTC one.
  */
-export function workoutStatus(date: string, hasLogs: boolean, skipped: boolean, today: string): WorkoutStatus {
-  if (hasLogs) return 'completed';
+export function workoutStatus(
+  date: string,
+  hasLogs: boolean,
+  skipped: boolean,
+  today: string,
+  ended?: boolean,
+): WorkoutStatus {
+  if (hasLogs) return ended === false ? 'partial' : 'completed';
   if (skipped) return 'skipped';
   if (date < today) return 'missed';
   return 'upcoming';
 }
 
-/** A completed or skipped workout has nothing left to time. */
+/** A completed or skipped workout has nothing left to time; a partly logged one does. */
 export function isTimeable(status: WorkoutStatus): boolean {
   return status !== 'completed' && status !== 'skipped';
+}
+
+/** Logged sets are what the page shows: a completed or a partly logged workout. */
+export function hasLoggedSets(status: WorkoutStatus): boolean {
+  return status === 'completed' || status === 'partial';
 }
 
 /**
@@ -56,10 +71,11 @@ export function statusOf(
     date: string;
     overrideDate?: string | null;
     skipped: boolean;
+    ended?: boolean;
     lifts: { planned?: boolean }[];
   },
   today: string,
 ): WorkoutStatus {
   const hasLogs = workout.lifts.some((l) => !l.planned);
-  return workoutStatus(effectiveDateOf(workout), hasLogs, workout.skipped, today);
+  return workoutStatus(effectiveDateOf(workout), hasLogs, workout.skipped, today, workout.ended);
 }
