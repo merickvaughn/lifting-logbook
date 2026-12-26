@@ -187,8 +187,9 @@ export default async function WorkoutDetailPage({
             href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}`}
             className={styles.btnSecondary}
           >
-            {/* The timer runs in the logger too, so a run started here carries over (#2709). */}
-            Start Logging
+            {/* The timer runs in the logger too, so a run started here carries over (#2709). A
+                partly logged workout picks up where it stopped (#2851). */}
+            {status === 'partial' ? 'Continue Logging' : 'Start Logging'}
           </Link>
         )}
       </section>

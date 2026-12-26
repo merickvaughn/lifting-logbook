@@ -337,7 +337,9 @@ describe('WorkoutDetailPage — partly logged (#2851)', () => {
     expect(screen.getByText('Partly logged')).toBeInTheDocument();
     expect(screen.queryByText('✓ Done')).not.toBeInTheDocument();
     expect(screen.getByText('Sets Logged').nextSibling?.textContent).toBe('1 of 6');
-    expect(screen.getByRole('link', { name: 'Start Logging' })).toHaveAttribute('href', '/macrocycle/1/workout/1');
+    // Named for picking up where the lifter stopped, not starting over.
+    expect(screen.getByRole('link', { name: 'Continue Logging' })).toHaveAttribute('href', '/macrocycle/1/workout/1');
+    expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
     // The timer's provider is mounted, which is what Start timed workout and each set's ▶ need.
     expect(html).toContain('data-lifts');
   });
@@ -349,7 +351,7 @@ describe('WorkoutDetailPage — partly logged (#2851)', () => {
 
     expect(screen.getByText('✓ Done')).toBeInTheDocument();
     expect(screen.queryByText('Partly logged')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^(Start|Continue) Logging$/ })).not.toBeInTheDocument();
     expect(html).not.toContain('data-lifts');
   });
 

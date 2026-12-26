@@ -3214,7 +3214,8 @@ Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEn
 
 A workout with logged sets reads "✓ Done" on its details page once it is ended
 ([rule-322](#rule-322)), even with sets left unlogged, and "Partly logged" until then. A partly
-logged workout's page still offers Start timed workout, Start Logging and each set's ▶, and shows
+logged workout's page still offers Start timed workout, the way into the logger (named Continue
+Logging rather than Start Logging) and each set's ▶, and shows
 its logged sets as "Sets Logged". A workout read from an API that sends no `ended` reads Done.
 
 Code: `apps/web/lib/workoutStatus.ts` (`workoutStatus`),

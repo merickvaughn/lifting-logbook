@@ -93,7 +93,7 @@ test('ends a partly logged workout, leaving the rest unlogged', async ({ page, r
   const details = await page.context().newPage();
   await details.goto('/macrocycle/1/workout/1/detail');
   await expect(details.getByText('Partly logged', { exact: true })).toBeVisible();
-  await expect(details.getByRole('link', { name: 'Start Logging' })).toBeVisible();
+  await expect(details.getByRole('link', { name: 'Continue Logging' })).toBeVisible();
   await details.close();
 
   // Named for what it leads to once a set is logged, with no sideways scrolling (#2176).
