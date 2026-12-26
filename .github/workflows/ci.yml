@@ -152,6 +152,9 @@ jobs:
       - name: Verify workspace libraries keep their tsc build info inside dist
         run: node --test scripts/check-library-build-info.test.mjs
 
+      - name: Verify Jest treats a Windows EPERM cache read as a cache miss (patch-package)
+        run: node --test scripts/check-jest-transform-cache-read.test.mjs
+
       - name: Verify turbo lint/build inputs cover every file those tasks read
         run: node scripts/check-turbo-task-inputs.mjs
 
