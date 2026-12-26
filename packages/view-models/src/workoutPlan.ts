@@ -564,7 +564,9 @@ export interface WorkoutLiftDetail {
    *
    * Narrowed exactly once, here, via `activationExercise`: the spec's raw
    * `activation` column may carry a sheet's "none" placeholder (`'n/a'`), which
-   * is not a movement. Named `activationMovement`
+   * is not a movement. A name the catalog knows reads as the catalog lift's name
+   * (`S. Pulldown` is "Straight-Arm Pulldown", #3066), so the value can differ from
+   * the stored column; don't match on it. Named `activationMovement`
    * rather than `activation` so a consumer still expecting the raw column fails
    * to compile instead of re-narrowing — or forgetting to.
    *
