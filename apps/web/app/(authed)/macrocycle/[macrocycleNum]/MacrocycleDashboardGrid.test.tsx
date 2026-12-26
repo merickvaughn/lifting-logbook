@@ -364,6 +364,22 @@ describe('the Up next card (#3057)', () => {
     );
   });
 
+  it('names a lift the day repeats once, in the order the day first lists it', () => {
+    const day = cell(1, 'upcoming', ['Squat', 'Bench Press', 'Squat']);
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={[{ week: 1, workouts: [day] }]} unit="lbs" />);
+    expect(within(upNext()).getByText('Squat · Bench Press')).toBeInTheDocument();
+  });
+
+  it('says Today when the workout is today’s, and not otherwise', () => {
+    const { unmount } = render(
+      <MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'upcoming')} unit="lbs" today="2026-01-02" />,
+    );
+    expect(within(upNext()).getByText('Today ·')).toBeInTheDocument();
+    unmount();
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'upcoming')} unit="lbs" today="2026-01-01" />);
+    expect(within(upNext()).queryByText('Today ·')).not.toBeInTheDocument();
+  });
+
   it('sits above the progress bar and the week grid', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'upcoming')} unit="lbs" />);
     const card = upNext();

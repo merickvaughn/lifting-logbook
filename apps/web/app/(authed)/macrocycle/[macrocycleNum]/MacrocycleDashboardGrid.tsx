@@ -137,7 +137,7 @@ function WorkoutCard({
  * The next workout to log, at the top of the page so its Start Logging is on the first screen at any
  * size and in any week (#3057). Lift names only, no sets, to keep it short; its week lists the sets.
  */
-function UpNextCard({ cell, macrocycleNum }: { cell: WorkoutCell; macrocycleNum: number }) {
+function UpNextCard({ cell, macrocycleNum, today }: { cell: WorkoutCell; macrocycleNum: number; today?: string }) {
   const workoutPath = `/macrocycle/${macrocycleNum}/workout/${cell.workoutNum}`;
   // "up next" keeps these names apart from the same workout's links in its week (#3057).
   const which = `up next, ${cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ${cell.date}` : cell.date}`;
@@ -154,9 +154,14 @@ function UpNextCard({ cell, macrocycleNum }: { cell: WorkoutCell; macrocycleNum:
       </div>
       <p className={styles.upNextDay}>
         {cell.dayNumber !== undefined && <strong>Day {cell.dayNumber} · </strong>}
+        {/* Says so when it's today's, which the date alone left to the lifter (#3057 usability test). */}
+        {cell.date === today && <strong>Today · </strong>}
         <time dateTime={cell.date}>{cell.date}</time>
       </p>
-      {cell.lifts.length > 0 && <p className={styles.upNextLifts}>{cell.lifts.map((l) => l.name).join(' · ')}</p>}
+      {/* Each lift once: a supplemental day runs its main lift again (5/3/1 Boring But Big). */}
+      {cell.lifts.length > 0 && (
+        <p className={styles.upNextLifts}>{[...new Set(cell.lifts.map((l) => l.name))].join(' · ')}</p>
+      )}
       <div className={`${styles.cardActions} ${styles.upNextActions}`}>
         <Link href={`${workoutPath}/detail`} aria-label={`Details, ${which}`} className={`${styles.cardLink} focus-ring`}>
           Details
@@ -175,6 +180,7 @@ export default function MacrocycleDashboardGrid({
   unit,
   mesocycleWeeks = 1,
   unlistedLogged = [],
+  today,
   finishedWorkoutNum = null,
   volumeNotes = {},
 }: {
@@ -187,6 +193,8 @@ export default function MacrocycleDashboardGrid({
   unlistedLogged?: { workoutNum: number; sets: number }[];
   /** The workout Finish workout just finished, to say so on arrival (#2198). */
   finishedWorkoutNum?: number | null;
+  /** The lifter's today (YYYY-MM-DD), so the Up next card can say a workout is today's (#3057). */
+  today?: string;
   /** Which of the lifter's muscle settings and custom lifts failed to load for the counts. */
   volumeNotes?: { muscleSettingsFailed?: boolean; customLiftsFailed?: boolean };
 }) {
@@ -276,7 +284,7 @@ export default function MacrocycleDashboardGrid({
         <GlossaryLink id="macrocycle" />
       </div>
       <FinishedNotice message={finishedWorkoutNum === null ? null : `Workout ${finishedWorkoutNum} finished.`} />
-      {upNext && <UpNextCard cell={upNext} macrocycleNum={macrocycleNum} />}
+      {upNext && <UpNextCard cell={upNext} macrocycleNum={macrocycleNum} today={today} />}
       {progress.totalWorkouts > 0 && (
         <div className={styles.progressSection}>
           <div className={styles.progressHeader}>
