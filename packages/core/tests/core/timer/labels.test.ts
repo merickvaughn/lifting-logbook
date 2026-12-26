@@ -1,5 +1,6 @@
 import {
   END_SESSION_LABEL,
+  RESTART_SET_LABEL,
   TIMER_PHASE_KINDS,
   WORKOUT_DONE_SPEECH,
   liftLabel,
@@ -10,6 +11,7 @@ import {
   primaryActionLabel,
   queueRowDetail,
   restNamesNextLift,
+  restartSetLabel,
   signedTime,
   workoutProgressLabel,
 } from '@src/core';
@@ -43,6 +45,19 @@ function phase(
 }
 
 const EVERY_KIND = TIMER_PHASE_KINDS.map((kind) => [kind] as const);
+
+// spec: rule-329
+describe('restartSetLabel (#3065)', () => {
+  it('names the set it restarts, on its prep, the set and its rest', () => {
+    for (const kind of ['prep', 'set', 'rest'] as const) expect(restartSetLabel(phase(kind))).toBe('Restart Set 2');
+  });
+
+  it('names no set before one begins, or with no phase', () => {
+    expect(restartSetLabel(phase('activation'))).toBe(RESTART_SET_LABEL);
+    expect(restartSetLabel(phase('liftChange'))).toBe(RESTART_SET_LABEL);
+    expect(restartSetLabel(null)).toBe(RESTART_SET_LABEL);
+  });
+});
 
 describe('phaseSubLabel', () => {
   it.each(EVERY_KIND)('produces non-empty copy for a %s phase', (kind) => {

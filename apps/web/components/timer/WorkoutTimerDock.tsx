@@ -12,6 +12,8 @@ import {
   phaseSubLabel,
   primaryActionLabel,
   restNamesNextLift,
+  restartableSetIndex,
+  restartSetLabel,
   workoutProgressLabel,
   signedTime,
 } from '@lifting-logbook/core';
@@ -414,6 +416,15 @@ export default function WorkoutTimerDock({
                 onClick={timer.reset}
               >
                 {RESET_PHASE_LABEL}
+              </button>
+              {/* Before a lift's first set begins (its activation, its lift change) there is no set to restart. */}
+              <button
+                type="button"
+                className={`${styles.microBtn} focus-ring`}
+                onClick={timer.restartSet}
+                disabled={restartableSetIndex(phase) === null}
+              >
+                {restartSetLabel(phase)}
               </button>
               <button type="button" className={`${styles.microBtn} focus-ring`} onClick={timer.end}>
                 {END_SESSION_LABEL}

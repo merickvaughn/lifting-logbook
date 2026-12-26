@@ -266,6 +266,27 @@ describe('WorkoutTimerDock', () => {
     }
   });
 
+  // spec: rule-329
+  // #3065: on a set's rest, Restart this set goes back to that set's prep, not on to the next set.
+  it('restarts the set just done from its rest, back to its prep', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    await user.click(within(sheet).getByRole('button', { name: /^Skip prep/ }));
+    await user.click(within(sheet).getByRole('button', { name: /^End set/ }));
+    // A whole word: the button's own label, Restart this set, starts with "Rest".
+    expect(sheet).toHaveTextContent(/\bRest\b/);
+    expect(sheet).not.toHaveTextContent(/Get ready: Set 1/);
+
+    // It names the set just done, which the logger shows apart from the set the rest leads to.
+    await user.click(within(sheet).getByRole('button', { name: 'Restart Set 1' }));
+
+    expect(sheet).toHaveTextContent(/Get ready: Set 1/);
+    expect(sheet).not.toHaveTextContent(/\bRest\b/);
+  });
+
   // #2013: stopping for the day doesn't mean finding the expand button first.
   it('ends the session from the collapsed bar, clearing the saved run', async () => {
     const user = userEvent.setup();

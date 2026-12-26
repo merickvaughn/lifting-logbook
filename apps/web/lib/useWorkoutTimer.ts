@@ -90,6 +90,11 @@ export interface WorkoutTimerControls {
   /** Steps back one phase, keeping a pause (#2397). No-op at the start. */
   previous: () => void;
   /**
+   * Restarts the set the timer is on from its first phase, keeping a pause, the sets ticked before
+   * it and every logged set (#3065). Nothing on an activation or a lift change.
+   */
+  restartSet: () => void;
+  /**
    * A set was logged (#2709): if the timer is on it, goes on to its rest, ending the session past
    * the last phase. Otherwise nothing.
    */
@@ -599,6 +604,8 @@ export function useWorkoutTimer(
   const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
   const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
+  // A fresh start on the set's first phase, said aloud as any phase the lifter moves to is (#3065).
+  const restartSet = useCallback(() => dispatch({ type: 'restartSet' }), [dispatch]);
   const finishSet = useCallback(
     (setIndex: number) => dispatch({ type: 'finishSet', setIndex }),
     [dispatch],
@@ -803,6 +810,7 @@ export function useWorkoutTimer(
     next,
     skipStayPaused,
     previous,
+    restartSet,
     finishSet,
     togglePause,
     nudge,

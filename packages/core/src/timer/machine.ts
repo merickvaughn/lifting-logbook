@@ -30,8 +30,17 @@ export type TimerEvent =
    * previous phase actually ended. `paused` starts it paused.
    */
   | { type: 'start'; index: number; startedAt?: number; paused?: boolean }
-  /** Starts at the first timed phase of a set. */
+  /**
+   * Starts at the first timed phase of a set. A start back to the set the run is on, or to an
+   * earlier one, keeps the sets the run ticked before it (#3065).
+   */
   | { type: 'startAtSet'; setIndex: number }
+  /**
+   * Restarts the set the run is on (#3065) from its first timed phase, as that set's ▶ does: the set
+   * the progress line names, which on a rest is the set the rest follows. Keeps a pause and the sets
+   * ticked before it. On an activation or a lift change the set hasn't begun: a no-op.
+   */
+  | { type: 'restartSet' }
   /**
    * Advances one phase, ending the session past the last one. A paused run stays
    * paused unless `paused: false` asks for the next phase to start running (#2397).
@@ -99,6 +108,24 @@ export function doneFromIndex(queue: readonly TimerPhase[], run: TimerRunState |
   return start ? doneThroughIndex(start) + 1 : 0;
 }
 
+/**
+ * The set Restart this set restarts (#3065) when the run is on `phase`: the set the progress line
+ * names (a rest follows its set, a prep precedes it). `null` on an activation or a lift change,
+ * before the set begins, and with no phase.
+ */
+export function restartableSetIndex(phase: TimerPhase | null | undefined): number | null {
+  return phase && !isLeadIn(phase) ? phase.setIndex : null;
+}
+
+/**
+ * The index of a set's first timed phase, its prep or the set itself: the activation and the lift
+ * change (#3064) share the `setIndex` of the lift's first set (as a prep does), so a plain match
+ * would land on a hip-airplane countdown instead of on that set. -1 when the queue has no such set.
+ */
+function firstPhaseOfSet(queue: readonly TimerPhase[], setIndex: number): number {
+  return queue.findIndex((p) => p.setIndex === setIndex && !isLeadIn(p));
+}
+
 /** A rest that hands over to the next phase on a fixed clock: an interval's or work/rest round's. */
 function isClockRest(phase: TimerPhase | undefined): boolean {
   return phase?.kind === 'rest' && phase.autoAdvance === true && phase.stageRest !== true;
@@ -161,15 +188,21 @@ export function reduceTimerRun(
       return startAt(run, ctx, event.index, event.startedAt, event.paused, true);
 
     case 'startAtSet': {
-      // Skip the activation and the lift change (#3064): they share the `setIndex` of the lift's first timed
-      // set (as a prep does), so a plain match would land the per-set ▶ —
-      // labelled "Start timer at <lift> <set>" — on a hip-airplane countdown
-      // instead of on that set. Starting the whole session still reaches it,
-      // because that starts at index 0, the head of the queue.
-      const index = ctx.queue.findIndex(
-        (p) => p.setIndex === event.setIndex && !isLeadIn(p),
-      );
-      return startAt(run, ctx, index < 0 ? 0 : index, undefined, undefined, true);
+      // Starting the whole session still reaches the activation, because that starts at index 0,
+      // the head of the queue.
+      const found = firstPhaseOfSet(ctx.queue, event.setIndex);
+      const index = found < 0 ? 0 : found;
+      // A ▶ back to where the run is, or before it, restarts it there (#3065): only the timer moves,
+      // so the sets it ticked before that point stay ticked. A ▶ ahead is where the lifter started,
+      // and the sets it skips aren't done (#2731).
+      const at = activeTimerPhase(ctx.queue, run)?.index;
+      return startAt(run, ctx, index, undefined, undefined, at === undefined || index > at);
+    }
+
+    case 'restartSet': {
+      const setIndex = restartableSetIndex(activeTimerPhase(ctx.queue, run)?.phase);
+      const index = setIndex === null ? -1 : firstPhaseOfSet(ctx.queue, setIndex);
+      return run && index >= 0 ? startAt(run, ctx, index, undefined, run.pausedAt !== null) : run;
     }
 
     // A lifter who paused on purpose keeps the pause across Skip and Previous, as
