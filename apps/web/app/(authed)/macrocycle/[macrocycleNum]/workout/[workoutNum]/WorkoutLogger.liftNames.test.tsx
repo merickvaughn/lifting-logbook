@@ -264,6 +264,155 @@ describe('WorkoutLogger — Change, beside the how-to link (#2293)', () => {
   });
 });
 
+// spec: requirement-275
+// A reload opens on the lift that was shown (#3013): the address keeps it as `?lift=`, which the
+// page opens on, without adding a history entry.
+describe('the lift a reload opens on', () => {
+  const lifts = [makeLift('Back Squat'), makeLift('Deadlift')];
+  const reloadedLift = () => new URLSearchParams(window.location.search).get('lift') ?? undefined;
+  // Next's router keeps its own history state (`__NA` and its tree); start with some, as in the app.
+  beforeEach(() => window.history.replaceState({ __NA: true }, '', '/macrocycle/1/workout/1'));
+
+  it('keeps Next’s history state when a move writes the lift into the address', async () => {
+    const user = userEvent.setup();
+    const replace = jest.spyOn(window.history, 'replaceState');
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(reloadedLift()).toBe('Deadlift');
+    expect(replace).toHaveBeenCalled();
+    for (const [state] of replace.mock.calls) expect(state).toEqual({ __NA: true });
+    replace.mockRestore();
+  });
+
+  it('opens on the lift shown before the reload', async () => {
+    const user = userEvent.setup();
+    const length = window.history.length;
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(window.location.pathname).toBe('/macrocycle/1/workout/1');
+    expect(window.history.length).toBe(length);
+    unmount();
+
+    render(<WorkoutLogger {...makeProps({ lifts, ...(reloadedLift() && { openLift: reloadedLift() }) })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeInTheDocument();
+  });
+
+  it('opens on the address’s lift when Back brings back a page rendered for the address before it', () => {
+    // Next's router reuses the server render it cached for the address the page was opened at,
+    // which had no `?lift=`, so the prop is stale and the address is current.
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
+    render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Back Squat' })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeInTheDocument();
+  });
+
+  // After Back, Next's router holds the address with `?lift=` but the page rendered without it, and
+  // the next refresh would remount the logger. `null` state is how the router is told an address.
+  it('gives Next’s router the address its page was rendered for after Back, then puts the lift back', async () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
+    const writes = jest.spyOn(window.history, 'replaceState');
+    const { rerender } = render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Back Squat' })} />);
+
+    expect(writes).toHaveBeenCalledWith(null, '', expect.objectContaining({ search: '?lift=Back+Squat' }));
+    await waitFor(() => expect(reloadedLift()).toBe('Deadlift'));
+    // Next writes the router's address, and the lift goes back after it.
+    window.history.replaceState(window.history.state, '', '/macrocycle/1/workout/1?lift=Back+Squat');
+    rerender(<WorkoutLogger {...makeProps({ lifts: [...lifts], openLift: 'Back Squat' })} />);
+    expect(reloadedLift()).toBe('Deadlift');
+    writes.mockRestore();
+  });
+
+  it('gives the router the address without a lift when the page was rendered without one', () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
+    const writes = jest.spyOn(window.history, 'replaceState');
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    expect(writes).toHaveBeenCalledWith(null, '', expect.objectContaining({ search: '' }));
+    writes.mockRestore();
+  });
+
+  it('leaves the router alone when the page was rendered for the address, or on a first visit', () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift');
+    const writes = jest.spyOn(window.history, 'replaceState');
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Deadlift' })} />);
+    unmount();
+    window.history.replaceState(window.history.state, '', '/macrocycle/1/workout/1');
+    writes.mockClear();
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    expect(writes).not.toHaveBeenCalled();
+    writes.mockRestore();
+  });
+
+  it('gives the router its page’s address when the page comes back from the browser’s page cache', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    const writes = jest.spyOn(window.history, 'replaceState');
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    // A task later, so Next's own `pageshow` handler, which restores the router, has run first.
+    expect(writes).not.toHaveBeenCalledWith(null, '', expect.anything());
+    await waitFor(() => expect(writes).toHaveBeenCalledWith(null, '', expect.objectContaining({ search: '' })));
+    await waitFor(() => expect(reloadedLift()).toBe('Deadlift'));
+    writes.mockRestore();
+  });
+
+  // A logged set refreshes the page, and Next writes its own address back, without `?lift=`.
+  it('puts the lift back when a refresh writes the address without it', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<WorkoutLogger {...makeProps({ lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(reloadedLift()).toBe('Deadlift');
+
+    window.history.replaceState(window.history.state, '', '/macrocycle/1/workout/1');
+    rerender(<WorkoutLogger {...makeProps({ lifts: [...lifts] })} />);
+    expect(reloadedLift()).toBe('Deadlift');
+  });
+
+  it('keeps the lift that takes a removed lift’s place', async () => {
+    const three = [makeLift('Back Squat'), makeLift('Deadlift'), makeLift('Bench Press')];
+    const user = userEvent.setup();
+    const { rerender } = render(<WorkoutLogger {...makeProps({ lifts: three })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(reloadedLift()).toBe('Deadlift');
+
+    // The page's data comes back without Deadlift, and Bench Press is shown in its place.
+    rerender(<WorkoutLogger {...makeProps({ lifts: [three[0]!, three[2]!] })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Bench Press' })).toBeInTheDocument();
+    expect(reloadedLift()).toBe('Bench Press');
+  });
+
+  it('ignores a repeated lift in the address, as the server does', () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?lift=Deadlift&lift=Back+Squat');
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Back Squat' })).toBeInTheDocument();
+  });
+
+  it('opens a first visit on the first lift, and leaves its address alone', () => {
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Back Squat' })).toBeInTheDocument();
+    expect(window.location.search).toBe('');
+  });
+
+  it('opens on a superset shown before the reload, by its first lift', async () => {
+    const grouped = [makeLift('Back Squat'), { ...makeLift('Bench Press'), group: 'A' }, { ...makeLift('Row'), group: 'A' }];
+    const user = userEvent.setup();
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: grouped })} />);
+    await user.click(screen.getByRole('button', { name: /^Next: Superset A/ }));
+    expect(reloadedLift()).toBe('Bench Press');
+    unmount();
+
+    render(<WorkoutLogger {...makeProps({ lifts: grouped, ...(reloadedLift() && { openLift: reloadedLift() }) })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Superset A' })).toBeInTheDocument();
+  });
+
+  it('keeps the address’s other parameters', async () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?tab=log');
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(new URLSearchParams(window.location.search).get('tab')).toBe('log');
+    expect(reloadedLift()).toBe('Deadlift');
+  });
+});
+
 // A set says which slot its page showed the lift swapped into, so the workout's first set keeps a
 // standing swap taken away since the page loaded (#2533).
 describe('the slot a set is logged in', () => {

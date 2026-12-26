@@ -548,6 +548,16 @@ set to log first stands out, and a screen reader is told the set can't be logged
 log first. The waiting row offers to go to that set, which moves focus to its reps. The lifter stays
 where they are until they choose to go, and nothing is logged.
 
+### requirement-275
+
+**Status:** accepted · **Authority:** [#3013][i-3013] (2026-12-25)
+
+Reloading the workout logger, or coming back to it with Back, opens it on the lift that was shown,
+or on the superset holding it, including after sets were logged there. Opening the workout any
+other way, such as from the workout list, opens it on its first lift. Two places aren't kept: a
+lift the workout has twice reopens on its first occurrence, and a barbell complex reopens on the
+lift shown before it.
+
 ### requirement-251
 
 **Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); owner decision, [#2897][i-2897] (2026-12-24); [ADR-051][adr-051] (Amendment 2)
@@ -2223,3 +2233,4 @@ rest of that proposal does.
 [i-3017]: https://github.com/merickvaughn/lifting-logbook/issues/3017
 [i-2940]: https://github.com/merickvaughn/lifting-logbook/issues/2940
 [i-2929]: https://github.com/merickvaughn/lifting-logbook/issues/2929
+[i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
