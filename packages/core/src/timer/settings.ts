@@ -116,7 +116,7 @@ export const TIMER_FIELD_COPY: Record<
   },
   setup: {
     label: 'Lift change',
-    hint: "Runs before each lift's first set, after its activation: load the bar and set up",
+    hint: 'Runs before each lift’s first set, after its activation: load the bar and set up',
     step: 15,
   },
 };

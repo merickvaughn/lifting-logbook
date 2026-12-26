@@ -4,7 +4,7 @@
 // plumbing, and calls these for every decision (ADR-050 decision 6).
 
 import { comparePhaseKeys, phaseKey, reanchorIndex } from './anchor';
-import { phaseEndedAt, phaseRemaining } from './clock';
+import { nudgeable, phaseEndedAt, phaseRemaining } from './clock';
 import { currentSetOf, doneThroughIndex, snapshotClassifications } from './queue';
 import type { TimerCue } from './alerts';
 import type {
@@ -210,7 +210,7 @@ export function reduceTimerRun(
       // after ten −30s presses on a 4:00 rest, the next two +30s presses change
       // nothing on screen and the button reads as dead.
       const phase = activeTimerPhase(ctx.queue, run)?.phase;
-      const floor = phase && phase.kind === 'rest' ? -phase.dur : 0;
+      const floor = phase && nudgeable(phase) ? -phase.dur : 0;
       const bonus = Math.max(floor, run.bonus + event.seconds);
       return bonus === run.bonus ? run : { ...run, bonus };
     }

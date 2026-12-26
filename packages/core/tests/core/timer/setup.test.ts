@@ -6,6 +6,7 @@ import {
   defaultTimerSettings,
   normalizeTimerSettings,
   phaseKey,
+  phaseRemaining,
   phaseSpeech,
   phaseSubLabel,
   primaryActionLabel,
@@ -159,6 +160,20 @@ describe('the setup time in the run (#3064)', () => {
     expect(run?.idx).toBe(index);
     const next = reduceTimerRun(run, { type: 'next' }, later);
     expect(activeTimerPhase(later.queue, next)?.phase.kind).toBe('prep');
+  });
+
+  it('takes ±30s, as a rest does, for a lifter who needs longer to load the bar', () => {
+    const settings = defaultTimerSettings();
+    const ctx = context(settings);
+    const index = ctx.queue.findIndex((p) => p.kind === 'setup');
+    const run = reduceTimerRun(null, { type: 'start', index, startedAt: T0 }, ctx);
+    const longer = reduceTimerRun(run, { type: 'nudge', seconds: 30 }, ctx);
+    const phase = activeTimerPhase(ctx.queue, longer)?.phase;
+    if (!phase || !longer) throw new Error('no setup phase');
+    expect(phaseRemaining(phase, longer, T0)).toBe(90);
+    // 61 s on, it is still running: the nudge moved its end to 90 s.
+    const later = context(settings, T0 + 61_000);
+    expect(activeTimerPhase(later.queue, reduceTimerRun(longer, { type: 'tick' }, later))?.phase.kind).toBe('setup');
   });
 
   it('is skipped by a set’s ▶, which lands on the set’s prep', () => {
