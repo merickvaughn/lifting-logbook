@@ -162,7 +162,7 @@ describe('the workout screen (#3054)', () => {
     expect(squatSet(2).getByLabelText('Set 2 reps').props.value).toBe('4');
   });
 
-  it('opens the next workout once today’s is logged', async () => {
+  it('opens the next workout once the last one was logged on an earlier day', async () => {
     api.completed = [1];
     render(
       <ThemeProvider>
