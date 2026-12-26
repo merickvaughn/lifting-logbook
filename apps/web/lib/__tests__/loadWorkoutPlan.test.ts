@@ -202,6 +202,17 @@ describe('loadWorkoutPlan', () => {
     expect((await plan.timerLifts(null)).map((l) => l.activation)).toEqual(['Hip Airplane', undefined]);
   });
 
+  it('shows a sheet abbreviation the catalog knows by its catalog name, on the details page and the timer (#3066)', async () => {
+    // spec: rule-328
+    seedWorkout(['Squat', 'Bench Press'], { Squat: 'S. Pulldown', 'Bench Press': 'Band Flye' });
+
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    if (!plan) throw new Error('expected a plan');
+
+    expect(plan.liftDetails.map((d) => d.activationMovement)).toEqual(['Straight-Arm Pulldown', 'Band Flye']);
+    expect((await plan.timerLifts(null)).map((l) => l.activation)).toEqual(['Straight-Arm Pulldown', 'Band Flye']);
+  });
+
   it('classifies built-ins from the catalog and the user’s own lifts from the fetched list', async () => {
     seedWorkout(['Squat', 'Cable Curls', 'Sissy Squat']);
     mockedCustomLifts.mockResolvedValue([{ name: 'Sissy Squat', classification: 'accessory' }]);

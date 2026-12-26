@@ -131,11 +131,33 @@ describe('activationExercise', () => {
 
   it('keeps every genuine movement name the import fixtures carry', () => {
     // Abbreviations and dots are ordinary in sheet data — `S. Pulldown` and
-    // `OHT Extension` must survive a predicate aimed at `N/A`.
-    for (const name of ['Band Flye', 'S. Pulldown', 'KB Swing', 'OHT Extension', 'Lat Raise']) {
+    // `OHT Extension` must survive a predicate aimed at `N/A`. A name the
+    // catalog knows reads as the catalog lift (#3066); the rest show as written.
+    for (const [name, shown] of [
+      ['Band Flye', 'Band Flye'],
+      ['S. Pulldown', 'Straight-Arm Pulldown'],
+      ['KB Swing', 'KB Swing'],
+      ['OHT Extension', 'OHT Extension'],
+      ['Lat Raise', 'Lateral Raise'],
+    ]) {
       expect(fixtureActivationValues()).toContain(name);
-      expect(activationExercise(name)).toBe(name);
+      expect(activationExercise(name)).toBe(shown);
     }
+  });
+
+  it('shows a catalog lift named by its alias, id or slot name by its catalog name (#3066)', () => {
+    // spec: rule-328
+    expect(activationExercise('S. Pulldown')).toBe('Straight-Arm Pulldown');
+    expect(activationExercise(' S. Pulldown ')).toBe('Straight-Arm Pulldown');
+    expect(activationExercise('straight-arm-pulldown')).toBe('Straight-Arm Pulldown');
+    expect(activationExercise('Straight-Arm Pulldown')).toBe('Straight-Arm Pulldown');
+  });
+
+  it('shows a name the catalog does not know as written (#3066)', () => {
+    // spec: rule-328
+    expect(activationExercise('Hip Airplane')).toBe('Hip Airplane');
+    // Exact, as the catalog lookup is: a different casing is not guessed at.
+    expect(activationExercise('s. pulldown')).toBe('s. pulldown');
   });
 
   it.each([

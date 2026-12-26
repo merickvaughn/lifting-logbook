@@ -46,7 +46,7 @@
     "overhead-extension": {"spellings":["Overhead Extension","overhead-extension"],"setups":[["dumbbells"],["cable-single"]]},
     "skull-crusher": {"spellings":["Skull Crusher","skull-crusher"],"setups":[["barbell","flat-bench"],["dumbbells","flat-bench"]]},
     "chest-supported-row": {"spellings":["Chest-Supported Row","chest-supported-row"],"setups":[["dumbbells","adjustable-bench"]]},
-    "straight-arm-pulldown": {"spellings":["Straight-Arm Pulldown","straight-arm-pulldown"],"setups":[["cable-single"],["bands"]]},
+    "straight-arm-pulldown": {"spellings":["S. Pulldown","Straight-Arm Pulldown","straight-arm-pulldown"],"setups":[["cable-single"],["bands"]]},
     "cable-fly": {"spellings":["Cable Fly","cable-fly"],"setups":[["cable-single"]]},
     "seated-calf-raise": {"spellings":["Seated Calf Raise","seated-calf-raise"],"setups":[["calf-raise-machine"]]},
     "cable-pull-through": {"spellings":["Cable Pull-Through","cable-pull-through"],"setups":[["cable-single"]]},
