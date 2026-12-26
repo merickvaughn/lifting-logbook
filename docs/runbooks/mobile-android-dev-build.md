@@ -7,6 +7,8 @@ A development build is the app's own native binary with
 can run native modules the app adds, such as Health Connect
 ([#2042](https://github.com/merickvaughn/lifting-logbook/issues/2042)). It loads its JavaScript from
 the Metro dev server on the build machine, so the phone needs that machine running while you use it.
+For daily use, a [release build](#release-build-runs-without-the-computer) has the JavaScript bundled
+in and runs with no computer nearby (#3053).
 
 The app's Android package name is `com.merickvaughn.liftinglogbook` (`android.package` in
 [`apps/mobile/app.json`](../../apps/mobile/app.json)). It identifies the app on the phone and in any
@@ -17,9 +19,10 @@ store, and can't change once the app is published.
 | # | Choice | What it means |
 |---|---|---|
 | 1 | Built locally with [`npx expo run:android`](https://docs.expo.dev/more/expo-cli/#compiling) | Gradle runs on your machine. No account, no build minutes, no cost |
-| 2 | Not [EAS Build](https://docs.expo.dev/build/introduction/) | EAS builds in Expo's cloud and can hold the signing keys there. It would need an Expo account and, past the free tier, a paid plan; nothing needs it yet. Revisit for a release build ([#2100](https://github.com/merickvaughn/lifting-logbook/issues/2100)) |
+| 2 | Not [EAS Build](https://docs.expo.dev/build/introduction/) | EAS builds in Expo's cloud and can hold the signing keys there. It would need an Expo account and, past the free tier, a paid plan. The release build is local too (#3053). Revisit EAS for a second user, a store listing, or updates that don't need a USB cable |
 | 3 | `android/` is generated, not committed | `expo run:android` runs [prebuild](https://docs.expo.dev/workflow/prebuild/), which writes `apps/mobile/android/` from `app.json`. The folder is gitignored, so `app.json` stays the one source of native settings |
-| 4 | Signed with the debug key | Prebuild puts Android's standard debug keystore at `apps/mobile/android/app/debug.keystore`. It is public, can only sign debug builds, and stays on the build machine: `*.keystore` and `*.jks` are gitignored in `apps/mobile/.gitignore`. No release key exists yet; one is part of #2100 |
+| 4 | Development builds signed with the debug key | Prebuild puts Android's standard debug keystore at `apps/mobile/android/app/debug.keystore`. It is public, can only sign debug builds, and stays on the build machine: `*.keystore` and `*.jks` are gitignored in `apps/mobile/.gitignore` |
+| 5 | Release builds signed with the app's own key, kept outside the repo | The config plugin [`apps/mobile/plugins/with-release-signing.js`](../../apps/mobile/plugins/with-release-signing.js) points the release build at a key named by four properties in `~/.gradle/gradle.properties`. See [Release build](#release-build-runs-without-the-computer) (#3053) |
 
 ## Prerequisites (once per machine)
 
@@ -119,6 +122,69 @@ The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environmen
   `npx expo run:android --device` again. If native settings seem stale, regenerate the folder with
   `npx expo prebuild --clean --platform android`. That deletes `android/local.properties`, so on
   Windows write its `cmake.dir` line again before building.
+
+## Release build (runs without the computer)
+
+A development build needs Metro on the build machine. A release build has the JavaScript bundled in,
+so the phone runs it anywhere, and it talks to production unless built for staging (#3053). It is
+built locally, like the development build: no Expo account, no EAS, no store.
+
+### The release key (once per build machine)
+
+The key identifies the app to Android: a later build installs over the earlier one, keeping the
+sign-in, only when the same key signed both. Keep it outside the repository and back it up.
+
+1. Back up `~/.gradle/gradle.properties` if it exists (`cp ~/.gradle/gradle.properties ~/.gradle/gradle.properties.bak`).
+2. Make the key, choosing a password (a password manager is a good place for it):
+
+   ```bash
+   keytool -genkeypair -v -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 \
+     -alias lifting-logbook -keystore ~/.android/lifting-logbook-release.jks
+   ```
+
+3. Add four lines to `~/.gradle/gradle.properties` (on Windows, `C:\Users\<you>\.gradle\gradle.properties`),
+   with forward slashes in the path:
+
+   ```properties
+   LIFTING_LOGBOOK_RELEASE_STORE_FILE=C:/Users/<you>/.android/lifting-logbook-release.jks
+   LIFTING_LOGBOOK_RELEASE_STORE_PASSWORD=<password>
+   LIFTING_LOGBOOK_RELEASE_KEY_ALIAS=lifting-logbook
+   LIFTING_LOGBOOK_RELEASE_KEY_PASSWORD=<password>
+   ```
+
+4. Back up the `.jks` file and the password together, somewhere off this machine. Without them, the
+   next build can't install over the one on the phone: uninstall it first (`adb uninstall
+   com.merickvaughn.liftinglogbook`), which signs the app out but loses no logbook data, since that
+   lives on the server.
+
+A release build run without these properties stops with a message naming the missing ones, rather
+than signing with the debug key.
+
+### Build and install
+
+With the Prerequisites above in place, from `apps/mobile`:
+
+```bash
+npm run android:release
+```
+
+This runs [`scripts/build-android-release.mjs`](../../apps/mobile/scripts/build-android-release.mjs):
+prebuild, then `gradlew assembleRelease` with `EXPO_PUBLIC_APP_ENV=production`, and it prints the
+APK's path, `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`. To build one for
+staging, to try it with the test account, run `node scripts/build-android-release.mjs staging`.
+
+Install it on the phone over USB (see [Prepare the phone](#prepare-the-phone-once-per-phone)):
+
+```bash
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
+
+`-r` installs over the copy already there and keeps its sign-in. If the phone has a development
+build, which is signed with the debug key, the install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`:
+uninstall it first (`adb uninstall com.merickvaughn.liftinglogbook`).
+
+Open **Lifting Logbook** on the phone and sign in with the email code. Production sends a real
+code to the account's email.
 
 ## Troubleshooting
 
