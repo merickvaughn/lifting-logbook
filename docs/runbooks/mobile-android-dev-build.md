@@ -191,9 +191,10 @@ built before #3102 has no marker.
 **Build from a short checkout path on Windows.** The release build compiles native code with CMake,
 and in a deep checkout its object paths grow too long: CMake warns that they exceed
 `CMAKE_OBJECT_PATH_MAX`, then ninja fails with `manifest 'build.ninja' still dirty after 100 tries`.
-Clearing the `.cxx` folders doesn't help. A checkout at
-`C:/Users/brown/Git/lifting-logbook/.claude/worktrees/hungry-allen-09361b` (72 characters) built,
-and one 7 characters longer failed. Build from the main checkout or a worktree with a short name.
+Clearing the `.cxx` folders doesn't help. On 2026-12-26 a checkout whose root path was 72
+characters long built, and one at 79 characters failed (the root is the folder holding `apps/`, as
+in `C:/Users/<you>/Git/lifting-logbook`). Build from the main checkout or a worktree with a short
+name.
 
 Install it on the phone over USB (see [Prepare the phone](#prepare-the-phone-once-per-phone)):
 

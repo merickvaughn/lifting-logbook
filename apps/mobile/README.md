@@ -29,6 +29,7 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 12 | [`components/Screen.tsx`](components/Screen.tsx) | The frame every screen draws in: themed background, padding, centred content that moves above the keyboard and scrolls. Wrap a new screen in it rather than a bare `View`, so its form buttons stay visible with the keyboard open |
 | 13 | [`app/(authed)/physique.tsx`](app/(authed)/physique.tsx) | The Physique page ([#2277](https://github.com/merickvaughn/lifting-logbook/issues/2277)): the web page's findings from the same view-model, list first. The app has no focus setup, measurement form or Physique settings yet, so those buttons open the web pages at `config.ts`'s `webUrl`, and coming back to the app reads the findings again |
 | 14 | [`components/PhysiqueBodyMap.tsx`](components/PhysiqueBodyMap.tsx) | The simplified body map: front and back figures drawn with plain views, hidden from screen readers, and a labelled button for each area with findings. Choosing an area shows its newest sizes |
+| 15 | [`scripts/build-android-release.mjs`](scripts/build-android-release.mjs), [`scripts/apk-bundle-env.js`](scripts/apk-bundle-env.js) | The Android release build (`npm run android:release`), and the check it runs afterwards: `apk-bundle-env.js` reads which environment an APK's bundle was built for, and you can also run it on any APK ([#3102](https://github.com/merickvaughn/lifting-logbook/issues/3102)) |
 
 ## Environments
 
