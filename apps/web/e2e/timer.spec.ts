@@ -238,7 +238,8 @@ test('restart from a chosen set with its ▶, and redo the set just done from it
   const sheet = page.getByRole('dialog', { name: 'Workout timer' });
   await sheet.getByRole('button', { name: /^Skip prep/ }).click();
   await sheet.getByRole('button', { name: /^End set/ }).click();
-  await expect(sheet.getByText(/Before workout set \d+ of \d+/)).toBeHidden();
+  // A whole word: the Restart button's own label starts with "Rest".
+  await expect(sheet).toContainText(/\bRest\b/);
   // On Set 1's rest the button names the set it redoes; it acts at once, with no confirmation.
   await sheet.getByRole('button', { name: 'Restart Set 1' }).click();
   await expect(sheet).toContainText('Get ready: Set 1');
