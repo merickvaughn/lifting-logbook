@@ -486,11 +486,11 @@ test('a lift change gives a minute to set up after the activation, before the fi
 
   await page.getByRole('button', { name: 'Skip activation' }).click();
   await expect(dial).toContainText('Lift change');
-  await expect(dial).toContainText(/Set up for Squat: Warm-up 1/);
+  await expect(dial).toContainText(/Load the bar for Squat: Warm-up.1/);
   // A minute, already counting down.
   await expect(page.getByRole('timer')).toHaveText(/^(1:00|0:5\d)$/);
 
-  await page.getByRole('button', { name: 'Skip setup' }).click();
+  await page.getByRole('button', { name: 'Skip lift change' }).click();
   await expect(dial).toContainText('Prepare');
 });
 

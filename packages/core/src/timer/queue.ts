@@ -264,7 +264,8 @@ export function buildTimerQueue(
           queue.push({
             ...common,
             kind: 'setup',
-            label: 'Lift change',
+            // A lift change set to wait says so up front, so the lifter isn't left wondering at 0:00.
+            label: settings.behavior.setupWaits ? 'Lift change · waits for you' : 'Lift change',
             dur: setup,
             ...(settings.behavior.setupWaits && { waitsForTap: true as const }),
           });

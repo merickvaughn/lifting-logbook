@@ -105,6 +105,7 @@ describe('the setup time in the queue (#3064)', () => {
     const setup = buildTimerQueue(plan(), withSetup(60, { setupWaits: true })).filter((p) => p.kind === 'setup');
     expect(setup).toHaveLength(2);
     expect(setup.every((p) => p.waitsForTap === true)).toBe(true);
+    expect(setup.every((p) => p.label === 'Lift change · waits for you')).toBe(true);
   });
 
   it('opens each member of a superset for its warm-ups, but never between the members of a round', () => {
@@ -199,15 +200,15 @@ describe('the setup time’s words (#3064)', () => {
   );
 
   it('names the lift and the set to load for', () => {
-    expect(phaseSubLabel(setup)).toBe('Set up for Squat: Warm-up 1 · 135\xa0lbs\xa0×\xa05');
-    expect(phaseSpeech(setup, 'name')).toBe('Set up');
-    expect(phaseSpeech(setup, 'full')).toBe('Set up for Squat, Warm-up 1, 135 lbs for 5');
+    expect(phaseSubLabel(setup)).toBe('Load the bar for Squat: Warm-up\xa01\xa0·\xa0135\xa0lbs\xa0×\xa05');
+    expect(phaseSpeech(setup, 'name')).toBe('Lift change');
+    expect(phaseSpeech(setup, 'full')).toBe('Lift change: load the bar for Squat, Warm-up 1, 135 lbs for 5');
     expect(workoutProgressLabel(setup, { current: 1, total: 5 })).toBe('Before workout set 1 of 5');
   });
 
-  it('offers Skip setup, and Done setting up once it has run past 0:00', () => {
-    expect(primaryActionLabel(true, setup, false)).toBe('Skip setup');
-    expect(primaryActionLabel(true, setup, true)).toBe('Done setting up');
+  it('offers Skip lift change, and Lift change done once it has run past 0:00', () => {
+    expect(primaryActionLabel(true, setup, false)).toBe('Skip lift change');
+    expect(primaryActionLabel(true, setup, true)).toBe('Lift change done');
   });
 });
 
