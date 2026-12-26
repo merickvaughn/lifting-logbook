@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, clickOnceHydrated } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -118,8 +118,11 @@ test('the sets stay where they first appear while the browser’s own reads run 
 
 test('a modification added just before leaving the page is still on after Back (#2484)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
-  await page.getByRole('button', { name: 'Add modification' }).click();
-  await page.getByRole('textbox', { name: /modification/i }).fill('Slow lowering');
+  // The first click after the load: on a loaded runner it can land before hydration and be lost,
+  // leaving the button focused with no field open (#3039).
+  const field = page.getByRole('textbox', { name: /modification/i });
+  await clickOnceHydrated(page.getByRole('button', { name: 'Add modification' }), field);
+  await field.fill('Slow lowering');
   await page.keyboard.press('Enter');
   const toggle = page.getByRole('button', { name: 'Slow lowering', exact: true });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');

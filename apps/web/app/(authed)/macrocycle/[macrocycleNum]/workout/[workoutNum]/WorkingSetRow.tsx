@@ -675,43 +675,47 @@ export default function WorkingSetRow({
         {/* Straight after the badge, on its own line while open, so it reads next to the badge and
             its link comes next in keyboard order (#2204). */}
         {set.amrap && <AmrapExplanation id={amrapId} hidden={!amrapOpen} onClose={() => setAmrapOpen(false)} />}
-        <input
-          ref={weightInput}
-          data-row-focus="weight"
-          className={styles.setInput}
-          type="number"
-          min="0"
-          step="any"
-          value={entry.weight}
-          onFocus={selectOnFocus}
-          onChange={(e) => {
-            entry.changeWeight(e.target.value);
-            if (badEntry?.weight) setBadEntry({ ...badEntry, weight: false });
-          }}
-          disabled={submitting}
-          aria-invalid={badEntry?.weight || undefined}
-          aria-describedby={badEntry?.weight ? errorId : undefined}
-          aria-label={`${fieldName} ${editsTotal ? 'total weight in lbs, body weight included' : addsLoad ? 'added weight in lbs' : 'weight in lbs'}`}
-        />
-        <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : addsLoad ? 'lbs added ×' : 'lbs ×'}</span>
-        <input
-          ref={repsInput}
-          data-reps
-          className={styles.setInput}
-          type="number"
-          min="0"
-          step="1"
-          value={entry.reps}
-          onFocus={selectOnFocus}
-          onChange={(e) => {
-            entry.changeReps(e.target.value);
-            if (badEntry?.reps) setBadEntry({ ...badEntry, reps: false });
-          }}
-          disabled={submitting}
-          aria-invalid={badEntry?.reps || undefined}
-          aria-describedby={badEntry?.reps ? errorId : undefined}
-          aria-label={`${fieldName} reps`}
-        />
+        {/* Weight × reps wrap as one, so a narrow row (a phone, or the AMRAP badge) moves all three
+            to the next line rather than splitting the reps from its "lbs ×" (#2930). */}
+        <span className={styles.load}>
+          <input
+            ref={weightInput}
+            data-row-focus="weight"
+            className={styles.setInput}
+            type="number"
+            min="0"
+            step="any"
+            value={entry.weight}
+            onFocus={selectOnFocus}
+            onChange={(e) => {
+              entry.changeWeight(e.target.value);
+              if (badEntry?.weight) setBadEntry({ ...badEntry, weight: false });
+            }}
+            disabled={submitting}
+            aria-invalid={badEntry?.weight || undefined}
+            aria-describedby={badEntry?.weight ? errorId : undefined}
+            aria-label={`${fieldName} ${editsTotal ? 'total weight in lbs, body weight included' : addsLoad ? 'added weight in lbs' : 'weight in lbs'}`}
+          />
+          <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : addsLoad ? 'lbs added ×' : 'lbs ×'}</span>
+          <input
+            ref={repsInput}
+            data-reps
+            className={styles.setInput}
+            type="number"
+            min="0"
+            step="1"
+            value={entry.reps}
+            onFocus={selectOnFocus}
+            onChange={(e) => {
+              entry.changeReps(e.target.value);
+              if (badEntry?.reps) setBadEntry({ ...badEntry, reps: false });
+            }}
+            disabled={submitting}
+            aria-invalid={badEntry?.reps || undefined}
+            aria-describedby={badEntry?.reps ? errorId : undefined}
+            aria-label={`${fieldName} reps`}
+          />
+        </span>
         <input
           className={styles.notesInput}
           type="text"
