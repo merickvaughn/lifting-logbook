@@ -2841,8 +2841,8 @@ A timed workout gives each lift a lift-change setup phase before its first timed
 lift's activation phase when it has one and before that set's prep: 60 seconds in every shipped
 preset, set per preset and per lift like the other durations, and left out at 0. A lift whose first
 set falls mid-round in a superset or circuit gets none. At 0:00 it moves on by itself, unless the
-lifter turns on "Wait for me after the lift change", when it counts up until they go on. A set's ▶
-starts at the set's prep, not at the setup.
+lifter turns on "Wait for me after the lift change", when it counts up until they go on. ±30s
+lengthens or shortens it, as it does a rest. A set's ▶ starts at the set's prep, not at the setup.
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`); `packages/core/src/timer/machine.ts`
 (`reduceTimerRun`); `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`, `DEFAULT_BEHAVIOR`)
