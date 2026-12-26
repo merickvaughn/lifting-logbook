@@ -1,0 +1,82 @@
+import { buildTimerQueue, defaultTimerSettings } from '@lifting-logbook/core';
+import type { TimerLiftPlan } from '@lifting-logbook/core';
+import { TIMER_NOTIFICATION_TAG, isTimerNotificationAction, timerNotificationContent } from '../timerNotification';
+import { makeRun } from './support/timerRunFixture';
+
+const LIFTS: TimerLiftPlan[] = [
+  {
+    lift: 'Bench Press',
+    tm: 'TM: 285 lbs',
+    sets: [
+      { type: 'work', setLabel: 'Set 1', spec: '5 × 200 lbs' },
+      { type: 'work', setLabel: 'Set 2', spec: '5 × 200 lbs' },
+    ],
+  },
+];
+
+const queue = buildTimerQueue(LIFTS, defaultTimerSettings());
+const rest = queue.find((phase) => phase.kind === 'rest');
+if (!rest) throw new Error('the fixture plan has a rest');
+const START = 1_700_000_000_000;
+const clock = (epochMs: number) => `at+${(epochMs - START) / 1000}s`;
+
+// spec: rule-330
+describe('timerNotificationContent (#3081)', () => {
+  it('names the phase and when it ends, with Pause and Skip, and no sound by default', () => {
+    const run = makeRun({ startedAt: START });
+    const { title, options } = timerNotificationContent(rest, run, START + 10_000, {
+      url: '/macrocycle/1/workout/3/timer',
+      alert: false,
+      formatClock: clock,
+    });
+
+    expect(title).toBe(`${rest.label} · ends ${clock(START + rest.dur * 1000)}`);
+    expect(options.body).toContain('Bench Press');
+    expect(options.tag).toBe(TIMER_NOTIFICATION_TAG);
+    expect(options.actions).toEqual([
+      { action: 'pause', title: 'Pause' },
+      { action: 'skip', title: 'Skip' },
+    ]);
+    expect(options).toMatchObject({ renotify: false, silent: true, data: { url: '/macrocycle/1/workout/3/timer' } });
+    expect(options.vibrate).toBeUndefined();
+  });
+
+  it('while paused, says the time left and offers Resume', () => {
+    const run = makeRun({ startedAt: START, pausedAt: START + 30_000 });
+    const { title, options } = timerNotificationContent(rest, run, START + 90_000, {
+      url: '/',
+      alert: false,
+      formatClock: clock,
+    });
+
+    expect(title).toBe(`Paused · ${rest.label}, ${Math.floor((rest.dur - 30) / 60)}:${String((rest.dur - 30) % 60).padStart(2, '0')} left`);
+    expect(options.actions[0]).toEqual({ action: 'resume', title: 'Resume' });
+  });
+
+  it('counts a nudge in the end time, and says when a phase ran over', () => {
+    const nudged = makeRun({ startedAt: START, bonus: 30 });
+    expect(timerNotificationContent(rest, nudged, START, { url: '/', alert: false, formatClock: clock }).title).toBe(
+      `${rest.label} · ends ${clock(START + (rest.dur + 30) * 1000)}`,
+    );
+    const over = makeRun({ startedAt: START });
+    expect(
+      timerNotificationContent(rest, over, START + (rest.dur + 5) * 1000, { url: '/', alert: false, formatClock: clock })
+        .title,
+    ).toBe(`${rest.label} · ended ${clock(START + rest.dur * 1000)}`);
+  });
+
+  it('sounds and vibrates when asked to alert', () => {
+    const { options } = timerNotificationContent(rest, makeRun({ startedAt: START }), START, {
+      url: '/',
+      alert: true,
+      formatClock: clock,
+    });
+    expect(options).toMatchObject({ renotify: true, silent: false, vibrate: [200, 100, 200] });
+  });
+
+  it('accepts only its own button names', () => {
+    expect(['pause', 'resume', 'skip'].every(isTimerNotificationAction)).toBe(true);
+    expect(isTimerNotificationAction('end')).toBe(false);
+    expect(isTimerNotificationAction(undefined)).toBe(false);
+  });
+});

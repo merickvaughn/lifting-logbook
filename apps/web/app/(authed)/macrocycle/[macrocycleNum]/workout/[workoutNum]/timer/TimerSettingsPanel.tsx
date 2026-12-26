@@ -36,6 +36,7 @@ import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
 import { onVoicesChanged, speak, supportsSpeech } from '@/lib/timerSpeech';
 import type { RunningPhaseChange } from '@/lib/useWorkoutTimer';
+import type { TimerNotificationControls, TimerNotificationPermission } from '@/lib/useTimerNotification';
 import { rovingKeyDown } from '@/lib/rovingKeys';
 import styles from './timer.module.css';
 
@@ -60,6 +61,26 @@ interface Props {
    * can differ from the saved choice. When it does, When a rest ends says so.
    */
   workoutAutoNextSet: boolean;
+  /** The phone notification's permission, and asking it when the lifter turns it on (#3081). */
+  notification?: TimerNotificationControls;
+}
+
+/**
+ * What the phone notification does, and what the browser stops it doing, in plain words (#3081):
+ * its text can't count down, a frozen page can't move on or post one, and a swiped-away one comes
+ * back only at the next phase.
+ */
+export function notificationHint(permission: TimerNotificationPermission): string {
+  if (permission === 'unsupported') return "This browser can't show the timer's notification.";
+  if (permission === 'denied') {
+    return "Notifications are blocked for this site. Allow them in the browser's site settings to use this.";
+  }
+  return (
+    'While a timer runs: the phase and when it ends, with Pause and Skip. It shows the end time, not ' +
+    'a countdown. If the phone freezes the page (screen off for a while, or the tab closed), the ' +
+    "timer can't move on or alert until you open it. Swiped away, it's back at the next phase." +
+    (permission === 'default' ? ' The browser asks to allow it at your next Start.' : '')
+  );
 }
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
@@ -320,6 +341,7 @@ export default function TimerSettingsPanel({
   openLift,
   onOpenLift,
   workoutAutoNextSet,
+  notification,
 }: Props) {
   const restEndsHere =
     workoutAutoNextSet === !settings.behavior.countUp ? ''
@@ -741,6 +763,19 @@ export default function TimerSettingsPanel({
             const next = clone(settings);
             next.behavior.awake = value;
             onChange(next, what);
+          }}
+        />
+        <ToggleRow
+          label="Notification"
+          hint={notificationHint(notification?.permission ?? 'unsupported')}
+          checked={settings.behavior.notify}
+          unavailable={(notification?.permission ?? 'unsupported') === 'unsupported'}
+          onChange={(value, what) => {
+            const next = clone(settings);
+            next.behavior.notify = value;
+            onChange(next, what);
+            // Turning it on is a tap, so the browser may ask here too.
+            if (value) notification?.askPermission();
           }}
         />
         <ToggleRow

@@ -36,6 +36,9 @@ import { cueSeconds } from './timerAlerts';
 import { cancelSpeech, speak, willSpeak } from './timerSpeech';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerSettings';
 import { webTimerAlerts } from './webTimerAlerts';
+import type { TimerNotificationAction } from './timerNotification';
+import { useTimerNotification } from './useTimerNotification';
+import type { TimerNotificationControls } from './useTimerNotification';
 
 /**
  * How often the display re-renders.
@@ -128,6 +131,8 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
   setAutoNextSet: (on: boolean) => void;
   /** False until the persisted blob has been read — avoids an SSR/client mismatch. */
   hydrated: boolean;
+  /** The phone notification (#3081): the browser's permission, and asking it from a tap. */
+  notification: TimerNotificationControls;
   /** Phase-transition copy for the polite live region. Empty before the first phase. */
   announcement: string;
   /**
@@ -564,14 +569,41 @@ export function useWorkoutTimer(
     [queue, lifts, workout, commitRun, sayAloud, runBehavior],
   );
 
+  // A button on the phone notification (#3081), as of the tap: a page woken later moves the run on
+  // to that moment first. Pause and Resume each act only from the state they name, so a tap on a
+  // notification that was out of date does nothing.
+  const applyNotificationAction = useCallback(
+    (action: TimerNotificationAction, at: number) => {
+      dispatch({ type: 'tick' }, at, 'silent');
+      const paused = runRef.current?.pausedAt != null;
+      if (action === 'skip') dispatch({ type: 'next' }, at);
+      else if ((action === 'pause') !== paused) dispatch({ type: 'togglePause' }, at);
+    },
+    [dispatch],
+  );
+  const notification = useTimerNotification({
+    enabled: settings.behavior.notify,
+    run,
+    phase,
+    hydrated,
+    apply: applyNotificationAction,
+  });
+  const { askPermission } = notification;
+  // A run starting is a tap, which the browser needs to ask; asked once, never on load (#3081).
+  const notifyOn = settings.behavior.notify;
+  const askAtStart = useCallback(() => {
+    if (notifyOn && runRef.current === null) askPermission({ once: true });
+  }, [notifyOn, askPermission]);
+
   // A start tapped while the saved run is still being read waits for the read (#2900): a run it
   // restores is kept, as the lifter didn't know it was there, and with none the start goes ahead.
   const startEvent = useCallback(
     (event: Extract<TimerEvent, { type: 'start' | 'startAtSet' }>) => {
+      askAtStart();
       if (hydrated) dispatch(event);
       else pendingStartRef.current = event;
     },
-    [hydrated, dispatch],
+    [hydrated, dispatch, askAtStart],
   );
   useEffect(() => {
     const pending = pendingStartRef.current;
@@ -601,7 +633,11 @@ export function useWorkoutTimer(
 
   // The main button moves on and runs, as it always has; while paused, a second button keeps the
   // pause (#2397).
-  const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
+  // With no run, it starts one: the timer page's Start.
+  const next = useCallback(() => {
+    askAtStart();
+    dispatch({ type: 'next', paused: false });
+  }, [dispatch, askAtStart]);
   const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
   // A fresh start on the set's first phase, said aloud as any phase the lifter moves to is (#3065).
@@ -803,6 +839,7 @@ export function useWorkoutTimer(
     autoNextSet: !(countUpOverride ?? settings.behavior.countUp),
     setAutoNextSet,
     hydrated,
+    notification,
     announcement,
     finished,
     startAt,

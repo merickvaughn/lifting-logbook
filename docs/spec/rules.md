@@ -2878,6 +2878,21 @@ Code: `packages/core/src/timer/machine.ts` (`restartSet`, `startAtSet`, `restart
 `labels.ts` (`restartSetLabel`); `apps/web/components/timer/WorkoutTimerDock.tsx`; the timer
 page's `WorkoutTimerView.tsx`
 
+### rule-330
+
+**Status:** accepted · **Authority:** owner decisions on [#3081][i-3081] (2026-12-26)
+
+On the web, while a timer run is active, a notification names the phase and the time it ends
+("Rest · ends 14:32"), or the time left while paused, with two buttons: Pause or Resume, and Skip.
+It is replaced at each change. It sounds only when a phase begins while the page is hidden, and is
+removed when the run ends or the setting is turned off. A button acts as of the moment it was
+tapped. The Notification setting is on by default; the browser's permission is asked at most once
+from the first tap that starts a run, never when a page loads, and again when the lifter turns the
+setting on. The service worker that shows it caches nothing.
+
+Code: `apps/web/lib/timerNotification.ts`, `apps/web/lib/useTimerNotification.ts`,
+`apps/web/public/sw.js`; `packages/core/src/timer/settings.ts` (`notify`)
+
 ### rule-279
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
@@ -3314,6 +3329,7 @@ Code: `apps/web/lib/workoutStatus.ts` (`workoutStatus`),
 [i-3064]: https://github.com/merickvaughn/lifting-logbook/issues/3064
 [i-3066]: https://github.com/merickvaughn/lifting-logbook/issues/3066
 [i-3065]: https://github.com/merickvaughn/lifting-logbook/issues/3065
+[i-3081]: https://github.com/merickvaughn/lifting-logbook/issues/3081
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md
