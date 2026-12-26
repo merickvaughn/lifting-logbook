@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "mobile",
+    "name": "Lifting Logbook",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,6 +13,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-release-signing",
       [
         "expo-splash-screen",
         {
@@ -34,7 +35,7 @@
       "package": "com.merickvaughn.liftinglogbook",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#2c3e50"
       },
       "predictiveBackGestureEnabled": false
     },
