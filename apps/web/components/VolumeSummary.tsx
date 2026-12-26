@@ -48,6 +48,12 @@ export default function VolumeSummary({ caption, muscles, patterns }: Props) {
           columns={patterns}
         />
       )}
+      {/* How the counts are made, on screen rather than in a tooltip (#1975). */}
+      <p className={styles.note}>
+        {view === 'muscle' &&
+          'A set counts 1 for each muscle a lift mainly works and ½ for each muscle it also works, so totals can end in .5. '}
+        Supersets and circuits count each lift’s sets the same as straight sets.
+      </p>
     </div>
   );
 }
