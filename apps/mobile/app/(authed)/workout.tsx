@@ -1,0 +1,304 @@
+import { ApiClientError } from '@lifting-logbook/api-client';
+import { formatWeight, localToday, withOccurrence } from '@lifting-logbook/core';
+import type { CreateLiftRecordRequest } from '@lifting-logbook/types';
+import {
+  formatLoggedWeight,
+  formatWarmUpWeight,
+  formatWorkingWeight,
+  initialSetEntry,
+  parseSetEntry,
+  setKey,
+  type LoggedSet,
+  type WorkingSetData,
+} from '@lifting-logbook/view-models/logger';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, Text, View } from 'react-native';
+
+import { useApiClient } from '../../api';
+import { Button } from '../../components/Button';
+import { Screen } from '../../components/Screen';
+import { SetRow, type SendState } from '../../components/SetRow';
+import { resolveConfig } from '../../config';
+import { useTheme, type Theme } from '../../theme';
+import {
+  loadCurrentWorkout,
+  workoutWebPath,
+  type CurrentWorkoutResult,
+  type CurrentWorkoutView,
+  type LoggableLift,
+  type WebOnlyReason,
+} from '../../workout';
+
+const { webUrl } = resolveConfig();
+
+function openWeb(path: string) {
+  const url = `${webUrl}${path}`;
+  Linking.openURL(url).catch(() => Alert.alert('Couldn’t open your browser', `You can go to this page yourself: ${url}`));
+}
+
+/** Why a lift's card sends the lifter to the web, in the card's words. */
+const WEB_ONLY: Record<WebOnlyReason, string> = {
+  complex: 'A complex. Log it on the web for now.',
+  group: 'Part of a superset or circuit. Log it on the web for now.',
+  modifications: 'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
+  stages: 'Its last set is a drop or rest-pause set. Log it on the web for now.',
+  'body-weight': 'Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.',
+};
+
+/** A random key for a set's first Log, which its retries send again (#2878). */
+function newKey(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  const hex = () => Math.floor(Math.random() * 16).toString(16);
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => (c === 'x' ? hex() : ((Math.random() * 4) | 8).toString(16)));
+}
+
+type Load = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; result: CurrentWorkoutResult };
+
+/**
+ * The current workout on the phone (#3054): the one the web dashboard's Up next card offers, with
+ * each lift's warm-ups and working sets as the web logger plans them (`packages/view-models`).
+ * A set logs online, as on the web; a failed Log stays on screen with its reason and a Retry, which
+ * sends it under the same idempotency key, so a Log whose answer was lost isn't stored twice.
+ * Typed values stay while the screen is open, through a read again. What the phone can't log yet
+ * (complexes, groups, modifications, drop sets, focus work) opens the workout on the web.
+ */
+export default function WorkoutScreen() {
+  const { theme, scheme } = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const client = useApiClient();
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  /** Sets logged on this screen, by `setKey`, over what the workout read returned. */
+  const [logged, setLogged] = useState<Record<string, LoggedSet>>({});
+  /** Typed weight and reps, by `setKey`; a set with none shows its plan. */
+  const [entries, setEntries] = useState<Record<string, { weight: string; reps: string }>>({});
+  const [sends, setSends] = useState<Record<string, SendState>>({});
+  /** Each set's idempotency key and the request it was made for, kept across retries of that request. */
+  const keys = useRef(new Map<string, { body: string; key: string }>());
+  // Only the newest request may set state, as on the home screen.
+  const request = useRef(0);
+
+  const read = useCallback(() => {
+    const id = ++request.current;
+    setLoad((l) => (l.status === 'loaded' ? l : { status: 'loading' }));
+    loadCurrentWorkout(client).then(
+      (result) => id === request.current && setLoad({ status: 'loaded', result }),
+      () => id === request.current && setLoad({ status: 'error' }),
+    );
+  }, [client]);
+
+  useEffect(() => {
+    read();
+    // Back from the browser, where the lifter may have logged or finished the workout, read again.
+    let left = false;
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background') left = true;
+      if (next === 'active' && left) {
+        left = false;
+        read();
+      }
+    });
+    return () => {
+      request.current++;
+      subscription.remove();
+    };
+  }, [read]);
+
+  async function logSet(workout: CurrentWorkoutView, lift: LoggableLift, set: WorkingSetData, plannedWeight: number) {
+    const key = setKey(lift, set.setNum);
+    const entry = entries[key] ?? initialSetEntry(null, undefined, set, plannedWeight);
+    const parsed = parseSetEntry(entry.weight.replace(',', '.'), entry.reps);
+    if (!parsed) {
+      setSends((s) => ({ ...s, [key]: { status: 'failed', message: 'Enter a weight of 0 or more and reps above 0.' } }));
+      return;
+    }
+    const body: CreateLiftRecordRequest = {
+      program: workout.program,
+      macrocycleNum: workout.macrocycleNum,
+      workoutNum: workout.workoutNum,
+      date: workout.date,
+      lift: lift.lift,
+      ...withOccurrence(lift.occurrence),
+      setNum: set.setNum,
+      weight: parsed.weight,
+      reps: parsed.reps,
+      // An added lift's sets move no max (#1579); a planned set says what it was offered at (#1609).
+      ...(lift.added ? { holdsMax: true } : { plannedWeight }),
+      // A bodyweight lift logs the added load with the body weight it took off (#1613).
+      ...(lift.isBodyweightComponent && workout.bodyWeight !== null && { loggedBodyWeight: workout.bodyWeight }),
+    };
+    const json = JSON.stringify(body);
+    const held = keys.current.get(key);
+    const idempotencyKey = held?.body === json ? held.key : newKey();
+    keys.current.set(key, { body: json, key: idempotencyKey });
+    setSends((s) => ({ ...s, [key]: { status: 'sending' } }));
+    try {
+      const record = await client.createLiftRecord(workout.program, body, workout.macrocycleId, idempotencyKey);
+      keys.current.delete(key);
+      setLogged((l) => ({ ...l, [key]: record }));
+      setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
+    } catch (e) {
+      // The API's own words for a set it refuses; otherwise the connection.
+      const refused = e instanceof ApiClientError && e.status >= 400 && e.status < 500 && e.body?.message !== undefined;
+      const message = refused ? e.message : 'Couldn’t log this set. Check your connection and try again.';
+      setSends((s) => ({ ...s, [key]: { status: 'failed', message } }));
+    }
+  }
+
+  if (load.status === 'loading') {
+    return (
+      <Screen testID="workout-screen">
+        <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading your workout" />
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      </Screen>
+    );
+  }
+  if (load.status === 'error') {
+    return (
+      <Screen testID="workout-screen">
+        <View style={styles.card}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            Couldn’t load your workout. Check your connection and try again.
+          </Text>
+          <Button label="Retry" onPress={read} />
+        </View>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      </Screen>
+    );
+  }
+  const { result } = load;
+  if (result.kind === 'none') {
+    return (
+      <Screen testID="workout-screen">
+        <Text accessibilityRole="header" style={styles.title}>
+          No workout to log
+        </Text>
+        <Text style={styles.body}>Every workout in this macrocycle is logged or skipped.</Text>
+        <View style={styles.links}>
+          <Button
+            label="Open your macrocycle on the web"
+            variant="secondary"
+            opensBrowser
+            onPress={() => openWeb(result.macrocycleNum === null ? '/' : `/macrocycle/${result.macrocycleNum}`)}
+          />
+        </View>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      </Screen>
+    );
+  }
+
+  const { workout } = result;
+  const { unit, bodyWeight } = workout;
+  const today = localToday();
+  const when = workout.status === 'missed' ? 'Missed' : workout.date === today ? 'Today' : 'Upcoming';
+  const loggable = workout.lifts.filter((l): l is LoggableLift => l.kind === 'sets');
+  const allLogged =
+    loggable.length > 0 &&
+    loggable.every((l) => l.workingSets.every((s) => s.existing !== undefined || logged[setKey(l, s.setNum)] !== undefined));
+
+  return (
+    <Screen testID="workout-screen">
+      <Text accessibilityRole="header" style={styles.title}>
+        Workout {workout.workoutNum} · Week {workout.week}
+      </Text>
+      <Text style={styles.body}>
+        {workout.dayNumber !== undefined ? `Day ${workout.dayNumber} · ` : ''}
+        {when} · {workout.date}
+      </Text>
+      {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
+      {bodyWeight !== null ? (
+        <Text style={styles.muted}>Body weight for the day: {formatWeight(bodyWeight, 'lbs', unit)}</Text>
+      ) : null}
+      {workout.lifts.map((lift, i) =>
+        lift.kind === 'web' ? (
+          <View key={`${lift.lift}-${i}`} style={styles.card}>
+            <Text accessibilityRole="header" style={styles.liftName}>
+              {lift.name}
+            </Text>
+            <Text style={styles.body}>{WEB_ONLY[lift.reason]}</Text>
+            <Button label={`Log ${lift.name} on the web`} variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
+          </View>
+        ) : (
+          <View key={`${lift.lift}-${i}`} style={styles.card}>
+            <Text accessibilityRole="header" style={styles.liftName}>
+              {lift.name}
+            </Text>
+            {lift.warmUpSets.length > 0 ? (
+              <View style={styles.warmUps}>
+                <Text style={styles.label}>
+                  Warm-up{lift.warmUpImplement !== undefined ? `, on the ${lift.warmUpImplement}` : ''}
+                </Text>
+                {lift.warmUpSets.map((w, j) => (
+                  <Text key={j} style={styles.body}>
+                    {w.reps} × {formatWarmUpWeight(w.totalLoad, bodyWeight, lift.isBodyweightComponent, unit)}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {lift.workingSets.length === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
+            {lift.workingSets.map((set) => {
+              const key = setKey(lift, set.setNum);
+              const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
+              const record = logged[key] ?? set.existing;
+              const entry = entries[key] ?? initialSetEntry(null, undefined, set, offered.value);
+              return (
+                <SetRow
+                  key={key}
+                  label={`Set ${set.setNum}`}
+                  planned={`${set.reps}${set.amrap ? '+' : ''} × ${offered.display}`}
+                  amrap={set.amrap}
+                  addsLoad={lift.isBodyweightComponent}
+                  {...(record && {
+                    logged: `${formatLoggedWeight(record, bodyWeight, lift.isBodyweightComponent, unit)} × ${record.reps}`,
+                  })}
+                  weight={entry.weight}
+                  reps={entry.reps}
+                  onChange={(field, value) => {
+                    setEntries((e) => ({ ...e, [key]: { ...entry, [field]: value } }));
+                    setSends((s) => (s[key]?.status === 'failed' ? { ...s, [key]: { status: 'idle' } } : s));
+                  }}
+                  onLog={() => void logSet(workout, lift, set, offered.value)}
+                  send={sends[key] ?? { status: 'idle' }}
+                />
+              );
+            })}
+          </View>
+        ),
+      )}
+      {allLogged ? (
+        <Text accessibilityLiveRegion="polite" style={styles.body}>
+          Every set here is logged. Finish the workout on the web to update your training maxes.
+        </Text>
+      ) : null}
+      <View style={styles.links}>
+        <Text style={styles.muted}>
+          Focus work, timers and finishing the workout are on the web for now.
+        </Text>
+        <Button label="Open this workout on the web" variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
+      </View>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+    </Screen>
+  );
+}
+
+function makeStyles(theme: Theme) {
+  return StyleSheet.create({
+    title: { fontSize: 24, fontWeight: 'bold', marginBottom: 4, color: theme.colorTextHeading },
+    body: { fontSize: 16, color: theme.colorText },
+    muted: { fontSize: 14, color: theme.colorTextMuted },
+    label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
+    liftName: { fontSize: 20, fontWeight: '600', color: theme.colorTextHeading },
+    card: {
+      backgroundColor: theme.colorSurface,
+      borderColor: theme.colorBorder,
+      borderWidth: 1,
+      borderRadius: 8,
+      padding: 16,
+      marginTop: 16,
+      gap: 8,
+    },
+    warmUps: { gap: 2 },
+    error: { fontSize: 14, color: theme.colorErrorText },
+    links: { gap: 8, marginTop: 24, marginBottom: 12 },
+  });
+}

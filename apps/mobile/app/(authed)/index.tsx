@@ -95,7 +95,8 @@ export default function HomeScreen() {
         )}
       </View>
       <View style={styles.nav}>
-        <Button label="Physique" onPress={() => router.push('/physique')} />
+        <Button label="Current workout" onPress={() => router.push('/workout')} />
+        <Button label="Physique" variant="secondary" onPress={() => router.push('/physique')} />
       </View>
       {signOutFailed ? (
         <Text accessibilityRole="alert" style={[styles.error, styles.signOutError]}>
@@ -134,7 +135,7 @@ function makeStyles(theme: Theme) {
     label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
     value: { fontSize: 20, fontWeight: '600', color: theme.colorText },
     error: { fontSize: 14, color: theme.colorErrorText },
-    nav: { marginBottom: 12 },
+    nav: { marginBottom: 12, gap: 12 },
     signOutError: { marginBottom: 12 },
   });
 }
