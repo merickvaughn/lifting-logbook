@@ -6,6 +6,9 @@ import type { TimerSettings } from '@lifting-logbook/core';
  *
  * For suites that pin the queue's exact shape for some other behaviour; the setup phase has its own
  * tests in `packages/core/tests/core/timer/setup.test.ts`.
+ *
+ * A copy lives in `packages/core/tests/support/timerFixtures.ts`, since web tests can't import
+ * core's test support; change both together.
  */
 export function settingsWithoutSetup(): TimerSettings {
   const settings = defaultTimerSettings();

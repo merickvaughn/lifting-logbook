@@ -46,6 +46,9 @@ export function withPreset(settings: TimerSettings, patch: Partial<TimerPresetDu
 /**
  * The shipped settings with the lift-change setup time (#3064) off in every preset, for suites that
  * pin a queue's exact shape for some other behaviour. The setup phase has its own tests.
+ *
+ * A copy lives in `apps/web/lib/__tests__/support/seedSettingsWithoutSetup.ts`, since web tests
+ * can't import core's test support; change both together.
  */
 export function settingsWithoutSetup(): TimerSettings {
   const settings = shippedTimerSettings();

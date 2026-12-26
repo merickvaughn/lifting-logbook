@@ -4,7 +4,7 @@
 // plumbing, and calls these for every decision (ADR-050 decision 6).
 
 import { comparePhaseKeys, phaseKey, reanchorIndex } from './anchor';
-import { nudgeable, phaseEndedAt, phaseRemaining } from './clock';
+import { isLeadIn, nudgeable, phaseEndedAt, phaseRemaining } from './clock';
 import { currentSetOf, doneThroughIndex, snapshotClassifications } from './queue';
 import type { TimerCue } from './alerts';
 import type {
@@ -167,7 +167,7 @@ export function reduceTimerRun(
       // instead of on that set. Starting the whole session still reaches it,
       // because that starts at index 0, the head of the queue.
       const index = ctx.queue.findIndex(
-        (p) => p.setIndex === event.setIndex && p.kind !== 'activation' && p.kind !== 'setup',
+        (p) => p.setIndex === event.setIndex && !isLeadIn(p),
       );
       return startAt(run, ctx, index < 0 ? 0 : index, undefined, undefined, true);
     }
@@ -181,8 +181,9 @@ export function reduceTimerRun(
       const active = activeTimerPhase(ctx.queue, run);
       if (!run || !active) return run;
       // On the set, or on the rest that leads to it (a lifter who started it early); once on its
-      // own rest, the timer is on the next set. An activation isn't the set. The set is done at the
-      // first phase that counts it done: its rest, as a rule.
+      // own rest, the timer is on the next set. An activation isn't the set. A lift change is treated
+      // as the set's prep is, on purpose (#3064): a lifter who loads the bar and logs the set at once
+      // moves on to its rest. The set is done at the first phase that counts it done: its rest, as a rule.
       const { phase, index } = active;
       if (phase.kind === 'activation' || currentSetOf(phase)?.setIndex !== event.setIndex) return run;
       const after = ctx.queue.findIndex((p, i) => i > index && doneThroughIndex(p) >= event.setIndex);
@@ -259,7 +260,12 @@ export function reduceTimerRun(
       // a locked phone, so `now` here would hand back a full fresh phase on
       // return: lock the phone during a 60s set, unlock five minutes later, and
       // the lifter is told to rest the full 4:00 having already stood there for five.
-      const endedAt = phaseEndedAt(phase, run);
+      //
+      // A lift change is the exception (#3064): it gets no time back. It may have run past 0:00 while
+      // it waited for a tap and then lost the wait, when the toggle was turned off; dated from when it
+      // ran out, Prepare and the lift's first set would be counted through unseen and the set ticked
+      // as done. Loading the bar has no clock of its own to keep, so what follows starts now.
+      const endedAt = phase.kind === 'setup' ? ctx.now : phaseEndedAt(phase, run);
       return startAt(run, ctx, index + 1, Math.min(endedAt, ctx.now));
     }
   }

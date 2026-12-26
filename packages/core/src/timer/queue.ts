@@ -3,7 +3,9 @@ import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf } from '../services/sets/programGroups';
 import { stageName } from '../services/sets/setStages';
 import { liftLabel } from './labels';
+import { isLeadIn } from './clock';
 import { resolveDuration } from './settings';
+import { LIFT_CHANGE_NAME } from './types';
 import type {
   TimerDurationField,
   TimerLiftPlan,
@@ -265,7 +267,7 @@ export function buildTimerQueue(
             ...common,
             kind: 'setup',
             // A lift change set to wait says so up front, so the lifter isn't left wondering at 0:00.
-            label: settings.behavior.setupWaits ? 'Lift change · waits for you' : 'Lift change',
+            label: settings.behavior.setupWaits ? `${LIFT_CHANGE_NAME} · waits for you` : LIFT_CHANGE_NAME,
             dur: setup,
             ...(settings.behavior.setupWaits && { waitsForTap: true as const }),
           });
@@ -349,7 +351,7 @@ export function buildTimerQueue(
       if (interval !== undefined && roundFollows) {
         const worked = queue
           .slice(roundStarts.get(roundKey(entry)) ?? queue.length)
-          .reduce((sum, phase) => sum + (phase.kind === 'activation' || phase.kind === 'setup' ? 0 : phase.dur), 0);
+          .reduce((sum, phase) => sum + (isLeadIn(phase) ? 0 : phase.dur), 0);
         queue.push({
           ...common,
           ...(stages.length > 0 && { stage: stages.length }),

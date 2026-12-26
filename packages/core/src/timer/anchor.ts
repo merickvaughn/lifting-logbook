@@ -64,7 +64,7 @@ function comparePosition(a: Position, b: Position): number {
 /**
  * The total order {@link buildTimerQueue} emits phases in: by lift occurrence,
  * then by set, then by a rest-pause set's stage (#1741; none first), then
- * activation < prep < set < rest. Because the activation's
+ * activation < setup < prep < set < rest. Because the activation's
  * ordinal is `-1`, it sorts before the lift's first set with no special case.
  * `lift` is not part of the order — see {@link TimerPhaseKey.lift}.
  *

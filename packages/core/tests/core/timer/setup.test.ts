@@ -10,12 +10,13 @@ import {
   phaseSpeech,
   phaseSubLabel,
   primaryActionLabel,
+  reanchorIndex,
   reduceTimerRun,
   TIMER_PRESET_DEFAULTS,
   workoutProgressLabel,
 } from '@src/core';
 import type { TimerLiftPlan, TimerMachineContext, TimerPhase, TimerSettings } from '@src/core';
-import { pick } from '../../support/timerFixtures';
+import { pick, withPreset } from '../../support/timerFixtures';
 
 /**
  * The lift-change setup time (#3064): a phase before each lift's first timed set, after the lift's
@@ -41,14 +42,8 @@ function plan(): TimerLiftPlan[] {
 const shape = (queue: readonly TimerPhase[]) => queue.map((p) => `${p.kind} ${p.lift} ${p.set.setLabel}`);
 
 function withSetup(seconds: number, patch: Partial<TimerSettings['behavior']> = {}): TimerSettings {
-  const base = defaultTimerSettings();
-  const active = base.presets[base.preset];
-  if (!active) throw new Error(`no preset named ${base.preset}`);
-  return {
-    ...base,
-    presets: { ...base.presets, [base.preset]: { ...active, setup: seconds } },
-    behavior: { ...base.behavior, ...patch },
-  };
+  const base = withPreset(defaultTimerSettings(), { setup: seconds });
+  return { ...base, behavior: { ...base.behavior, ...patch } };
 }
 
 describe('the setup time in the queue (#3064)', () => {
@@ -177,6 +172,25 @@ describe('the setup time in the run (#3064)', () => {
     expect(activeTimerPhase(later.queue, reduceTimerRun(longer, { type: 'tick' }, later))?.phase.kind).toBe('setup');
   });
 
+  it('starts what follows now, not back-dated, when the wait is turned off after 0:00', () => {
+    // Five minutes into a lift change set to wait, the lifter turns the wait off.
+    const waiting = withSetup(60, { setupWaits: true });
+    const ctx = context(waiting);
+    const index = ctx.queue.findIndex((p) => p.kind === 'setup');
+    const run = reduceTimerRun(null, { type: 'start', index, startedAt: T0 }, ctx);
+    const fiveMinutes = T0 + 300_000;
+    const held = reduceTimerRun(run, { type: 'tick' }, context(waiting, fiveMinutes));
+    expect(held?.idx).toBe(index);
+    const off = context(withSetup(60, { setupWaits: false }), fiveMinutes);
+    const after = reduceTimerRun(held, { type: 'tick' }, off);
+    const active = activeTimerPhase(off.queue, after);
+    if (!active || !after) throw new Error('no phase after the lift change');
+    // On Prepare with its whole clock, not counted through Prepare and the warm-up unseen.
+    expect(active.phase.kind).toBe('prep');
+    expect(active.phase.set.setLabel).toBe('Warm-up 1');
+    expect(phaseRemaining(active.phase, after, fiveMinutes)).toBe(active.phase.dur);
+  });
+
   it('is skipped by a set’s ▶, which lands on the set’s prep', () => {
     const ctx = context(defaultTimerSettings());
     const run = reduceTimerRun(null, { type: 'startAtSet', setIndex: 0 }, ctx);
@@ -189,6 +203,50 @@ describe('the setup time in the run (#3064)', () => {
     expect(keys.map((k) => k.kind)).toEqual(['activation', 'setup', 'prep']);
     expect(comparePhaseKeys(pick(keys, 0), pick(keys, 1))).toBeLessThan(0);
     expect(comparePhaseKeys(pick(keys, 1), pick(keys, 2))).toBeLessThan(0);
+  });
+});
+
+describe('a run on the setup time when the queue is rebuilt (#3064)', () => {
+  const onSetup = () => {
+    const queue = buildTimerQueue(plan(), defaultTimerSettings());
+    const phase = queue.find((p) => p.kind === 'setup');
+    if (!phase) throw new Error('no setup phase');
+    return phaseKey(phase);
+  };
+
+  it('stays on it when only the wait toggle changes', () => {
+    const queue = buildTimerQueue(plan(), withSetup(60, { setupWaits: true }));
+    const { index, exact } = reanchorIndex(queue, onSetup());
+    expect(exact).toBe(true);
+    expect(pick(queue, index).kind).toBe('setup');
+  });
+
+  it('moves on to the set’s prep when the setup time is set to 0', () => {
+    const queue = buildTimerQueue(plan(), withSetup(0));
+    const { index } = reanchorIndex(queue, onSetup());
+    expect([pick(queue, index).kind, pick(queue, index).set.setLabel]).toEqual(['prep', 'Warm-up 1']);
+  });
+
+  it('stays with the lift when warm-ups are skipped and the setup moves to its first work set', () => {
+    const settings = defaultTimerSettings();
+    const queue = buildTimerQueue(plan(), { ...settings, behavior: { ...settings.behavior, skipWarmups: true } });
+    const { index } = reanchorIndex(queue, onSetup());
+    expect(pick(queue, index).lift).toBe('Squat');
+  });
+});
+
+describe('the setup time in an interval group (#3064)', () => {
+  it('leaves the first round’s rest as the interval less the work, not less the setup time', () => {
+    const p: TimerLiftPlan[] = [
+      { lift: 'Bench Press', group: 'A', groupInterval: 120, sets: work(2, '185 lbs × 5') },
+      { lift: 'Barbell Row', group: 'A', groupInterval: 120, sets: work(2, '135 lbs × 8') },
+    ];
+    // 30 s sets, as in groups.test.ts, so the round leaves some of its 120 s to rest.
+    const firstRest = (settings: TimerSettings) =>
+      buildTimerQueue(p, withPreset(settings, { workSet: 30 })).find((phase) => phase.kind === 'rest')?.dur;
+    const without = firstRest(withSetup(0));
+    expect(without).toBeGreaterThan(0);
+    expect(firstRest(withSetup(60))).toBe(without);
   });
 });
 

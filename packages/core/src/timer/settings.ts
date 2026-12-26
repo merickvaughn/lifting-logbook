@@ -1,6 +1,6 @@
 import type { LiftClassification } from '@lifting-logbook/types';
 import { lookupByStoredId } from '../catalog/liftIdentity';
-import { TIMER_AUDIO_SESSIONS, TIMER_PHASE_KINDS, TIMER_SOUNDS, TIMER_SPEECH } from './types';
+import { LIFT_CHANGE_NAME, TIMER_AUDIO_SESSIONS, TIMER_PHASE_KINDS, TIMER_SOUNDS, TIMER_SPEECH } from './types';
 import type {
   TimerAudioSession,
   TimerBehavior,
@@ -115,7 +115,7 @@ export const TIMER_FIELD_COPY: Record<
     step: 15,
   },
   setup: {
-    label: 'Lift change',
+    label: LIFT_CHANGE_NAME,
     hint: 'Runs before each lift’s first set, after its activation: load the bar and set up',
     step: 15,
   },

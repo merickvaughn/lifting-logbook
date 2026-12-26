@@ -49,14 +49,15 @@ export const TIMER_STORAGE_KEY = 'll.timer.v1';
  * shape-5 run would re-anchor onto a focus lift's set. Shape 7 (#1741): phases gained an
  * optional `stage`, and a plan with a rest-pause last set now emits its mini-set phases and their
  * stage rests, so a shape-6 run resting after that set would match the first stage rest's key and
- * resume into mini-sets already done. A run written under a different
+ * resume into mini-sets already done. Shape 8 (#3064): a lift change phase now opens every lift's
+ * first set, so a shape-7 run's position no longer matches the queue it re-anchors in. A run written under a different
  * version is dropped rather than resumed at the wrong phase: a run is minutes of
  * ephemeral position (the lifter taps Start again), whereas a silently wrong
  * countdown is indistinguishable from a working one. Settings are stored beside
  * it and are unaffected — they migrate field-by-field through
  * `normalizeTimerSettings` instead.
  */
-export const TIMER_RUN_SHAPE = 7;
+export const TIMER_RUN_SHAPE = 8;
 
 interface StoredBlob {
   settings: unknown;

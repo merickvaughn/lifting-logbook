@@ -28,6 +28,15 @@ export function phaseDuration(phase: TimerPhase, run: TimerRunState): number {
   return nudgeable(phase) ? Math.max(0, phase.dur + run.bonus) : phase.dur;
 }
 
+/**
+ * Whether a phase leads in to a lift's first set without being part of it: the activation movement,
+ * or the lift change (#3064). Both share the set's `setIndex`, as its prep does, but a set's ▶ starts
+ * past them and an interval round doesn't count them as work.
+ */
+export function isLeadIn(phase: TimerPhase): boolean {
+  return phase.kind === 'activation' || phase.kind === 'setup';
+}
+
 /** Whether ±30s changes the phase: a rest, or a lift's setup time (#3064). */
 export function nudgeable(phase: TimerPhase): boolean {
   return phase.kind === 'rest' || phase.kind === 'setup';

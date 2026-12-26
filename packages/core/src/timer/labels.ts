@@ -1,4 +1,5 @@
 import { formatDuration } from './clock';
+import { LIFT_CHANGE_NAME } from './types';
 import type { TimerPhase, TimerPhaseKind, TimerSpeech } from './types';
 
 /**
@@ -168,7 +169,7 @@ export function primaryActionLabel(
     case 'setup':
       // Named as the phase is, "Lift change" (#3064). Past 0:00 a lift change set to wait is over and
       // waiting on the lifter, so the control says they are ready.
-      return overrun ? 'Lift change done' : 'Skip lift change';
+      return overrun ? `${LIFT_CHANGE_NAME} done` : `Skip ${LIFT_CHANGE_NAME.toLowerCase()}`;
     default:
       return 'End set';
   }
@@ -206,7 +207,7 @@ const PHASE_SPOKEN_NAME = {
   // itself"), too long to say between rounds, so it is said as plain "Rest".
   rest: (phase) => (isRoundRest(phase) ? 'Rest' : phase.label),
   activation: (phase) => phase.set.setLabel,
-  setup: () => 'Lift change',
+  setup: () => LIFT_CHANGE_NAME,
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
 /** What starts, and what it holds: the lift and the set to do, or the rest's length and what's next. */
@@ -227,7 +228,7 @@ const PHASE_SPOKEN_FULL = {
   activation: (phase) => `${liftLabel(phase)}, ${phase.set.setLabel}`,
   setup: (phase) => {
     const spec = spokenSpec(phase.set.spec);
-    return `Lift change: load the bar for ${liftLabel(phase)}, ${phase.set.setLabel}${spec ? `, ${spec}` : ''}`;
+    return `${LIFT_CHANGE_NAME}: load the bar for ${liftLabel(phase)}, ${phase.set.setLabel}${spec ? `, ${spec}` : ''}`;
   },
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 

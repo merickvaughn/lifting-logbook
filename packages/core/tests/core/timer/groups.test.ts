@@ -12,7 +12,7 @@ import {
   reanchorIndex,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerSettings } from '@src/core';
-import { settingsWithoutSetup as defaultTimerSettings } from '../../support/timerFixtures';
+import { settingsWithoutSetup } from '../../support/timerFixtures';
 
 /**
  * A group's lifts timed round by round (#1744): each member's set *k* right after the one before it
@@ -40,7 +40,7 @@ function plan(): TimerLiftPlan[] {
 
 /** The default settings with no prep, so the queue reads set, rest, set, … */
 function settings(prep = 0): TimerSettings {
-  const base = defaultTimerSettings();
+  const base = settingsWithoutSetup();
   const active = base.presets[base.preset];
   if (!active) throw new Error(`no preset named ${base.preset}`);
   return { ...base, presets: { ...base.presets, [base.preset]: { ...active, prep, restWork: 90 } } };
@@ -88,7 +88,7 @@ describe('buildTimerQueue with a group (#1744)', () => {
   it('runs the members back to back with one rest per round, the longest member rest', () => {
     expect(queue.map(describePhase)).toEqual([
       'set Bench Press Warm-up 1',
-      `rest Bench Press Warm-up 1 ${defaultTimerSettings().presets[defaultTimerSettings().preset]?.restWarmup}`,
+      `rest Bench Press Warm-up 1 ${settingsWithoutSetup().presets[settingsWithoutSetup().preset]?.restWarmup}`,
       'set Bench Press Set 1',
       'set Barbell Row Set 1',
       // Row's own 150 s is longer than the preset's 90 s, so the round rests 150.
@@ -228,7 +228,7 @@ describe('the time between lifts in a group (#1886)', () => {
   };
 
   it('defaults to none, leaving the queue as it was', () => {
-    expect(defaultTimerSettings().behavior.groupGap).toBe(0);
+    expect(settingsWithoutSetup().behavior.groupGap).toBe(0);
     expect(normalizeTimerSettings({}).behavior.groupGap).toBe(0);
     expect(buildTimerQueue(plan(), withGap(0))).toEqual(buildTimerQueue(plan(), settings()));
   });

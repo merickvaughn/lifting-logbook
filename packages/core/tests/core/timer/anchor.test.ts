@@ -7,7 +7,7 @@ import {
   reanchorIndex,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerPhaseKey, TimerSettings } from '@src/core';
-import { pick, settingsWithoutSetup as defaultTimerSettings, withPreset } from '../../support/timerFixtures';
+import { pick, settingsWithoutSetup, withPreset } from '../../support/timerFixtures';
 
 /**
  * Re-anchoring a run onto a rebuilt queue by shape-stable identity (#980):
@@ -35,7 +35,7 @@ function settingsWith(patch: {
   prep?: number;
   activation?: number;
 }): TimerSettings {
-  const base = withPreset(defaultTimerSettings(), {
+  const base = withPreset(settingsWithoutSetup(), {
     ...(patch.prep !== undefined && { prep: patch.prep }),
     ...(patch.activation !== undefined && { activation: patch.activation }),
   });
@@ -75,7 +75,7 @@ describe('comparePhaseKeys', () => {
   });
 
   it('matches the order buildTimerQueue emits', () => {
-    const queue = buildTimerQueue(PLAN, defaultTimerSettings());
+    const queue = buildTimerQueue(PLAN, settingsWithoutSetup());
     const keys = queue.map(phaseKey);
     expect(keys.length).toBeGreaterThan(1);
     for (let i = 1; i < keys.length; i++) {
@@ -101,7 +101,7 @@ describe('comparePhaseKeys', () => {
 });
 
 describe('reanchorIndex', () => {
-  const full = buildTimerQueue(PLAN, defaultTimerSettings());
+  const full = buildTimerQueue(PLAN, settingsWithoutSetup());
 
   it('finds an exact match at its new index', () => {
     const set2Prep = full.findIndex((p) => p.kind === 'prep' && p.set.setLabel === 'Set 2');
@@ -144,7 +144,7 @@ describe('reanchorIndex', () => {
       { lift: 'Bench Press', sets: [{ type: 'warmup', setLabel: 'Warm-up 1', spec: '5 × 135 lbs' }] },
       pick(PLAN, 1),
     ];
-    const before = buildTimerQueue(warmupOnly, defaultTimerSettings());
+    const before = buildTimerQueue(warmupOnly, settingsWithoutSetup());
     const after = buildTimerQueue(warmupOnly, settingsWith({ skipWarmups: true }));
     const result = reanchorIndex(after, phaseKey(at(before, 1)));
     expect(result.exact).toBe(false);
@@ -153,7 +153,7 @@ describe('reanchorIndex', () => {
 
   it('returns -1 only when nothing survives at or after the key', () => {
     const last = phaseKey(at(full, full.length - 1));
-    const shorter = buildTimerQueue([pick(PLAN, 0)], defaultTimerSettings());
+    const shorter = buildTimerQueue([pick(PLAN, 0)], settingsWithoutSetup());
     expect(reanchorIndex(shorter, last)).toEqual({ index: -1, exact: false });
     expect(reanchorIndex([], last)).toEqual({ index: -1, exact: false });
   });
@@ -163,7 +163,7 @@ describe('reanchorIndex', () => {
     // it and position 1 is now Bench Press: a positional hit with the wrong name
     // must not resume as if nothing happened.
     const rowsSet = full.findIndex((p) => p.kind === 'set' && p.liftIndex === 1);
-    const reordered = buildTimerQueue([pick(PLAN, 1), pick(PLAN, 0)], defaultTimerSettings());
+    const reordered = buildTimerQueue([pick(PLAN, 1), pick(PLAN, 0)], settingsWithoutSetup());
     expect(reanchorIndex(reordered, phaseKey(at(full, rowsSet)))).toEqual({ index: -1, exact: false });
   });
 
@@ -172,13 +172,13 @@ describe('reanchorIndex', () => {
     // position 0, nothing is at (0, 2), and advancing from there would land on Bench
     // Press's first warm-up at position 1: a silently wrong countdown.
     const benchSet2 = full.findIndex((p) => p.kind === 'set' && p.set.setLabel === 'Set 2');
-    const reordered = buildTimerQueue([pick(PLAN, 1), pick(PLAN, 0)], defaultTimerSettings());
+    const reordered = buildTimerQueue([pick(PLAN, 1), pick(PLAN, 0)], settingsWithoutSetup());
     expect(reanchorIndex(reordered, phaseKey(at(full, benchSet2)))).toEqual({ index: -1, exact: false });
   });
 
   it('keys on the lift occurrence, so a repeated lift re-anchors onto the right one', () => {
     const twice: TimerLiftPlan[] = [pick(PLAN, 1), pick(PLAN, 1)];
-    const before = buildTimerQueue(twice, defaultTimerSettings());
+    const before = buildTimerQueue(twice, settingsWithoutSetup());
     const secondSet = before.findIndex((p) => p.kind === 'set' && p.liftIndex === 1);
     const after = buildTimerQueue(twice, settingsWith({ prep: 0 }));
     const result = reanchorIndex(after, phaseKey(at(before, secondSet)));

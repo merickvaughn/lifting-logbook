@@ -134,6 +134,22 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+describe('the lift change, with shipped settings (#3064)', () => {
+  // The other suites here run with it off (see beforeEach); this one runs the shipped defaults.
+  beforeEach(() => window.localStorage.clear());
+
+  it('opens the workout, then moves on to the first set’s Prepare by itself', async () => {
+    const { result } = await render();
+    expect(result.current.queue.slice(0, 2).map((p) => p.kind)).toEqual(['setup', 'prep']);
+    act(() => result.current.startAt(0));
+    expect(result.current.phase?.kind).toBe('setup');
+    act(() => {
+      jest.advanceTimersByTime(61_000);
+    });
+    expect(result.current.phase?.kind).toBe('prep');
+  });
+});
+
 describe('queue and startup', () => {
   it('builds prep -> set -> rest per set, with the trailing rest dropped', async () => {
     const { result } = await render();
@@ -671,7 +687,7 @@ describe('queue rebuilt under a live run', () => {
   it('restores a run recorded under persisted skipWarmups onto the same phase on a fresh mount (#980)', async () => {
     // Under skipWarmups the queue is [prep, set] for Set 1; the run was on the
     // set, at index 1. A fresh mount builds its first queue from the *default*
-    // settings, where index 1 is the warm-up's set — the old previous-queue
+    // settings, where index 1 is not that set (a warm-up's phase) — the old previous-queue
     // comparison read the persisted index against that queue and ended the
     // session on every reload with this setting on.
     const settings = await timerStorage.loadSettings();
@@ -1112,7 +1128,7 @@ describe('persistence', () => {
         settings: settingsWithoutSetup(),
         run: makeRun({
           idx: 3,
-          // Queue under default settings: WU1 prep/set/rest, then Set 1's prep
+          // Queue with the setup time off: WU1 prep/set/rest, then Set 1's prep
           // at index 3 — the key names that phase by position.
           on: { liftIndex: 0, setOrdinal: 1, kind: 'prep', lift: 'Bench Press' },
           startedAt: Date.now(),
@@ -1135,7 +1151,7 @@ describe('persistence', () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
-        settings: null,
+        settings: settingsWithoutSetup(),
         run: {
           idx: 3,
           startedAt: Date.now(),
@@ -1155,7 +1171,7 @@ describe('persistence', () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
-        settings: null,
+        settings: settingsWithoutSetup(),
         run: makeRun({
           idx: 3,
           on: { liftIndex: 0, setOrdinal: 1, kind: 'prep', lift: 'Bench Press' },

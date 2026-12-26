@@ -28,6 +28,13 @@ import type { LiftClassification, SetStyle } from '@lifting-logbook/types';
  */
 export const TIMER_PHASE_KINDS = ['prep', 'set', 'rest', 'activation', 'setup'] as const;
 
+/**
+ * What the `setup` kind is called wherever a lifter sees or hears it (#3064). The key stays `setup`
+ * on purpose: it is stored in settings (presets, overrides, sounds) and in a run's anchor, so a
+ * rename would need a settings migration and would drop runs under way.
+ */
+export const LIFT_CHANGE_NAME = 'Lift change';
+
 /** The things a timed session counts down. */
 export type TimerPhaseKind = (typeof TIMER_PHASE_KINDS)[number];
 
@@ -354,7 +361,11 @@ export interface TimerPhase {
   groupGap?: true;
   /**
    * Set on a lift's setup phase (#3064) when `behavior.setupWaits` is on: at 0:00 it counts up until
-   * the lifter goes on, as a rest does with `countUp`.
+   * the lifter goes on, as a rest does with `countUp`. Unlike `countUp`, which the machine reads at
+   * each tick, it is set when the queue is built, so the machine needs no setting for one phase; a
+   * change to the toggle reaches a run through the queue rebuild a settings change already causes.
+   * A lift change that loses the flag after 0:00 then moves on from now, not from when it ran out
+   * (see the `tick` case in `./machine`).
    */
   waitsForTap?: true;
 }
