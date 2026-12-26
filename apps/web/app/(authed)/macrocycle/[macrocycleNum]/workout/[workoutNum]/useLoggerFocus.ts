@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { occurrenceKey, positionOfLift, type LiftData, type LoggerPosition } from '@lifting-logbook/view-models';
 import type { GroupMade } from './groupMade';
 
@@ -24,7 +24,13 @@ export function useLoggerFocus(
   refreshing = false,
 ) {
   const [shownPosition, setPosition] = useState(() => {
-    const opened = lifts.find((l) => l.lift === openLift);
+    // The address's `?lift=` first (#3013): Back can bring the page back with the server render
+    // cached for the address it was opened at, before a move rewrote it. On a document load the two
+    // agree, so the server's render and the browser's match. A repeated `lift` is ignored, as the
+    // server ignores it.
+    const inAddress = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).getAll('lift') : [];
+    const wanted = inAddress.length === 1 ? inAddress[0] : openLift;
+    const opened = lifts.find((l) => l.lift === wanted);
     return opened ? Math.max(positionOfLift(positions, lifts, occurrenceKey(opened)), 0) : 0;
   });
   /** The complex the lift navigation last moved to (#1877), by index; null while a position is shown. */
@@ -41,6 +47,62 @@ export function useLoggerFocus(
   // Whether the reload after a removal has been seen running, so its end can be told apart from
   // a render before it starts.
   const sawRefresh = useRef(false);
+  // A move to another position keeps its lift in the address as `?lift=`, which the page opens on,
+  // so a reload, or Back from another page, opens where the lifter was (#3013). It replaces the
+  // address rather than adding a history entry; until the lifter moves, the address is left alone.
+  // It follows the lift, not the position's number, so the next lift sliding into a removed one's
+  // place is written too.
+  //
+  // Next's own history state is kept, so its router never takes `?lift=` in: with it in, the
+  // refresh after a logged set asked for a page whose key carries the parameter, and Next treated
+  // it as a new page, remounting the logger and scrolling to the top. That refresh writes the
+  // router's address back, without `?lift=`; this runs after every render, the refresh's included,
+  // and puts it back.
+  const liftAt = (at: number) => {
+    const p = positions[at];
+    return (p?.kind === 'group' ? p.group.members[0] : p && lifts[p.index])?.lift;
+  };
+  const openedOn = useRef<string | undefined>(undefined);
+  if (openedOn.current === undefined) openedOn.current = liftAt(shownPosition) ?? '';
+  const moved = useRef(false);
+  useEffect(() => {
+    const lift = liftAt(shownPosition);
+    if (!lift) return;
+    if (!moved.current && lift === openedOn.current) return;
+    moved.current = true;
+    const url = new URL(window.location.href);
+    const inAddress = url.searchParams.getAll('lift');
+    if (inAddress.length === 1 && inAddress[0] === lift) return;
+    url.searchParams.set('lift', lift);
+    window.history.replaceState(window.history.state, '', url);
+  });
+  // Back and Forward, and a restore from the browser's page cache, hand Next's router the whole
+  // address, `?lift=` included, with the page it rendered for the address before the move; the
+  // next refresh would then fetch a page with another key and remount the logger. So when the
+  // address's lift isn't the one the page was rendered for (`openLift`), the router is given the
+  // address it rendered: `null` state makes it take the call in, restoring from the page it holds,
+  // with no request. The render asked for alongside commits with Next's, so the effect above,
+  // which runs after Next writes its address, puts the lift back. After a page-cache restore it
+  // waits a task, so Next's own `pageshow` handler has run first.
+  const [, setResynced] = useState(0);
+  useEffect(() => {
+    const resync = () => {
+      const url = new URL(window.location.href);
+      const inAddress = url.searchParams.getAll('lift');
+      if (inAddress.length !== 1 || inAddress[0] === openLift) return;
+      if (openLift === undefined) url.searchParams.delete('lift');
+      else url.searchParams.set('lift', openLift);
+      moved.current = true;
+      window.history.replaceState(null, '', url);
+      startTransition(() => setResynced((n) => n + 1));
+    };
+    resync();
+    const restored = (e: PageTransitionEvent) => {
+      if (e.persisted) setTimeout(resync, 0);
+    };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, [openLift]);
   // Each target starts unseen, so one replaced mid-reload doesn't let the next fire early.
   useEffect(() => {
     sawRefresh.current = false;
