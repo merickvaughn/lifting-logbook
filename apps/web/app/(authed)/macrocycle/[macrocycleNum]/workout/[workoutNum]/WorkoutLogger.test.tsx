@@ -26,6 +26,7 @@ import { promptWeighInKey, readPromptWeighIn, writePromptWeighIn } from './Weigh
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { browserNavigation } from '@/lib/macrocycleUrl';
 import { localToday } from '@/lib/calendarDay';
+import { UNLOGGED_MOVE_DELAY_MS } from './useWorkoutDate';
 
 // jest.mock is hoisted above the imports, so `createLiftRecord`/`recordBodyWeight`
 // resolve to the jest.fn() mocks below.
@@ -639,6 +640,9 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
 describe('WorkoutLogger — an unlogged workout keeps a changed date after the lifter leaves (#2971)', () => {
   // What the API holds: the workout's moved date and the weigh-ins, which the page reads on each visit.
   let server: { overrideDate: string | null; weighIns: Map<string, number> };
+  // A changed date is sent only after UNLOGGED_MOVE_DELAY_MS, so a wait for the move or its result
+  // gets the testing library's usual 1000 ms on top of that delay, not 400 ms after it (#3061).
+  const afterMove = { timeout: UNLOGGED_MOVE_DELAY_MS + 1000 };
   const chinUps = makeLift({
     lift: 'Chin-up',
     isBodyweightComponent: true,
@@ -690,21 +694,21 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     visit();
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
 
-    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1), afterMove);
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   });
 
   it('keeps a newer date when the refresh after an earlier move brings the earlier one', async () => {
     const page = visit();
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
-    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1), afterMove);
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-05' } });
 
     // The refresh the first move started arrives, at the first date, before the second move is sent.
     page.rerender(<WorkoutLogger {...makeProps({ date: '2026-07-06' })} />);
     expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05');
 
-    await waitFor(() => expect(rescheduleWorkout).toHaveBeenLastCalledWith('5-3-1', 1, 1, '2026-07-05', undefined));
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenLastCalledWith('5-3-1', 1, 1, '2026-07-05', undefined), afterMove);
     page.rerender(<WorkoutLogger {...makeProps({ date: '2026-07-05' })} />);
     expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05');
   });
@@ -731,7 +735,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     visit();
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The new date wasn’t saved');
+    expect(await screen.findByRole('alert', {}, afterMove)).toHaveTextContent('The new date wasn’t saved');
     expect(screen.getByLabelText('Date')).toHaveValue('2026-07-06');
   });
 
