@@ -2861,6 +2861,23 @@ written. The stored column is not changed.
 Code: `packages/core/src/timer/activation.ts` (`activationExercise`); `packages/core/src/catalog/lifts.ts`
 (`straight-arm-pulldown`'s alias)
 
+### rule-329
+
+**Status:** accepted · **Authority:** owner decisions on [#3065][i-3065] (2026-12-25)
+
+A Restart button, on the timer page and in the docked timer, restarts the set the timer is on from
+its first timed phase (its prep, or the set): the set the progress line names, which on a rest is
+the set the rest just followed. It names that set by its label ("Restart Set 1", "Restart Warm-up
+2"), since during a rest the logger marks the next set as the timer's. It acts at once, with no
+confirmation, and keeps a pause. On an activation or a lift change no set has begun, so the button
+reads "Restart this set" and is disabled. A set's ▶ restarts from a chosen set. Either way only
+the timer moves: every logged set stays logged, and the sets the timer ticked before the restart
+point stay ticked.
+
+Code: `packages/core/src/timer/machine.ts` (`restartSet`, `startAtSet`, `restartableSetIndex`),
+`labels.ts` (`restartSetLabel`); `apps/web/components/timer/WorkoutTimerDock.tsx`; the timer
+page's `WorkoutTimerView.tsx`
+
 ### rule-279
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
@@ -3296,6 +3313,7 @@ Code: `packages/view-models/src/workoutStatus.ts` (`workoutStatus`),
 [i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
 [i-3064]: https://github.com/merickvaughn/lifting-logbook/issues/3064
 [i-3066]: https://github.com/merickvaughn/lifting-logbook/issues/3066
+[i-3065]: https://github.com/merickvaughn/lifting-logbook/issues/3065
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md

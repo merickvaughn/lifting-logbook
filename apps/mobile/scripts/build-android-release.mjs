@@ -13,6 +13,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import apkBundleEnv from './apk-bundle-env.js';
+
+const { bundleMarker, checkApk } = apkBundleEnv;
 
 const ENVIRONMENTS = ['production', 'staging'];
 const appEnv = process.argv[2] ?? 'production';
@@ -23,7 +26,13 @@ if (!ENVIRONMENTS.includes(appEnv)) {
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const androidDir = path.join(projectRoot, 'android');
-const env = { ...process.env, EXPO_PUBLIC_APP_ENV: appEnv, NODE_ENV: 'production' };
+// EXPO_PUBLIC_APP_ENV_MARKER names the environment in the bundle, for the check after the build.
+const env = {
+  ...process.env,
+  EXPO_PUBLIC_APP_ENV: appEnv,
+  EXPO_PUBLIC_APP_ENV_MARKER: bundleMarker(appEnv),
+  NODE_ENV: 'production',
+};
 
 function run(command, args, cwd) {
   console.log(`> ${command} ${args.join(' ')}`);
@@ -35,11 +44,22 @@ function run(command, args, cwd) {
 run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install'], projectRoot);
 // A full path: the shell may not search the working directory for commands.
 const gradlew = path.join(androidDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
-run(`"${gradlew}"`, ['assembleRelease'], androidDir);
+// Gradle doesn't count EXPO_PUBLIC_APP_ENV as an input of the bundle task, so after a build for the
+// other environment it would call the bundle up to date and package the old one (#3102). --rerun
+// makes it bundle again every time.
+run(`"${gradlew}"`, [':app:createBundleReleaseJsAndAssets', '--rerun', 'assembleRelease'], androidDir);
 
 const apk = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 if (!existsSync(apk)) {
   console.error(`The build finished but ${apk} is missing.`);
+  process.exit(1);
+}
+// Read the environment back from the packaged bundle, so a stale bundle fails here rather than on
+// the phone.
+try {
+  console.log(checkApk(apk, appEnv));
+} catch (err) {
+  console.error(`\n${err.message}`);
   process.exit(1);
 }
 console.log(`\nBuilt for ${appEnv}: ${apk}`);

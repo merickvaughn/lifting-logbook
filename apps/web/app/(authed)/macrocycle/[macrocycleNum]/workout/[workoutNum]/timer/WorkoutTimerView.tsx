@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import {
   END_SESSION_LABEL,
   RESET_PHASE_LABEL,
+  RESTART_SET_LABEL,
   formatDuration,
   groupPlaceLabel,
   isRoundRest,
@@ -13,6 +14,8 @@ import {
   phaseSubLabel,
   primaryActionLabel,
   restNamesNextLift,
+  restartableSetIndex,
+  restartSetLabel,
   workoutProgressLabel,
   queueRowDetail,
   queueSummary,
@@ -378,6 +381,15 @@ export default function WorkoutTimerView({
             disabled={!running}
           >
             {RESET_PHASE_LABEL}
+          </button>
+          {/* Before a lift's first set begins (its activation, its lift change) there is no set to restart. */}
+          <button
+            type="button"
+            className={`${styles.microBtn} focus-ring`}
+            onClick={timer.restartSet}
+            disabled={!running || restartableSetIndex(phase) === null}
+          >
+            {running ? restartSetLabel(phase) : RESTART_SET_LABEL}
           </button>
           <button
             type="button"

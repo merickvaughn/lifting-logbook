@@ -173,15 +173,45 @@ prebuild, then `gradlew assembleRelease` with `EXPO_PUBLIC_APP_ENV=production`, 
 APK's path, `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`. To build one for
 staging, to try it with the test account, run `node scripts/build-android-release.mjs staging`.
 
+Every build bundles the JavaScript again, because Gradle doesn't count `EXPO_PUBLIC_APP_ENV` as an
+input and would otherwise package the bundle from a build for the other environment (#3102). The
+script then reads the environment back from the APK's bundle and fails if it isn't the one asked
+for. To check any APK yourself, from `apps/mobile`:
+
+```bash
+node scripts/apk-bundle-env.js android/app/build/outputs/apk/release/app-release.apk
+```
+
+It prints the environment and its API URL, such as `built for production (API https://lifting-logbook-prod-api-…)`.
+Add `production` or `staging` after the path to make it fail on any other. Both API URLs are in every
+bundle, so searching the APK for a URL proves nothing; the script reads the
+`lifting-logbook-app-env=<environment>;` marker that the build puts in through `config.ts`. An APK
+built before #3102 has no marker.
+
+**Build from a short checkout path on Windows.** The release build compiles native code with CMake,
+and in a deep checkout its object paths grow too long: CMake warns that they exceed
+`CMAKE_OBJECT_PATH_MAX`, then ninja fails with `manifest 'build.ninja' still dirty after 100 tries`.
+Clearing the `.cxx` folders doesn't help. On 2026-12-26 a checkout whose root path was 72
+characters long built, and one at 79 characters failed (the root is the folder holding `apps/`, as
+in `C:/Users/<you>/Git/lifting-logbook`). Build from the main checkout or a worktree with a short
+name.
+
 Install it on the phone over USB (see [Prepare the phone](#prepare-the-phone-once-per-phone)):
 
 ```bash
 adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
-`-r` installs over the copy already there and keeps its sign-in. If the phone has a development
-build, which is signed with the debug key, the install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`:
-uninstall it first (`adb uninstall com.merickvaughn.liftinglogbook`).
+`-r` installs over the copy already there and keeps its sign-in. **The first release install on a
+phone that has a development build fails** with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, because the
+development build is signed with the debug key. Uninstall it once, then install again:
+
+```bash
+adb uninstall com.merickvaughn.liftinglogbook
+```
+
+That signs the app out, so sign in again after the install; the logbook data is on the server and
+isn't lost. Later release builds signed with the same key install over it with `-r`.
 
 Open **Lifting Logbook** on the phone and sign in with the email code. Production sends a real
 code to the account's email.
@@ -197,3 +227,5 @@ code to the account's email.
 | 5 | A missing-module error for `@lifting-logbook/*` | Build the workspace libraries first (the turbo command above) |
 | 6 | `ninja: error: Stat(...): Filename longer than 260 characters` in `buildCMakeDebug` (Windows) | The build used CMake 3.22.1's ninja. Install CMake 3.31.6 and add the `cmake.dir` line to `android/local.properties` (Prerequisites, step 4) |
 | 7 | The build succeeds but the install fails with `cmd: Can't find service: package` | The emulator's system services have stopped, typically after it has run a long time. Restart the emulator, wait for `adb shell getprop sys.boot_completed` to print `1`, and run `npx expo run:android --device` again |
+| 8 | A release build fails in CMake with `ninja: error: manifest 'build.ninja' still dirty after 100 tries` (Windows) | The checkout path is too long. Build from a shorter one ([Build and install](#build-and-install-1)) |
+| 9 | A release build stops with `built for staging …, but production was asked for` | The bundle wasn't rebuilt. Delete `apps/mobile/android/app/build` and build again; if it repeats, file an issue against #3102 |

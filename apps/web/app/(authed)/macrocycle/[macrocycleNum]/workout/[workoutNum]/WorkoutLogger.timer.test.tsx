@@ -234,6 +234,25 @@ describe('WorkoutLogger with the timer (#2709)', () => {
     }
   });
 
+  // spec: rule-329
+  // #3065, the owner's choice: restarting a set moves only the timer; what was logged stays logged.
+  it('keeps a logged set logged when Restart goes back to it, and the timer marks it again', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+    mockCreateLiftRecord.mockResolvedValueOnce(record(1));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
+    await within(setRow(1)).findByText(/200 lbs × 5/);
+    expect(setRow(2)).toHaveAttribute('aria-current', 'step');
+
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restart Set 1' }));
+
+    expect(setRow(1)).toHaveAttribute('aria-current', 'step');
+    expect(within(setRow(1)).getByText(/200 lbs × 5/)).toBeInTheDocument();
+    expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves the timer where it is when another set is logged', async () => {
     const user = userEvent.setup();
     await renderLogger();
