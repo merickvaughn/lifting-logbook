@@ -24,14 +24,28 @@ async function logSetAndCheckItStaysInView(page: Page, log: Locator): Promise<vo
     const url = new URL(r.url());
     return url.pathname === '/macrocycle/1/workout/1' && url.searchParams.has('_rsc');
   });
+  // Keep the lowest scroll position seen from here on, so a jump to the top counts even if moving
+  // focus to the logged set scrolls the page back down straight after.
+  await page.evaluate(() => {
+    const w = window as Window & { lowestScrollY?: number };
+    w.lowestScrollY = window.scrollY;
+    const note = () => {
+      w.lowestScrollY = Math.min(w.lowestScrollY ?? window.scrollY, window.scrollY);
+    };
+    window.addEventListener('scroll', note);
+    const everyFrame = () => {
+      note();
+      requestAnimationFrame(everyFrame);
+    };
+    requestAnimationFrame(everyFrame);
+  });
   await log.click();
   await saved;
-  await refreshed;
-  await page.waitForLoadState('networkidle');
+  await (await refreshed).finished();
   await page.waitForTimeout(500);
   await expect(page).toHaveURL(/[?&]lift=/);
   await expect(page.getByRole('button', { name: 'Edit set 1' }).first()).toBeInViewport();
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as Window & { lowestScrollY?: number }).lowestScrollY)).toBeGreaterThan(0);
 }
 
 /** Opens workout 1, moves to its second lift once the page is hydrated, and returns that lift's name. */
