@@ -199,6 +199,9 @@ test('Auto next set beside End timer holds for this workout, leaving Timer setti
   const auto = dock.getByRole('switch', { name: 'Auto next set' });
   await expect(auto).toHaveAttribute('aria-checked', 'false');
   // Just left of End timer, on the same row, and the phase line isn't squeezed into wrapping.
+  // The dock slides in (dockIn), and each box is read at a different moment, so wait for the slide
+  // to end first; read mid-slide, the switch sits below End timer (#3083).
+  await dock.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const switchBox = await auto.boundingBox();
   const endBox = await dock.getByRole('button', { name: 'End timer' }).boundingBox();
   expect(switchBox && endBox).toBeTruthy();
