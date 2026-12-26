@@ -22,14 +22,13 @@ const row = (overrides: Partial<LiftingProgramSpecResponse> = {}): LiftingProgra
   ...overrides,
 });
 
-const lift = (name: string, extra: Partial<WorkoutLiftResponse> = {}): WorkoutLiftResponse =>
-  ({ lift: name, sets: [], planned: true, ...extra }) as WorkoutLiftResponse;
+const lift = (name: string, extra: Partial<WorkoutLiftResponse> = {}): WorkoutLiftResponse => ({ lift: name, sets: [], planned: true, ...extra });
 
 const loggedSet = { id: 'r1', setNum: 1, weight: 50, reps: 12, amrap: false, notes: '' };
 
 describe('liftsToPlan', () => {
   // A lift with no row, logged.
-  const workout = { date: '2026-12-20', overrideDate: null, lifts: [lift('Squat'), lift('Curl', { planned: false, sets: [loggedSet] })] };
+  const workout = { date: '2026-12-20', lifts: [lift('Squat'), lift('Curl', { planned: false, sets: [loggedSet] })] };
   const specs = [row(), undefined];
 
   it('reads the day only when a lift with no row is logged', () => {
@@ -56,7 +55,7 @@ describe('needsProgressionSettings', () => {
 });
 
 describe('progressionPlans', () => {
-  const workout = { date: '2026-12-20', overrideDate: null, lifts: [lift('Squat'), lift('Curl', { lastSession: { date: '2026-12-13', reps: [10, 9] } })] };
+  const workout = { date: '2026-12-20', lifts: [lift('Squat'), lift('Curl', { lastSession: { date: '2026-12-13', reps: [10, 9] } })] };
   const maxes = [{ lift: 'Squat', weight: 300, dateUpdated: '2026-12-01' }];
 
   it('resolves each lift from its row, then the catalog, with no settings', () => {

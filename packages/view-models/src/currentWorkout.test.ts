@@ -1,5 +1,5 @@
 import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
-import { currentWorkout, macrocycleWorkouts, type DashboardWorkoutInputs } from './currentWorkout';
+import { currentWorkoutCandidates, macrocycleWorkouts, type DashboardWorkoutInputs } from './currentWorkout';
 
 const row = (week: number, offset: number): LiftingProgramSpecResponse => ({
   week,
@@ -58,35 +58,43 @@ describe('macrocycleWorkouts', () => {
   });
 });
 
-describe('currentWorkout', () => {
-  it('opens the first upcoming workout, past a missed one', () => {
-    expect(currentWorkout(dashboard({ completedWorkoutNums: [1] }), SPECS, '2026-12-24')?.workoutNum).toBe(3);
+describe('currentWorkoutCandidates', () => {
+  const upNext = (inputs: DashboardWorkoutInputs, today: string) => currentWorkoutCandidates(inputs, SPECS, today).upNext;
+
+  it('offers the first upcoming workout, past a missed one', () => {
+    expect(upNext(dashboard({ completedWorkoutNums: [1] }), '2026-12-24')?.workoutNum).toBe(3);
   });
 
-  it('stays on a workout logged today, which may be under way', () => {
-    const inputs = dashboard({ completedWorkoutNums: [1], loggedDates: { 1: '2026-12-21' } });
-    expect(currentWorkout(inputs, SPECS, '2026-12-21')).toMatchObject({ workoutNum: 1, status: 'completed' });
-    // The next day it moves on.
-    expect(currentWorkout(inputs, SPECS, '2026-12-22')?.workoutNum).toBe(2);
+  it('offers the last workout with a set logged, whatever its date, for the caller to check', () => {
+    // A missed workout logged late keeps its own date, and one done early its future date: the
+    // dashboard's logged day is the session's, not the day the sets were logged.
+    expect(currentWorkoutCandidates(dashboard({ completedWorkoutNums: [2] }), SPECS, '2026-12-28').lastLogged).toMatchObject({
+      workoutNum: 2,
+      date: '2026-12-23',
+      status: 'completed',
+    });
+    expect(currentWorkoutCandidates(dashboard({ completedWorkoutNums: [1, 5] }), SPECS, '2026-12-21').lastLogged?.workoutNum).toBe(5);
+    expect(currentWorkoutCandidates(dashboard(), SPECS, '2026-12-21').lastLogged).toBeUndefined();
   });
 
   it('skips a skipped workout', () => {
-    expect(currentWorkout(dashboard({ skippedWorkoutNums: [3] }), SPECS, '2026-12-24')?.workoutNum).toBe(4);
+    expect(upNext(dashboard({ skippedWorkoutNums: [3] }), '2026-12-24')?.workoutNum).toBe(4);
   });
 
-  it('opens the first missed workout once none is upcoming (#2926)', () => {
-    const current = currentWorkout(dashboard({ completedWorkoutNums: [1, 3] }), SPECS, '2027-01-10');
-    expect(current).toMatchObject({ workoutNum: 2, status: 'missed' });
+  it('offers the first missed workout once none is upcoming (#2926)', () => {
+    expect(upNext(dashboard({ completedWorkoutNums: [1, 3] }), '2027-01-10')).toMatchObject({ workoutNum: 2, status: 'missed' });
   });
 
-  it('opens none when every workout is done', () => {
-    expect(currentWorkout(dashboard({ completedWorkoutNums: [1, 2, 3, 4, 5, 6] }), SPECS, '2026-12-24')).toBeUndefined();
+  it('offers no next workout when every workout is done', () => {
+    const all = currentWorkoutCandidates(dashboard({ completedWorkoutNums: [1, 2, 3, 4, 5, 6] }), SPECS, '2026-12-24');
+    expect(all.upNext).toBeUndefined();
+    expect(all.lastLogged?.workoutNum).toBe(6);
   });
 
   it('reads an older API without the lists as nothing done or skipped', () => {
     const old = dashboard();
     delete (old as Partial<DashboardWorkoutInputs>).completedWorkoutNums;
     delete (old as Partial<DashboardWorkoutInputs>).skippedWorkoutNums;
-    expect(currentWorkout(old, SPECS, '2026-12-21')?.workoutNum).toBe(1);
+    expect(upNext(old, '2026-12-21')?.workoutNum).toBe(1);
   });
 });

@@ -4,7 +4,8 @@ The Lifting Logbook mobile app: React Native on Expo (SDK 55, React Native 0.83,
 signs in with Clerk and reads from the API: the sign-in screen, [`app/sign-in.tsx`](app/sign-in.tsx),
 signs in with a code sent by email, and the home screen,
 [`app/(authed)/index.tsx`](app/(authed)/index.tsx), shows who is signed in and their latest
-weigh-in, with sign-out, and opens the Physique page,
+weigh-in, with sign-out, and opens the current workout,
+[`app/(authed)/workout.tsx`](app/(authed)/workout.tsx), and the Physique page,
 [`app/(authed)/physique.tsx`](app/(authed)/physique.tsx). The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
 storage, sync, theming, shared logic) is in
@@ -29,6 +30,9 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 12 | [`components/Screen.tsx`](components/Screen.tsx) | The frame every screen draws in: themed background, padding, centred content that moves above the keyboard and scrolls. Wrap a new screen in it rather than a bare `View`, so its form buttons stay visible with the keyboard open |
 | 13 | [`app/(authed)/physique.tsx`](app/(authed)/physique.tsx) | The Physique page ([#2277](https://github.com/merickvaughn/lifting-logbook/issues/2277)): the web page's findings from the same view-model, list first. The app has no focus setup, measurement form or Physique settings yet, so those buttons open the web pages at `config.ts`'s `webUrl`, and coming back to the app reads the findings again |
 | 14 | [`components/PhysiqueBodyMap.tsx`](components/PhysiqueBodyMap.tsx) | The simplified body map: front and back figures drawn with plain views, hidden from screen readers, and a labelled button for each area with findings. Choosing an area shows its newest sizes |
+| 15 | [`app/(authed)/workout.tsx`](app/(authed)/workout.tsx), [`workout.ts`](workout.ts) | The Workout screen ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)): the last workout logged while it isn't ended (under way, #2850), else Up next, with each lift's warm-ups and working sets from `@lifting-logbook/view-models/logger`, and a Log per set. Online only (ADR-050 §4): a failed Log keeps the set with its reason and resends under the same idempotency key. `workout.ts` makes the reads and decides which lifts the phone can log; the rest (complexes, supersets and circuits, modifications, drop and rest-pause sets, lifts outside the day's program such as focus work, and a bodyweight lift with no weigh-in) link to the workout on the web |
+| 16 | [`components/SetRow.tsx`](components/SetRow.tsx) | One working set on the Workout screen: its plan, weight and reps fields opened at the plan, and its Log, Retry or logged state |
+| 17 | [`workoutApi.stub.ts`](workoutApi.stub.ts) | The stubbed API the Workout screen's tests run against: a small program, its dashboard and the answers to a Log |
 
 ## Environments
 

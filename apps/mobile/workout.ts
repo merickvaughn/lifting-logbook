@@ -4,11 +4,10 @@ import type { WeightUnit, WorkoutLiftResponse, WorkoutResponse } from '@lifting-
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
   bodyweightLift,
-  currentWorkout,
+  currentWorkoutCandidates,
   liftListing,
   liftSpecsForWorkout,
   liftsToPlan,
-  macrocycleWorkouts,
   needsProgressionSettings,
   planLoggerLift,
   programDayNumber,
@@ -20,14 +19,20 @@ import {
   type WorkoutStatus,
 } from '@lifting-logbook/view-models/logger';
 
-/** The program a lifter with none chosen runs, as the web's `getActiveProgram` falls back to. */
+/**
+ * The program a lifter with none chosen runs. The web's `getActiveProgram`
+ * (`apps/web/lib/active-program.ts`) falls back to the same, unless its server sets
+ * `DEFAULT_PROGRAM`, which a phone build can't read; change both together.
+ */
 const DEFAULT_PROGRAM = '5-3-1';
 
 /**
  * Why the phone can't log a lift yet (#3054, "core sets first"): its card links to the workout on
- * the web instead. Each is a follow-up issue.
+ * the web instead. Each is a follow-up issue (#3107). `extra` is a lift with no row in the day's
+ * program that wasn't added for the day: focus work, whose sets the web holds (#2232), or a lift
+ * logged off the plan.
  */
-export type WebOnlyReason = 'complex' | 'group' | 'modifications' | 'stages' | 'body-weight';
+export type WebOnlyReason = 'complex' | 'group' | 'modifications' | 'stages' | 'body-weight' | 'extra';
 
 /** A lift the phone logs: its sets, planned and logged, as the web logger plans them. */
 export interface LoggableLift {
@@ -43,6 +48,9 @@ export interface LoggableLift {
   workingSets: WorkingSetData[];
   /** Added for the day (#1578): its sets log with `holdsMax`, so they move no max (#1579). */
   added: boolean;
+  /** The planned slot a swapped lift stands in, which its first set records (#2288, #2533). */
+  replaces?: string;
+  replacesOccurrence?: number;
 }
 
 /** A lift only the web logs for now. */
@@ -77,54 +85,47 @@ export type CurrentWorkoutResult =
   /** Every workout in the macrocycle is logged or skipped, or there is no macrocycle. */
   | { kind: 'none'; macrocycleNum: number | null };
 
-/** Why a lift is web-only, or none for a lift the phone logs. */
-function webOnlyReason(wl: WorkoutLiftResponse, modifications: number, stages: boolean, needsWeighIn: boolean): WebOnlyReason | undefined {
+/**
+ * Why a lift is web-only before it is planned: what the phone never plans (a complex, a group, a
+ * row with modifications on, a lift with no row that wasn't added), or none.
+ */
+function unplannedReason(wl: WorkoutLiftResponse, hasRow: boolean, rowModifications: number): WebOnlyReason | undefined {
   if (complexIdOf(wl.lift) !== undefined) return 'complex';
   if (wl.group !== undefined || wl.groupTiming !== undefined) return 'group';
   // A row's modifications start on, so its sets log with them (#1155); the phone has no toggles yet.
-  if (modifications > 0) return 'modifications';
-  if (stages) return 'stages';
-  if (needsWeighIn) return 'body-weight';
+  if (rowModifications > 0) return 'modifications';
+  if (!hasRow && wl.added !== true) return 'extra';
   return undefined;
 }
 
 /**
- * Reads the current workout (#3054): the lifter's program, its macrocycle and spec, which workout
- * is current (`currentWorkout`, the web dashboard's Up next rule), then that workout with what plans
- * it. Each lift plans as the web logger plans it, through `planLoggerLift`. A read that fails
- * rejects, so the screen can say so and offer to read again; the progression settings and the
- * day's weigh-in fail on their own, as on the web, planning by the row and the catalog and asking
- * for the weigh-in on the web.
+ * Reads the current workout (#3054): the lifter's program, its macrocycle and spec, then the two
+ * workouts the current one is chosen from (`currentWorkoutCandidates`). The last workout with a
+ * set logged is current while it isn't ended (#2850) or skipped, so a lifter partway through stays
+ * on it; otherwise the web dashboard's Up next is. Each lift plans as the web logger plans it,
+ * through `planLoggerLift`. A read that fails rejects, so the screen can say so and offer to read
+ * again; the progression settings and the day's weigh-in fail on their own, as on the web, planning
+ * by the row and the catalog and asking for the weigh-in on the web.
  */
-export async function loadCurrentWorkout(
-  client: ApiClient,
-  {
-    today = localToday(),
-    keep,
-  }: {
-    today?: string;
-    /** The workout already on screen, which a read again keeps, once a set logged on it counts it done. */
-    keep?: { program: string; macrocycleNum: number; workoutNum: number };
-  } = {},
-): Promise<CurrentWorkoutResult> {
+export async function loadCurrentWorkout(client: ApiClient, { today = localToday() }: { today?: string } = {}): Promise<CurrentWorkoutResult> {
   const settings = await client.fetchUserSettings();
   const program = settings.activeProgram ?? DEFAULT_PROGRAM;
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
   const [dashboard, specs] = await Promise.all([client.fetchMacrocycleDashboard(program), client.fetchProgramSpec(program)]);
   if (!dashboard) return { kind: 'none', macrocycleNum: null };
-  const kept =
-    keep?.program === program && keep.macrocycleNum === dashboard.macrocycleNum
-      ? macrocycleWorkouts(dashboard, specs, today).find((w) => w.workoutNum === keep.workoutNum)
-      : undefined;
-  const current = kept ?? currentWorkout(dashboard, specs, today);
-  if (!current) return { kind: 'none', macrocycleNum: dashboard.macrocycleNum };
+  const { lastLogged, upNext } = currentWorkoutCandidates(dashboard, specs, today);
 
-  const [workout, maxes, customLifts] = await Promise.all([
-    client.fetchWorkout(program, current.workoutNum),
+  const [lastWorkout, nextWorkout, maxes, customLifts] = await Promise.all([
+    lastLogged ? client.fetchWorkout(program, lastLogged.workoutNum) : null,
+    upNext ? client.fetchWorkout(program, upNext.workoutNum) : null,
     client.fetchTrainingMaxes(program),
     // Deleted lifts too, so a planned or logged one keeps its name, as on the web (#1293).
     client.fetchCustomLifts({ includeArchived: true }),
   ]);
+  const underWay = lastLogged && lastWorkout?.ended === false && !lastWorkout.skipped;
+  const current = underWay ? { ...lastLogged, status: 'partial' as const } : upNext;
+  const workout = underWay ? lastWorkout : nextWorkout;
+  if (!current) return { kind: 'none', macrocycleNum: dashboard.macrocycleNum };
   if (!workout) throw new Error(`Workout ${current.workoutNum} was not found.`);
 
   const liftSpecs = liftSpecsForWorkout(workout, specs);
@@ -151,6 +152,8 @@ export async function loadCurrentWorkout(
     const spec = liftSpecs[i];
     const bodyweight = bodyweightLifts[i];
     const named = { lift: wl.lift, name: name(wl.lift) };
+    const unplanned = unplannedReason(wl, spec !== undefined, wl.replaces ? 0 : (spec?.modifications?.length ?? 0));
+    if (unplanned) return { kind: 'web', ...named, reason: unplanned };
     const planned = planLoggerLift({
       workoutLift: wl,
       spec,
@@ -159,15 +162,19 @@ export async function loadCurrentWorkout(
       unit,
       ...(bodyweight !== undefined && bodyWeight !== null && { bodyWeight }),
     });
-    const stages = !!wl.lastSet || planned.workingSets.some((s) => s.stagePlan !== undefined);
-    const modifications = wl.replaces ? 0 : (spec?.modifications?.length ?? 0);
+    // The web's toggles start from the last logged set's modifications, so its next sets carry them.
+    if (planned.workingSets.some((s) => s.existing?.modifications?.length)) return { kind: 'web', ...named, reason: 'modifications' };
+    if (wl.lastSet || planned.workingSets.some((s) => s.stagePlan !== undefined)) return { kind: 'web', ...named, reason: 'stages' };
     const allLogged = planned.workingSets.length > 0 && planned.workingSets.every((s) => s.existing);
-    const reason = webOnlyReason(wl, modifications, stages, bodyweight !== undefined && bodyWeight === null && !allLogged);
-    if (reason) return { kind: 'web', ...named, reason };
+    if (bodyweight !== undefined && bodyWeight === null && !allLogged) return { kind: 'web', ...named, reason: 'body-weight' };
     return {
       kind: 'sets',
       ...named,
       ...(wl.occurrence ? { occurrence: wl.occurrence } : {}),
+      ...(wl.replaces !== undefined && {
+        replaces: wl.replaces,
+        ...(wl.replacesOccurrence !== undefined && { replacesOccurrence: wl.replacesOccurrence }),
+      }),
       isBodyweightComponent: bodyweight !== undefined,
       ...(bodyweight?.implement !== undefined && { warmUpImplement: bodyweight.implement }),
       warmUpSets: planned.warmUpSets,

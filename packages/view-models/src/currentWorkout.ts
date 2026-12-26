@@ -52,16 +52,21 @@ export function macrocycleWorkouts(
 }
 
 /**
- * The current workout (#3054): a workout logged today, which the lifter may still be in the middle
- * of, else {@link pickUpNext} over {@link macrocycleWorkouts}, the workout the web dashboard's Up
- * next card offers. The dashboard counts a workout with any set logged as done, so without the
- * first rule the phone would move on to the next workout after one set. `undefined` with none.
+ * The two workouts the current one is chosen from (#3054). `lastLogged` is the last workout in the
+ * macrocycle with a set logged, which the lifter may be partway through. `upNext` is
+ * {@link pickUpNext} over {@link macrocycleWorkouts}, the workout the web dashboard's Up next card
+ * offers. The dashboard counts a workout with any set logged as done, so `upNext` alone would move
+ * on after one set. The workout read says whether `lastLogged` is under way: it is while it isn't
+ * ended (#2850), the web's partly logged workout (#2797). The dashboard doesn't carry that mark,
+ * so the caller reads it. Either is `undefined` when there is none.
  */
-export function currentWorkout(
+export function currentWorkoutCandidates(
   dashboard: DashboardWorkoutInputs,
   programSpecs: readonly LiftingProgramSpecResponse[],
   today: string,
-): WorkoutAtStatus | undefined {
+): { lastLogged?: WorkoutAtStatus; upNext?: WorkoutAtStatus } {
   const workouts = macrocycleWorkouts(dashboard, programSpecs, today);
-  return workouts.find((w) => w.status === 'completed' && dashboard.loggedDates?.[w.workoutNum] === today) ?? pickUpNext(workouts);
+  const lastLogged = [...workouts].reverse().find((w) => w.status === 'completed');
+  const upNext = pickUpNext(workouts);
+  return { ...(lastLogged && { lastLogged }), ...(upNext && { upNext }) };
 }

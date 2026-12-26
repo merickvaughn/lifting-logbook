@@ -11,6 +11,7 @@ import {
   type LoggedSet,
   type WorkingSetData,
 } from '@lifting-logbook/view-models/logger';
+import { randomUUID } from 'expo-crypto';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, Text, View } from 'react-native';
@@ -44,20 +45,24 @@ const WEB_ONLY: Record<WebOnlyReason, string> = {
   modifications: 'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
   stages: 'Its last set is a drop or rest-pause set. Log it on the web for now.',
   'body-weight': 'Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.',
+  extra: 'Not in this day’s program, such as focus work. Log it on the web for now.',
 };
 
-/** A random key for a set's first Log, which its retries send again (#2878). */
-function newKey(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
-  const hex = () => Math.floor(Math.random() * 16).toString(16);
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => (c === 'x' ? hex() : ((Math.random() * 4) | 8).toString(16)));
+type Load =
+  | { status: 'loading' }
+  | { status: 'error' }
+  /** `stale` once a read again failed: the workout stays, with a note and a Retry. */
+  | { status: 'loaded'; result: CurrentWorkoutResult; stale?: true };
+
+/** Which workout a result shows, so state typed against one workout isn't shown on another. */
+function identity(result: CurrentWorkoutResult): string {
+  return result.kind === 'workout' ? `${result.workout.program}:${result.workout.macrocycleNum}:${result.workout.workoutNum}` : 'none';
 }
 
-type Load = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; result: CurrentWorkoutResult };
-
 /**
- * The current workout on the phone (#3054): the one the web dashboard's Up next card offers, with
- * each lift's warm-ups and working sets as the web logger plans them (`packages/view-models`).
+ * The current workout on the phone (#3054): the one under way, else the one the web dashboard's Up
+ * next card offers (`loadCurrentWorkout`), with each lift's warm-ups and working sets as the web
+ * logger plans them (`packages/view-models`).
  * A set logs online, as on the web; a failed Log stays on screen with its reason and a Retry, which
  * sends it under the same idempotency key, so a Log whose answer was lost isn't stored twice.
  * Typed values stay while the screen is open, through a read again. What the phone can't log yet
@@ -68,29 +73,40 @@ export default function WorkoutScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
-  /** Sets logged on this screen, by `setKey`, over what the workout read returned. */
+  /** Sets logged on this screen since the last read, by `setKey`; a read's own records replace them. */
   const [logged, setLogged] = useState<Record<string, LoggedSet>>({});
   /** Typed weight and reps, by `setKey`; a set with none shows its plan. */
   const [entries, setEntries] = useState<Record<string, { weight: string; reps: string }>>({});
   const [sends, setSends] = useState<Record<string, SendState>>({});
-  /** Each set's idempotency key and the request it was made for, kept across retries of that request. */
+  /**
+   * Each set's idempotency key and the request it was made for, kept across retries of that request.
+   * Unlike the web's, which outlive the page (#1662), these last while the screen is open: an outbox
+   * that keeps a set through leaving the screen is #2809.
+   */
   const keys = useRef(new Map<string, { body: string; key: string }>());
   // Only the newest request may set state, as on the home screen.
   const request = useRef(0);
-
-  /** The workout on screen, which a read again keeps: after one set the dashboard counts it done. */
-  const shown = useRef<CurrentWorkoutView | undefined>(undefined);
+  /** The workout on screen, by {@link identity}. */
+  const shown = useRef<string | undefined>(undefined);
 
   const read = useCallback(() => {
     const id = ++request.current;
     setLoad((l) => (l.status === 'loaded' ? l : { status: 'loading' }));
-    loadCurrentWorkout(client, shown.current ? { keep: shown.current } : {}).then(
+    loadCurrentWorkout(client).then(
       (result) => {
         if (id !== request.current) return;
-        shown.current = result.kind === 'workout' ? result.workout : undefined;
+        // The read holds every stored set, so it wins over sets logged here: one edited or removed
+        // on the web shows as it now is. Another workout starts clean.
+        setLogged({});
+        if (identity(result) !== shown.current) {
+          shown.current = identity(result);
+          setEntries({});
+          setSends({});
+          keys.current.clear();
+        }
         setLoad({ status: 'loaded', result });
       },
-      () => id === request.current && setLoad({ status: 'error' }),
+      () => id === request.current && setLoad((l) => (l.status === 'loaded' ? { ...l, stale: true } : { status: 'error' })),
     );
   }, [client]);
 
@@ -126,6 +142,11 @@ export default function WorkoutScreen() {
       date: workout.date,
       lift: lift.lift,
       ...withOccurrence(lift.occurrence),
+      // The slot a swapped lift stands in, which the workout's first set keeps (#2288, #2533).
+      ...(lift.replaces !== undefined && {
+        replaces: lift.replaces,
+        ...(lift.replacesOccurrence !== undefined && { replacesOccurrence: lift.replacesOccurrence }),
+      }),
       setNum: set.setNum,
       weight: parsed.weight,
       reps: parsed.reps,
@@ -136,7 +157,8 @@ export default function WorkoutScreen() {
     };
     const json = JSON.stringify(body);
     const held = keys.current.get(key);
-    const idempotencyKey = held?.body === json ? held.key : newKey();
+    // A key per request, from the device's secure random source (#2878).
+    const idempotencyKey = held?.body === json ? held.key : randomUUID();
     keys.current.set(key, { body: json, key: idempotencyKey });
     setSends((s) => ({ ...s, [key]: { status: 'sending' } }));
     try {
@@ -145,6 +167,14 @@ export default function WorkoutScreen() {
       setLogged((l) => ({ ...l, [key]: record }));
       setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
     } catch (e) {
+      // The set is already stored (an earlier Log whose answer was lost, then a changed entry):
+      // read the workout again, which shows it logged as stored.
+      if (e instanceof ApiClientError && e.status === 409) {
+        keys.current.delete(key);
+        setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
+        read();
+        return;
+      }
       // The API's own words for a set it refuses; otherwise the connection.
       const refused = e instanceof ApiClientError && e.status >= 400 && e.status < 500 && e.body?.message !== undefined;
       const message = refused ? e.message : 'Couldn’t log this set. Check your connection and try again.';
@@ -197,7 +227,8 @@ export default function WorkoutScreen() {
   const { workout } = result;
   const { unit, bodyWeight } = workout;
   const today = localToday();
-  const when = workout.status === 'missed' ? 'Missed' : workout.date === today ? 'Today' : 'Upcoming';
+  const when =
+    workout.status === 'partial' ? 'Under way' : workout.status === 'missed' ? 'Missed' : workout.date === today ? 'Today' : 'Upcoming';
   const loggable = workout.lifts.filter((l): l is LoggableLift => l.kind === 'sets');
   const allLogged =
     loggable.length > 0 &&
@@ -212,6 +243,14 @@ export default function WorkoutScreen() {
         {workout.dayNumber !== undefined ? `Day ${workout.dayNumber} · ` : ''}
         {when} · {workout.date}
       </Text>
+      {load.stale ? (
+        <View style={styles.card}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            Couldn’t check this workout for changes. Check your connection and try again.
+          </Text>
+          <Button label="Retry" variant="secondary" onPress={read} />
+        </View>
+      ) : null}
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (
         <Text style={styles.muted}>Body weight for the day: {formatWeight(bodyWeight, 'lbs', unit)}</Text>
@@ -261,7 +300,7 @@ export default function WorkoutScreen() {
                   weight={entry.weight}
                   reps={entry.reps}
                   onChange={(field, value) => {
-                    setEntries((e) => ({ ...e, [key]: { ...entry, [field]: value } }));
+                    setEntries((e) => ({ ...e, [key]: { ...(e[key] ?? entry), [field]: value } }));
                     setSends((s) => (s[key]?.status === 'failed' ? { ...s, [key]: { status: 'idle' } } : s));
                   }}
                   onLog={() => void logSet(workout, lift, set, offered.value)}
