@@ -90,6 +90,25 @@ Clerk's packages ask for React `~19.2.3` while Expo SDK 55 ships 19.2.0, so the 
 `react-dom` to 19.2.0 beside `react`: `@clerk/react` imports `react-dom` when it loads, and React
 refuses to run beside a `react-dom` of another version.
 
+**Amendment (#3104, 2026-12-26): sign-in by email link, through Clerk's native view.** The owner
+asked for a link to tap in the email instead of a code to type. Clerk's JavaScript custom flows don't
+take an email link on native, so the sign-in screen now renders Clerk's prebuilt `AuthView` (from
+`@clerk/expo/native-components`, backed by the `@clerk/expo-native-components` module and the Clerk
+Android SDK) in `signIn` mode, preferring the link. The link opens Clerk's Frontend API in the
+browser, which verifies it and offers "Return to app" through `clerk://<package>.callback`. The
+Android SDK registers that intent filter, and production allowlists it as a redirect URL. The SDK
+then exchanges the verified sign-in for a session that `@clerk/expo` sees, so `useAuth()`, the
+token cache and the API client are unchanged. The code stays one tap away ("Use another method").
+The view takes its colours from `apps/mobile/clerk-theme.json`, which the `@clerk/expo` config
+plugin copies into the build. A test regenerates it from the design tokens and fails when it drifts,
+so decision 5's single token source still holds. Both Clerk instances list `email_link` as a sign-in
+strategy, so the web sign-in also sends a link first. The owner approved that for production, and
+renamed the production Clerk application to "Lifting Logbook", which the view shows as its heading.
+**Rejected:** an App Link on `liftinglogbook.com` that fills the code, which needs Clerk's paid
+email templates; native Google sign-in, left for #3105; and clipboard autofill of the code, which
+still takes three or four taps. Clerk's view brings its own layout, wording and "Secured by Clerk"
+footer, which the app can theme but not rewrite.
+
 ### 3. Local storage: AsyncStorage, behind an async key-value port
 
 Non-secret local state (timer settings, the in-flight timer run, an unsubmitted workout draft) goes
@@ -229,6 +248,8 @@ screens, so they would make core change for every UI tweak.
 - [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) — the navigation library configured in code, the option rejected (decision 1).
 - [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo) — installing `@clerk/expo`, `ClerkProvider` and the `tokenCache` from `@clerk/expo/token-cache` (decision 2).
 - [Clerk — Expo SDK reference](https://clerk.com/docs/references/expo/overview) — the SDK's hooks and components (decision 2).
+- [Clerk — Sign-up and sign-in options (Expo)](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options.md?sdk=expo) — email links on native work only through the native `AuthView`, not JavaScript custom flows (decision 2, #3104 amendment).
+- [Clerk — AuthView (Expo)](https://clerk.com/docs/expo/reference/native-components/auth-view.md) — the native sign-in view, its `mode` and `preferredEmailStrategy` props (decision 2, #3104 amendment).
 - [Clerk — Session object (Expo)](https://clerk.com/docs/expo/reference/objects/session.md) — `getToken()` serves a cached token and fetches a new one only once it has expired (decision 2).
 - [Expo — SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) — encrypted key-value storage in the keychain or keystore, where the session token is kept (decisions 2 and 3).
 - [Expo — AsyncStorage](https://docs.expo.dev/versions/latest/sdk/async-storage/) — unencrypted, persistent, async key-value storage, included in Expo Go (decision 3).

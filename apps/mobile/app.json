@@ -13,6 +13,12 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "@clerk/expo",
+        {
+          "theme": "./clerk-theme.json"
+        }
+      ],
       "./plugins/with-release-signing",
       [
         "expo-splash-screen",

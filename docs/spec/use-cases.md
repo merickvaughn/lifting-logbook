@@ -1038,7 +1038,7 @@ connection.
 
 ### use-case-22
 
-**Status:** accepted · **Authority:** [J5][jobs]; [ADR-050][adr-050]
+**Status:** superseded by [use-case-24](#use-case-24) · **Authority:** [J5][jobs]; [ADR-050][adr-050]
 
 **Job:** J5 · **Actor:** the Consistent Intermediate Lifter
 
@@ -1076,6 +1076,47 @@ phone.
 [requirement-199](requirements.md#requirement-199),
 [requirement-203](requirements.md#requirement-203)
 
+### use-case-24
+
+**Status:** accepted · **Authority:** [J5][jobs]; [ADR-050][adr-050] (#3104 amendment); owner
+decision, [#3104][i-3104] (2026-12-26)
+
+**Job:** J5 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Sign in to the mobile app with the web account.
+
+**Preconditions:** The lifter has an account, made on the web app, and has the mobile app on their
+phone.
+
+**Main steps:**
+
+1. The lifter opens the mobile app and gives the email address of their account.
+2. The app has a sign-in link sent to that address. The lifter taps it in the email, the browser
+   confirms it, and its "Return to app" brings them back signed in, with no code or password typed
+   or kept on the phone.
+3. The mobile app keeps the session in the device's secure storage, shows who is signed in and
+   their latest weigh-in, and follows the phone's light or dark setting.
+4. The lifter opens the physique page in the mobile app, which shows the same findings as the web
+   page.
+5. The lifter signs out, and the app returns to signing in.
+
+**Alternate and failure paths:**
+
+- 1a. The lifter has no account yet: the app tells them to create one on the web app first.
+- 2a. The link doesn't arrive or has expired (after 10 minutes): the lifter asks for another, or
+  chooses to have a code sent instead and enters it.
+- 2b. The address is refused: the sign-in view says why, and the lifter can try a different email.
+- 3a. The latest weigh-in can't be read: the app says so and asks the lifter to check their
+  connection.
+- 4a. The lifter chooses something the mobile app doesn't have yet, such as recording measurements:
+  the app opens that page of the web app, and the physique findings are read again on return.
+
+**Exercises:** [requirement-145](requirements.md#requirement-145),
+[requirement-167](requirements.md#requirement-167),
+[requirement-198](requirements.md#requirement-198),
+[requirement-199](requirements.md#requirement-199),
+[requirement-203](requirements.md#requirement-203)
+
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-042]: ../adr/ADR-042-macrocycle-table-and-numbering.md
 [adr-043]: ../adr/ADR-043-lift-progression-resolution-and-storage.md
@@ -1084,6 +1125,7 @@ phone.
 [adr-051]: ../adr/ADR-051-offline-logging-and-sync.md
 [i-1550]: https://github.com/merickvaughn/lifting-logbook/issues/1550
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
+[i-3104]: https://github.com/merickvaughn/lifting-logbook/issues/3104
 [jobs]: ../PRD.md#jobs-to-be-done
 [metrics]: ../PRD.md#success-metrics
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
