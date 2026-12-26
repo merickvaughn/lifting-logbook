@@ -10,6 +10,7 @@ import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { toTimerLiftPlans } from '@/lib/timerPlan';
 import { setAuthTokenGetter } from '@/lib/client-api';
 import WorkoutTimerView from './WorkoutTimerView';
+import { seedSettingsWithoutLiftChange, settingsWithoutLiftChange } from '@/lib/__tests__/support/seedSettingsWithoutLiftChange';
 
 // The address names the tab (#2399), and Next's `useSearchParams` follows `replaceState`.
 jest.mock('next/navigation', () => {
@@ -70,6 +71,8 @@ async function renderView(lifts: TimerLiftPlan[] = LIFTS, query = '') {
 
 beforeEach(() => {
   window.localStorage.clear();
+  // Setup time off: these tests pin the queue's shape for other behaviour (#3064).
+  seedSettingsWithoutLiftChange();
   // A signed-out session, registered as ClerkApiInitializer does, so timer-settings saves don't wait for it (#708).
   setAuthTokenGetter(async () => null);
   window.history.replaceState(null, '', '/');
@@ -916,6 +919,29 @@ describe('WorkoutTimerView', () => {
       );
     });
 
+    it('sets the lift-change setup time and whether it waits for a tap (#3064)', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+      // The suite seeds it off; the field and the switch are there to turn it on.
+      const field = screen.getByRole('textbox', { name: 'Lift change' });
+      await user.clear(field);
+      await user.type(field, '1:30');
+      await user.tab();
+      const stored = await timerStorage.loadSettings();
+      expect(stored.presets[stored.preset]?.liftChange).toBe(90);
+
+      const wait = screen.getByRole('switch', { name: 'Wait for me after the lift change' });
+      expect(wait).toHaveAttribute('aria-checked', 'false');
+      await user.click(wait);
+      expect(screen.getByRole('switch', { name: 'Wait for me after the lift change' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      expect((await timerStorage.loadSettings()).behavior.liftChangeWaits).toBe(true);
+    });
+
     it('renders the accessory card with its own accessible names', async () => {
       const user = userEvent.setup();
       await renderView();
@@ -1133,7 +1159,7 @@ describe('WorkoutTimerView', () => {
       // Saved before the timer named the lift: its key is the lift as stored.
       window.localStorage.setItem(
         TIMER_STORAGE_KEY,
-        JSON.stringify({ settings: { overrides: { [CUSTOM_ID]: { workSet: 90 } } }, run: null }),
+        JSON.stringify({ settings: { ...settingsWithoutLiftChange(), overrides: { [CUSTOM_ID]: { workSet: 90 } } }, run: null }),
       );
       await renderView(storedAs(CUSTOM_ID));
 
@@ -1201,7 +1227,7 @@ describe('WorkoutTimerView', () => {
       window.localStorage.setItem(
         TIMER_STORAGE_KEY,
         JSON.stringify({
-          settings: { overrides: { [CUSTOM_ID]: { workSet: 90 }, 'Landmine Press': { prep: 20 } } },
+          settings: { ...settingsWithoutLiftChange(), overrides: { [CUSTOM_ID]: { workSet: 90 }, 'Landmine Press': { prep: 20 } } },
           run: null,
         }),
       );

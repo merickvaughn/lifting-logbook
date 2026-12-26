@@ -1,4 +1,6 @@
-import { buildTimerQueue, complexLift, defaultTimerSettings } from '@lifting-logbook/core';
+import { buildTimerQueue, complexLift } from '@lifting-logbook/core';
+// The complex's own clock is under test here; the lift change before it (#3064) has its own tests.
+import { settingsWithoutLiftChange } from './support/seedSettingsWithoutLiftChange';
 import type { BarbellComplexResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import { toTimerLiftPlans } from '../timerPlan';
 import { buildLiftDetails, describeInterval, intervalRounds, planComplex } from '@lifting-logbook/view-models';
@@ -71,7 +73,7 @@ describe('a complex with interval timing (#1556)', () => {
 
   it('counts 10 rounds of 60 s work with 30 s rest between them', () => {
     const plans = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [ROW_CLEAN_PRESS]), 'lbs', [], null);
-    const queue = buildTimerQueue(plans, defaultTimerSettings());
+    const queue = buildTimerQueue(plans, settingsWithoutLiftChange());
     expect(queue.map((p) => [p.kind, p.dur])).toEqual(
       Array.from({ length: 10 }, (_, k) => [
         ['set', 60],
@@ -90,7 +92,7 @@ describe('a complex with interval timing (#1556)', () => {
 
   it('times its warm-ups on the preset, with no "Get set", then its rounds', () => {
     const details = buildLiftDetails(workout, [{ ...row, warmUpPct: '0.4' }], maxes, [], [ROW_CLEAN_PRESS]);
-    const settings = defaultTimerSettings();
+    const settings = settingsWithoutLiftChange();
     const queue = buildTimerQueue(toTimerLiftPlans(details, 'lbs', [], null), settings);
     expect(queue.some((p) => p.kind === 'prep')).toBe(false);
     expect(queue.slice(0, 3).map((p) => [p.kind, p.set.setLabel])).toEqual([
@@ -112,7 +114,7 @@ describe('a complex with interval timing (#1556)', () => {
   });
 
   it('wins over a per-lift override the lifter set for the complex', () => {
-    const settings = defaultTimerSettings();
+    const settings = settingsWithoutLiftChange();
     settings.overrides['Row, Clean, Press, Front Squat'] = { workSet: 20, restWork: 200, prep: 15 };
     const plans = toTimerLiftPlans(buildLiftDetails(workout, [row], maxes, [], [ROW_CLEAN_PRESS]), 'lbs', [], null);
     const queue = buildTimerQueue(plans, settings);

@@ -41,7 +41,7 @@ import { dirname, resolve } from 'path';
  * value — the *colors* are derived from source below, and every message that
  * names the phases is built from this array so the two cannot drift.
  */
-export const DIAL_PHASES = ['set', 'rest', 'prep', 'activation', 'overrun'];
+export const DIAL_PHASES = ['set', 'rest', 'prep', 'activation', 'liftChange', 'overrun'];
 
 /**
  * The phase kinds core actually declares, read out of `TIMER_PHASE_KINDS` in

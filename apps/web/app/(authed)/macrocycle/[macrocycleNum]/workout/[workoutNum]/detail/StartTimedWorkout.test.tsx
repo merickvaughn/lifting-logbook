@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
+import { seedSettingsWithoutLiftChange } from '@/lib/__tests__/support/seedSettingsWithoutLiftChange';
 import StartTimedWorkout, { RESTART_CONFIRM } from './StartTimedWorkout';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -32,6 +33,8 @@ function barState() {
 
 beforeEach(() => {
   window.localStorage.clear();
+  // These tests start at the first set's Prepare; the lift change (#3064) has its own tests.
+  seedSettingsWithoutLiftChange();
 });
 
 // #2311: restarting throws away the session under way, so it asks first.
