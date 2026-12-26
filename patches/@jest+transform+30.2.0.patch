@@ -1,0 +1,16 @@
+diff --git a/node_modules/@jest/transform/build/index.js b/node_modules/@jest/transform/build/index.js
+index 9ab8492..f9396e6 100644
+--- a/node_modules/@jest/transform/build/index.js
++++ b/node_modules/@jest/transform/build/index.js
+@@ -746,8 +746,9 @@ const readCacheFile = cachePath => {
+       throw error;
+     }
+     // on windows write-file-atomic is not atomic which can
+-    // result in this error
+-    if (error.code === 'ENOENT' && process.platform === 'win32') {
++    // result in ENOENT or EPERM when reading during another worker's rename.
++    // Backported from Jest main (jestjs/jest#16535) for lifting-logbook#3077.
++    if ((error.code === 'ENOENT' || error.code === 'EPERM') && process.platform === 'win32') {
+       return null;
+     }
+     error.message = `jest: failed to read cache file: ${cachePath}\nFailure message: ${error.message}`;
