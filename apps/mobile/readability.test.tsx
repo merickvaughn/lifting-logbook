@@ -7,8 +7,8 @@ import HomeScreen from './app/(authed)/index';
 import WorkoutScreen from './app/(authed)/workout';
 import SignInScreen from './app/sign-in';
 import { Button } from './components/Button';
-import { install as installWorkoutApi } from './testing/workoutApi';
 import { ThemeProvider } from './theme';
+import { install as installWorkoutApi } from './workoutApi.stub';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');

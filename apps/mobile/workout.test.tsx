@@ -8,8 +8,8 @@ import HomeScreen from './app/(authed)/index';
 import WorkoutScreen from './app/(authed)/workout';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
-import { install, PROGRAM, type WorkoutApi } from './testing/workoutApi';
 import { ThemeProvider } from './theme';
+import { install, PROGRAM, type WorkoutApi } from './workoutApi.stub';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
