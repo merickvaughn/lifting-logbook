@@ -17,14 +17,21 @@ for (const width of [375, 320]) {
     await page.goto('/macrocycle/1/workout/1');
 
     for (const set of [1, 3]) {
-      const weight = page.getByRole('spinbutton', { name: `Set ${set} weight in lbs` });
       const reps = page.getByRole('spinbutton', { name: `Set ${set} reps` });
       await expect(reps).toBeVisible();
-      const w = await weight.boundingBox();
-      const r = await reps.boundingBox();
-      if (w === null || r === null) throw new Error(`Set ${set}'s fields have no box`);
-      expect(Math.abs(r.y - w.y), `set ${set}: reps on the weight's line`).toBeLessThan(2);
-      expect(r.x, `set ${set}: reps after the weight`).toBeGreaterThan(w.x);
+      // Both boxes come from one read in the page, so a shift between two reads can't split them,
+      // and the poll waits out the page's own layout changes while it loads (#3093).
+      const offsets = () =>
+        page.evaluate((s) => {
+          const box = (name: string) =>
+            document.querySelector(`input[aria-label="Set ${s} ${name}"]`)?.getBoundingClientRect();
+          const w = box('weight in lbs');
+          const r = box('reps');
+          if (!w || !r) throw new Error(`Set ${s}'s fields have no box`);
+          return { dy: Math.abs(r.y - w.y), dx: r.x - w.x };
+        }, set);
+      await expect.poll(async () => (await offsets()).dy, { message: `set ${set}: reps on the weight's line` }).toBeLessThan(2);
+      expect((await offsets()).dx, `set ${set}: reps after the weight`).toBeGreaterThan(0);
     }
     await expect(page.getByRole('button', { name: 'AMRAP, as many reps as possible' }).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
