@@ -229,18 +229,23 @@ export default function WorkoutScreen() {
   }
   const { result } = load;
   if (result.kind === 'none') {
+    const { macrocycleNum } = result;
     return (
       <Screen testID="workout-screen">
         <Text accessibilityRole="header" style={styles.title}>
           No workout to log
         </Text>
-        <Text style={styles.body}>Every workout in this macrocycle is logged or skipped.</Text>
+        <Text style={styles.body}>
+          {macrocycleNum === null
+            ? 'You haven’t started a program yet. Start one on the web, then come back to log it here.'
+            : 'Every workout in this macrocycle is logged or skipped.'}
+        </Text>
         <View style={styles.links}>
           <Button
-            label="Open your macrocycle on the web"
+            label={macrocycleNum === null ? 'Start a program on the web' : 'Open your macrocycle on the web'}
             variant="secondary"
             opensBrowser
-            onPress={() => openWeb(result.macrocycleNum === null ? '/' : `/macrocycle/${result.macrocycleNum}`)}
+            onPress={() => openWeb(macrocycleNum === null ? '/' : `/macrocycle/${macrocycleNum}`)}
           />
         </View>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

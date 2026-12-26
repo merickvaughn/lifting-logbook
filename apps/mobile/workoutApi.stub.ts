@@ -45,6 +45,8 @@ export interface WorkoutApi {
   logGate: Promise<void> | null;
   /** Makes the workout read fail, for the screen's read-again path. */
   readFails: boolean;
+  /** Makes the dashboard read answer 404, as for a lifter who hasn't started a program. */
+  noMacrocycle: boolean;
   /** Which workouts are logged, as the dashboard lists them. */
   completed: number[];
   /** Which workouts the lifter ended (#2850); a logged one not listed is under way. */
@@ -75,6 +77,7 @@ export function install(): WorkoutApi {
     logAnswer: 'ok',
     logGate: null,
     readFails: false,
+    noMacrocycle: false,
     completed: [],
     ended: [],
     squatSets: [],
@@ -90,6 +93,7 @@ export function install(): WorkoutApi {
     const url = String(input);
     if (url.endsWith('/users/me/settings')) return json({ activeProgram: PROGRAM, unit: 'lbs', defaultProgression: null, defaultWeightIncrement: null });
     if (url.endsWith(`/programs/${PROGRAM}/macrocycles/current`)) {
+      if (api.noMacrocycle) return json({ statusCode: 404, message: 'Not Found' }, 404);
       return json({
         program: PROGRAM,
         macrocycleNum: 1,

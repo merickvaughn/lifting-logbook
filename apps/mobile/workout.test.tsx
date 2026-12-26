@@ -306,6 +306,20 @@ describe('the workout screen (#3054)', () => {
     expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/macrocycle/1`);
   });
 
+  it('sends a lifter with no program to the web to start one', async () => {
+    api.noMacrocycle = true;
+    render(
+      <ThemeProvider>
+        <WorkoutScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('header', { name: 'No workout to log' })).toBeTruthy();
+    expect(screen.getByText('You haven’t started a program yet. Start one on the web, then come back to log it here.')).toBeTruthy();
+    expect(screen.queryByText('Every workout in this macrocycle is logged or skipped.')).toBeNull();
+    fireEvent.press(screen.getByRole('link', { name: 'Start a program on the web' }));
+    expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/`);
+  });
+
   describe('a lift the phone sends to the web, in the card’s words', () => {
     const benchRow = (extra: Partial<LiftingProgramSpecResponse> = {}) => [...SPECS, row('Bench Press', 0, { order: 3, ...extra })];
     it.each([
