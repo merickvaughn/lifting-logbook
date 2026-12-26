@@ -333,6 +333,26 @@ would, and builds again: with the build info at the package root the declaration
 shows the test can fail, and with `packages/types`'s own tsconfig they match the source. A new
 library loaded from `dist` goes into its `LIBRARIES` list.
 
+## Jest cache read EPERM patch (`patches/`)
+
+```bash
+node --test scripts/check-jest-transform-cache-read.test.mjs
+```
+
+On Windows, a Jest worker reading a transform cache file while another worker renames a new copy
+over it can get `EPERM`. Jest 30.2.0 treats only `ENOENT` there as a cache miss, so an `EPERM`
+failed a whole API suite with `jest: failed to read cache file` (#3077).
+[`patches/@jest+transform+30.2.0.patch`](../../patches/@jest+transform+30.2.0.patch), applied by
+the root `postinstall`, backports [jestjs/jest#16535](https://github.com/jestjs/jest/pull/16535),
+which treats both codes as a miss so Jest transforms the file again.
+
+The test transforms a file into a fresh cache, then transforms it again with every cache read
+failing as on Windows. With `EPERM` it expects the file to be transformed again; with `EACCES` it
+expects the old failure, which shows the stubbed read reaches Jest's cache code. It fails if the
+patch stops applying, for example after a Jest upgrade. Once the root `jest` is on a release that
+includes #16535, delete the patch, the root `postinstall` and `patch-package` entry, this test and
+its CI step.
+
 ## Specification traceability (`docs/spec/`, tests)
 
 ```bash

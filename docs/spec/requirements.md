@@ -558,6 +558,18 @@ until the lifter discards it. Every signed-in page names each set waiting to sen
 what is sent and the workout's date), says for a while once the sets that waited are sent, and
 History says how many waiting sets it doesn't list yet ([#2891][i-2891]).
 
+### requirement-274
+
+**Status:** accepted · **Authority:** [#3017][i-3017] (2026-12-25)
+
+An edit or a delete of a saved set kept on the device ([requirement-251](#requirement-251)) still
+reaches that set when its macrocycle was renumbered before the change was sent: it is sent to the
+set at the macrocycle's new number, and isn't shown as not saved. A kept edit or delete whose set is
+no longer there, because its workout moved to another date or the set was deleted elsewhere, shows
+as not saved (an edit) or not done (a delete), naming the change and saying why, what to do and
+what Discard does, until the lifter discards it. Discard then clears it without showing the set as
+logged again.
+
 ### requirement-39
 
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]
@@ -2197,5 +2209,6 @@ rest of that proposal does.
 [i-2953]: https://github.com/merickvaughn/lifting-logbook/issues/2953
 [i-2971]: https://github.com/merickvaughn/lifting-logbook/issues/2971
 [i-3004]: https://github.com/merickvaughn/lifting-logbook/issues/3004
+[i-3017]: https://github.com/merickvaughn/lifting-logbook/issues/3017
 [i-2940]: https://github.com/merickvaughn/lifting-logbook/issues/2940
 [i-2929]: https://github.com/merickvaughn/lifting-logbook/issues/2929

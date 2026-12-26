@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, clickOnceHydrated } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -238,8 +238,10 @@ test('workout logger renders planned sets and accepts a submission', async ({ pa
 test('workout logger adds a modification, toggles it on, and logs it with the set (#1152)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
 
-  await page.getByRole('button', { name: 'Add modification' }).click();
-  await page.getByLabel('Modification name').fill('Paused');
+  // The first click after the load can land before hydration and be lost (#3043).
+  const name = page.getByLabel('Modification name');
+  await clickOnceHydrated(page.getByRole('button', { name: 'Add modification' }), name);
+  await name.fill('Paused');
   await page.getByRole('button', { name: 'Save modification' }).click();
   await expect(page.getByRole('button', { name: 'Paused', pressed: true })).toBeVisible();
 
@@ -256,8 +258,11 @@ test('workout logger logs a load amount beside the set and shows it, such as Ves
   });
   await page.goto('/macrocycle/1/workout/1');
 
-  await page.getByRole('button', { name: 'Vest', pressed: false }).click();
-  await expect(page.getByLabel('Vest amount (lb)')).toHaveValue('20');
+  // The first click after the load can land before hydration and be lost (#3043). Once it lands
+  // the toggle is pressed, so it isn't clicked off again.
+  const amount = page.getByLabel('Vest amount (lb)');
+  await clickOnceHydrated(page.getByRole('button', { name: 'Vest', pressed: false }), amount);
+  await expect(amount).toHaveValue('20');
 
   const logged = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
   await page.getByRole('button', { name: 'Log' }).first().click();
@@ -279,7 +284,12 @@ test("workout logger re-plans the sets from a modification's own max (#1153)", a
   const weight = page.getByLabel('Weight in lbs').first();
   await expect(weight).toBeVisible();
   await expect(weight).not.toHaveValue('200');
-  await page.getByRole('button', { name: 'Wide stance', pressed: false }).click();
+  // The first click after the load can land before hydration and be lost (#3043). Once it lands
+  // the toggle is pressed, so it isn't clicked off again.
+  await clickOnceHydrated(
+    page.getByRole('button', { name: 'Wide stance', pressed: false }),
+    page.getByRole('button', { name: 'Wide stance', pressed: true }),
+  );
 
   await expect(weight).toHaveValue('200');
   await expect(page.getByText("Planned from Wide stance's own max.")).toBeVisible();

@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from './fixtures';
+import { test, expect, clickOnceHydrated, expectHydrated, type BrowserContext, type Page } from './fixtures';
 
 // The "How to" video link beside a lift (#2284, #2292): a plain link that opens in a new tab,
 // loads nothing from YouTube until it is tapped, and leaves the workout as it was.
@@ -101,29 +101,41 @@ test('+ Workout links the video for the lift the field names', async ({ page, co
 });
 
 // #2293: the lifter's own link, set in Manage Lifts, shows in place of the catalog's everywhere.
-test('a link set in Manage Lifts shows in the logger, on the lift’s page and in + Workout', async ({ page, context }) => {
-  const LINK = 'https://www.instagram.com/p/squat-form/';
+// One test per place: as a single test, its five page loads ran past the 30 s budget on a loaded
+// machine with no step stuck (#3072).
+const OWN_LINK = 'https://www.instagram.com/p/squat-form/';
+const ownSquatLink = (page: Page) =>
+  page.getByRole('link', { name: /^How to \(instagram\.com\): .*squat, your video link, opens in a new tab$/i });
+
+test('a link set in Manage Lifts shows in the logger and opens from there', async ({ page, context }) => {
   await context.route(/^https:\/\/www\.instagram\.com\//, (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>own video</title>' }),
   );
 
   await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/Squat');
-  await page.getByLabel('Your how-to video link (optional)').fill(LINK);
+  await page.getByLabel('Your how-to video link (optional)').fill(OWN_LINK);
   await page.getByRole('button', { name: 'Save Changes' }).click();
   await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
 
   await page.goto('/macrocycle/1/workout/1');
-  const own = page.getByRole('link', { name: /^How to \(instagram\.com\): .*squat, your video link, opens in a new tab$/i });
-  await expect(own).toHaveAttribute('href', LINK);
+  const own = ownSquatLink(page);
+  await expect(own).toHaveAttribute('href', OWN_LINK);
   const [video] = await Promise.all([context.waitForEvent('page'), own.click()]);
   await video.waitForLoadState();
-  expect(video.url()).toBe(LINK);
-  await video.close();
+  expect(video.url()).toBe(OWN_LINK);
+});
+
+// Manage Lifts saves the Squat link under `Squat` (manage-lifts-edit.spec.ts), so this stores it there.
+test('the lifter’s own link shows on the lift’s page', async ({ page }) => {
+  const saved = await page.request.patch(`${MOCK_API}/v1/lifts/Squat/metadata`, { data: { demoUrl: OWN_LINK } });
+  expect(saved.ok()).toBe(true);
 
   await page.goto('/macrocycle/1/workout/1/detail/Squat');
-  await expect(own).toHaveAttribute('href', LINK);
+  await expect(ownSquatLink(page)).toHaveAttribute('href', OWN_LINK);
+});
 
-  // This step stores a link under a catalog id and types the lift's name.
+test('+ Workout shows the lifter’s own link for a lift typed by name', async ({ page }) => {
+  // This stores a link under a catalog id and types the lift's name.
   const BENCH_LINK = 'https://www.instagram.com/p/bench-form/';
   const saved = await page.request.patch(`${MOCK_API}/v1/lifts/bench-press/metadata`, { data: { demoUrl: BENCH_LINK } });
   expect(saved.ok()).toBe(true);
@@ -141,11 +153,13 @@ test('a link set in Manage Lifts shows in the logger, on the lift’s page and i
 test('Change sets and clears a lift’s link from the workout, and keeps the sets typed', async ({ page }) => {
   const LINK = 'https://www.instagram.com/p/deadlift-form/';
   await page.goto('/macrocycle/1/workout/1');
-  await page.getByRole('button', { name: 'Go to Deadlift' }).click();
+  const heading = page.getByRole('heading', { level: 2, name: 'Deadlift' });
+  // The first click after the load can land before hydration and be lost, leaving the logger on
+  // Squat (#3042).
+  await clickOnceHydrated(page.getByRole('button', { name: 'Go to Deadlift' }), heading);
   const weight = page.getByRole('region', { name: 'Working sets' }).getByLabel('Weight in lbs').first();
   await weight.fill('275');
 
-  const heading = page.getByRole('heading', { level: 2, name: 'Deadlift' });
   const change = page.getByRole('link', { name: 'Change the how-to link for Deadlift' });
   const input = page.getByLabel('Your how-to video link (optional)');
   const save = page.getByRole('button', { name: 'Save Changes' });
@@ -202,10 +216,14 @@ test('Change clears a link stored under the lift’s other spelling, and keeps t
   const own = page.getByRole('link', { name: /^How to \(instagram\.com\): Deadlift, your video link/ });
   await expect(own).toHaveAttribute('href', link);
 
-  await page.getByRole('link', { name: 'Change the how-to link for Deadlift' }).click();
+  // The first click after the load can land before hydration and be lost (#3042).
   const input = page.getByLabel('Your how-to video link (optional)');
+  await clickOnceHydrated(page.getByRole('link', { name: 'Change the how-to link for Deadlift' }), input);
   await expect(input).toHaveValue(link);
   await expect(page.getByLabel('Progression', { exact: true })).toHaveValue('double');
+  // When the Change link loaded the edit page in full, hydration puts the stored link back into a
+  // field cleared before it, and a Save clicked before it is lost (#3042).
+  await expectHydrated(input);
   await input.fill('');
   await page.getByRole('button', { name: 'Save Changes' }).click();
 

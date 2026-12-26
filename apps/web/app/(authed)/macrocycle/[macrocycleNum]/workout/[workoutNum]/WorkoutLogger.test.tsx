@@ -25,6 +25,7 @@ import { buildDraftKey, buildModificationsDraftKey } from './workoutDraftStorage
 import { promptWeighInKey, readPromptWeighIn, writePromptWeighIn } from './WeighInMoveOffer';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { browserNavigation } from '@/lib/macrocycleUrl';
+import { UNLOGGED_MOVE_DELAY_MS } from './useWorkoutDate';
 import { localToday } from '@/lib/calendarDay';
 
 // jest.mock is hoisted above the imports, so `createLiftRecord`/`recordBodyWeight`
@@ -637,6 +638,9 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
 // planned day and the body-weight prompt asked again for that day.
 // spec: requirement-269
 describe('WorkoutLogger — an unlogged workout keeps a changed date after the lifter leaves (#2971)', () => {
+  // The move is sent UNLOGGED_MOVE_DELAY_MS after the date settles, so a wait for it or for what
+  // follows it needs longer than that, besides the default 1 s, or a busy run outwaits it (#3061).
+  const MOVED = { timeout: UNLOGGED_MOVE_DELAY_MS + 2_000 };
   // What the API holds: the workout's moved date and the weigh-ins, which the page reads on each visit.
   let server: { overrideDate: string | null; weighIns: Map<string, number> };
   const chinUps = makeLift({
@@ -681,7 +685,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
     first.unmount();
 
-    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledWith('5-3-1', 1, 1, '2026-07-06', undefined));
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledWith('5-3-1', 1, 1, '2026-07-06', undefined), MOVED);
     visit();
     expect(screen.getByLabelText('Date')).toHaveValue('2026-07-06');
   });
@@ -690,21 +694,21 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     visit();
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
 
-    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1), MOVED);
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   });
 
   it('keeps a newer date when the refresh after an earlier move brings the earlier one', async () => {
     const page = visit();
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
-    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1), MOVED);
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-05' } });
 
     // The refresh the first move started arrives, at the first date, before the second move is sent.
     page.rerender(<WorkoutLogger {...makeProps({ date: '2026-07-06' })} />);
     expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05');
 
-    await waitFor(() => expect(rescheduleWorkout).toHaveBeenLastCalledWith('5-3-1', 1, 1, '2026-07-05', undefined));
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenLastCalledWith('5-3-1', 1, 1, '2026-07-05', undefined), MOVED);
     page.rerender(<WorkoutLogger {...makeProps({ date: '2026-07-05' })} />);
     expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05');
   });
@@ -731,7 +735,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     visit();
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The new date wasn’t saved');
+    expect(await screen.findByRole('alert', {}, MOVED)).toHaveTextContent('The new date wasn’t saved');
     expect(screen.getByLabelText('Date')).toHaveValue('2026-07-06');
   });
 
@@ -803,7 +807,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       expect([...server.weighIns]).toEqual([['2026-07-09', 181]]);
 
       // Coming back after the move settles: no prompt, as the new day has the weigh-in.
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       page.unmount();
       visit({ hasBodyweightComponent: true, lifts: [chinUps] });
       expect(screen.queryByText(/Enter your weight to\s+calculate added load/)).not.toBeInTheDocument();
@@ -892,7 +896,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
       expect(screen.getByLabelText('Body weight (lbs)')).toHaveFocus();
 
       // Nor after a reload.
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       page.unmount();
       visit({ hasBodyweightComponent: true, lifts: [chinUps] });
       await screen.findByLabelText('Date');
@@ -908,7 +912,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
     it('still offers the move after a reload, on the prompt for the new date', async () => {
       const { user, page } = await weighInThenMove();
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       page.unmount();
 
       visit({ hasBodyweightComponent: true, lifts: [chinUps] });
@@ -926,7 +930,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     it('offers nothing after a reload once the lifter kept it', async () => {
       const { user, page } = await weighInThenMove();
       await user.click(screen.getByRole('button', { name: 'Keep it on 2026-07-08' }));
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       page.unmount();
 
       visit({ hasBodyweightComponent: true, lifts: [chinUps] });
@@ -954,7 +958,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     it('says both days hold a weigh-in once the page reads the new date’s own, and lets the old one go', async () => {
       server.weighIns.set('2026-07-09', 179);
       const { user, page } = await weighInThenMove();
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       // The refresh after the workout's move: the page reads the new date and its weigh-in.
       page.rerender(<WorkoutLogger {...pageProps({ hasBodyweightComponent: true, lifts: [chinUps] })} />);
 
@@ -1000,7 +1004,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
     it('drops a stored weigh-in the server no longer has as saved, and clears it after a move', async () => {
       const { user, page } = await weighInThenMove();
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       page.unmount();
       // Edited in Past weigh-ins meanwhile.
       server.weighIns.set('2026-07-08', 180);
@@ -1021,7 +1025,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
     it('keeps the stored weigh-in, offering nothing, when it can’t be checked on a reload', async () => {
       const { page } = await weighInThenMove();
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       page.unmount();
       jest.mocked(fetchBodyWeights).mockRejectedValueOnce(new Error('offline'));
 
@@ -1058,7 +1062,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
     it('takes a weight entered on the prompt after a reload as the answer, and says both days hold one', async () => {
       const { user, page } = await weighInThenMove();
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       page.unmount();
       visit({ hasBodyweightComponent: true, lifts: [chinUps] });
       await screen.findByRole('button', { name: 'Move it to 2026-07-09' });
@@ -1103,7 +1107,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
 
     it('opens the logger with the new date’s weigh-in when a Move from the prompt finds one', async () => {
       const { user, page } = await weighInThenMove();
-      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'));
+      await waitFor(() => expect(server.overrideDate).toBe('2026-07-09'), MOVED);
       page.unmount();
       visit({ hasBodyweightComponent: true, lifts: [chinUps] });
       // Recorded on another device after the page loaded.

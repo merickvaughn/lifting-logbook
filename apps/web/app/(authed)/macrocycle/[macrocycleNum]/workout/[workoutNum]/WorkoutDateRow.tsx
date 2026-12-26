@@ -17,6 +17,11 @@ export function dayWithYear(isoDate: string): string {
   });
 }
 
+/** The earliest calendar day it is anywhere now, at UTC−12: a date before it is before every lifter's today. */
+export function earliestTodayAnywhere(now: number = Date.now()): string {
+  return new Date(now - 12 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 /**
  * The workout's date input (`useWorkoutDate`), with why the last change failed, if it did. With
  * `offerToday`, a date before today is named, with today one action away (#2940): a lifter doing a
@@ -35,12 +40,15 @@ export default function WorkoutDateRow({
   /** Whether a change still moves the whole workout: nothing is logged yet. */
   offerToday?: boolean;
 }) {
-  // Today is read only once mounted, as the server's day isn't the lifter's (`localToday`), and
-  // read again at each render and click, so a page left open past midnight offers the new day.
+  // The lifter's today is read only once mounted, as the server's day isn't the lifter's
+  // (`localToday`), and read again at each render and click, so a page left open past midnight
+  // offers the new day. Before that, a date already past in every time zone shows the prompt in
+  // the server's HTML, so the sets below don't move down when it appears (#2484, #3039).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const input = useRef<HTMLInputElement>(null);
-  const before = offerToday && mounted && ISO_DATE.test(date) && date < localToday();
+  const before =
+    offerToday && ISO_DATE.test(date) && date < (mounted ? localToday() : earliestTodayAnywhere());
 
   return (
     <>

@@ -7,10 +7,12 @@ import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import {
   announceOutboxOwner,
+  describeSent,
   describeWaiting,
   discardQueued,
   keptOnDevice,
   sendQueued,
+  SetGoneError,
   setOutboxOwner,
   useOutbox,
   waitingSets,
@@ -35,6 +37,7 @@ const writes: OutboxWrites = {
 const reports: OutboxReports = {
   refusal(err) {
     logClientError('resendLiftRecord', err);
+    if (err instanceof SetGoneError) return err.message;
     return writeFailureMessage(err, 'The app couldn’t save this set.');
   },
   // Once a run, and only for the server's answers: a set that can't reach it reports nothing.
@@ -169,7 +172,7 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
           {refused.map((q) => (
             <li key={q.id} className={styles.refusedItem}>
               <span>
-                {`${setName(q)} (${q.request.weight} × ${q.request.reps}) couldn’t be saved: ${q.refused ?? ''}`}
+                {`${setName(q)} (${describeSent(q)}) couldn’t be ${q.deleted ? 'done' : 'saved'}: ${q.refused ?? ''}`}
               </span>
               <button
                 type="button"
