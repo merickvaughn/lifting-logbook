@@ -566,8 +566,9 @@ An edit or a delete of a saved set kept on the device ([requirement-251](#requir
 reaches that set when its macrocycle was renumbered before the change was sent: it is sent to the
 set at the macrocycle's new number, and isn't shown as not saved. A kept edit or delete whose set is
 no longer there, because its workout moved to another date or the set was deleted elsewhere, shows
-as not saved (an edit) or not done (a delete), naming the change and saying why and what Discard
-does, until the lifter discards it. Discard then clears it without showing the set as logged again.
+as not saved (an edit) or not done (a delete), naming the change and saying why, what to do and
+what Discard does, until the lifter discards it. Discard then clears it without showing the set as
+logged again.
 
 ### requirement-39
 
