@@ -7,6 +7,8 @@ A development build is the app's own native binary with
 can run native modules the app adds, such as Health Connect
 ([#2042](https://github.com/merickvaughn/lifting-logbook/issues/2042)). It loads its JavaScript from
 the Metro dev server on the build machine, so the phone needs that machine running while you use it.
+For daily use, a [release build](#release-build-runs-without-the-computer) has the JavaScript bundled
+in and runs with no computer nearby (#3053).
 
 The app's Android package name is `com.merickvaughn.liftinglogbook` (`android.package` in
 [`apps/mobile/app.json`](../../apps/mobile/app.json)). It identifies the app on the phone and in any
@@ -17,7 +19,7 @@ store, and can't change once the app is published.
 | # | Choice | What it means |
 |---|---|---|
 | 1 | Built locally with [`npx expo run:android`](https://docs.expo.dev/more/expo-cli/#compiling) | Gradle runs on your machine. No account, no build minutes, no cost |
-| 2 | Not [EAS Build](https://docs.expo.dev/build/introduction/) | EAS builds in Expo's cloud and can hold the signing keys there. It would need an Expo account and, past the free tier, a paid plan; nothing needs it yet. Revisit for a release build ([#2100](https://github.com/merickvaughn/lifting-logbook/issues/2100)) |
+| 2 | Not [EAS Build](https://docs.expo.dev/build/introduction/) | EAS builds in Expo's cloud and can hold the signing keys there. It would need an Expo account and, past the free tier, a paid plan. The release build is local too (#3053). Revisit EAS for a second user, a store listing, or updates that don't need a USB cable |
 | 3 | `android/` is generated, not committed | `expo run:android` runs [prebuild](https://docs.expo.dev/workflow/prebuild/), which writes `apps/mobile/android/` from `app.json`. The folder is gitignored, so `app.json` stays the one source of native settings |
 | 4 | Development builds signed with the debug key | Prebuild puts Android's standard debug keystore at `apps/mobile/android/app/debug.keystore`. It is public, can only sign debug builds, and stays on the build machine: `*.keystore` and `*.jks` are gitignored in `apps/mobile/.gitignore` |
 | 5 | Release builds signed with the app's own key, kept outside the repo | The config plugin [`apps/mobile/plugins/with-release-signing.js`](../../apps/mobile/plugins/with-release-signing.js) points the release build at a key named by four properties in `~/.gradle/gradle.properties`. See [Release build](#release-build-runs-without-the-computer) (#3053) |
