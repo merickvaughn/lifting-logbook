@@ -512,7 +512,7 @@ export default function TimerSettingsPanel({
         {durationRow('liftChange')}
         <ToggleRow
           label="Wait for me after the lift change"
-          hint="At 0:00 keep counting until you tap, instead of going on to the set"
+          hint="At 0:00 keep counting until you tap, instead of going on to the set. Turning it off while one is waiting goes on at once."
           checked={settings.behavior.liftChangeWaits}
           onChange={(value, what) => {
             const next = clone(settings);
