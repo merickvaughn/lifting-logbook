@@ -92,7 +92,7 @@ describe('ProgramEditor — back-off percentage', () => {
     await user.clear(field);
     await user.type(field, '60');
     expect(field).toHaveAttribute('aria-invalid', 'true');
-    expect(field).toHaveAccessibleDescription('At most 50% with 3 sets');
+    expect(field).toHaveAccessibleDescription(/^At most 50% with 3 sets How much lighter each set is than the one before/);
 
     await user.click(screen.getByRole('button', { name: /^Save$/ }));
     expect(updateCustomProgram).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe('ProgramEditor — back-off percentage', () => {
     const field = screen.getByLabelText(BACK_OFF('Bench Press', 1));
     await user.clear(field);
     await user.type(field, '20');
-    expect(field).toHaveAccessibleDescription('At most 16.6666% with 7 sets');
+    expect(field).toHaveAccessibleDescription(/^At most 16\.6666% with 7 sets How much lighter each set is than the one before/);
 
     await user.clear(field);
     await user.type(field, '16.6666');
@@ -138,7 +138,7 @@ describe('ProgramEditor — back-off percentage', () => {
     const field = screen.getByLabelText(BACK_OFF('Bench Press', 1));
     expect(field).toHaveAttribute('title', expect.stringContaining('heavier'));
     // The tooltip doesn't show on a phone, so the row says it climbs in words too.
-    expect(field).toHaveAccessibleDescription('Sets climb');
+    expect(field).toHaveAccessibleDescription(/^Sets climb: each set heavier How much lighter each set is than the one before/);
   });
 
   // The slot-id counter differs between the server's render and the browser's, so note ids built
@@ -159,12 +159,14 @@ describe('ProgramEditor — back-off percentage', () => {
     render(editor, { container, hydrate: true });
     expect(errSpy).not.toHaveBeenCalled();
     errSpy.mockRestore();
-    expect(screen.getByLabelText(BACK_OFF('Bench Press', 1))).toHaveAccessibleDescription('Sets climb');
+    expect(screen.getByLabelText(BACK_OFF('Bench Press', 1))).toHaveAccessibleDescription(/^Sets climb: each set heavier How much lighter each set is than the one before/);
   });
 
-  it('explains the field in words on the page, as its tooltip does not show on a phone', () => {
+  it('explains the field in words tied to it, as its tooltip does not show on a phone (#2909)', () => {
     renderEdit();
-    expect(screen.getByText(/Back-off %: how much lighter each set is than the one before/)).toBeInTheDocument();
+    expect(screen.getByLabelText(BACK_OFF('Bench Press', 1))).toHaveAccessibleDescription(
+      /^How much lighter each set is than the one before, as a percent of the load/,
+    );
   });
 
   it('announces the field message when a value goes past the bound', async () => {

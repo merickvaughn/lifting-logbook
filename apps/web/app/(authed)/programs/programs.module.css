@@ -394,6 +394,14 @@
 .instanceSpec { overflow-x: auto; }
 .startOn { border: 0; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .startOn legend { font-size: 0.85rem; padding: 0; }
+/* What a lift row's fields mean (#2909), beneath the lift's name and closed until asked for. */
+.fieldGuide { margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--color-text-muted, #6b7280); }
+.fieldGuide summary { cursor: pointer; min-height: 24px; }
+.fieldGuide dl { margin: 0.25rem 0 0; }
+.fieldGuide dl > div { margin: 0 0 0.25rem; }
+.fieldGuide dt { display: inline; font-weight: 600; color: var(--color-text); }
+.fieldGuide dt::after { content: ': '; }
+.fieldGuide dd { display: inline; margin: 0; }
 .groupField { display: block; margin: 0 0 0.5rem; font-size: 0.85rem; }
 /* A group's timing (#2067), below the day's lifts. */
 .groupTimingFields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0 0 0.5rem; font-size: 0.85rem; }
