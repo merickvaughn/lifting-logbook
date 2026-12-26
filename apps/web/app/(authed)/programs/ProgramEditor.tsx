@@ -272,7 +272,8 @@ const FIELD_GUIDE = [
     meaning: (
       <>
         The warm-up sets before the working sets: Light, Medium or Heavy, or your own as percent × reps,
-        such as 40x5, 50x4, 60x3. Numbers up to 1 are fractions with 5, 4, 3… reps, so 0.4,0.5,0.6 is 40×5,
+        such as 40x5, 50x4, 60x3, each a percent of the top working set&apos;s weight (of the training max in
+        a program that says so). Numbers up to 1 are fractions with 5, 4, 3… reps, so 0.4,0.5,0.6 is 40×5,
         50×4, 60×3. Blank is no warm-up.
       </>
     ),
@@ -317,8 +318,9 @@ const FIELD_GUIDE = [
         Rest-pause adds stages after a short rest. None ends it as planned. Stages is how many follow the
         set (needed); Stage reps, each stage&apos;s target (blank is as many as possible); Drop %, how
         many percent lighter each stage is than the one before (needed); Stage rest, the seconds before
-        each stage (blank is {SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS}); Stage rule, whether the first
-        stage alone or every stage must reach its reps for the training max to go up.
+        each stage (blank is {SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS}); Stage rule, what must reach
+        its reps for the training max to go up: First stage is the set itself, before any stage; All
+        stages is the set and every stage after it.
       </>
     ),
   },
