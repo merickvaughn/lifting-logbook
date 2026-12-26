@@ -272,7 +272,7 @@ test('the timer page shows the live dial and the session queue', async ({ page }
   await expect(page.getByText('Ready')).toBeVisible();
   await expect(page.getByText(/\d+ timed sets · \d+:\d{2} estimated/)).toBeVisible();
 
-  const start = page.getByRole('button', { name: 'Start' });
+  const start = page.getByRole('button', { name: 'Start', exact: true });
   await expect(start).toBeEnabled();
   // The first click after a load can come before hydration and be lost (#2718).
   // Pause shows, disabled, before the run starts, so only an enabled Pause says Start landed.
@@ -289,7 +289,7 @@ test('at 320 px the Settings tab keeps the run in view and lift rows readable', 
   await page.goto('/macrocycle/1/workout/1/timer');
   // The first click after a load can come before hydration and be lost (#2718).
   await clickOnceHydrated(
-    page.getByRole('button', { name: 'Start' }),
+    page.getByRole('button', { name: 'Start', exact: true }),
     page.getByRole('button', { name: 'Pause', disabled: false }),
   );
   await page.getByRole('tab', { name: 'Settings' }).click();
@@ -381,7 +381,7 @@ test('the timer says each phase aloud, and the voice settings persist', async ({
   const said = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
 
   await page.goto('/macrocycle/1/workout/1/timer');
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   // This workout opens on an activation drill: "Squat, Hip Airplane".
   await expect.poll(said).toEqual([expect.stringMatching(/^Squat, /)]);
   await page.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
@@ -490,7 +490,7 @@ test('an activation the program names appears in the plan and the queue', async 
   // `phase.set.setLabel` for it), so this can actually fail.
   // The first click after a load can come before hydration and be lost (#2718).
   await clickOnceHydrated(
-    page.getByRole('button', { name: 'Start' }),
+    page.getByRole('button', { name: 'Start', exact: true }),
     page.getByRole('button', { name: 'Pause', disabled: false }),
   );
   const dial = page.getByRole('timer').locator('xpath=ancestor::div[1]');
@@ -502,7 +502,7 @@ test('a lift change gives a minute to set up after the activation, before the fi
   // spec: rule-326
   await page.goto('/macrocycle/1/workout/1/timer');
   await clickOnceHydrated(
-    page.getByRole('button', { name: 'Start' }),
+    page.getByRole('button', { name: 'Start', exact: true }),
     page.getByRole('button', { name: 'Pause', disabled: false }),
   );
   const dial = page.getByRole('timer').locator('xpath=ancestor::div[1]');
