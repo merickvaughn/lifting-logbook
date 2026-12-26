@@ -254,6 +254,7 @@ export default async function MacrocycleDashboardPage({
         unit={unit}
         mesocycleWeeks={mesocycleWeeks}
         unlistedLogged={unlistedLogged}
+        today={today}
         finishedWorkoutNum={finished}
         volumeNotes={{
           muscleSettingsFailed: volumeInputs.overridesFailed,

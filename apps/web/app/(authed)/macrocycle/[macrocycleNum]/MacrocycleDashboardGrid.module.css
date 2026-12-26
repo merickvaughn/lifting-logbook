@@ -164,6 +164,40 @@
   margin-bottom: var(--space-3);
 }
 
+/* The next workout, under the page heading (#3057): a workout card without its sets. */
+.upNext {
+  margin-bottom: var(--space-4);
+}
+
+.upNext .cardHeader {
+  margin-bottom: var(--space-1);
+}
+
+.upNextHeading {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.upNextDay {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.upNextDay strong {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.upNextLifts {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+.upNextActions {
+  margin: var(--space-3) 0 0;
+}
+
 .cardLink,
 .cardStart {
   display: inline-block;

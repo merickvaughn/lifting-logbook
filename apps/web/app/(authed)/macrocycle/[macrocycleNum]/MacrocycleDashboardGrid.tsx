@@ -57,6 +57,15 @@ function findCurrentWeek(weeks: WeekRow[]): number | undefined {
   return weeks.find((row) => row.workouts.some((w) => w.status === 'upcoming'))?.week;
 }
 
+/**
+ * The workout the Up next card offers (#3057): the first upcoming one, or with none upcoming the
+ * first missed one, which can still be logged (the rule that picks the open week, #2926).
+ */
+export function findUpNext(weeks: WeekRow[]): WorkoutCell | undefined {
+  const cells = weeks.flatMap((row) => row.workouts);
+  return cells.find((w) => w.status === 'upcoming') ?? cells.find((w) => w.status === 'missed');
+}
+
 const STATUS_LABELS: Record<WorkoutCell['status'], string> = {
   completed: 'Completed',
   upcoming: 'Upcoming',
@@ -124,12 +133,54 @@ function WorkoutCard({
   );
 }
 
+/**
+ * The next workout to log, at the top of the page so its Start Logging is on the first screen at any
+ * size and in any week (#3057). Lift names only, no sets, to keep it short; its week lists the sets.
+ */
+function UpNextCard({ cell, macrocycleNum, today }: { cell: WorkoutCell; macrocycleNum: number; today?: string }) {
+  const workoutPath = `/macrocycle/${macrocycleNum}/workout/${cell.workoutNum}`;
+  // "up next" keeps these names apart from the same workout's links in its week (#3057).
+  const which = `up next, ${cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ${cell.date}` : cell.date}`;
+  return (
+    <section
+      className={`${styles.workoutCard} ${styles[`card_${cell.status}`]} ${styles.upNext}`}
+      aria-labelledby="up-next-heading"
+    >
+      <div className={styles.cardHeader}>
+        <h2 id="up-next-heading" className={styles.upNextHeading}>
+          Up next
+        </h2>
+        <StatusBadge status={cell.status} />
+      </div>
+      <p className={styles.upNextDay}>
+        {cell.dayNumber !== undefined && <strong>Day {cell.dayNumber} · </strong>}
+        {/* Says so when it's today's, which the date alone left to the lifter (#3057 usability test). */}
+        {cell.date === today && <strong>Today · </strong>}
+        <time dateTime={cell.date}>{cell.date}</time>
+      </p>
+      {/* Each lift once: a supplemental day runs its main lift again (5/3/1 Boring But Big). */}
+      {cell.lifts.length > 0 && (
+        <p className={styles.upNextLifts}>{[...new Set(cell.lifts.map((l) => l.name))].join(' · ')}</p>
+      )}
+      <div className={`${styles.cardActions} ${styles.upNextActions}`}>
+        <Link href={`${workoutPath}/detail`} aria-label={`Details, ${which}`} className={`${styles.cardLink} focus-ring`}>
+          Details
+        </Link>
+        <Link href={workoutPath} aria-label={`Start Logging, ${which}`} className={`${styles.cardStart} focus-ring`}>
+          Start Logging
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 export default function MacrocycleDashboardGrid({
   macrocycleNum,
   weeks,
   unit,
   mesocycleWeeks = 1,
   unlistedLogged = [],
+  today,
   finishedWorkoutNum = null,
   volumeNotes = {},
 }: {
@@ -142,6 +193,8 @@ export default function MacrocycleDashboardGrid({
   unlistedLogged?: { workoutNum: number; sets: number }[];
   /** The workout Finish workout just finished, to say so on arrival (#2198). */
   finishedWorkoutNum?: number | null;
+  /** The lifter's today (YYYY-MM-DD), so the Up next card can say a workout is today's (#3057). */
+  today?: string;
   /** Which of the lifter's muscle settings and custom lifts failed to load for the counts. */
   volumeNotes?: { muscleSettingsFailed?: boolean; customLiftsFailed?: boolean };
 }) {
@@ -163,6 +216,7 @@ export default function MacrocycleDashboardGrid({
 
   const progress = computeMacrocycleProgress(weeks);
   const blocks = groupWeeksIntoBlocks(weeks, mesocycleWeeks);
+  const upNext = findUpNext(weeks);
 
   // A week sits under its mesocycle's h2, or straight under the page's h1 (#1963).
   const WeekHeading = blocks ? 'h3' : 'h2';
@@ -230,6 +284,7 @@ export default function MacrocycleDashboardGrid({
         <GlossaryLink id="macrocycle" />
       </div>
       <FinishedNotice message={finishedWorkoutNum === null ? null : `Workout ${finishedWorkoutNum} finished.`} />
+      {upNext && <UpNextCard cell={upNext} macrocycleNum={macrocycleNum} today={today} />}
       {progress.totalWorkouts > 0 && (
         <div className={styles.progressSection}>
           <div className={styles.progressHeader}>

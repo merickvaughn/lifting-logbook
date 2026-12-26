@@ -386,6 +386,16 @@ detail page first. A completed or skipped workout offers no way to start it ther
 On the dashboard, a workout's links to start it and to open its details come before its planned
 sets, so the lifter reaches them without scrolling past the sets, at desktop and phone size.
 
+### requirement-276
+
+**Status:** accepted · **Authority:** owner decision, [#3057][i-3057] (2026-12-25)
+
+At the top of the dashboard, under its heading, an Up next card names the next workout to log, with
+its day, date and lifts and links to start it and to open its details, so the lifter starts it from
+the first screen at desktop and phone size. The next workout is the first upcoming one or, with none
+upcoming, the first missed one. With neither, the card is not shown. When the workout falls on the
+lifter's today, the card says "Today" before its date, and it names a lift on two slots once.
+
 ## Workout schedule
 
 ### requirement-28
@@ -2197,6 +2207,7 @@ rest of that proposal does.
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
 [i-2975]: https://github.com/merickvaughn/lifting-logbook/issues/2975
 [i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
+[i-3057]: https://github.com/merickvaughn/lifting-logbook/issues/3057
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255

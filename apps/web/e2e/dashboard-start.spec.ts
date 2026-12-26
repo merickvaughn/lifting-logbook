@@ -33,7 +33,8 @@ for (const { width, height } of [
   test(`a card’s Start Logging and Details show without scrolling at ${width}px (#2934)`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/macrocycle/1');
-    const start = page.getByRole('link', { name: /^Start Logging, / }).first();
+    // A card in the week grid, not the Up next card at the top (#3057).
+    const start = page.getByRole('link', { name: /^Start Logging, (?!up next)/ }).first();
     await expect(start).toBeVisible();
     const card = page.locator('article').filter({ has: start });
     await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
@@ -44,5 +45,40 @@ for (const { width, height } of [
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(height);
     await expect(start).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole('link', { name: /^Details, / })).toBeInViewport({ ratio: 1 });
+  });
+}
+
+// #3057: the next workout's own card can sit screens down, under the week's finished workouts, so
+// an Up next card at the top carries its Start Logging. Workouts 1 and 2 are logged, so workout 3
+// is next and its card in the week comes after two full days of sets.
+// spec: requirement-276
+for (const { width, height } of [
+  { width: 1280, height: 800 },
+  { width: 375, height: 812 },
+]) {
+  test(`the next workout’s Start Logging is on the first screen at ${width}px (#3057)`, async ({ page, request }) => {
+    // withGroups makes the mock keep the sets logged below, so the dashboard counts them as logged.
+    await request.get(`${MOCK_API}/__reset?withGroups=true`);
+    for (const [workoutNum, date] of [
+      [1, '2025-01-06'],
+      [2, '2025-01-08'],
+    ] as const) {
+      const res = await request.post(`${MOCK_API}/v1/programs/5-3-1/lift-records`, {
+        data: { program: '5-3-1', macrocycleNum: 1, workoutNum, date, lift: 'Squat', setNum: 1, weight: 200, reps: 5 },
+      });
+      expect(res.status()).toBe(201);
+    }
+    await page.setViewportSize({ width, height });
+    await page.goto('/macrocycle/1');
+
+    const upNext = page.getByRole('region', { name: 'Up next' });
+    const start = upNext.getByRole('link', { name: /^Start Logging, up next, / });
+    await expect(start).toHaveAttribute('href', '/macrocycle/1/workout/3');
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(upNext.getByRole('link', { name: /^Details, up next, / })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    await start.click();
+    await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/3$/);
   });
 }

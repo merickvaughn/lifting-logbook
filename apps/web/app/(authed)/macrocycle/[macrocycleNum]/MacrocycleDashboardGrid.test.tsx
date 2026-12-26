@@ -228,11 +228,12 @@ describe('the day of the program on each workout card (#1848)', () => {
     ];
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
 
+    // The week's cards are articles; the Up next card (#3057) links workout 4's details too.
     const card = (n: number) =>
       screen
         .getAllByRole('link')
-        .find((l) => l.getAttribute('href') === `/macrocycle/1/workout/${n}/detail`)
-        ?.closest('article');
+        .map((l) => l.closest('article'))
+        .find((a) => a?.querySelector(`a[href="/macrocycle/1/workout/${n}/detail"]`));
     expect(card(4)).toHaveTextContent(/^Day 1 · 2099-01-08/);
     expect(card(5)).toHaveTextContent(/^2099-01-10/);
     expect(card(5)).not.toHaveTextContent(/Day \d/);
@@ -257,7 +258,8 @@ describe('starting a workout from its card (#2871)', () => {
   it('offers Start Logging on every upcoming or missed card, and none on a completed or skipped one', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
 
-    const starts = screen.getAllByRole('link', { name: /^Start Logging/ });
+    // The week grid's cards; the Up next card's link (#3057) is tested on its own below.
+    const starts = screen.getAllByRole('link', { name: /^Start Logging, (?!up next)/ });
     expect(starts.map((l) => [l.getAttribute('href'), l.getAttribute('aria-label')])).toEqual([
       ['/macrocycle/1/workout/2', 'Start Logging, Day 2 · 2026-01-07'],
       ['/macrocycle/1/workout/4', 'Start Logging, 2099-01-11'],
@@ -321,5 +323,102 @@ describe('starting a workout from its card (#2871)', () => {
     for (const control of [...screen.getAllByRole('link'), ...screen.getAllByRole('button')]) {
       expect(control.parentElement?.closest('a, button')).toBeNull();
     }
+  });
+});
+
+// spec: requirement-276
+describe('the Up next card (#3057)', () => {
+  const cell = (workoutNum: number, status: WorkoutCell['status'], lifts: string[] = []): WorkoutCell => ({
+    workoutNum,
+    dayNumber: ((workoutNum - 1) % 3) + 1,
+    date: `2026-01-0${workoutNum}`,
+    status,
+    lifts: lifts.map((name) => ({ name, sets: [] })),
+  });
+  const twoWeeks = (...statuses: WorkoutCell['status'][]): WeekRow[] => [
+    { week: 1, workouts: statuses.slice(0, 3).map((s, i) => cell(i + 1, s, ['Squat', 'Bench Press'])) },
+    { week: 2, workouts: statuses.slice(3).map((s, i) => cell(i + 4, s, ['Deadlift', 'Overhead Press'])) },
+  ];
+  const upNext = () => screen.getByRole('region', { name: 'Up next' });
+
+  it('names the first upcoming workout and its lifts, and links its logger and details', () => {
+    render(
+      <MacrocycleDashboardGrid
+        macrocycleNum={2}
+        weeks={twoWeeks('completed', 'completed', 'completed', 'upcoming', 'upcoming')}
+        unit="lbs"
+      />,
+    );
+    const card = upNext();
+    expect(within(card).getByText('Day 1 ·')).toBeInTheDocument();
+    expect(within(card).getByText('2026-01-04')).toBeInTheDocument();
+    expect(within(card).getByText('Deadlift · Overhead Press')).toBeInTheDocument();
+    expect(within(card).getByText('Upcoming')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Start Logging, up next, Day 1 · 2026-01-04' })).toHaveAttribute(
+      'href',
+      '/macrocycle/2/workout/4',
+    );
+    expect(within(card).getByRole('link', { name: 'Details, up next, Day 1 · 2026-01-04' })).toHaveAttribute(
+      'href',
+      '/macrocycle/2/workout/4/detail',
+    );
+  });
+
+  it('names a lift the day repeats once, in the order the day first lists it', () => {
+    const day = cell(1, 'upcoming', ['Squat', 'Bench Press', 'Squat']);
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={[{ week: 1, workouts: [day] }]} unit="lbs" />);
+    expect(within(upNext()).getByText('Squat · Bench Press')).toBeInTheDocument();
+  });
+
+  it('says Today when the workout is today’s, and not otherwise', () => {
+    const { unmount } = render(
+      <MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'upcoming')} unit="lbs" today="2026-01-02" />,
+    );
+    expect(within(upNext()).getByText('Today ·')).toBeInTheDocument();
+    unmount();
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'upcoming')} unit="lbs" today="2026-01-01" />);
+    expect(within(upNext()).queryByText('Today ·')).not.toBeInTheDocument();
+  });
+
+  it('sits above the progress bar and the week grid', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'upcoming')} unit="lbs" />);
+    const card = upNext();
+    const follows = (el: Element) => card.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(follows(screen.getByRole('progressbar'))).toBeTruthy();
+    expect(follows(screen.getByRole('button', { name: /^Week 1/ }))).toBeTruthy();
+  });
+
+  it('offers an upcoming workout ahead of an earlier missed one', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('missed', 'upcoming')} unit="lbs" />);
+    expect(within(upNext()).getByRole('link', { name: /^Start Logging, up next/ })).toHaveAttribute(
+      'href',
+      '/macrocycle/1/workout/2',
+    );
+  });
+
+  it('with none upcoming, offers the first missed workout and marks it Missed', () => {
+    render(
+      <MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'skipped', 'missed', 'missed')} unit="lbs" />,
+    );
+    const card = upNext();
+    expect(within(card).getByText('Missed')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: /^Start Logging, up next/ })).toHaveAttribute(
+      'href',
+      '/macrocycle/1/workout/3',
+    );
+  });
+
+  it('is not shown when every workout is done or skipped', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'skipped', 'completed')} unit="lbs" />);
+    expect(screen.queryByRole('region', { name: 'Up next' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Start Logging/ })).not.toBeInTheDocument();
+  });
+
+  it('gives its links names apart from the same workout’s links in its week', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={twoWeeks('completed', 'upcoming')} unit="lbs" />);
+    expect(screen.getByRole('link', { name: 'Start Logging, up next, Day 2 · 2026-01-02' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Start Logging, Day 2 · 2026-01-02' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Details, up next, Day 2 · 2026-01-02' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Details, Day 2 · 2026-01-02' })).toBeInTheDocument();
   });
 });
