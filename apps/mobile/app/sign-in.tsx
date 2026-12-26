@@ -3,10 +3,11 @@ import { AuthView } from '@clerk/expo/native-components';
 import { Redirect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { resolveConfig } from '../config';
+import { openInBrowser } from '../open-in-browser';
 import { useTheme, type Theme } from '../theme';
 
 // The web app has no sign-up page of its own: its sign-in page offers Clerk's sign-up.
@@ -15,7 +16,8 @@ const signUpUrl = `${resolveConfig().webUrl}/sign-in`;
 /**
  * Sign-in with a link sent by email (#3104): the lifter types their email in Clerk's native
  * sign-in view and taps the link Clerk emails. Clerk's JavaScript custom flows can't take an email
- * link on native, so the view is Clerk's own (`AuthView`, from `@clerk/expo-native-components`),
+ * link on native, so the view is Clerk's own (`AuthView`, imported from `@clerk/expo/native-components`
+ * and backed by the `@clerk/expo-native-components` native module),
  * coloured from the app's tokens through `clerk-theme.json`. No password is typed or kept on the
  * device. Sign-up stays on the web app, so the view only signs in.
  *
@@ -38,11 +40,7 @@ export default function SignInScreen() {
         <Text style={styles.hint}>We email you a sign-in link. Open it on this phone to come back signed in.</Text>
         <Pressable
           accessibilityRole="link"
-          onPress={() =>
-            Linking.openURL(signUpUrl).catch(() =>
-              Alert.alert('Couldn’t open your browser', `You can go to this page yourself: ${signUpUrl}`),
-            )
-          }
+          onPress={() => openInBrowser(signUpUrl)}
           style={styles.linkTarget}
         >
           <Text style={styles.link}>New to Lifting Logbook? Create your account on the web</Text>

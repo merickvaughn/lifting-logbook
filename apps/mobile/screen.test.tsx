@@ -36,15 +36,13 @@ describe('Screen', () => {
 
   // The sign-in screen isn't framed: Clerk's native view (#3104) fills it and lays out its own
   // form above the keyboard, and it can't sit in a ScrollView.
-  it.each([
-    ['home', HomeScreen, 'home-screen'],
-  ])('frames the %s screen', (name, Component, testID) => {
-    clerk.isSignedIn = name === 'home';
+  it('frames the home screen', () => {
+    clerk.isSignedIn = true;
     render(
       <ThemeProvider>
-        <Component />
+        <HomeScreen />
       </ThemeProvider>,
     );
-    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.testID).toBe(testID);
+    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.testID).toBe('home-screen');
   });
 });

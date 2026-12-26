@@ -16,7 +16,8 @@
       [
         "@clerk/expo",
         {
-          "theme": "./clerk-theme.json"
+          "theme": "./clerk-theme.json",
+          "appleSignIn": false
         }
       ],
       "./plugins/with-release-signing",

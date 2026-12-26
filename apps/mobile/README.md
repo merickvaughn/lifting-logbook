@@ -49,6 +49,8 @@ PowerShell keeps that variable for the rest of the terminal session, so run
 `Remove-Item Env:EXPO_PUBLIC_APP_ENV` before going back to staging there. The same variable works with `npx expo run:android`. Expo inlines `EXPO_PUBLIC_*` variables into the
 bundle ([Expo environment variables](https://docs.expo.dev/guides/environment-variables/)), so the
 installed development build needs no rebuild to switch: restart Metro with the other value. A
+development build made before #3104 has no Clerk sign-in view and needs rebuilding, and so does any
+change to `clerk-theme.json` or the Clerk packages, which go into the native build. A
 production build signs in to the real accounts and reads and writes real data. Production's Clerk
 instance is a production instance with the Native API on; it sends a real email link, and a
 `+clerk_test` address doesn't work there.

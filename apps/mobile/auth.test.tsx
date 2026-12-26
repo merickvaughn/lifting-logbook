@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
@@ -6,7 +6,7 @@ import HomeScreen from './app/(authed)/index';
 import PhysiqueScreen from './app/(authed)/physique';
 import RootLayout from './app/_layout';
 import SignInScreen from './app/sign-in';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 
 import { makeGetAuthHeaders } from './auth';
 import { ENVIRONMENTS } from './config';
@@ -151,24 +151,6 @@ describe('the sign-in screen', () => {
       expect(open).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in`);
     } finally {
       open.mockRestore();
-    }
-  });
-
-  it('gives the address when the browser will not open', async () => {
-    const open = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no browser'));
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    try {
-      renderSignIn();
-      fireEvent.press(screen.getByRole('link', { name: /Create your account on the web/ }));
-      await waitFor(() =>
-        expect(alert).toHaveBeenCalledWith(
-          'Couldn’t open your browser',
-          expect.stringContaining(`${ENVIRONMENTS.staging.webUrl}/sign-in`),
-        ),
-      );
-    } finally {
-      open.mockRestore();
-      alert.mockRestore();
     }
   });
 });

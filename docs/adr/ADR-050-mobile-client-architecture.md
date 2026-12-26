@@ -104,6 +104,14 @@ plugin copies into the build. A test regenerates it from the design tokens and f
 so decision 5's single token source still holds. Both Clerk instances list `email_link` as a sign-in
 strategy, so the web sign-in also sends a link first. The owner approved that for production, and
 renamed the production Clerk application to "Lifting Logbook", which the view shows as its heading.
+Production keeps Clerk's default "Require the same device and browser" setting for email links (read
+in the dashboard on 2026-12-26), so a sign-in someone else starts with the lifter's address can't
+finish on their device when the lifter taps the link. The plugin runs with `appleSignIn: false`, since
+the app has no Apple sign-in and the entitlement would only make iOS signing fail. The view's
+JavaScript wrapper (`@clerk/expo`) and its native module (`@clerk/expo-native-components`, pinned
+exactly) are upgraded together, and the link sign-in is checked on the emulator after each upgrade:
+the unit tests replace the view with a mock, so only that run exercises it. A change to either
+package, or to `clerk-theme.json`, needs a new build, since the module and theme are native.
 **Rejected:** an App Link on `liftinglogbook.com` that fills the code, which needs Clerk's paid
 email templates; native Google sign-in, left for #3105; and clipboard autofill of the code, which
 still takes three or four taps. Clerk's view brings its own layout, wording and "Secured by Clerk"
