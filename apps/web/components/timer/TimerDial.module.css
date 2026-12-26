@@ -42,6 +42,10 @@
   stroke: var(--color-activation);
 }
 
+.setup {
+  stroke: var(--color-setup);
+}
+
 .overrun {
   stroke: var(--color-error-text);
 }

@@ -88,11 +88,12 @@ const navy = {
   colorAccentHover: '#1f618d',
   colorAccentGlow: 'rgba(36, 113, 163, 0.3)',
   colorAccentSoft: '#eef7fd',
-  // Rest-timer phase colors (#958, #960): set (accent), rest, prep, activation and
+  // Rest-timer phase colors (#958, #960, #3064): set (accent), rest, prep, activation, setup and
   // overrun (error) must stay distinct within a theme.
   colorRest: '#27ae60',
   colorPrep: '#e0a800',
   colorActivation: '#8e44ad',
+  colorSetup: '#c2185b',
   // Macrocycle statuses at the import's Assign step (#1256).
   colorStatusCompleted: '#1e8449',
   colorStatusInProgress: '#2471a3',
@@ -171,6 +172,7 @@ const iron: ThemeTokens = {
   colorPrep: '#d97706',
   // Violet: the one hue family the other dial phases leave free here (#960).
   colorActivation: '#7c3aed',
+  colorSetup: '#db2777',
   colorStatusCompleted: '#15803d',
   colorStatusInProgress: '#0369a1',
   colorStatusOverran: '#b45309',
@@ -245,6 +247,7 @@ const navyDark: ThemeTokens = {
   colorRest: '#4cc47a',
   colorPrep: '#e8b931',
   colorActivation: '#bd85d6',
+  colorSetup: '#f06292',
   colorStatusCompleted: '#4cc47a',
   colorStatusInProgress: '#5aaee6',
   colorStatusOverran: '#e0a030',
@@ -318,6 +321,7 @@ const ironDark: ThemeTokens = {
   colorRest: '#38bdf8',
   colorPrep: '#fbbf24',
   colorActivation: '#a78bfa',
+  colorSetup: '#f472b6',
   colorStatusCompleted: '#4ade80',
   colorStatusInProgress: '#38bdf8',
   colorStatusOverran: '#f59e0b',

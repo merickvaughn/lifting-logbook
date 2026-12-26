@@ -15,9 +15,11 @@ import type { TimerPhase, TimerPhaseKey, TimerPhaseKind } from './types';
 /** Order of a set's phases as the queue emits them. */
 const KIND_RANK: Record<TimerPhaseKind, number> = {
   activation: 0,
-  prep: 1,
-  set: 2,
-  rest: 3,
+  // A lift's setup time (#3064) follows its activation and leads into its first set's prep.
+  setup: 1,
+  prep: 2,
+  set: 3,
+  rest: 4,
 };
 
 export function phaseKey(phase: TimerPhase): TimerPhaseKey {

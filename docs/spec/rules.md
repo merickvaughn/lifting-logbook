@@ -2239,8 +2239,8 @@ Code: `packages/core/src/timer/settings.ts` (`defaultTimerSettings`)
 **Status:** proposed · **Authority:** none written; found in code
 
 The shipped timer presets' durations, in seconds (warm-up set, work set, warm-up rest, work rest,
-prep, activation): Standard 30, 60, 90, 240, 10, 60; Heavy day 30, 60, 90, 300, 15, 60; Light day
-30, 45, 60, 150, 10, 45.
+prep, activation, lift change): Standard 30, 60, 90, 240, 10, 60, 60; Heavy day 30, 60, 90, 300, 15,
+60, 60; Light day 30, 45, 60, 150, 10, 45, 60.
 
 Code: `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`)
 
@@ -2273,8 +2273,8 @@ Code: `packages/core/src/timer/settings.ts` (`toDuration`, `MAX_TIMER_DURATION_S
 
 **Status:** proposed · **Authority:** none written; found in code
 
-The timer queue gives each set a prep phase, the set phase and a rest phase. A prep or activation of
-0 seconds is left out, and rest phases at the end of the queue are dropped, so a run ends on a set.
+The timer queue gives each set a prep phase, the set phase and a rest phase. A prep, activation or
+lift-change setup of 0 seconds is left out, and rest phases at the end of the queue are dropped, so a run ends on a set.
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`)
 
@@ -2293,7 +2293,8 @@ Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`, `roundRests`)
 **Status:** accepted · **Authority:** [Timed groups][p-timed-groups]
 
 An interval group's rest between rounds is `max(0, interval − total duration of the round's
-phases)`, activation phases excluded, and the next round starts by itself when it runs out.
+phases)`, activation and lift-change setup phases excluded, and the next round starts by itself
+when it runs out.
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`)
 
@@ -2832,6 +2833,20 @@ added", since it takes the load added to the body weight.
 
 Code: `packages/view-models/src/workoutPlan.ts` (`formatPlannedWeight`, `BODY_WEIGHT_ONLY`); `packages/view-models/src/workoutLogger/sets.ts` (`formatWorkingWeight`); `apps/web/app/(authed)/macrocycle/[macrocycleNum]/MacrocycleDashboardGrid.tsx`; `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkingSetRow.tsx`
 
+### rule-326
+
+**Status:** accepted · **Authority:** owner decisions on [#3064][i-3064] (2026-12-25)
+
+A timed workout gives each lift a lift-change setup phase before its first timed set, after the
+lift's activation phase when it has one and before that set's prep: 60 seconds in every shipped
+preset, set per preset and per lift like the other durations, and left out at 0. A lift whose first
+set falls mid-round in a superset or circuit gets none. At 0:00 it moves on by itself, unless the
+lifter turns on "Wait for me after the lift change", when it counts up until they go on. A set's ▶
+starts at the set's prep, not at the setup.
+
+Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`); `packages/core/src/timer/machine.ts`
+(`reduceTimerRun`); `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`, `DEFAULT_BEHAVIOR`)
+
 ### rule-279
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
@@ -3249,6 +3264,7 @@ Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEn
 [i-2807]: https://github.com/merickvaughn/lifting-logbook/issues/2807
 [i-2851]: https://github.com/merickvaughn/lifting-logbook/issues/2851
 [i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
+[i-3064]: https://github.com/merickvaughn/lifting-logbook/issues/3064
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md

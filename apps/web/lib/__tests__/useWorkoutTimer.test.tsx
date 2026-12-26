@@ -58,6 +58,7 @@ jest.mock('../client-api', () => ({
 jest.mock('../log-client-error', () => ({ logClientError: jest.fn() }));
 
 import { fetchTimerSettings, putTimerSettings } from '../client-api';
+import { seedSettingsWithoutSetup, settingsWithoutSetup } from './support/seedSettingsWithoutSetup';
 
 /** Drives `document.visibilityState` and fires the matching event. */
 function setVisibility(state: 'visible' | 'hidden') {
@@ -123,6 +124,8 @@ function withPreset(
 beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
+  // Setup time off: these tests pin the queue's shape for other behaviour (#3064).
+  seedSettingsWithoutSetup();
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-08-28T10:00:00Z'));
 });
@@ -445,6 +448,9 @@ describe('Auto next set for this workout only (#2886)', () => {
 
   it('moves on when a rest runs out, without changing the saved settings', async () => {
     const { result } = await render();
+    // The seeded settings are uploaded once on mount, as any saved in this browser are; only a
+    // save after that would be the Auto next set switch changing them.
+    jest.mocked(putTimerSettings).mockClear();
     act(() => result.current.setAutoNextSet(true));
     expect(result.current.autoNextSet).toBe(true);
 
@@ -1103,7 +1109,7 @@ describe('persistence', () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
-        settings: null,
+        settings: settingsWithoutSetup(),
         run: makeRun({
           idx: 3,
           // Queue under default settings: WU1 prep/set/rest, then Set 1's prep

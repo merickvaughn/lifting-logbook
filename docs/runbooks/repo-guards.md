@@ -101,7 +101,7 @@ rule starts reading files from somewhere new, add them to `lint.inputs` by hand.
 
 ## Rest-timer dial phase colors (`TimerDial.module.css` ↔ `globals.css`)
 
-The countdown ring paints exactly one of **five** states — set, rest, prep, activation, overrun — so
+The countdown ring paints exactly one of **six** states — set, rest, prep, activation, setup, overrun — so
 if any two resolve to the same value inside a theme, the ring silently stops carrying information
 for that pair. Nothing else catches it: both are valid tokens, the page renders, and every test
 passes. The timer originally used `--color-success` for rest, correct under `navy` but identical to
@@ -127,7 +127,7 @@ entry is a **type error**, not a phase that silently paints accent-colored
 ([#977](https://github.com/merickvaughn/lifting-logbook/issues/977)). What the type cannot catch is two
 kinds mapped to the *same* class;
 [`apps/web/components/timer/TimerDial.test.tsx`](../../apps/web/components/timer/TimerDial.test.tsx) covers
-that half by asserting every phase kind resolves to a *distinct* class. Adding a sixth phase means
+that half by asserting every phase kind resolves to a *distinct* class. Adding a seventh phase means
 touching the class map and the copy records (compile-enforced), the per-phase sound records
 (`DEFAULT_SOUNDS` in `packages/core/src/timer/settings.ts`, and `PHASE_SOUND_COPY` and `clone` in
 the timer's `TimerSettingsPanel.tsx`; compile-enforced, [#1584](https://github.com/merickvaughn/lifting-logbook/issues/1584)), `KIND_RANK` in

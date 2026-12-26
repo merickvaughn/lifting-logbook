@@ -2,7 +2,6 @@ import {
   buildTimerQueue,
   normalizeTimerSettings,
   comparePhaseKeys,
-  defaultTimerSettings,
   doneThroughIndex,
   flattenSets,
   groupPlaceLabel,
@@ -13,6 +12,7 @@ import {
   reanchorIndex,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerSettings } from '@src/core';
+import { settingsWithoutSetup as defaultTimerSettings } from '../../support/timerFixtures';
 
 /**
  * A group's lifts timed round by round (#1744): each member's set *k* right after the one before it

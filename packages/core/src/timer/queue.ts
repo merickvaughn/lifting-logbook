@@ -190,6 +190,9 @@ function setLabelFor(set: TimerSetPlan): string {
  * from inside the *flattened* loop is what makes it inherit the flattening rules
  * for free: a lift whose sets are all warm-ups gets no activation once
  * `skipWarmups` is on, because it contributes no timed set to open.
+ *
+ * Every lift's first timed set is then led by a `setup` phase (#3064), the time to load the bar,
+ * after the activation and before the prep, except where the set falls mid-round in a group.
  */
 export function buildTimerQueue(
   lifts: readonly TimerLiftPlan[],
@@ -250,6 +253,20 @@ export function buildTimerQueue(
             // movement, and borrowing the first set's label would announce
             // "Warm-up 1 · 135 lbs × 5" while the lifter is doing hip airplanes.
             set: { type: 'activation', setLabel: activation, spec: '' },
+          });
+        }
+        // The time to load the bar and set up for the lift (#3064), after its activation. A member of
+        // a superset or circuit round that follows another member mid-round goes on without it.
+        const before = sets[setIndex - 1];
+        const midRound = inRound && before !== undefined && before.lead === lead && before.round === round;
+        const setup = resolve('setup');
+        if (setup > 0 && !midRound) {
+          queue.push({
+            ...common,
+            kind: 'setup',
+            label: 'Lift change',
+            dur: setup,
+            ...(settings.behavior.setupWaits && { waitsForTap: true as const }),
           });
         }
       }
@@ -324,14 +341,14 @@ export function buildTimerQueue(
       }
       // An interval group's round (#2066) starts every `groupInterval` seconds: the round rests for
       // what its sets leave of the interval, and hands over to the next round when that runs out.
-      // A lift's activation isn't part of the round, so it doesn't shorten the rest. After the last
+      // A lift's activation and setup time aren't part of the round, so they don't shorten the rest. After the last
       // round the group rests before the next lift as any other group does.
       const interval = inRound ? entry.groupInterval : undefined;
       const roundFollows = following?.lead === lead && (following?.round ?? 0) > 0;
       if (interval !== undefined && roundFollows) {
         const worked = queue
           .slice(roundStarts.get(roundKey(entry)) ?? queue.length)
-          .reduce((sum, phase) => sum + (phase.kind === 'activation' ? 0 : phase.dur), 0);
+          .reduce((sum, phase) => sum + (phase.kind === 'activation' || phase.kind === 'setup' ? 0 : phase.dur), 0);
         queue.push({
           ...common,
           ...(stages.length > 0 && { stage: stages.length }),

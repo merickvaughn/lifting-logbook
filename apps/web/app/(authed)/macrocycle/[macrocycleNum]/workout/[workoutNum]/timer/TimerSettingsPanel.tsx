@@ -105,6 +105,7 @@ function clone(settings: TimerSettings): TimerSettings {
         set: { ...settings.behavior.sounds.set },
         rest: { ...settings.behavior.sounds.rest },
         activation: { ...settings.behavior.sounds.activation },
+        setup: { ...settings.behavior.sounds.setup },
       },
     },
   };
@@ -505,6 +506,25 @@ export default function TimerSettingsPanel({
         phase — mid-session, the timer moves straight on to the next one.
       </p>
 
+      <h2 className={styles.sectionTitle}>Lift change</h2>
+      <div className={styles.card}>
+        {durationRow('setup')}
+        <ToggleRow
+          label="Wait for me after the lift change"
+          hint="At 0:00 keep counting until you tap, instead of going on to the set"
+          checked={settings.behavior.setupWaits}
+          onChange={(value, what) => {
+            const next = clone(settings);
+            next.behavior.setupWaits = value;
+            onChange(next, what);
+          }}
+        />
+      </div>
+      <p className={styles.footNote}>
+        Time to load the bar before each lift’s first set, after its activation. A duration of 0:00
+        turns it off.
+      </p>
+
       <h2 id="per-lift-overrides" className={`${styles.sectionTitle} ${styles.linkTarget}`}>
         Per-lift overrides
       </h2>
@@ -526,6 +546,7 @@ export default function TimerSettingsPanel({
             // kept this field out of #959 in the first place.
             const fields: TimerDurationField[] = [
               ...(slots.some((slot) => slot.activation) ? (['activation'] as const) : []),
+              'setup',
               ...(hasWarmups ?
                 (['warmupSet', 'workSet', 'restWarmup', 'restWork', 'prep'] as const)
               : (['workSet', 'restWork', 'prep'] as const)),
@@ -748,6 +769,7 @@ const PHASE_SOUND_COPY = {
   set: { title: 'Set', hint: 'Warm-up and working sets, and a complex’s work' },
   rest: { title: 'Rest', hint: 'Between sets, and between a complex’s rounds' },
   activation: { title: 'Activation', hint: 'Before a lift with an activation movement' },
+  setup: { title: 'Lift change', hint: 'Before each lift’s first set, to load the bar' },
 } satisfies Record<TimerPhaseKind, { title: string; hint: string }>;
 
 const SOUND_OPTIONS = TIMER_SOUNDS.map((sound) => [sound, TIMER_SOUND_LABELS[sound]] as const);

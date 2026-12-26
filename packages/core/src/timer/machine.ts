@@ -161,13 +161,13 @@ export function reduceTimerRun(
       return startAt(run, ctx, event.index, event.startedAt, event.paused, true);
 
     case 'startAtSet': {
-      // Skip the activation: it shares the `setIndex` of the lift's first timed
+      // Skip the activation and the setup time (#3064): they share the `setIndex` of the lift's first timed
       // set (as a prep does), so a plain match would land the per-set ▶ —
       // labelled "Start timer at <lift> <set>" — on a hip-airplane countdown
       // instead of on that set. Starting the whole session still reaches it,
       // because that starts at index 0, the head of the queue.
       const index = ctx.queue.findIndex(
-        (p) => p.setIndex === event.setIndex && p.kind !== 'activation',
+        (p) => p.setIndex === event.setIndex && p.kind !== 'activation' && p.kind !== 'setup',
       );
       return startAt(run, ctx, index < 0 ? 0 : index, undefined, undefined, true);
     }
@@ -252,6 +252,8 @@ export function reduceTimerRun(
       if (phaseRemaining(phase, run, ctx.now) > 0) return run;
       // An interval's rest (#1556) is fixed, so it moves on even when rest counts up.
       if (phase.kind === 'rest' && ctx.behavior.countUp && phase.autoAdvance !== true) return run;
+      // A setup time set to wait (#3064) counts up until the lifter goes on.
+      if (phase.waitsForTap === true) return run;
       // Start the next phase from the instant this one actually ended, not from
       // now. A hidden tab's interval is throttled to ~1/s and stopped outright on
       // a locked phone, so `now` here would hand back a full fresh phase on

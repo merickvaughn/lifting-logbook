@@ -4,7 +4,6 @@ import {
   buildTimerQueue,
   comparePhaseKeys,
   currentSetOf,
-  defaultTimerSettings,
   doneThroughIndex,
   flattenSets,
   phaseKey,
@@ -14,7 +13,7 @@ import {
   snapshotClassifications,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerSettings } from '@src/core';
-import { pick as at } from '../../support/timerFixtures';
+import { pick as at, settingsWithoutSetup as defaultTimerSettings } from '../../support/timerFixtures';
 
 /**
  * A stored classification (what `snapshotClassifications`/`applyClassifications`
@@ -497,6 +496,7 @@ describe('buildTimerQueue', () => {
       restWork: 240,
       prep: 0,
       activation: 60,
+      setup: 0,
     };
 
     const queue = buildTimerQueue(plan(), base);
@@ -598,7 +598,7 @@ describe('buildTimerQueue — activation', () => {
 
   it('omits the phase when the resolved duration is zero', () => {
     const base = defaultTimerSettings();
-    base.presets[base.preset] = { ...STANDARD_DURATIONS, activation: 0 };
+    base.presets[base.preset] = { ...STANDARD_DURATIONS, activation: 0, setup: 0 };
 
     const queue = buildTimerQueue(planWithActivation(), base);
 

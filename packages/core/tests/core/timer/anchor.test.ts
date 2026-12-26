@@ -2,13 +2,12 @@ import {
   TIMER_PHASE_KINDS,
   buildTimerQueue,
   comparePhaseKeys,
-  defaultTimerSettings,
   isTimerPhaseKey,
   phaseKey,
   reanchorIndex,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerPhaseKey, TimerSettings } from '@src/core';
-import { pick, withPreset } from '../../support/timerFixtures';
+import { pick, settingsWithoutSetup as defaultTimerSettings, withPreset } from '../../support/timerFixtures';
 
 /**
  * Re-anchoring a run onto a rebuilt queue by shape-stable identity (#980):

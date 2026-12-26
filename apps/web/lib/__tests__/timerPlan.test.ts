@@ -170,7 +170,9 @@ describe('toTimerLiftPlans', () => {
     const plans = toTimerLiftPlans([detail('Thruster', { group: 'A', groupTiming: tabata, plannedSets: rounds })], 'lbs', [], null);
     expect(plans[0]).toMatchObject({ durations: { prep: 0, workSet: 20, restWork: 10 }, intervals: true, workRest: true });
     const phases = buildTimerQueue(plans, defaultTimerSettings()).map((p) => [p.kind, p.dur]);
+    // The lift-change setup time (#3064) still opens it, from the lifter's preset.
     expect(phases).toEqual([
+      ['setup', 60],
       ['set', 20],
       ['rest', 10],
       ['set', 20],
@@ -443,7 +445,9 @@ describe('toTimerLiftPlans', () => {
       const queue = buildTimerQueue(plans, defaultTimerSettings());
       const phases = (lift: string) => queue.filter((p) => p.lift === lift).map((p) => [p.kind, p.dur]);
 
+      // Each focus lift is a lift change, so the preset's setup time (#3064) opens it.
       expect(phases('Lateral Raise')).toEqual([
+        ['setup', 60],
         ['prep', 5],
         ['set', 40],
         ['rest', 75],
@@ -452,9 +456,12 @@ describe('toTimerLiftPlans', () => {
         ['rest', 75],
       ]);
       // A zero setup time omits the phase, and the session ends on the last set.
-      expect(phases('Hammer Curl')).toEqual([['set', 30]]);
+      expect(phases('Hammer Curl')).toEqual([
+        ['setup', 60],
+        ['set', 30],
+      ]);
       // Each phase carries the lift's place in the plan, so the details page's rows find it.
-      expect(queue.filter((p) => p.lift === 'Hammer Curl').map((p) => p.liftIndex)).toEqual([2]);
+      expect(queue.filter((p) => p.lift === 'Hammer Curl').map((p) => p.liftIndex)).toEqual([2, 2]);
     });
 
     it('is the planned lifts alone for a day with no focus work', () => {

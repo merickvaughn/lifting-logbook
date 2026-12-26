@@ -474,6 +474,26 @@ test('an activation the program names appears in the plan and the queue', async 
   await expect(dial).toContainText('Hip Airplane');
 });
 
+test('a lift change gives a minute to set up after the activation, before the first warm-up (#3064)', async ({ page }) => {
+  // spec: rule-326
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await clickOnceHydrated(
+    page.getByRole('button', { name: 'Start' }),
+    page.getByRole('button', { name: 'Pause', disabled: false }),
+  );
+  const dial = page.getByRole('timer').locator('xpath=ancestor::div[1]');
+  await expect(dial).toContainText('Hip Airplane');
+
+  await page.getByRole('button', { name: 'Skip activation' }).click();
+  await expect(dial).toContainText('Lift change');
+  await expect(dial).toContainText(/Set up for Squat: Warm-up 1/);
+  // A minute, already counting down.
+  await expect(page.getByRole('timer')).toHaveText(/^(1:00|0:5\d)$/);
+
+  await page.getByRole('button', { name: 'Skip setup' }).click();
+  await expect(dial).toContainText('Prepare');
+});
+
 test('a legacy activation placeholder produces no phase', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
 
@@ -511,10 +531,11 @@ test.describe('focus work in the timed workout', () => {
     expect(Math.min(...focusRows)).toBeGreaterThan(Math.max(...planned));
 
     // A focus set runs 0:45 and rests 1:00, as its focus block says, not the preset's
-    // 1:00 set and 4:00 rest.
+    // 1:00 set and 4:00 rest. The lift change before it (#3064) is the preset's 1:00 too.
     const raise = queue.filter({ hasText: 'Lateral Raise' });
     await expect(raise.filter({ hasText: '0:45' })).toHaveCount(3);
-    await expect(raise.filter({ hasText: '1:00' })).toHaveCount(3);
+    await expect(raise.filter({ hasText: '1:00' }).filter({ hasNotText: 'Lift change' })).toHaveCount(3);
+    await expect(raise.filter({ hasText: 'Lift change' })).toHaveCount(1);
   });
 
   test('a focus lift’s ▶ starts the timer on that set', async ({ page }) => {

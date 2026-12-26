@@ -26,9 +26,9 @@ import type { LiftClassification, SetStyle } from '@lifting-logbook/types';
  * earlier `kind === …` chains allowed). The rank's *value* is not compiler
  * checked; `anchor.test.ts` asserts every kind ranks distinctly.
  */
-export const TIMER_PHASE_KINDS = ['prep', 'set', 'rest', 'activation'] as const;
+export const TIMER_PHASE_KINDS = ['prep', 'set', 'rest', 'activation', 'setup'] as const;
 
-/** The four things a timed session counts down. */
+/** The things a timed session counts down. */
 export type TimerPhaseKind = (typeof TIMER_PHASE_KINDS)[number];
 
 /** A duration field on a preset, in whole seconds. */
@@ -38,7 +38,8 @@ export type TimerDurationField =
   | 'restWarmup'
   | 'restWork'
   | 'prep'
-  | 'activation';
+  | 'activation'
+  | 'setup';
 
 /** Every duration a preset carries, in seconds. */
 export type TimerPresetDurations = Record<TimerDurationField, number>;
@@ -241,6 +242,11 @@ export interface TimerBehavior {
    * which rests the round's rest.
    */
   groupGap: number;
+  /**
+   * The setup time before each lift's first set (#3064) waits for a tap at 0:00, counting up, rather
+   * than moving on to Prepare by itself; off by default.
+   */
+  setupWaits: boolean;
 }
 
 /**
@@ -346,6 +352,11 @@ export interface TimerPhase {
    * round's own rest after its last lift. It moves on by itself, as `autoAdvance` says.
    */
   groupGap?: true;
+  /**
+   * Set on a lift's setup phase (#3064) when `behavior.setupWaits` is on: at 0:00 it counts up until
+   * the lifter goes on, as a rest does with `countUp`.
+   */
+  waitsForTap?: true;
 }
 
 /**
