@@ -90,14 +90,13 @@ for (const { from, start, landed } of [
 ]) {
   test(`saving from ${from} says so on the page it goes back to, and not after a reload (#2416)`, async ({ page }) => {
     await page.goto(start);
-    // The first click after the load: on a loaded runner it can land before hydration and be lost,
-    // leaving the link focused on the page it was meant to leave (#3040).
+    // The first click after a load: on a loaded runner it can land before hydration and be lost,
+    // leaving the link focused on the page it was meant to leave (#3040). Save is the same on the
+    // edit page when the link loaded it in full; saving twice writes the same settings.
     const save = page.getByRole('button', { name: 'Save Changes' });
     await clickOnceHydrated(page.locator('a[href*="/manage-lifts/edit/deadlift"]'), save);
-    await save.click();
-
     const saved = page.getByRole('status').filter({ hasText: 'Saved Deadlift’s settings.' });
-    await expect(saved).toBeVisible();
+    await clickOnceHydrated(save, saved);
     await expect(saved).toBeFocused();
     await expect(page).toHaveURL(landed);
 

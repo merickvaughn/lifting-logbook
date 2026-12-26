@@ -209,10 +209,18 @@ test('Change clears a link stored under the lift’s other spelling, and keeps t
   await clickOnceHydrated(page.getByRole('link', { name: 'Change the how-to link for Deadlift' }), input);
   await expect(input).toHaveValue(link);
   await expect(page.getByLabel('Progression', { exact: true })).toHaveValue('double');
+  // When the Change link loaded the edit page in full, hydration puts the stored link back into a
+  // field cleared before it, so clear the field once React has attached its props to it (#3042).
+  await expect
+    .poll(() => input.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))))
+    .toBe(true);
   await input.fill('');
-  await page.getByRole('button', { name: 'Save Changes' }).click();
-
-  await expect(page.getByRole('link', { name: /^How to: Deadlift, / })).toBeVisible();
+  // Save can be the edit page's first click too, when the Change link loaded it in full; saving
+  // twice writes the same settings.
+  await clickOnceHydrated(
+    page.getByRole('button', { name: 'Save Changes' }),
+    page.getByRole('link', { name: /^How to: Deadlift, / }),
+  );
   await expect(own).toHaveCount(0);
   for (const lift of ['Deadlift', 'deadlift']) {
     expect(await (await page.request.get(metadata(lift))).json()).toMatchObject({ demoUrl: null, progression: 'double' });
