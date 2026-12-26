@@ -7,6 +7,7 @@ import {
   TIMER_FIELD_COPY,
   TIMER_PHASE_KINDS,
   TIMER_SOUNDS,
+  LIFT_CHANGE_NAME,
   TIMER_SOUND_LABELS,
   formatDuration,
   hasTimedSets,
@@ -54,6 +55,11 @@ interface Props {
   /** The name of the open override row. The caller holds it: this panel unmounts with its tab (#1839). */
   openLift: string | null;
   onOpenLift: (name: string | null) => void;
+  /**
+   * Whether this workout's rests start the next set (#2886): the timer bar's Auto next set, which
+   * can differ from the saved choice. When it does, When a rest ends says so.
+   */
+  workoutAutoNextSet: boolean;
 }
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
@@ -100,6 +106,7 @@ function clone(settings: TimerSettings): TimerSettings {
         set: { ...settings.behavior.sounds.set },
         rest: { ...settings.behavior.sounds.rest },
         activation: { ...settings.behavior.sounds.activation },
+        liftChange: { ...settings.behavior.sounds.liftChange },
       },
     },
   };
@@ -312,7 +319,11 @@ export default function TimerSettingsPanel({
   lifts,
   openLift,
   onOpenLift,
+  workoutAutoNextSet,
 }: Props) {
+  const restEndsHere =
+    workoutAutoNextSet === !settings.behavior.countUp ? ''
+    : `. This workout: ${workoutAutoNextSet ? REST_END_NEXT : REST_END_COUNT}, from Auto next set on the timer bar`;
   // Every change saves at once; a polite message says so (#2030), naming what changed (#2188). It
   // alternates a trailing full stop so each save is a new message for a screen reader, without
   // remounting the live region. A change that alters the running phase applies to it at once, so
@@ -446,7 +457,7 @@ export default function TimerSettingsPanel({
         {durationRow('restWork')}
         {/* Said as the two choices, by what happens at 0:00: "Count up past zero" read backwards
             to lifters, and sat far down the page among other switches (#2497). */}
-        <Field label={REST_END_LABEL} hint="When a rest reaches 0:00">
+        <Field label={REST_END_LABEL} hint={`When a rest reaches 0:00${restEndsHere}`}>
           <Seg
             label={REST_END_LABEL}
             options={REST_END_OPTIONS}
@@ -496,6 +507,25 @@ export default function TimerSettingsPanel({
         phase — mid-session, the timer moves straight on to the next one.
       </p>
 
+      <h2 className={styles.sectionTitle}>{LIFT_CHANGE_NAME}</h2>
+      <div className={styles.card}>
+        {durationRow('liftChange')}
+        <ToggleRow
+          label="Wait for me after the lift change"
+          hint="At 0:00 keep counting until you tap, instead of going on to the set. Turning it off while one is waiting goes on at once."
+          checked={settings.behavior.liftChangeWaits}
+          onChange={(value, what) => {
+            const next = clone(settings);
+            next.behavior.liftChangeWaits = value;
+            onChange(next, what);
+          }}
+        />
+      </div>
+      <p className={styles.footNote}>
+        Time to load the bar before each lift’s first set, after its activation. A duration of 0:00
+        turns it off.
+      </p>
+
       <h2 id="per-lift-overrides" className={`${styles.sectionTitle} ${styles.linkTarget}`}>
         Per-lift overrides
       </h2>
@@ -517,6 +547,7 @@ export default function TimerSettingsPanel({
             // kept this field out of #959 in the first place.
             const fields: TimerDurationField[] = [
               ...(slots.some((slot) => slot.activation) ? (['activation'] as const) : []),
+              'liftChange',
               ...(hasWarmups ?
                 (['warmupSet', 'workSet', 'restWarmup', 'restWork', 'prep'] as const)
               : (['workSet', 'restWork', 'prep'] as const)),
@@ -739,6 +770,7 @@ const PHASE_SOUND_COPY = {
   set: { title: 'Set', hint: 'Warm-up and working sets, and a complex’s work' },
   rest: { title: 'Rest', hint: 'Between sets, and between a complex’s rounds' },
   activation: { title: 'Activation', hint: 'Before a lift with an activation movement' },
+  liftChange: { title: LIFT_CHANGE_NAME, hint: 'Before each lift’s first set, to load the bar' },
 } satisfies Record<TimerPhaseKind, { title: string; hint: string }>;
 
 const SOUND_OPTIONS = TIMER_SOUNDS.map((sound) => [sound, TIMER_SOUND_LABELS[sound]] as const);

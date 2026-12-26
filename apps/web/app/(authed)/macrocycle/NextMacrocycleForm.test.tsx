@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { NextMacrocycleResponse } from '@lifting-logbook/types';
@@ -245,23 +245,45 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
     const squat = screen.getByLabelText('Squat');
     await user.clear(squat);
-    await user.type(squat, 'abc');
+    await user.type(squat, 'three hundred');
     expect(squat).toHaveAccessibleDescription('Enter a positive number');
+    // Announced as it appears, as the Length step's error is (#2836).
+    expect(screen.getByText('Enter a positive number')).toHaveAttribute('aria-live', 'polite');
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the training max for Squat before you start.');
+    // The review shows the entry to fix, not "no max yet" (#2834); a lift typed validly is unchanged.
+    expect(screen.getByText(/^Squat:/).closest('li')).toHaveTextContent(
+      'Squat: “three hundred” isn’t a positive number to start from',
+    );
+    expect(screen.getByText(/^Bench Press:/).closest('li')).toHaveTextContent('Bench Press: 200 lbs');
+    expect(screen.queryByText(/no max yet/)).not.toBeInTheDocument();
     // The review mounts afresh after each step, so the button is looked up each time.
-    const start = () => screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' });
-    expect(start()).toBeDisabled();
-    // A screen reader that reaches the disabled button hears why (#2759).
-    expect(start()).toHaveAccessibleDescription('Fix the training max for Squat before you start.');
+    const startButton = () => screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' });
+    // Tab still reaches Start, which says it is unavailable and why (#2759, #2833).
+    for (let i = 0; i < 20 && document.activeElement !== startButton(); i++) await user.tab();
+    expect(startButton()).toHaveFocus();
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(startButton()).toHaveAccessibleDescription('Fix the training max for Squat before you start.');
+    // Pressing it starts nothing.
+    await user.keyboard('{Enter}');
+    await user.click(startButton());
+    expect(start).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
     await user.clear(screen.getByLabelText('Squat'));
     await user.type(screen.getByLabelText('Squat'), '315');
+    expect(screen.queryByText('Enter a positive number')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
-    expect(start()).toBeEnabled();
-    expect(start()).not.toHaveAccessibleDescription();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
+    expect(startButton()).not.toHaveAccessibleDescription();
+  });
+
+  // #2834: "no max yet" is kept for a lift with no max and nothing typed.
+  it('says "no max yet" for a lift with no max and nothing typed', async () => {
+    preview.mockResolvedValue(RPT);
+    renderForm({ fromProgram: 'rpt', endingMacrocycleNum: null });
+    expect(await screen.findByText(/^Chin-up:/)).toHaveTextContent('Chin-up: no max yet');
   });
 
   it('previews another program, confirms the switch, and sends every max it starts from', async () => {
@@ -384,7 +406,9 @@ describe('NextMacrocycleForm (#2317)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Your training maxes couldn’t be loaded');
     expect(logClientError).toHaveBeenCalledWith('getNextMacrocycle', expect.any(Error), { program: '5-3-1' });
-    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     // The retry's data, which the failed attempt's fallback could not have shown.
@@ -465,7 +489,11 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Load them to start this program');
-    expect(screen.getByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' })).toBeDisabled();
+    const startButton = screen.getByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' });
+    expect(startButton).toHaveAttribute('aria-disabled', 'true');
+    await user.click(startButton);
+    expect(screen.queryByRole('heading', { name: /^Switch to / })).not.toBeInTheDocument();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it("on a switch, keeps the form when the chosen program's own macrocycle moved on", async () => {
@@ -500,5 +528,90 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training (Lyle/Eric Helms)' }));
 
     await waitFor(() => expect(props.onNotCurrent).toHaveBeenCalled());
+  });
+});
+
+// spec: rule-323
+describe('NextMacrocycleForm, logged workouts on or after a past start date (#2807)', () => {
+  // Macrocycle 2's workouts were logged on these days, one each.
+  const LOGGED = ['2026-12-01', '2026-12-10', '2026-12-15'];
+  const TWO =
+    '2 workouts of Macrocycle 2 are on or after this date. They stay in Macrocycle 2 unless you move them: after you start, open a workout with nothing logged and choose “Use a workout you already logged”.';
+
+  async function openDates(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByText(/Squat: 315 lbs/);
+    await user.click(screen.getByRole('button', { name: 'Change start date and training days' }));
+    return screen.getByLabelText('Start date');
+  }
+
+  const datesRow = () => screen.getByText('Start date and training days').parentElement as HTMLElement;
+
+  it('counts the workouts on and after the date, not those before, and follows the date', async () => {
+    const user = userEvent.setup();
+    renderForm({ loggedDates: LOGGED });
+    const date = await openDates(user);
+
+    // On the second workout's day: it and the one after count, the one before doesn't.
+    fireEvent.change(date, { target: { value: '2026-12-10' } });
+    expect(screen.getByText(TWO)).toBeInTheDocument();
+
+    fireEvent.change(date, { target: { value: '2026-12-15' } });
+    expect(
+      screen.getByText(
+        '1 workout of Macrocycle 2 is on or after this date. It stays in Macrocycle 2 unless you move it: after you start, open a workout with nothing logged and choose “Use a workout you already logged”.',
+      ),
+    ).toBeInTheDocument();
+
+    // After the last logged workout, nothing overlaps.
+    fireEvent.change(date, { target: { value: '2026-12-16' } });
+    expect(screen.queryByText(/on or after this date/)).not.toBeInTheDocument();
+  });
+
+  it('is the date field’s description, in a polite live region, and is shown on Review too', async () => {
+    const user = userEvent.setup();
+    renderForm({ loggedDates: LOGGED });
+    const date = await openDates(user);
+    fireEvent.change(date, { target: { value: '2026-12-10' } });
+
+    expect(screen.getByText(TWO)).toHaveAttribute('aria-live', 'polite');
+    expect(date).toHaveAccessibleDescription(expect.stringContaining(TWO));
+
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    expect(datesRow()).toHaveTextContent(TWO);
+  });
+
+  it('does not block starting', async () => {
+    const user = userEvent.setup();
+    const props = renderForm({ loggedDates: LOGGED });
+    const date = await openDates(user);
+    fireEvent.change(date, { target: { value: '2026-12-01' } });
+    expect(screen.getByText(/^3 workouts of Macrocycle 2 are on or after this date/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+
+    const startButton = screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' });
+    expect(startButton).not.toHaveAttribute('aria-disabled');
+    await user.click(startButton);
+
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ macrocycleDate: '2026-12-01' }));
+    await waitFor(() => expect(props.onStarted).toHaveBeenCalled());
+  });
+
+  it('says nothing when the page passes no logged days', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const date = await openDates(user);
+    fireEvent.change(date, { target: { value: '2026-12-01' } });
+    expect(screen.queryByText(/on or after this date/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    expect(datesRow()).not.toHaveTextContent(/on or after this date/);
+  });
+
+  it('says nothing on the start page, where no macrocycle ends', async () => {
+    const user = userEvent.setup();
+    renderForm({ endingMacrocycleNum: null, progress: undefined, loggedDates: LOGGED });
+    await screen.findByText(/Squat: 315 lbs/);
+    await user.click(screen.getByRole('button', { name: 'Change start date and training days' }));
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-12-01' } });
+    expect(screen.queryByText(/on or after this date/)).not.toBeInTheDocument();
   });
 });

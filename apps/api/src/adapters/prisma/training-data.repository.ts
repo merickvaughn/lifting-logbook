@@ -34,6 +34,7 @@ function delegates(db: PrismaClient): Record<TrainingTable, TableDelegate> {
     workoutDateOverrides: db.workoutDateOverride,
     workoutSkipOverrides: db.workoutSkipOverride,
     workoutLiftOverrides: db.workoutLiftOverride,
+    workoutEndMarks: db.workoutEndMark,
     focusDayStates: db.focusDayState,
     importBatches: db.importBatch,
   };
@@ -53,6 +54,7 @@ const TABLE_NAMES: Record<TrainingTable, string> = {
   workoutDateOverrides: 'workout_date_override',
   workoutSkipOverrides: 'workout_skip_override',
   workoutLiftOverrides: 'workout_lift_override',
+  workoutEndMarks: 'workout_end_mark',
   focusDayStates: 'focus_day_state',
   importBatches: 'import_batch',
 };

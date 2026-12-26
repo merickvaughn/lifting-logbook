@@ -1,6 +1,23 @@
-import { IsInt, IsObject, IsOptional, Max, Min, ValidateIf } from 'class-validator';
-import { AGE_LIMITS } from '@lifting-logbook/types/values';
-import type { PhysiqueSettings, UpdatePhysiqueSettingsRequest } from '@lifting-logbook/types';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsNumber, IsObject, IsOptional, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { AGE_LIMITS, WEIGHT_UNIT_OPTIONS } from '@lifting-logbook/types/values';
+import type { MaintenanceRange, PhysiqueSettings, UpdatePhysiqueSettingsRequest, WeightUnit } from '@lifting-logbook/types';
+
+/**
+ * The maintenance range (#2874): both edges and the unit are required, so a range with one edge is
+ * refused here. The weigh-in bounds and the order of the edges are core's
+ * `findMaintenanceRangeProblem`, which the controller applies, so the form and the API share them.
+ */
+export class MaintenanceRangeDto implements MaintenanceRange {
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  bottom!: number;
+
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  top!: number;
+
+  @IsIn(WEIGHT_UNIT_OPTIONS)
+  unit!: WeightUnit;
+}
 
 /**
  * PATCH /users/me/settings/physique (#2275). Only the outer shape of `settings` is checked here: the
@@ -22,4 +39,13 @@ export class UpdatePhysiqueSettingsDto implements UpdatePhysiqueSettingsRequest 
   @ValidateIf((o: UpdatePhysiqueSettingsDto) => o.settings !== null)
   @IsObject()
   settings?: Partial<PhysiqueSettings> | null;
+
+  // null clears the range; undefined leaves it unchanged. The object check rejects a primitive the
+  // nested validation would skip.
+  @IsOptional()
+  @ValidateIf((o: UpdatePhysiqueSettingsDto) => o.maintenanceRange !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => MaintenanceRangeDto)
+  maintenanceRange?: MaintenanceRangeDto | null;
 }

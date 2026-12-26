@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { CUSTOM_PROGRAM_WEEKS, PROGRAMS, templateWeeks } from '@lifting-logbook/view-models';
-import type { BarbellComplexResponse, CustomProgramResponse, CustomProgramSummaryResponse } from '@lifting-logbook/types';
+import type {
+  BarbellComplexResponse,
+  CustomProgramResponse,
+  CustomProgramSummaryResponse,
+  ProposedAdditionResponse,
+} from '@lifting-logbook/types';
+import { proposedAdditionsFor } from '@lifting-logbook/view-models';
+import { fetchProposedAdditions } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
 import { deleteCustomProgram, fetchCustomProgram } from './actions';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import type { EditorDeepLink } from '@/lib/program-editor-link';
@@ -44,6 +52,27 @@ export default function EditorTab({
   const [fetchingId, setFetchingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  // The proposed additions, each listed under the program it names (#2854); null when they
+  // couldn't be read, which leaves the lists out. Read again each time the list of programs shows,
+  // as the editor may have changed them.
+  const [proposed, setProposed] = useState<ProposedAdditionResponse[] | null>(null);
+  const showsPrograms = subTab === 'edit' && editingProgram === null;
+  useEffect(() => {
+    if (!showsPrograms) return;
+    let cancelled = false;
+    fetchProposedAdditions().then(
+      (entries) => {
+        if (!cancelled) setProposed(entries);
+      },
+      (err: unknown) => {
+        logClientError('fetchProposedAdditions', err);
+        if (!cancelled) setProposed(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [showsPrograms]);
 
   function handleSaved(id: string) {
     onProgramSaved(id);
@@ -100,6 +129,7 @@ export default function EditorTab({
         defaultWeightIncrement={defaultWeightIncrement}
         complexes={complexes}
         volumeInputs={volumeInputs}
+        customPrograms={programs}
         onSaved={handleSaved}
         onCancel={() => setEditingProgram(null)}
       />
@@ -130,6 +160,7 @@ export default function EditorTab({
           defaultWeightIncrement={defaultWeightIncrement}
           complexes={complexes}
           volumeInputs={volumeInputs}
+          customPrograms={programs}
           onSaved={handleSaved}
           onCancel={() => {}}
         />
@@ -170,6 +201,7 @@ export default function EditorTab({
               activeProgram={activeProgram}
               defaultWeightIncrement={defaultWeightIncrement}
               complexes={complexes}
+              customPrograms={programs}
               onSaved={handleSaved}
               onCancel={() => setSubTab('new')}
             />
@@ -193,6 +225,7 @@ export default function EditorTab({
                     {p.id === activeProgram && (
                       <span className={styles.currentBadge} style={{ marginLeft: '0.5rem' }}>Active</span>
                     )}
+                    <ProposedForProgram entries={proposed} programId={p.id} programName={p.name} />
                   </div>
                   <div className={styles.programActions} style={{ marginTop: 0 }}>
                     {confirmingDeleteId === p.id ? (
@@ -242,6 +275,37 @@ export default function EditorTab({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The proposed additions naming a program, read-only, under its name in the list (#2854). Nothing
+ * when there are none, or when the list couldn't be read.
+ */
+function ProposedForProgram({
+  entries,
+  programId,
+  programName,
+}: {
+  entries: readonly ProposedAdditionResponse[] | null;
+  programId: string;
+  programName: string;
+}) {
+  const mine = entries === null ? [] : proposedAdditionsFor(entries, programId);
+  if (mine.length === 0) return null;
+  return (
+    <div className={styles.proposedReadOnly}>
+      <span className={styles.customProgramMeta}>Proposed additions:</span>
+      <ul aria-label={`Proposed additions for ${programName}`}>
+        {mine.map((e) => (
+          <li key={e.id}>
+            {e.liftName}
+            {e.day !== null && `, Day ${e.day}`}
+            {e.note && <span className={styles.customProgramMeta}> ({e.note})</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -38,7 +38,7 @@ function storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' |
 }
 
 /** A random UUID, also where `crypto.randomUUID` is missing (plain HTTP, Safari before 15.4). */
-function newKey(): string {
+export function newKey(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = ((b[6] ?? 0) & 0x0f) | 0x40;

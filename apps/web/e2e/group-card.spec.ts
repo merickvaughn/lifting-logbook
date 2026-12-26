@@ -115,10 +115,12 @@ test("splits a program row's superset for one workout, and the other workouts ke
   await expect(card.getByText('Ungroup splits them for this workout only; your other workouts keep them paired.', { exact: false })).toBeVisible();
 
   const override = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-overrides'));
-  await card.getByRole('button', { name: 'Ungroup Superset A' }).click();
+  // The first click after the load can land before hydration and be lost (#3041). The button is
+  // disabled while the ungroup is written, so a retry doesn't send it twice.
+  const ungrouped = page.getByText('Ungrouped Superset A for this workout only.');
+  await clickOnceHydrated(card.getByRole('button', { name: 'Ungroup Superset A' }), ungrouped);
   expect((await override).postDataJSON()).toEqual({ action: 'ungroup', lift: 'row-group:A' });
   await expect(page.getByRole('region', { name: 'Superset A' })).toHaveCount(0);
-  await expect(page.getByText('Ungrouped Superset A for this workout only.')).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole('heading', { level: 2, name: 'Squat' })).toBeVisible();

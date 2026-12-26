@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, clickOnceHydrated } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -19,6 +19,22 @@ test('home page renders with primary navigation', async ({ page }) => {
   await expect(page.getByRole('link', { name: /Current Macrocycle/i })).toBeVisible();
   await expect(page.getByRole('link', { name: /Get Started/i })).toBeVisible();
 });
+
+// #2870: the home page leads straight to History, at desktop and phone size.
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 375, height: 812 },
+]) {
+  test(`home page links to History at ${size.width}px (#2870)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    const history = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'History' });
+    await expect(history).toBeVisible();
+    await history.click();
+    await expect(page).toHaveURL(/\/history$/);
+    await expect(page.getByRole('heading', { name: 'Lift History' })).toBeVisible();
+  });
+}
 
 // ---------------------------------------------------------------------------
 // 2. No active macrocycle → redirect to onboarding
@@ -101,9 +117,10 @@ test('macrocycle dashboard renders workout grid', async ({ page }) => {
   await expect(page).toHaveURL(/\/macrocycle\/1/);
   await expect(page.getByRole('heading', { name: 'Macrocycle 1' })).toBeVisible();
   // The grid renders one collapsible section per program week (issue #740). The mock
-  // macrocycle's dates are all in the past, so the current-week heuristic expands a later
-  // week and Week 1 starts collapsed — expand it, then assert its workout entry shows.
-  await page.getByRole('button', { name: 'Week 1', exact: true }).click();
+  // macrocycle's dates are all in the past, so no week is current and the week of the first
+  // missed workout, Week 1, opens on arrival (#2926).
+  await expect(page.getByRole('button', { name: 'Week 1', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Week 12', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('text=2025-01-06').first()).toBeVisible();
   // The expanded week counts its working sets, Planned against Done (#1019).
   const volume = page.getByRole('table', { name: 'Week 1 working sets by muscle group' });
@@ -111,7 +128,8 @@ test('macrocycle dashboard renders workout grid', async ({ page }) => {
   await expect(volume.getByRole('row', { name: /^Chest / })).toBeVisible();
 
   // The screen is discoverably labeled as the dashboard.
-  await expect(page.getByText('Dashboard', { exact: true })).toBeVisible();
+  // Within the page: the nav has a Dashboard link too (#2868).
+  await expect(page.getByRole('main').getByText('Dashboard', { exact: true })).toBeVisible();
 
   // Macrocycle progress bar renders with an "N of M workouts" readout and an
   // accessible progressbar role. The regex keeps this robust to whatever
@@ -220,8 +238,10 @@ test('workout logger renders planned sets and accepts a submission', async ({ pa
 test('workout logger adds a modification, toggles it on, and logs it with the set (#1152)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
 
-  await page.getByRole('button', { name: 'Add modification' }).click();
-  await page.getByLabel('Modification name').fill('Paused');
+  // The first click after the load can land before hydration and be lost (#3043).
+  const name = page.getByLabel('Modification name');
+  await clickOnceHydrated(page.getByRole('button', { name: 'Add modification' }), name);
+  await name.fill('Paused');
   await page.getByRole('button', { name: 'Save modification' }).click();
   await expect(page.getByRole('button', { name: 'Paused', pressed: true })).toBeVisible();
 
@@ -238,8 +258,11 @@ test('workout logger logs a load amount beside the set and shows it, such as Ves
   });
   await page.goto('/macrocycle/1/workout/1');
 
-  await page.getByRole('button', { name: 'Vest', pressed: false }).click();
-  await expect(page.getByLabel('Vest amount (lb)')).toHaveValue('20');
+  // The first click after the load can land before hydration and be lost (#3043). Once it lands
+  // the toggle is pressed, so it isn't clicked off again.
+  const amount = page.getByLabel('Vest amount (lb)');
+  await clickOnceHydrated(page.getByRole('button', { name: 'Vest', pressed: false }), amount);
+  await expect(amount).toHaveValue('20');
 
   const logged = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
   await page.getByRole('button', { name: 'Log' }).first().click();
@@ -261,7 +284,12 @@ test("workout logger re-plans the sets from a modification's own max (#1153)", a
   const weight = page.getByLabel('Weight in lbs').first();
   await expect(weight).toBeVisible();
   await expect(weight).not.toHaveValue('200');
-  await page.getByRole('button', { name: 'Wide stance', pressed: false }).click();
+  // The first click after the load can land before hydration and be lost (#3043). Once it lands
+  // the toggle is pressed, so it isn't clicked off again.
+  await clickOnceHydrated(
+    page.getByRole('button', { name: 'Wide stance', pressed: false }),
+    page.getByRole('button', { name: 'Wide stance', pressed: true }),
+  );
 
   await expect(weight).toHaveValue('200');
   await expect(page.getByText("Planned from Wide stance's own max.")).toBeVisible();
@@ -390,4 +418,12 @@ test('primary nav persists and provides an escape route from Programs', async ({
   // The brand wordmark links back to the current macrocycle from anywhere.
   await page.getByRole('link', { name: 'Lifting Logbook' }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1/);
+
+  // So does the Dashboard link, which shows as the current page once there (#2868).
+  await nav.getByRole('link', { name: 'Programs' }).click();
+  await expect(page).toHaveURL(/\/programs/);
+  const dashboard = nav.getByRole('link', { name: 'Dashboard' });
+  await dashboard.click();
+  await expect(page).toHaveURL(/\/macrocycle\/1$/);
+  await expect(dashboard).toHaveAttribute('aria-current', 'page');
 });

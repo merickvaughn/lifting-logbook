@@ -6,6 +6,7 @@ import { deleteProgramDayGroup, updateLiftRecord, upsertLiftOverride } from '@/l
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { editQueued, queuedIdOf, queuedLoggedSet } from '@/lib/setOutbox';
 import type { DraftWorkout } from './workoutDraftStorage';
 
 /** What **Ungroup** of a program-day group undoes: this workout's grouping, or every Day *N*'s. */
@@ -44,6 +45,14 @@ export function useUngroup({
     setError(null);
     const cleared = await Promise.allSettled(
       taggedSets(group, state).map(async ({ key, set }) => {
+        // A set not sent yet loses its tag where it waits, and is sent without it (#2878).
+        const queuedId = queuedIdOf(set.id);
+        if (queuedId !== null) {
+          const queued = editQueued(queuedId, { setGroup: null });
+          if (!queued) throw new Error('This set was just saved. Ungroup again.');
+          edited(key, queuedLoggedSet(queued));
+          return;
+        }
         const record = await updateLiftRecord(program, set.id, { setGroup: null }, macrocycleId);
         // The response leaves out a cleared `setGroup`, so the stored set's tag is dropped here.
         const next: LoggedSet = { ...set, ...record };

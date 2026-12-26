@@ -3341,6 +3341,116 @@
         }
       }
     },
+    "/v1/programs/{program}/macrocycles/{macrocycleNum}/workouts/{workoutNum}/end": {
+      "put": {
+        "operationId": "WorkoutSkipController_endWorkout",
+        "tags": [
+          "WorkoutSkip"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workoutNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Macrocycle-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "WorkoutSkipController_clearEnd",
+        "tags": [
+          "WorkoutSkip"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workoutNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Macrocycle-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/workouts/{workoutNum}": {
       "get": {
         "operationId": "WorkoutsController_getWorkout",
@@ -4726,6 +4836,122 @@
         }
       }
     },
+    "/v1/programs/{program}/macrocycles/{macrocycleNum}/attachable-workouts": {
+      "get": {
+        "operationId": "AttachWorkoutController_attachable",
+        "tags": [
+          "AttachWorkout"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachableWorkoutResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/programs/{program}/macrocycles/{macrocycleNum}/workouts/{workoutNum}/attach": {
+      "post": {
+        "operationId": "AttachWorkoutController_attach",
+        "tags": [
+          "AttachWorkout"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workoutNum",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Macrocycle-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachWorkoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/spec": {
       "get": {
         "operationId": "ProgramSpecController_getProgramSpec",
@@ -5390,6 +5616,154 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StartNextMacrocycleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/proposed-additions": {
+      "get": {
+        "operationId": "ProposedAdditionController_list",
+        "tags": [
+          "ProposedAddition"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProposedAdditionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ProposedAdditionController_create",
+        "tags": [
+          "ProposedAddition"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProposedAdditionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposedAdditionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/proposed-additions/{id}": {
+      "delete": {
+        "operationId": "ProposedAdditionController_remove",
+        "tags": [
+          "ProposedAddition"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "ProposedAdditionController_update",
+        "tags": [
+          "ProposedAddition"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProposedAdditionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposedAdditionResponse"
                 }
               }
             }
@@ -6960,6 +7334,7 @@
           "program-day-group-overlap",
           "program-not-found",
           "program-reserved",
+          "proposed-addition-not-found",
           "rate-limited",
           "reserved-lift-name",
           "saved-group-exists",
@@ -6968,6 +7343,9 @@
           "supplement-not-removed",
           "supplement-stale",
           "transaction-timeout",
+          "workout-before-macrocycle",
+          "workout-has-sets",
+          "workout-move-incomplete",
           "workout-not-found",
           "workout-sets-collide"
         ]
@@ -7793,6 +8171,52 @@
           "fileStatus",
           "reasons",
           "stored"
+        ]
+      },
+      "AttachWorkoutDto": {
+        "type": "object",
+        "properties": {
+          "sourceMacrocycleId": {
+            "type": "string"
+          },
+          "sourceWorkoutNum": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceMacrocycleId",
+          "sourceWorkoutNum"
+        ]
+      },
+      "AttachableWorkoutResponse": {
+        "type": "object",
+        "properties": {
+          "macrocycleId": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "macrocycleNum": {
+            "type": "number"
+          },
+          "workoutNum": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string"
+          },
+          "sets": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "macrocycleId",
+          "program",
+          "macrocycleNum",
+          "workoutNum",
+          "date",
+          "sets"
         ]
       },
       "BarbellComplexResponse": {
@@ -8843,6 +9267,29 @@
         "required": [
           "offset",
           "lifts"
+        ]
+      },
+      "CreateProposedAdditionDto": {
+        "type": "object",
+        "properties": {
+          "lift": {
+            "type": "string"
+          },
+          "programId": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lift"
         ]
       },
       "CreateSavedGroupDto": {
@@ -13021,6 +13468,44 @@
           "completed"
         ]
       },
+      "MaintenanceRange": {
+        "type": "object",
+        "properties": {
+          "bottom": {
+            "type": "number"
+          },
+          "top": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/WeightUnit"
+          }
+        },
+        "required": [
+          "bottom",
+          "top",
+          "unit"
+        ]
+      },
+      "MaintenanceRangeDto": {
+        "type": "object",
+        "properties": {
+          "bottom": {
+            "type": "number"
+          },
+          "top": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/WeightUnit"
+          }
+        },
+        "required": [
+          "bottom",
+          "top",
+          "unit"
+        ]
+      },
       "MissingTrainingMaxResponse": {
         "type": "object",
         "properties": {
@@ -14582,12 +15067,21 @@
           },
           "settings": {
             "$ref": "#/components/schemas/PhysiqueSettings"
+          },
+          "maintenanceRange": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceRange"
+              }
+            ],
+            "nullable": true
           }
         },
         "required": [
           "age",
           "ageSetOn",
-          "settings"
+          "settings",
+          "maintenanceRange"
         ]
       },
       "ProgramDayGroupLiftDto": {
@@ -14649,6 +15143,44 @@
           "program",
           "offset",
           "lifts",
+          "createdAt"
+        ]
+      },
+      "ProposedAdditionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lift": {
+            "type": "string"
+          },
+          "liftName": {
+            "type": "string"
+          },
+          "programId": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lift",
+          "liftName",
+          "programId",
+          "day",
+          "note",
           "createdAt"
         ]
       },
@@ -16471,6 +17003,9 @@
           "workoutLiftOverrides": {
             "type": "number"
           },
+          "workoutEndMarks": {
+            "type": "number"
+          },
           "focusDayStates": {
             "type": "number"
           },
@@ -16489,6 +17024,7 @@
           "workoutDateOverrides",
           "workoutSkipOverrides",
           "workoutLiftOverrides",
+          "workoutEndMarks",
           "focusDayStates",
           "importBatches"
         ]
@@ -16524,6 +17060,9 @@
             "type": "number"
           },
           "workoutLiftOverrides": {
+            "type": "number"
+          },
+          "workoutEndMarks": {
             "type": "number"
           },
           "focusDayStates": {
@@ -17105,6 +17644,34 @@
               }
             },
             "nullable": true
+          },
+          "maintenanceRange": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceRangeDto"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "UpdateProposedAdditionDto": {
+        "type": "object",
+        "properties": {
+          "lift": {
+            "type": "string"
+          },
+          "programId": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -17512,6 +18079,9 @@
           },
           "skipReason": {
             "type": "string"
+          },
+          "ended": {
+            "type": "boolean"
           },
           "lifts": {
             "type": "array",

@@ -1,4 +1,6 @@
 import type {
+  AttachableWorkoutResponse,
+  AttachWorkoutRequest,
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
@@ -83,6 +85,9 @@ import type {
   SavedGroupResponse,
   CreateSavedGroupRequest,
   UpdateSavedGroupRequest,
+  ProposedAdditionResponse,
+  CreateProposedAdditionRequest,
+  UpdateProposedAdditionRequest,
   ProgramDayGroupResponse,
   CreateProgramDayGroupRequest,
   StrengthGoalResponse,
@@ -838,10 +843,23 @@ export function createApiClient(config: ApiClientConfig) {
     fetchLiftRecords(program: string): Promise<LiftRecordResponse[]> {
       return request(`/programs/${enc(program)}/lift-records`, { cache: 'no-store' }, LIFT_RECORDS);
     },
-    createLiftRecord(program: string, body: CreateLiftRecordRequest, macrocycleId?: string): Promise<LiftRecordResponse> {
+    /**
+     * `idempotencyKey`, where given, is sent so a resend of the same set is stored once (ADR-051
+     * Amendment 2): web's queue of sets whose Log failed sends one per set (#2878).
+     */
+    createLiftRecord(
+      program: string,
+      body: CreateLiftRecordRequest,
+      macrocycleId?: string,
+      idempotencyKey?: string,
+    ): Promise<LiftRecordResponse> {
+      const headers = {
+        ...macrocycleHeaders(macrocycleId),
+        ...(idempotencyKey ? { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey } : {}),
+      };
       return request(
         `/programs/${enc(program)}/lift-records`,
-        { method: 'POST', headers: macrocycleHeaders(macrocycleId), body: JSON.stringify(body), cache: 'no-store' },
+        { method: 'POST', headers, body: JSON.stringify(body), cache: 'no-store' },
         CREATE_LIFT_RECORD,
       );
     },
@@ -892,6 +910,34 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/non-cycle-workouts/${workoutNum}`, {
         method: 'DELETE',
         headers: macrocycleHeaders(macrocycleId, false),
+        cache: 'no-store',
+      });
+    },
+    /**
+     * The logged workouts that could move into `program`'s macrocycle `macrocycleNum` (#2790):
+     * non-cycle workouts and other macrocycles' workouts dated on or after its start, newest first.
+     */
+    fetchAttachableWorkouts(program: string, macrocycleNum: number): Promise<AttachableWorkoutResponse[]> {
+      return request(`/programs/${enc(program)}/macrocycles/${macrocycleNum}/attachable-workouts`, { cache: 'no-store' });
+    },
+    /**
+     * Moves a logged workout's sets into an empty workout of `program`'s current macrocycle
+     * (#2790). `source` names the workout by its macrocycle's id and number: a non-cycle workout
+     * or one of another macrocycle. `macrocycleId` is the target macrocycle's id, as for any
+     * write to its workouts.
+     */
+    attachWorkout(
+      program: string,
+      macrocycleNum: number,
+      workoutNum: number,
+      source: AttachWorkoutRequest,
+      macrocycleId: string,
+    ): Promise<void> {
+      const body: AttachWorkoutRequest = { sourceMacrocycleId: source.sourceMacrocycleId, sourceWorkoutNum: source.sourceWorkoutNum };
+      return request(`/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/attach`, {
+        method: 'POST',
+        headers: macrocycleHeaders(macrocycleId),
+        body: JSON.stringify(body),
         cache: 'no-store',
       });
     },
@@ -1598,6 +1644,30 @@ export function createApiClient(config: ApiClientConfig) {
     // Idempotent: a group already gone is the end state asked for.
     deleteSavedGroup(id: string): Promise<void> {
       return requestVoidIdempotent(`/lifts/groups/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
+    },
+    // -- Proposed additions (#2853) ------------------------------------------
+    fetchProposedAdditions(): Promise<ProposedAdditionResponse[]> {
+      return request('/proposed-additions', { cache: 'no-store' });
+    },
+    createProposedAddition(body: CreateProposedAdditionRequest): Promise<ProposedAdditionResponse> {
+      return request('/proposed-additions', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    updateProposedAddition(id: string, body: UpdateProposedAdditionRequest): Promise<ProposedAdditionResponse> {
+      return request(`/proposed-additions/${enc(id)}`, {
+        method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    // Idempotent: an entry already gone is the end state asked for.
+    deleteProposedAddition(id: string): Promise<void> {
+      return requestVoidIdempotent(`/proposed-additions/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
     },
     // -- Diet and training phase stretches (#1563) ---------------------------
     fetchPhaseStretches(): Promise<PhaseStretchResponse[]> {

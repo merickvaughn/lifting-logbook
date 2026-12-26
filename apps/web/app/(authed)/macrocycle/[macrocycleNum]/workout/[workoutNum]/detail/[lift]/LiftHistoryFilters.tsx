@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { convertWeight, formatWeight } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
+import { addedLoadNote, loggedTotalLoad } from '@lifting-logbook/view-models';
 import { complexTag } from '@/lib/complexTag';
 import { modificationSuffix } from '@/lib/liftModifications';
 import { setStructureTags } from '@/lib/setStructureTags';
@@ -20,9 +21,10 @@ export default function LiftHistoryFilters({ records, unit, partners = {} }: Pro
   const [dateFilter, setDateFilter] = useState('');
 
   // records are always stored in lbs; the "min weight" filter is entered in the
-  // display unit, so convert each record to that unit before comparing.
+  // display unit, so convert each record to that unit before comparing. A bodyweight lift's set is
+  // compared as its total load, as it is shown (#2976).
   const filtered = records.filter((r) => {
-    if (minWeight !== '' && convertWeight(r.weight, 'lbs', unit) < Number(minWeight)) return false;
+    if (minWeight !== '' && convertWeight(loggedTotalLoad(r), 'lbs', unit) < Number(minWeight)) return false;
     if (dateFilter !== '' && !r.date.includes(dateFilter)) return false;
     return true;
   });
@@ -78,7 +80,12 @@ export default function LiftHistoryFilters({ records, unit, partners = {} }: Pro
                     <div key={tag} className={styles.complexTag}>{tag}</div>
                   ))}
                 </td>
-                <td>{formatWeight(r.weight, 'lbs', unit)}</td>
+                <td>
+                  {formatWeight(loggedTotalLoad(r), 'lbs', unit)}
+                  {r.loggedBodyWeight !== undefined && (
+                    <div className={styles.loadNote}>{addedLoadNote(r.weight, unit)}</div>
+                  )}
+                </td>
                 <td>
                   {r.reps}
                   {modificationSuffix(r)}

@@ -2,6 +2,9 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { LiftRecordResponse, TrainingMaxHistoryEntryResponse, WorkoutResponse } from '@lifting-logbook/types';
 import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
+import { buildLiftRecordsPreImage } from '@lifting-logbook/core';
+import { IRepositoryFactory } from '../ports/factory';
+import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
 
 /**
@@ -53,7 +56,11 @@ describe('PATCH reschedule moves a logged workout’s sets (e2e, in-memory adapt
       ((await inject('GET', `${base}/workouts/${workoutNum}`)).json() as WorkoutResponse).date.slice(0, 10);
     const history = async () =>
       ((await inject('GET', `${base}/training-maxes/history`)).json() as { entries: TrainingMaxHistoryEntryResponse[] }).entries;
-    return { log, reschedule, records, workoutDate, history };
+    const repos = await app
+      .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+      .forUser({ id: user, email: `${user}@example.com`, provider: 'dev' });
+    const undo = (batchId: string) => inject('POST', `${base}/import/${batchId}/undo`);
+    return { log, reschedule, records, workoutDate, history, repos, undo };
   };
 
   it('lists the moved sets on the new date, and leaves other workouts’ sets alone', async () => {
@@ -76,6 +83,29 @@ describe('PATCH reschedule moves a logged workout’s sets (e2e, in-memory adapt
     expect(await user.records()).toHaveLength(3);
     // Training-max history is written when a macrocycle closes, not by a workout, so it stays.
     expect(await user.history()).toEqual(historyBefore);
+  });
+
+  // #2801: an import names each set it created by a key that holds the set's date, so the move
+  // rewrites those keys and undoing the import still finds the sets on their new day.
+  it('undoing the import that created the moved sets still removes them', async () => {
+    const user = await as('reschedule-undo-import');
+    await user.log(1, '2026-01-05', 1);
+    await user.log(1, '2026-01-05', 2);
+    await user.log(2, '2026-01-07', 1);
+    const imported = (await user.repos.liftRecord.getLiftRecords(PROGRAM, 1)).filter((r) => r.workoutNum === 1);
+    await user.repos.importBatch.save({
+      id: 'batch-reschedule',
+      userId: 'reschedule-undo-import',
+      program: PROGRAM,
+      destination: 'lift-records',
+      preImage: buildLiftRecordsPreImage(imported),
+      createdAt: new Date(),
+    });
+
+    expect((await user.reschedule(1, '2026-01-06')).statusCode).toBe(204);
+    expect((await user.undo('batch-reschedule')).statusCode).toBe(200);
+
+    expect(await user.records()).toEqual([[2, '2026-01-07', 1]]);
   });
 
   it('still moves an unlogged workout, with no sets to move', async () => {

@@ -150,14 +150,16 @@ a {
   --color-accent-glow: rgba(36, 113, 163, 0.3);
   /* Accent-tinted surface — the active row in a timed set list (#958). */
   --color-accent-soft: #eef7fd;
-  /* Rest-timer phase colors (#958, #960). The dial paints one of five — set
-     (accent), rest, prep, activation, overrun (error) — so all five must stay
+  /* Rest-timer phase colors (#958, #960). The dial paints one of six — set
+     (accent), rest, prep, activation, lift change, overrun (error) — so all six must stay
      mutually distinct within a theme or the ring stops carrying information.
      `--color-rest` exists rather than reusing `--color-success` precisely because
      the two collide under iron, where the accent is itself green. */
   --color-rest: #27ae60;
   --color-prep: #e0a800;
   --color-activation: #8e44ad;
+  /* Pink: the lift change (#3064), a hue family no other dial state uses. */
+  --color-lift-change: #c2185b;
   /* Macrocycle statuses at the import's Assign step (#1256). Each must differ from
      the others in this theme, which scripts/check-macrocycle-status-colors.mjs checks,
      and reach 3:1 against the surface as a mark beside the status text. */
@@ -246,6 +248,7 @@ a {
   /* Violet: the only hue family left that this theme's accent (green), rest
      (blue), prep (amber) and overrun (red) do not already occupy (#960). */
   --color-activation: #7c3aed;
+  --color-lift-change: #db2777;
   /* Macrocycle statuses (#1256), as in navy. */
   --color-status-completed: #15803d;
   --color-status-in-progress: #0369a1;
@@ -324,6 +327,7 @@ a {
   --color-rest: #4cc47a;
   --color-prep: #e8b931;
   --color-activation: #bd85d6;
+  --color-lift-change: #f06292;
   --color-status-completed: #4cc47a;
   --color-status-in-progress: #5aaee6;
   --color-status-overran: #e0a030;
@@ -399,6 +403,7 @@ a {
   --color-rest: #38bdf8;
   --color-prep: #fbbf24;
   --color-activation: #a78bfa;
+  --color-lift-change: #f472b6;
   --color-status-completed: #4ade80;
   --color-status-in-progress: #38bdf8;
   --color-status-overran: #f59e0b;

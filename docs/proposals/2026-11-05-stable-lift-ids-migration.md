@@ -1,6 +1,6 @@
 # Proposal: Store Lifts by Stable ID
 
-**Status:** `accepted`
+**Status:** `shipped`
 **Date:** 2026-11-05
 **Issue:** [#1134](https://github.com/merickvaughn/lifting-logbook/issues/1134)
 

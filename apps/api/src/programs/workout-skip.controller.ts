@@ -10,6 +10,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Put,
 } from '@nestjs/common';
 import { programLengthWeeks } from '@lifting-logbook/core';
 import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
@@ -31,6 +32,19 @@ class SkipWorkoutDto implements SkipWorkoutRequest {
 
 import { macrocycleProgramSpec } from './macrocycle-spec.util';
 
+/** The route's macrocycle and workout numbers, or a 400 naming the bad one. */
+function parseTarget(macrocycleNumParam: string, workoutNumParam: string): { macrocycleNum: number; workoutNum: number } {
+  const macrocycleNum = Number.parseInt(macrocycleNumParam, 10);
+  const workoutNum = Number.parseInt(workoutNumParam, 10);
+  if (!Number.isInteger(macrocycleNum) || macrocycleNum < 1) {
+    throw new BadRequestException('macrocycleNum must be a positive integer');
+  }
+  if (!isValidWorkoutNum(workoutNum)) {
+    throw new BadRequestException('workoutNum must be a positive integer');
+  }
+  return { macrocycleNum, workoutNum };
+}
+
 @Controller('programs/:program')
 export class WorkoutSkipController {
   constructor(
@@ -47,16 +61,7 @@ export class WorkoutSkipController {
     @CurrentUser() user: AuthUser,
     @Headers(MACROCYCLE_ID_HEADER) macrocycleId?: string,
   ): Promise<void> {
-    const macrocycleNum = Number.parseInt(macrocycleNumParam, 10);
-    const workoutNum = Number.parseInt(workoutNumParam, 10);
-
-    if (!Number.isInteger(macrocycleNum) || macrocycleNum < 1) {
-      throw new BadRequestException('macrocycleNum must be a positive integer');
-    }
-    if (!isValidWorkoutNum(workoutNum)) {
-      throw new BadRequestException('workoutNum must be a positive integer');
-    }
-
+    const { macrocycleNum, workoutNum } = parseTarget(macrocycleNumParam, workoutNumParam);
     const repos = await this.factory.forUser(user);
     const { workoutSkipOverride } = repos;
     await this.assertActiveInBoundsTarget(program, macrocycleNum, workoutNum, repos, macrocycleId, 'POST skip');
@@ -72,20 +77,47 @@ export class WorkoutSkipController {
     @CurrentUser() user: AuthUser,
     @Headers(MACROCYCLE_ID_HEADER) macrocycleId?: string,
   ): Promise<void> {
-    const macrocycleNum = Number.parseInt(macrocycleNumParam, 10);
-    const workoutNum = Number.parseInt(workoutNumParam, 10);
-
-    if (!Number.isInteger(macrocycleNum) || macrocycleNum < 1) {
-      throw new BadRequestException('macrocycleNum must be a positive integer');
-    }
-    if (!isValidWorkoutNum(workoutNum)) {
-      throw new BadRequestException('workoutNum must be a positive integer');
-    }
-
+    const { macrocycleNum, workoutNum } = parseTarget(macrocycleNumParam, workoutNumParam);
     const repos = await this.factory.forUser(user);
     const { workoutSkipOverride } = repos;
     await this.assertActiveInBoundsTarget(program, macrocycleNum, workoutNum, repos, macrocycleId, 'DELETE skip');
     await workoutSkipOverride.unskipWorkout(program, macrocycleNum, workoutNum);
+  }
+
+  /**
+   * Marks a workout ended (#2850): Finish workout and End workout call it, so a workout with sets
+   * and no mark reads as partly logged (#2797). Marking it again keeps one mark. Here beside skip
+   * because it takes the same target checks.
+   */
+  @Put('macrocycles/:macrocycleNum/workouts/:workoutNum/end')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async endWorkout(
+    @Param('program') program: string,
+    @Param('macrocycleNum') macrocycleNumParam: string,
+    @Param('workoutNum') workoutNumParam: string,
+    @CurrentUser() user: AuthUser,
+    @Headers(MACROCYCLE_ID_HEADER) macrocycleId?: string,
+  ): Promise<void> {
+    const { macrocycleNum, workoutNum } = parseTarget(macrocycleNumParam, workoutNumParam);
+    const repos = await this.factory.forUser(user);
+    await this.assertActiveInBoundsTarget(program, macrocycleNum, workoutNum, repos, macrocycleId, 'PUT end');
+    await repos.workoutEndMark.endWorkout(program, macrocycleNum, workoutNum);
+  }
+
+  /** Clears a workout's end mark (#2850), so it reads as partly logged again. */
+  @Delete('macrocycles/:macrocycleNum/workouts/:workoutNum/end')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async clearEnd(
+    @Param('program') program: string,
+    @Param('macrocycleNum') macrocycleNumParam: string,
+    @Param('workoutNum') workoutNumParam: string,
+    @CurrentUser() user: AuthUser,
+    @Headers(MACROCYCLE_ID_HEADER) macrocycleId?: string,
+  ): Promise<void> {
+    const { macrocycleNum, workoutNum } = parseTarget(macrocycleNumParam, workoutNumParam);
+    const repos = await this.factory.forUser(user);
+    await this.assertActiveInBoundsTarget(program, macrocycleNum, workoutNum, repos, macrocycleId, 'DELETE end');
+    await repos.workoutEndMark.clearEnds(program, macrocycleNum, [workoutNum]);
   }
 
   /**

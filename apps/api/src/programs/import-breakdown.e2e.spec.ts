@@ -642,6 +642,26 @@ describe('Import breakdown (#1254, e2e, in-memory adapters)', () => {
     expect(onDay2.map((r) => r.workoutNum)).toEqual([6, 6, 6]);
   });
 
+  // spec: rule-324
+  it('stores each session with no Workout # under the number Assign showed for it (#1297)', async () => {
+    // Sessions A (blank), B (#5), C (blank), D (#6).
+    const numbers: Record<number, number> = { 2: 5, 6: 6 };
+    const rows = run(RPT_DAYS, 0, 4).map((r) => {
+      const workout = numbers[r.day ?? -1];
+      return workout === undefined ? r : { ...r, workout };
+    });
+    const csv = csvOf(rows);
+    const [only] = (await assignOf(csv)).stretches;
+    const shown = new Map(only?.sessions.map((s) => [s.date, s.workoutNum]));
+    expect([...shown.values()]).toEqual([1, 5, 7, 6]);
+    expect(only?.completedWorkouts).toBe(4);
+
+    await commit(csv, breakdownOf([stretch(rows)]));
+    const sets = await stored();
+    expect(sets).toHaveLength(rows.length);
+    for (const set of sets) expect(set.workoutNum).toBe(shown.get(ymd(new Date(set.date))));
+  });
+
   it('refuses to undo a batch grouped under another one', async () => {
     const fiveThreeOne = run(FIVE_THREE_ONE_DAYS, 0, 2);
     const rpt = run(RPT_DAYS, 20, 2);

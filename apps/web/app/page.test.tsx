@@ -57,6 +57,8 @@ describe('root page — signed-in redirect', () => {
     expect(html).toMatch(/<a [^>]*href="\/import"[^>]*>.*Import Your Data/);
     // #2556: a route to Focus work from the home page.
     expect(html).toMatch(/<a [^>]*href="\/programs\/focus"[^>]*><span>Focus Work<\/span>/);
+    // #2870: a route to History from the home page.
+    expect(html).toMatch(/<a [^>]*href="\/history"[^>]*><span>History<\/span>/);
   });
 
   it('bypasses Clerk in non-production when DEV_AUTH_TOKEN is set', async () => {

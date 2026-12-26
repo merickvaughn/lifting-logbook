@@ -623,10 +623,11 @@ side-tables keyed `(userId, program, macrocycleNum, workoutNum)`:
 |---|---|
 | `workout_date_override` | Rescheduled to a new date |
 | `workout_skip_override` | Explicitly skipped |
+| `workout_end_mark` | Ended by the lifter (Finish workout or End workout) or by an import, so a workout with sets and no mark is partly logged ([#2797](https://github.com/merickvaughn/lifting-logbook/issues/2797), [#2850](https://github.com/merickvaughn/lifting-logbook/issues/2850)) |
 | `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep \| ungroup` (`ungroup` opts the workout out of a [program-day group](#a-day-can-group-its-lifts), #1743) (+ `replacedBy`, and `occurrence`: which occurrence of the lift an `add` stands for, #1109, or a `replace` or `remove` acts on, #1637; and `replacedByOccurrence`: which occurrence of the replacement a `replace` made the slot, #1637) |
-| `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)) |
+| `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)). Each row also keeps `firstDueDate`, the day the workout fell due, which a re-date doesn't move once that day has passed; only the [workout log completion rate](runbooks/prd-metrics.md) reads it ([#2840](https://github.com/merickvaughn/lifting-logbook/issues/2840)) |
 
-This is the clearest structural evidence of the absent entity: three tables exist to
+This is the clearest structural evidence of the absent entity: four tables exist to
 describe changes to a thing that is not itself stored.
 
 **A `replace` swaps the movement, not the slot.** On the workout pages (detail, timer
@@ -1050,6 +1051,27 @@ rest-pause** on the set form, and on a set's edit, log its stages.
 | **Non-cycle macrocycle** | One `macrocycle` row: number 1, origin `non-cycle`, status `unknown` | Created on first use. Its id is what later sets, edits and the delete send, as on any page |
 | **Reference line** | `nonCycleReference` (`packages/core/src/services/maxes/nonCycleReference.ts`): the active program's training max for the lift, and the reps last done at the previous max | **Derived** per request (`GET /programs/:program/non-cycle-reference`) |
 | **Finish workout reset** | `nonCycleMaxResets` (`packages/view-models/src/nonCycleMaxReset.ts`): `proposeMaxReset` per lift, read against the active program's first training-week row that moves the lift's max and its training max, as a lift the day added at its whole max. Only sets that move a max (`movesLiftMax`: no complex sets or later occurrences), aren't held, and were done on or after the day before the max was last set count (that day is UTC, a set's day the lifter's own), and only a raise is offered. A set finds its lift by another spelling when only one of the program's lifts has it. A custom lift's set, stored under its id or its name, finds the program's row for that custom lift under either (#1750), and never a catalog lift. Bodyweight lifts are left out | **Derived** in the browser, from the program and maxes read when Finish is pressed (`readNonCycleMaxReset`). **Yes** writes the active program's max (`PATCH /programs/:program/training-maxes`); either answer sets `holdsMax` on the sets read, so they aren't asked about again |
+
+A logged workout can join the program's current macrocycle
+([#2790](https://github.com/merickvaughn/lifting-logbook/issues/2790)): a lifter who starts a
+macrocycle on a past date, having trained in the meantime, moves each of those workouts into one of
+its workouts with nothing logged. The workout is a non-cycle workout (**Add to your macrocycle** on
+its page) or a workout of another macrocycle that isn't imported (**Use a workout you already
+logged** on the empty workout's page, which lists them from
+`GET /programs/:program/macrocycles/:macrocycleNum/attachable-workouts`); both write through
+`POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/attach`, naming the source
+by its macrocycle's id and workout number. Each place says which macrocycle the workout belongs to
+now, or that it belongs to none. The sets are moved, not copied: each keeps its date and every
+other field, and only its program, macrocycle and workout number change, so History and PRs count
+it once. The macrocycle it leaves loses it from its history and keeps its dates, status and the
+training maxes its end set. The app then opens the workout's logger (`?moved=1`), which asks Finish
+workout's training-max reset question for the moved sets (`maxResetRows`, `MaxResetDialog`) and
+stays on the workout after; an answer holds the lift's sets, and Not now leaves them unheld. From
+then on the end-of-macrocycle pass reads the sets as it reads any set of that workout, a held set
+staying held, and a lift the day doesn't plan shows as a lift logged outside the plan. A workout
+dated before the macrocycle's start can't join it, and a skipped target loses its skip
+([rule-319](spec/rules.md#rule-319), [rule-317](spec/rules.md#rule-317),
+[rule-318](spec/rules.md#rule-318)).
 
 `non-cycle` is a reserved program id, so no catalog slug may take it
 (`apps/api/src/programs/reserved-program.registry.spec.ts`), and `ReservedProgramGuard` refuses it

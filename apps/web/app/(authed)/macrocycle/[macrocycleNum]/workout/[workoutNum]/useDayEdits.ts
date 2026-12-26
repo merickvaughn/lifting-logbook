@@ -72,5 +72,13 @@ export function useDayEdits({ program, macrocycleNum, macrocycleId, workoutNum }
       if (readSets.length === 0) return;
       writeDayEdits(key, withAnswered(readDayEdits(key), readSets));
     },
+    /**
+     * Saves the sets an answered reset read while the lifter stays on the workout (#2790), in the
+     * state as well, so finishing the workout later doesn't ask about them again.
+     */
+    answeredHere(readSets: readonly string[]) {
+      if (readSets.length === 0) return;
+      change((prev) => withAnswered(prev, readSets));
+    },
   };
 }

@@ -20,11 +20,26 @@ export function elapsedSeconds(run: TimerRunState, now: number): number {
 /**
  * The phase's effective duration, including any ±30s nudge.
  *
- * The nudge applies to rest only: stretching a working set would misreport time
- * under the bar, which is the one duration the lifter is actually performing.
+ * The nudge applies to rest and to a lift change (#3064), the two waits a lifter may want
+ * longer or shorter: stretching a working set would misreport time under the bar, which is the one
+ * duration the lifter is actually performing.
  */
 export function phaseDuration(phase: TimerPhase, run: TimerRunState): number {
-  return phase.kind === 'rest' ? Math.max(0, phase.dur + run.bonus) : phase.dur;
+  return nudgeable(phase) ? Math.max(0, phase.dur + run.bonus) : phase.dur;
+}
+
+/**
+ * Whether a phase leads in to a lift's first set without being part of it: the activation movement,
+ * or the lift change (#3064). Both share the set's `setIndex`, as its prep does, but a set's ▶ starts
+ * past them and an interval round doesn't count them as work.
+ */
+export function isLeadIn(phase: TimerPhase): boolean {
+  return phase.kind === 'activation' || phase.kind === 'liftChange';
+}
+
+/** Whether ±30s changes the phase: a rest, or a lift change (#3064). */
+export function nudgeable(phase: TimerPhase): boolean {
+  return phase.kind === 'rest' || phase.kind === 'liftChange';
 }
 
 /**

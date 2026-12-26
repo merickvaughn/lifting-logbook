@@ -240,6 +240,27 @@ test('Assign: a long file stays workable at 375px', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Preview changes' })).toBeVisible();
 });
 
+test('Assign: every macrocycle takes one status by keyboard, collapsed ones included, at 375px (#1492)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await toAssign(page);
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const every = page.getByRole('region', { name: 'EVERY MACROCYCLE' });
+
+  await every.getByRole('combobox', { name: 'Status for every macrocycle' }).selectOption('completed');
+  const apply = every.getByRole('button', { name: 'Apply status to all' });
+  await apply.focus();
+  await page.keyboard.press('Enter');
+  await expect(every.getByRole('status')).toHaveText('Gave 30 macrocycles the status Completed.');
+
+  // The 29 collapsed rows say so, and the open one now has its status.
+  const settled = page.getByTestId('assign-settled');
+  await expect(settled).toHaveCount(29);
+  for (const row of await settled.all()) await expect(row).toContainText('Completed');
+  await expect(page.getByLabel('Status for RPT from Jan 1, 2024')).toHaveValue('completed');
+  expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
 test('Assign: the last run continues as current by keyboard, at 375px, with its status locked (#1180)', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withAssign=true&withContinue=true`);
   await page.setViewportSize({ width: 375, height: 812 });

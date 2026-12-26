@@ -198,26 +198,28 @@ test('clear data asks first, and its confirm button works from the keyboard', as
 
   await page.getByRole('button', { name: 'Clear training data…' }).click();
 
-  const confirm = page.getByRole('group', { name: 'Clear 48 rows?' });
+  const confirm = page.getByRole('group', { name: 'Clear 51 rows?' });
   await expect(confirm.getByText('42 logged sets')).toBeVisible();
   await expect(confirm.getByText('2 macrocycles')).toBeVisible();
   await expect(confirm.getByText('4 training maxes')).toBeVisible();
+  // The workouts the lifter finished or ended (#2850, #2931).
+  await expect(confirm.getByText('3 finished or ended workouts')).toBeVisible();
   await expect(confirm).toContainText('kept for 30 days');
-  await expect(page.getByRole('heading', { name: 'Clear 48 rows?' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Clear 51 rows?' })).toBeFocused();
   expect(clears).toEqual([]);
 
   // From the focused heading, the first Tab reaches the confirm button.
   await page.keyboard.press('Tab');
-  await expect(confirm.getByRole('button', { name: 'Clear 48 rows' })).toBeFocused();
+  await expect(confirm.getByRole('button', { name: 'Clear 51 rows' })).toBeFocused();
   expect(clears).toEqual([]);
   await page.keyboard.press('Enter');
 
   // Not getByRole('status') alone: the Google Sheet section keeps an empty status for its own notices.
-  await expect(page.getByRole('status').filter({ hasText: 'Cleared 48 rows. The backup is kept until' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Cleared 51 rows. The backup is kept until' })).toBeVisible();
   expect(clears).toHaveLength(1);
-  expect(JSON.parse(clears[0] ?? '{}')).toMatchObject({ counts: { liftRecords: 42, macrocycles: 2, trainingMaxes: 4 } });
+  expect(JSON.parse(clears[0] ?? '{}')).toMatchObject({ counts: { liftRecords: 42, macrocycles: 2, trainingMaxes: 4, workoutEndMarks: 3 } });
   // The backup's line says what it holds (#2742).
-  await expect(page.getByText(/From clearing your data on .*: 42 logged sets, 2 macrocycles and 4 training maxes\./)).toBeVisible();
+  await expect(page.getByText(/From clearing your data on .*: 42 logged sets, 2 macrocycles, 4 training maxes and 3 finished or ended workouts\./)).toBeVisible();
   // With everything cleared, the page says so in Clear's place (#2742).
   await expect(page.getByRole('status').filter({ hasText: 'There’s nothing to clear' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Clear training data…' })).toHaveCount(0);
@@ -228,7 +230,7 @@ test('clear data asks first, and its confirm button works from the keyboard', as
 test('a restored backup says what came back under Backups, and Clear returns (#2742)', async ({ page }) => {
   await page.goto('/settings/data');
   await page.getByRole('button', { name: 'Clear training data…' }).click();
-  await page.getByRole('button', { name: 'Clear 48 rows' }).click();
+  await page.getByRole('button', { name: 'Clear 51 rows' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'There’s nothing to clear' })).toBeVisible();
 
   // The backup's sets can be listed for download.
@@ -239,7 +241,7 @@ test('a restored backup says what came back under Backups, and Clear returns (#2
   await page.getByRole('button', { name: /^Restore, backup from / }).click();
 
   await expect(backups.getByRole('status')).toHaveText(
-    'Restored 42 logged sets, 2 macrocycles and 4 training maxes. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
+    'Restored 42 logged sets, 2 macrocycles, 4 training maxes and 3 finished or ended workouts. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
   );
   await expect(page.getByText('No backups.')).toBeVisible();
   // Something is stored again, so Clear is back in place of the nothing-to-clear sentence.
@@ -253,14 +255,14 @@ test('a clear that fails leaves focus on its confirm button', async ({ page, req
   await expect(page.getByText('No backups.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Clear training data…' }).click();
-  await expect(page.getByRole('heading', { name: 'Clear 48 rows?' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Clear 51 rows?' })).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
 
   // Not getByRole('alert') alone: Next's route announcer is an empty alert too.
   await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t clear your training data.' })).toBeVisible();
   // A disabled button would have lost focus to the page's body while the clear ran.
-  await expect(page.getByRole('button', { name: 'Clear 48 rows' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Clear 51 rows' })).toBeFocused();
 });
 
 // ---------------------------------------------------------------------------

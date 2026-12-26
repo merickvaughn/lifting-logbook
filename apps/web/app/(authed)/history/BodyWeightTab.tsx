@@ -17,7 +17,9 @@ import { deleteBodyWeight, recordBodyWeight } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { bodyWeightError } from './bodyWeightError';
+import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
 import styles from './history.module.css';
+import { useChartWidth } from './useChartWidth';
 import WeighInNoteScan from './WeighInNoteScan';
 
 /** Where focus goes after an action removes the button that had it. */
@@ -37,6 +39,7 @@ export default function BodyWeightTab({
   unit,
   loading = false,
   loadFailed = false,
+  onlySavedShown = false,
 }: {
   entries: BodyWeightResponse[];
   /** Weigh-ins just saved, each replacing any of its date. */
@@ -48,6 +51,8 @@ export default function BodyWeightTab({
   loading?: boolean;
   /** The page couldn't read the weigh-ins, so an empty list doesn't mean there are none. */
   loadFailed?: boolean;
+  /** No read has worked, so `entries` holds only the weigh-ins saved since (#2861). */
+  onlySavedShown?: boolean;
 }) {
   // The weigh-in being edited, and the value its field was filled with.
   const [editing, setEditing] = useState<{ date: string; filled: string } | null>(null);
@@ -56,6 +61,8 @@ export default function BodyWeightTab({
   const [error, setError] = useState<string | null>(null);
   /** What the last save or delete did, for the live region (#1972); empty once another starts. */
   const [done, setDone] = useState('');
+  /** The row whose edit was just saved, marked Saved above its buttons (#2953); cleared with `done`. */
+  const [savedRow, setSavedRow] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const focusable = useRef(new Map<string, HTMLElement>());
   const addWeightInput = useRef<HTMLInputElement>(null);
@@ -68,7 +75,12 @@ export default function BodyWeightTab({
   useEffect(() => {
     if (focusTarget === null) return;
     if (focusTarget === 'add') addWeightInput.current?.focus();
-    else focusable.current.get(`${focusTarget.kind}:${focusTarget.date}`)?.focus();
+    else {
+      const el = focusable.current.get(`${focusTarget.kind}:${focusTarget.date}`);
+      el?.focus();
+      // The weight is selected, so typing replaces it rather than adding to it (#2953).
+      if (focusTarget.kind === 'weight' && el instanceof HTMLInputElement) el.select();
+    }
     setFocusTarget(null);
   }, [focusTarget]);
 
@@ -80,6 +92,7 @@ export default function BodyWeightTab({
   /** Records `raw` for `day` in the preferred unit; false when it wasn't saved. */
   async function save(day: string, raw: string): Promise<boolean> {
     setDone('');
+    setSavedRow(null);
     const value = Number(raw);
     if (raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
       setError('Enter a weight above 0.');
@@ -87,10 +100,17 @@ export default function BodyWeightTab({
     }
     setBusy(true);
     setError(null);
+    // Named with the weight, and what it replaced, so saving the same date again says something new (#2872).
+    const before = entries.find((e) => e.date === day);
+    const replacing = !before
+      ? ''
+      : displayWeight(before.weight, before.unit, unit) === value
+        ? ', the weight it already had'
+        : `, replacing ${formatWeight(before.weight, before.unit, unit)}`;
     try {
       await recordBodyWeight({ date: day, weight: value, unit });
       onSaved([{ date: day, weight: value, unit }]);
-      setDone(`Saved the weigh-in of ${day}.`);
+      setDone(`Saved ${value} ${unit} for ${day}${replacing}.`);
       return true;
     } catch (e) {
       logClientError('recordBodyWeight', e, { date: day });
@@ -129,14 +149,17 @@ export default function BodyWeightTab({
       closeEdit(day);
       return;
     }
-    if (await save(day, editWeight)) closeEdit(day);
-    else setFocusTarget({ kind: 'weight', date: day });
+    if (await save(day, editWeight)) {
+      setSavedRow(day);
+      closeEdit(day);
+    } else setFocusTarget({ kind: 'weight', date: day });
   }
 
   async function handleDelete(day: string) {
     setBusy(true);
     setError(null);
     setDone('');
+    setSavedRow(null);
     // The row after it in the list, else the one before, takes focus; with none left, the add form.
     const at = newestFirst.findIndex((e) => e.date === day);
     const next = newestFirst[at + 1] ?? newestFirst[at - 1];
@@ -178,15 +201,18 @@ export default function BodyWeightTab({
       <p role="status" className={styles.doneLine}>
         {done}
       </p>
-      {loadFailed && (
-        <p role="status" className={styles.loadError}>
-          We couldn’t load your weigh-ins just now. Refresh the page in a moment to try again.
-        </p>
-      )}
       <WeighInNoteScan
         unit={unit}
         onSaved={onSaved}
       />
+      {/* Next to the list, so a list of weigh-ins saved since isn't taken for the whole history (#2861). */}
+      {loadFailed && (
+        <p role="status" className={styles.loadError}>
+          {onlySavedShown
+            ? 'We couldn’t load your earlier weigh-ins, so this list shows only the ones saved since. Refresh the page in a moment to see them all.'
+            : 'We couldn’t load your weigh-ins just now. Refresh the page in a moment to try again.'}
+        </p>
+      )}
 
       {loading && newestFirst.length === 0 ? (
         <p role="status" className={styles.empty}>
@@ -196,9 +222,14 @@ export default function BodyWeightTab({
         !loadFailed && <p className={styles.empty}>No weigh-ins yet.</p>
       ) : (
         <>
-          <BodyWeightChart entries={oldestFirst} unit={unit} />
+          {/* One weigh-in is one dot in an empty strip, and the list below shows it (#2848). */}
+          {oldestFirst.length > 1 ? (
+            <BodyWeightChart entries={oldestFirst} unit={unit} />
+          ) : (
+            <p className={styles.bodyWeightHint}>Your weight chart starts with your second weigh-in.</p>
+          )}
           <div className={styles.tableWrapper}>
-            <table className={styles.table} aria-label="Weigh-ins, newest first">
+            <table className={`${styles.table} ${styles.weighInTable}`} aria-label="Weigh-ins, newest first">
               <thead>
                 <tr>
                   <th>Date</th>
@@ -211,7 +242,7 @@ export default function BodyWeightTab({
               <tbody>
                 {newestFirst.map((e) => (
                   <tr key={e.date}>
-                    <td>{e.date}</td>
+                    <td className={styles.oneLine}>{e.date}</td>
                     {editing?.date === e.date ? (
                       <EditWeighInCells
                         day={e.date}
@@ -225,10 +256,13 @@ export default function BodyWeightTab({
                       />
                     ) : (
                       <>
-                    <td>{formatWeight(e.weight, e.unit, unit)}</td>
+                    <td className={styles.oneLine}>{formatWeight(e.weight, e.unit, unit)}</td>
                     <td>
+                      {/* Beside the row just edited, which may be far below the status line (#2953). */}
+                      {savedRow === e.date && <span className={styles.rowSaved}>Saved</span>}
+                      {/* A group with a gap, so the two buttons never touch when they stack on a phone (#2966). */}
                       {confirmingDelete === e.date ? (
-                        <>
+                        <span className={styles.rowActions}>
                           <button
                             ref={keep('confirm', e.date)}
                             type="button"
@@ -251,9 +285,9 @@ export default function BodyWeightTab({
                           >
                             Keep
                           </button>
-                        </>
+                        </span>
                       ) : (
-                        <>
+                        <span className={styles.rowActions}>
                           <button
                             ref={keep('edit', e.date)}
                             type="button"
@@ -279,7 +313,7 @@ export default function BodyWeightTab({
                           >
                             Delete
                           </button>
-                        </>
+                        </span>
                       )}
                     </td>
                       </>
@@ -355,12 +389,14 @@ function EditWeighInCells({
         />
       </td>
       <td>
-        <button type="button" className={styles.bodyWeightButton} onClick={() => onSave(value)} disabled={busy}>
-          Save
-        </button>
-        <button type="button" className={styles.bodyWeightButton} onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
+        <span className={styles.rowActions}>
+          <button type="button" className={styles.bodyWeightButton} onClick={() => onSave(value)} disabled={busy}>
+            Save
+          </button>
+          <button type="button" className={styles.bodyWeightButton} onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </span>
       </td>
     </>
   );
@@ -425,8 +461,13 @@ function AddWeighIn({
   );
 }
 
-const CHART = { width: 600, height: 200, padX: 48, padY: 20 };
+// padLeft holds a weight with its unit, "1000.5 lbs" (#2864).
+const CHART = { width: 600, height: 200, padLeft: 72, padX: 48, padY: 20 };
 const DAY_MS = 86_400_000;
+/** The least the weight axis spans, so a small change looks small (#2864). */
+const MIN_WEIGHT_SPAN: Record<WeightUnit, number> = { lbs: 10, kg: 5 };
+/** The least gap between the highest and lowest labels, so they don't overlap. */
+const LABEL_GAP = 16;
 
 /**
  * Weight over time, x by date and y by weight in the preferred unit. Drawn as SVG, as the rest of
@@ -437,10 +478,14 @@ const BodyWeightChart = memo(function BodyWeightChart({
   entries,
   unit,
 }: {
-  /** Oldest first, at least one. */
+  /** Oldest first, at least two, so at least two dates. */
   entries: BodyWeightResponse[];
   unit: WeightUnit;
 }) {
+  // The viewBox is as wide as the chart renders, so its labels aren't scaled down on a phone (#2863).
+  const [chartRef, width] = useChartWidth(CHART.width);
+  // The date whose weight the line under the chart reads; the newest until one is picked (#2991).
+  const { pickedDate, pick: setPickedDate, pickOnChart, readoutRef } = useChartPick();
   const points = entries.map((e) => ({
     date: e.date,
     day: Date.parse(`${e.date}T00:00:00Z`) / DAY_MS,
@@ -450,29 +495,68 @@ const BodyWeightChart = memo(function BodyWeightChart({
   const weights = points.map((p) => p.weight);
   const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
   const [minWeight, maxWeight] = [Math.min(...weights), Math.max(...weights)];
-  const { width, height, padX, padY } = CHART;
-  // One date, or one weight, sits in the middle of its axis.
+  const { height, padLeft, padX, padY } = CHART;
+  // The axis spans at least MIN_WEIGHT_SPAN, centred on the weigh-ins (#2864).
+  const span = Math.max(maxWeight - minWeight, MIN_WEIGHT_SPAN[unit]);
+  const top = (maxWeight + minWeight) / 2 + span / 2;
+  // One date sits in the middle of its axis.
   const x = (day: number) =>
-    maxDay === minDay ? width / 2 : padX + ((day - minDay) / (maxDay - minDay)) * (width - 2 * padX);
-  const y = (w: number) =>
-    maxWeight === minWeight ? height / 2 : padY + ((maxWeight - w) / (maxWeight - minWeight)) * (height - 2 * padY);
+    maxDay === minDay ? width / 2 : padLeft + ((day - minDay) / (maxDay - minDay)) * (width - padLeft - padX);
+  const y = (w: number) => padY + ((top - w) / span) * (height - 2 * padY);
   const line = points.map((p) => `${x(p.day)},${y(p.weight)}`).join(' ');
+  // The highest and lowest labels sit level with their points, held LABEL_GAP apart.
+  const middle = (y(maxWeight) + y(minWeight)) / 2;
+  const [highY, lowY] = [Math.min(y(maxWeight), middle - LABEL_GAP / 2), Math.max(y(minWeight), middle + LABEL_GAP / 2)];
 
   const first = points[0]?.date;
   const last = points[points.length - 1]?.date;
-  const label = `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
+  // Every weigh-in at one weight: a flat line, labelled once beside it (#2848).
+  const flat = maxWeight === minWeight;
+  const label = flat
+    ? `Body weight from ${first} to ${last}, steady at ${minWeight} ${unit}`
+    : `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
+  const dates = points.map((p) => p.date);
+  const xs = points.map((p) => x(p.day));
+  const picked = pickedIndex(dates, pickedDate);
+  const pick = points[picked];
   return (
-    <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
-      <text x={4} y={padY} className={styles.chartLabel}>
-        {maxWeight}
-      </text>
-      <text x={4} y={height - padY} className={styles.chartLabel}>
-        {minWeight}
-      </text>
-      <polyline points={line} className={styles.chartLine} />
-      {points.map((p) => (
-        <circle key={p.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />
-      ))}
-    </svg>
+    <>
+      <svg
+        ref={chartRef}
+        className={styles.bodyWeightChart}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={label}
+        onClick={(e) => pickOnChart(dates[pickFromClick(e, width, xs)])}
+      >
+        {flat ? (
+          <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
+            {minWeight} {unit}
+          </text>
+        ) : (
+          <>
+            <text x={4} y={highY} dominantBaseline="middle" className={styles.chartLabel}>
+              {maxWeight} {unit}
+            </text>
+            <text x={4} y={lowY} dominantBaseline="middle" className={styles.chartLabel}>
+              {minWeight} {unit}
+            </text>
+          </>
+        )}
+        <text x={padLeft} y={height - 2} className={styles.chartLabel}>
+          {first}
+        </text>
+        <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
+          {last}
+        </text>
+        {pick && <ChartGuide x={x(pick.day)} height={height} />}
+        <polyline points={line} className={styles.chartLine} />
+        {points.map((p) => (
+          <circle key={p.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />
+        ))}
+        {pick && <PickedRing cx={x(pick.day)} cy={y(pick.weight)} />}
+      </svg>
+      {pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={picked} onPick={setPickedDate} text={`${pick.date}: ${pick.weight} ${unit}`} />}
+    </>
   );
 });

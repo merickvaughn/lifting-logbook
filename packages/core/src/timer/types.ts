@@ -26,9 +26,16 @@ import type { LiftClassification, SetStyle } from '@lifting-logbook/types';
  * earlier `kind === …` chains allowed). The rank's *value* is not compiler
  * checked; `anchor.test.ts` asserts every kind ranks distinctly.
  */
-export const TIMER_PHASE_KINDS = ['prep', 'set', 'rest', 'activation'] as const;
+export const TIMER_PHASE_KINDS = ['prep', 'set', 'rest', 'activation', 'liftChange'] as const;
 
-/** The four things a timed session counts down. */
+/**
+ * What the `liftChange` kind is called wherever a lifter sees or hears it (#3064): the core labels
+ * and speech, and the web settings panel. The kind and its settings key are stored (presets,
+ * overrides, sounds, a run's anchor), so renaming either later needs a settings migration.
+ */
+export const LIFT_CHANGE_NAME = 'Lift change';
+
+/** The things a timed session counts down. */
 export type TimerPhaseKind = (typeof TIMER_PHASE_KINDS)[number];
 
 /** A duration field on a preset, in whole seconds. */
@@ -38,7 +45,8 @@ export type TimerDurationField =
   | 'restWarmup'
   | 'restWork'
   | 'prep'
-  | 'activation';
+  | 'activation'
+  | 'liftChange';
 
 /** Every duration a preset carries, in seconds. */
 export type TimerPresetDurations = Record<TimerDurationField, number>;
@@ -241,6 +249,11 @@ export interface TimerBehavior {
    * which rests the round's rest.
    */
   groupGap: number;
+  /**
+   * The lift change before each lift's first set (#3064) waits for a tap at 0:00, counting up, rather
+   * than moving on to Prepare by itself; off by default.
+   */
+  liftChangeWaits: boolean;
 }
 
 /**
@@ -346,6 +359,16 @@ export interface TimerPhase {
    * round's own rest after its last lift. It moves on by itself, as `autoAdvance` says.
    */
   groupGap?: true;
+  /**
+   * Set on a lift change phase (#3064) when `behavior.liftChangeWaits` is on: at 0:00 it counts up until
+   * the lifter goes on, as a rest does with `countUp`. Unlike `countUp`, which the machine reads at
+   * each tick, it is set when the queue is built, so the machine needs no setting for one phase; a
+   * change to the toggle reaches a run through the queue rebuild a settings change already causes.
+   * A lift change that loses the flag after 0:00 would then be dated from when it ran out, so the
+   * web hook moves it on at once when the toggle goes off (`useWorkoutTimer`, as `setAutoNextSet`
+   * does for a rest).
+   */
+  waitsForTap?: true;
 }
 
 /**

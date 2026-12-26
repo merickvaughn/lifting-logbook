@@ -27,10 +27,23 @@ import {
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
 import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
+import { newKey } from '@/lib/idempotencyKeys';
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { selectOnFocus } from '@/lib/selectOnFocus';
+import {
+  deleteQueued,
+  editQueued,
+  isResendable,
+  keptDeleteWaits,
+  queueChange,
+  queueSet,
+  queuedIdOf,
+  queuedLoggedSet,
+  useOutbox,
+  type SetPlace,
+} from '@/lib/setOutbox';
 import { AmrapBadge, AmrapExplanation } from './AmrapBadge';
 import { ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
@@ -38,6 +51,14 @@ import StageRows from './StageRows';
 import { staleModificationMessage } from './staleModification';
 import { useRowFocus } from './useRowFocus';
 import { useSetEntry } from './useSetEntry';
+
+/** An edit or delete of a queued set while its send is in flight (#2878). */
+const SENT_MEANWHILE = 'This set was just saved. Make your change again.';
+
+/** Names a set's row on the page, for a later set's "Go to set N" (#2929). */
+function openSetKey(lift: string, occurrence: number | undefined, setNum: number): string {
+  return `${lift}#${occurrence ?? 0}#${setNum}`;
+}
 
 /** One working set: dropped for today (with Undo), logged (with Edit), or its form to log or edit it. */
 export default function WorkingSetRow({
@@ -79,7 +100,13 @@ export default function WorkingSetRow({
   onDeleted,
   timer,
   stageHint,
+  waitsFor,
 }: {
+  /**
+   * The earliest set of the lift before this one that is neither logged nor skipped (#2885): until
+   * it is, this set's Log is unavailable and the row says which set to log first.
+   */
+  waitsFor?: number | null | undefined;
   /** The id of the text that says what a drop and a rest-pause are, read with the stage controls (#2673). */
   stageHint?: string | undefined;
   /**
@@ -104,7 +131,8 @@ export default function WorkingSetRow({
    * The logged set was deleted (#1996). Where given, the edit form offers Delete, which asks to
    * confirm first. `row` is the set's row, which the delete may take off the page (`useDeletedRow`).
    */
-  onDeleted?: (row: HTMLElement | null) => void;
+  /** `keptId`: the queue id of a delete kept to send later (#2897). */
+  onDeleted?: (row: HTMLElement | null, keptId?: string) => void;
   /** The group the set is logged in (#1744): a new set logs with it as its `setGroup`. */
   setGroup?: string | undefined;
   /**
@@ -174,6 +202,10 @@ export default function WorkingSetRow({
     isReadOnly,
   });
   const [submitting, setSubmitting] = useState(false);
+  // The queued copy behind a set whose Log didn't reach the server (#2878), if this is one.
+  const outbox = useOutbox();
+  const unsentId = loggedRecord ? queuedIdOf(loggedRecord.id) : null;
+  const unsent = unsentId === null ? undefined : outbox.find((q) => q.id === unsentId);
   const [error, setError] = useState<string | null>(null);
   // The stage input `error` is about, if any, marked invalid (#1741).
   const [invalidStage, setInvalidStage] = useState<InvalidStageInput | undefined>(undefined);
@@ -215,7 +247,22 @@ export default function WorkingSetRow({
   const fieldName = liftLabel === undefined ? setTitle : setName;
   const submitName = liftLabel === undefined ? setName : setTitle;
   const choices = editChoices(modifications, loggedRecord);
+  /** The modifications `ids` by name, with any amounts, for a set kept to send later (#2878). */
+  const modificationRefs = (ids: readonly string[], sentAmounts: Readonly<Record<string, number>> = {}) =>
+    ids.flatMap((id) => {
+      const m = modifications?.find((x) => x.id === id);
+      const amount = sentAmounts[id];
+      return m ? [{ id, name: m.name, ...(amount !== undefined && { amount }) }] : [];
+    });
   const errorId = useId();
+  const waitId = useId();
+  // A set waiting on an earlier one (#2885) can't be logged yet; its form stays open to type ahead.
+  const waiting = !isEdit && waitsFor !== null && waitsFor !== undefined;
+  // Presses of the waiting Log (#2929): each one makes the note stand out again.
+  const [nudges, setNudges] = useState(0);
+  // They answered that wait only: once the set is freed, or waits on another, nothing was pressed.
+  useEffect(() => setNudges(0), [waitsFor]);
+  const waitSet = `${liftLabel === undefined ? 'set' : `${liftLabel} set`} ${waitsFor}`;
   const amrapId = useId();
   const [amrapOpen, setAmrapOpen] = useState(false);
   const weightInput = useRef<HTMLInputElement>(null);
@@ -293,8 +340,19 @@ export default function WorkingSetRow({
     return { ...parsed, staged };
   }
 
+  /** Where this set sits, for a change to it kept on the device (#2897). */
+  function setPlace(): SetPlace {
+    return { program, macrocycleNum, workoutNum, date, lift, ...withOccurrence(occurrence), setNum: set.setNum };
+  }
+
   async function handleLog(e: React.FormEvent) {
     e.preventDefault();
+    // The button only looks unavailable, and Enter in a field submits too (#2885). Either one says
+    // why, rather than looking like a missed tap (#2929).
+    if (waiting) {
+      setNudges((n) => n + 1);
+      return;
+    }
     const parsed = parseForm();
     if (!parsed) return;
     const { staged } = parsed;
@@ -304,35 +362,34 @@ export default function WorkingSetRow({
     const sent = [...activeModifications];
     // A blank amount sends none, so the set logs as it always did (#2157).
     const sentAmounts = amountsToSend(modifications, sent, amounts);
-    try {
-      const request: CreateLiftRecordRequest = {
-        program,
-        macrocycleNum,
-        workoutNum,
-        date,
-        lift,
-        ...withOccurrence(occurrence),
-        ...slot,
-        setNum: set.setNum,
-        weight: parsed.weight,
-        reps: parsed.reps,
-        notes: entry.notes || undefined,
-        ...(sent.length > 0 && { modifications: sent }),
-        ...(Object.keys(sentAmounts).length > 0 && { modificationAmounts: sentAmounts }),
-        // A planned set says what it was offered at, so Finish workout reads it against that
-        // rather than a plan rebuilt later from another max or body weight (#1609).
-        ...(held ? { holdsMax: true } : !unplanned && { plannedWeight: defaultWeight }),
-        // A bodyweight lift's set logs the added load, as `formatWorkingWeight` offers it, with the
-        // body weight subtracted, so the end-of-macrocycle pass adds that back (#1613).
-        ...(isBodyweightComponent && bodyWeight !== null && { loggedBodyWeight: bodyWeight }),
-        // A drop or rest-pause set is one set, its later stages on it (#1741).
-        ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
-        // A set of a superset or circuit carries its label, which groups the day again on reload (#1744).
-        ...(setGroup !== undefined && { setGroup }),
-        // Logged after its group's time cap ran out (#2066): kept, but outside the zone.
-        ...(isOverTime?.() === true && { overTime: true }),
-      };
-      const record = await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId));
+    const request: CreateLiftRecordRequest = {
+      program,
+      macrocycleNum,
+      workoutNum,
+      date,
+      lift,
+      ...withOccurrence(occurrence),
+      ...slot,
+      setNum: set.setNum,
+      weight: parsed.weight,
+      reps: parsed.reps,
+      notes: entry.notes || undefined,
+      ...(sent.length > 0 && { modifications: sent }),
+      ...(Object.keys(sentAmounts).length > 0 && { modificationAmounts: sentAmounts }),
+      // A planned set says what it was offered at, so Finish workout reads it against that
+      // rather than a plan rebuilt later from another max or body weight (#1609).
+      ...(held ? { holdsMax: true } : !unplanned && { plannedWeight: defaultWeight }),
+      // A bodyweight lift's set logs the added load, as `formatWorkingWeight` offers it, with the
+      // body weight subtracted, so the end-of-macrocycle pass adds that back (#1613).
+      ...(isBodyweightComponent && bodyWeight !== null && { loggedBodyWeight: bodyWeight }),
+      // A drop or rest-pause set is one set, its later stages on it (#1741).
+      ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
+      // A set of a superset or circuit carries its label, which groups the day again on reload (#1744).
+      ...(setGroup !== undefined && { setGroup }),
+      // Logged after its group's time cap ran out (#2066): kept, but outside the zone.
+      ...(isOverTime?.() === true && { overTime: true }),
+    };
+    const logged = (record: LoggedSet) => {
       entry.clearDraft();
       focus.moveTo('edit');
       onLogged(record);
@@ -340,6 +397,21 @@ export default function WorkingSetRow({
       timer?.onLogged();
       // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
       setSubmitting(false);
+    };
+    // The set's idempotency key from its first send (#2878): if that send reaches the server but its
+    // answer doesn't come back, the resend under the same key is answered with the stored set.
+    const key = newKey();
+    // Logged again while its delete waits to be sent (#2897): kept behind the delete, which the
+    // server must take first, or the Log would meet the stored set the delete is for.
+    if (!saveSet && keptDeleteWaits(request)) {
+      const queued = queueSet({ id: key, program, macrocycleId, request, modifications: modificationRefs(sent, sentAmounts) });
+      if (queued) {
+        logged(queuedLoggedSet(queued));
+        return;
+      }
+    }
+    try {
+      logged(await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId, key)));
     } catch (err) {
       // A non-cycle workout not started yet (number 0) is started by its first set.
       logClientError(workoutNum === 0 ? 'createNonCycleWorkout' : 'createLiftRecord', err, {
@@ -351,6 +423,17 @@ export default function WorkingSetRow({
       });
       // A renumbered macrocycle reloads at its new number; the draft goes with it (#1198).
       if (followMovedMacrocycle(err)) return;
+      // A Log a resend can fix (no connection, a timeout, a 5xx) is kept on the device and sent
+      // when the connection returns (#2878); the set shows as logged and "Not sent yet". Only this
+      // workout's own writes: a caller's `saveSet` (a non-cycle workout) shows the error as before.
+      const queued =
+        !saveSet && isResendable(err)
+          ? queueSet({ id: key, program, macrocycleId, request, modifications: modificationRefs(sent, sentAmounts) })
+          : null;
+      if (queued) {
+        logged(queuedLoggedSet(queued));
+        return;
+      }
       // The draft stays, so the lifter logs the same set again once the toggles are fresh.
       const stale = await staleModificationMessage(err, sent, onRefreshModifications);
       focus.moveTo('submit');
@@ -368,17 +451,27 @@ export default function WorkingSetRow({
     setError(null);
     setSubmitting(true);
     const { before, changed, sent } = editedModifications(modifications, editModifications, choices, loggedRecord);
+    const changes: UpdateLiftRecordRequest = {
+      weight: parsed.weight,
+      reps: parsed.reps,
+      notes: entry.notes || undefined,
+      ...(changed && { modifications: sent }),
+      // The stages as edited; every stage removed makes it a set of one stage again (#1741).
+      ...(staged.setStyle !== null
+        ? { setStyle: staged.setStyle, stages: staged.stages }
+        : loggedRecord.setStyle && { setStyle: null, stages: null }),
+    };
     try {
-      const changes: UpdateLiftRecordRequest = {
-        weight: parsed.weight,
-        reps: parsed.reps,
-        notes: entry.notes || undefined,
-        ...(changed && { modifications: sent }),
-        // The stages as edited; every stage removed makes it a set of one stage again (#1741).
-        ...(staged.setStyle !== null
-          ? { setStyle: staged.setStyle, stages: staged.stages }
-          : loggedRecord.setStyle && { setStyle: null, stages: null }),
-      };
+      // A set not sent yet is edited where it waits, and sent as edited (#2878).
+      const queuedId = queuedIdOf(loggedRecord.id);
+      if (queuedId !== null) {
+        const edited = editQueued(queuedId, changes, modificationRefs(sent));
+        focus.moveTo(edited ? 'edit' : 'submit');
+        if (edited) onEditSave(queuedLoggedSet(edited));
+        else setError(SENT_MEANWHILE);
+        setSubmitting(false);
+        return;
+      }
       const record = await (updateSet
         ? updateSet(loggedRecord.id, changes)
         : updateLiftRecord(program, loggedRecord.id, changes, macrocycleId));
@@ -388,6 +481,21 @@ export default function WorkingSetRow({
     } catch (err) {
       logClientError('updateLiftRecord', err, { program, id: loggedRecord.id });
       if (followMovedMacrocycle(err)) return;
+      // An edit a resend can fix is kept on the device and sent when the connection returns
+      // (#2897), as a Log is; the set shows as edited and "Not sent yet".
+      const queued =
+        !updateSet && isResendable(err)
+          ? queueChange(
+              { id: newKey(), macrocycleId, place: setPlace(), logged: loggedRecord },
+              { edit: changes, modifications: modificationRefs(sent) },
+            )
+          : null;
+      if (queued) {
+        focus.moveTo('edit');
+        onEditSave(queuedLoggedSet(queued));
+        setSubmitting(false);
+        return;
+      }
       const stale = await staleModificationMessage(err, sent, onRefreshModifications, before);
       focus.moveTo('submit');
       setError(stale ?? writeFailureMessage(err, 'Failed to save changes. Try again.'));
@@ -403,15 +511,39 @@ export default function WorkingSetRow({
     setSubmitting(true);
     // Read first: a caller's `deleteSet` can remove the row before it returns.
     const row = focus.row.current;
+    // A set not sent yet is deleted where it waits, and on the server once it's there (#2878).
+    const queuedId = queuedIdOf(loggedRecord.id);
+    if (queuedId !== null && !deleteQueued(queuedId)) {
+      focus.moveTo('delete');
+      setError(SENT_MEANWHILE);
+      setSubmitting(false);
+      return;
+    }
+    // The queue id of a delete kept to send later, which the logger says is not sent yet.
+    let keptId: string | undefined;
     try {
-      await (deleteSet ? deleteSet(loggedRecord.id) : deleteLiftRecord(program, loggedRecord.id, macrocycleId));
+      if (queuedId === null) {
+        try {
+          await (deleteSet ? deleteSet(loggedRecord.id) : deleteLiftRecord(program, loggedRecord.id, macrocycleId));
+        } catch (err) {
+          // A delete a resend can fix is kept on the device and sent when the connection returns
+          // (#2897), as a Log is; the set reads as not logged meanwhile.
+          const kept =
+            !deleteSet && isResendable(err)
+              ? queueChange({ id: newKey(), macrocycleId, place: setPlace(), logged: loggedRecord }, { deleted: true })
+              : null;
+          if (!kept) throw err;
+          keptId = kept.id;
+          logClientError('deleteLiftRecord', err, { program, id: loggedRecord.id });
+        }
+      }
       // The set comes back as the plan offers it, as it does after a reload (#2502).
       entry.resetToPlan();
       setStageEntries(initialStageEntries(undefined, set.stagePlan, stageInput));
       setStagesTyped(false);
       setSubmitting(false);
       focus.moveTo('submit');
-      onDeleted(row);
+      onDeleted(row, keptId);
     } catch (err) {
       logClientError('deleteLiftRecord', err, { program, id: loggedRecord.id });
       if (followMovedMacrocycle(err)) return;
@@ -455,7 +587,8 @@ export default function WorkingSetRow({
         {/* For the eye only: the logger's status line says it to a screen reader. */}
         {isSaved && (
           <span className={styles.savedTag} aria-hidden="true">
-            Saved
+            {/* Beside "Not sent yet", a bare "Saved" read as saved to the account (#2891). */}
+            {loggedRecord && queuedIdOf(loggedRecord.id) !== null ? 'Saved on this device' : 'Saved'}
           </span>
         )}
         <span className={styles.setNum}>{setTitle}</span>
@@ -481,6 +614,8 @@ export default function WorkingSetRow({
         {loggedRecord?.notes && (
           <span className={styles.setNotes}>{loggedRecord.notes}</span>
         )}
+        {/* Its Log didn't reach the server; it's kept on the device and sent later (#2878). */}
+        {unsent && <span className={styles.unsentTag}>{unsent.refused === undefined ? 'Not sent yet' : 'Couldn’t be saved'}</span>}
         {!isReadOnly && (
           <button
             className={styles.editBtn}
@@ -499,11 +634,15 @@ export default function WorkingSetRow({
   // A bodyweight set stored as total load is edited as the total, which the row shows as added
   // weight (#1628), so the form says which it is.
   const editsTotal = isEdit && isBodyweightComponent && loggedRecord.loggedBodyWeight === undefined;
+  // Otherwise a bodyweight set takes the load added to the body weight, so a 0 reads as nothing added (#2935).
+  const addsLoad = isBodyweightComponent && !editsTotal;
   return (
     <li
       ref={focus.row}
       className={`${styles.setRow}${timer?.current ? ` ${styles.setRowCurrent}` : ''}`}
       aria-current={timer?.current ? 'step' : undefined}
+      // Where a later set's "Go to set N" leads (#2929).
+      data-open-set={openSetKey(lift, occurrence, set.setNum)}
     >
       <form
         className={styles.setForm}
@@ -536,42 +675,47 @@ export default function WorkingSetRow({
         {/* Straight after the badge, on its own line while open, so it reads next to the badge and
             its link comes next in keyboard order (#2204). */}
         {set.amrap && <AmrapExplanation id={amrapId} hidden={!amrapOpen} onClose={() => setAmrapOpen(false)} />}
-        <input
-          ref={weightInput}
-          data-row-focus="weight"
-          className={styles.setInput}
-          type="number"
-          min="0"
-          step="any"
-          value={entry.weight}
-          onFocus={selectOnFocus}
-          onChange={(e) => {
-            entry.changeWeight(e.target.value);
-            if (badEntry?.weight) setBadEntry({ ...badEntry, weight: false });
-          }}
-          disabled={submitting}
-          aria-invalid={badEntry?.weight || undefined}
-          aria-describedby={badEntry?.weight ? errorId : undefined}
-          aria-label={`${fieldName} ${editsTotal ? 'total weight in lbs, body weight included' : 'weight in lbs'}`}
-        />
-        <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : 'lbs ×'}</span>
-        <input
-          ref={repsInput}
-          className={styles.setInput}
-          type="number"
-          min="0"
-          step="1"
-          value={entry.reps}
-          onFocus={selectOnFocus}
-          onChange={(e) => {
-            entry.changeReps(e.target.value);
-            if (badEntry?.reps) setBadEntry({ ...badEntry, reps: false });
-          }}
-          disabled={submitting}
-          aria-invalid={badEntry?.reps || undefined}
-          aria-describedby={badEntry?.reps ? errorId : undefined}
-          aria-label={`${fieldName} reps`}
-        />
+        {/* Weight × reps wrap as one, so a narrow row (a phone, or the AMRAP badge) moves all three
+            to the next line rather than splitting the reps from its "lbs ×" (#2930). */}
+        <span className={styles.load}>
+          <input
+            ref={weightInput}
+            data-row-focus="weight"
+            className={styles.setInput}
+            type="number"
+            min="0"
+            step="any"
+            value={entry.weight}
+            onFocus={selectOnFocus}
+            onChange={(e) => {
+              entry.changeWeight(e.target.value);
+              if (badEntry?.weight) setBadEntry({ ...badEntry, weight: false });
+            }}
+            disabled={submitting}
+            aria-invalid={badEntry?.weight || undefined}
+            aria-describedby={badEntry?.weight ? errorId : undefined}
+            aria-label={`${fieldName} ${editsTotal ? 'total weight in lbs, body weight included' : addsLoad ? 'added weight in lbs' : 'weight in lbs'}`}
+          />
+          <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : addsLoad ? 'lbs added ×' : 'lbs ×'}</span>
+          <input
+            ref={repsInput}
+            data-reps
+            className={styles.setInput}
+            type="number"
+            min="0"
+            step="1"
+            value={entry.reps}
+            onFocus={selectOnFocus}
+            onChange={(e) => {
+              entry.changeReps(e.target.value);
+              if (badEntry?.reps) setBadEntry({ ...badEntry, reps: false });
+            }}
+            disabled={submitting}
+            aria-invalid={badEntry?.reps || undefined}
+            aria-describedby={badEntry?.reps ? errorId : undefined}
+            aria-label={`${fieldName} reps`}
+          />
+        </span>
         <input
           className={styles.notesInput}
           type="text"
@@ -624,6 +768,9 @@ export default function WorkingSetRow({
           type="submit"
           data-row-focus="submit"
           disabled={submitting}
+          // Marked unavailable, not disabled, so it keeps focus and is read with why (#2885, as #2669).
+          aria-disabled={waiting || undefined}
+          aria-describedby={waiting ? waitId : undefined}
           aria-label={`${isEdit ? 'Save' : 'Log'} ${submitName}`}
         >
           {submitting ? '…' : isEdit ? 'Save' : 'Log'}
@@ -677,6 +824,41 @@ export default function WorkingSetRow({
           <span className={styles.conversionHint}>
             ≈ {formatWeight(Number(entry.weight), 'lbs', unit)}
           </span>
+        )}
+        {waiting && (
+          <div className={styles.wait}>
+            {/* Seen, not only heard (the status below says it in full): bold alone was missed. */}
+            {nudges > 0 && (
+              <span key={`refused-${nudges}`} className={styles.waitRefused} aria-hidden="true">
+                Not logged.
+              </span>
+            )}
+            {/* Keyed by the presses, so each one replays the highlight. */}
+            <p
+              key={nudges}
+              id={waitId}
+              className={`${styles.waitNote}${nudges > 0 ? ` ${styles.waitNoteNudged}` : ''}`}
+            >
+              {/* One string, so Chrome's description keeps the spaces ("Log set1 first" otherwise). */}
+              {`Log ${waitSet} first`}
+            </p>
+            {/* Its reps, as the open set is where the lifter goes next; its Log is beside them (#2929). */}
+            <button
+              type="button"
+              className={`${styles.waitGo} focus-ring`}
+              onClick={() => {
+                // By the page, not the list: a superset card lists each round on its own.
+                const rows = document.querySelectorAll<HTMLElement>('[data-open-set]');
+                const open = [...rows].find((r) => r.dataset.openSet === openSetKey(lift, occurrence, waitsFor));
+                open?.querySelector<HTMLElement>('[data-reps]')?.focus();
+              }}
+            >
+              {`Go to ${waitSet}`}
+            </button>
+            <span role="status" className={styles.srOnly}>
+              {nudges > 0 ? `${setTitle} can't be logged yet. Log ${waitSet} first.` : ''}
+            </span>
+          </div>
         )}
       </form>
     </li>

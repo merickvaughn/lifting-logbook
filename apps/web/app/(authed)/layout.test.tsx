@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { SkipLink, SkipTarget } from '@/components/SkipLink';
 import AuthedLayout from './layout';
 import AppNav from './AppNav';
+import SetOutboxSender from './SetOutboxSender';
 import WorkoutInProgressBar from './WorkoutInProgressBar';
 
 jest.mock('@clerk/nextjs/server', () => ({
@@ -74,6 +75,8 @@ describe('(authed) layout — defense-in-depth auth guard', () => {
     expect((kids[0] as React.ReactElement).type).toBe(AppNav);
     // The workout-in-progress bar sits right under the nav on every page (#1785).
     expect((kids[1] as React.ReactElement).type).toBe(WorkoutInProgressBar);
+    // Sets waiting to send are sent, and counted, from every signed-in page (#2878).
+    expect((kids[2] as React.ReactElement).type).toBe(SetOutboxSender);
     expectSkipTargetAround(kids[kids.length - 1]);
   });
 

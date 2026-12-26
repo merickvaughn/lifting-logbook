@@ -4,6 +4,7 @@ import { SkipTarget } from '@/components/SkipLink';
 import TimeZoneCookie from '@/components/TimeZoneCookie';
 import AppNav from './AppNav';
 import ScrollToTopOnNavigate from './ScrollToTopOnNavigate';
+import SetOutboxSender from './SetOutboxSender';
 import WorkoutInProgressBar from './WorkoutInProgressBar';
 
 /**
@@ -33,6 +34,8 @@ export default async function AuthedLayout({
       <>
         <AppNav />
         <WorkoutInProgressBar />
+        {/* Mock-API dev mode has one user. */}
+        <SetOutboxSender owner="dev" />
         <ScrollToTopOnNavigate />
         <TimeZoneCookie />
         <SkipTarget>{children}</SkipTarget>
@@ -45,6 +48,7 @@ export default async function AuthedLayout({
     <>
       <AppNav />
       <WorkoutInProgressBar />
+      <SetOutboxSender owner={userId} />
       <ScrollToTopOnNavigate />
       <TimeZoneCookie />
       <SkipTarget>{children}</SkipTarget>

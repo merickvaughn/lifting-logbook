@@ -13,6 +13,7 @@ jest.mock('expo-router', () => ({
     const Screen: typeof HomeScreen = jest.requireActual('./app/(authed)/index').default;
     return <Screen />;
   },
+  usePathname: () => '/',
 }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 

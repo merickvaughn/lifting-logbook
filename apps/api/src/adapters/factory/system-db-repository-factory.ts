@@ -21,6 +21,7 @@ import { PrismaLiftModificationRepository } from '../prisma/lift-modification.re
 import { PrismaLiftRecordRepository } from '../prisma/lift-record.repository';
 import { PrismaProgramDayGroupRepository } from '../prisma/program-day-group.repository';
 import { PrismaSavedGroupRepository } from '../prisma/saved-group.repository';
+import { PrismaProposedAdditionRepository } from '../prisma/proposed-addition.repository';
 import { PrismaPhaseStretchRepository } from '../prisma/phase-stretch.repository';
 import { PrismaStrengthGoalRepository } from '../prisma/strength-goal.repository';
 import { PrismaTrainingMaxRepository } from '../prisma/training-max.repository';
@@ -49,6 +50,7 @@ import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
 import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
 import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
+import { InMemoryProposedAdditionRepository } from '../in-memory/proposed-addition.adapter';
 import { InMemoryPhaseStretchRepository } from '../in-memory/phase-stretch.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
@@ -61,6 +63,8 @@ import { InMemoryWorkoutRepository } from '../in-memory/workout.adapter';
 import { PrismaMacrocycleScheduledWorkoutRepository } from '../prisma/macrocycle-scheduled-workout.repository';
 import { PrismaWorkoutSkipOverrideRepository } from '../prisma/workout-skip-override.repository';
 import { InMemoryWorkoutSkipOverrideRepository } from '../in-memory/workout-skip-override.adapter';
+import { PrismaWorkoutEndMarkRepository } from '../prisma/workout-end-mark.repository';
+import { InMemoryWorkoutEndMarkRepository } from '../in-memory/workout-end-mark.adapter';
 import { PrismaUserDataExportRepository } from '../prisma/user-data-export.repository';
 import { InMemoryUserDataExportRepository } from '../in-memory/user-data-export.adapter';
 import { numberedStoresIn } from '../in-memory/renumber';
@@ -146,6 +150,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         phaseStretch: new PrismaPhaseStretchRepository(prisma, userId),
         programDayGroup: new PrismaProgramDayGroupRepository(prisma, userId),
         programPhilosophy: this.philosophyRepo,
+        proposedAddition: new PrismaProposedAdditionRepository(prisma, userId),
         savedGroup: new PrismaSavedGroupRepository(prisma, userId),
         strengthGoal: new PrismaStrengthGoalRepository(prisma, userId),
         trainingMax: new PrismaTrainingMaxRepository(prisma, userId),
@@ -158,6 +163,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         workoutDateOverride: new PrismaWorkoutDateOverrideRepository(prisma, userId),
         workoutLiftOverride: new PrismaWorkoutLiftOverrideRepository(prisma, userId),
         workoutSkipOverride: new PrismaWorkoutSkipOverrideRepository(prisma, userId),
+        workoutEndMark: new PrismaWorkoutEndMarkRepository(prisma, userId),
         // Custom programs' rows from the same database as `customProgram`, built-ins from the seed.
         liftingProgramSpec: new HybridLiftingProgramSpecRepository(prisma, userId, this.programSpecRepo),
       };
@@ -181,6 +187,9 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     // unlike the shared seed, since custom programs belong to their owner.
     const customProgram = new InMemoryCustomProgramRepository();
     const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(false, customProgram);
+    // Shared with the export, so Download my data carries them (#2853).
+    const programDayGroup = new InMemoryProgramDayGroupRepository(userId);
+    const proposedAddition = new InMemoryProposedAdditionRepository(userId, (id) => customProgram.exists(id));
     // Weigh-ins are measurements of kind weight, as in Prisma's one table (#1865).
     const bodyMeasurement = new InMemoryBodyMeasurementRepository();
     const bundle: RepositoryBundle = {
@@ -205,8 +214,9 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       liftModification: new InMemoryLiftModificationRepository(userId, sharedRecords),
       liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
       phaseStretch: new InMemoryPhaseStretchRepository(userId),
-      programDayGroup: new InMemoryProgramDayGroupRepository(userId),
+      programDayGroup,
       programPhilosophy: this.philosophyRepo,
+      proposedAddition,
       savedGroup,
       strengthGoal,
       trainingMax,
@@ -222,12 +232,15 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         supplement,
         googleSheetLink,
         liftingProgramSpec,
+        programDayGroup,
+        proposedAddition,
       ),
       userSettings,
       workout: new InMemoryWorkoutRepository(sharedRecords),
       workoutDateOverride: new InMemoryWorkoutDateOverrideRepository(),
       workoutLiftOverride: new InMemoryWorkoutLiftOverrideRepository(),
       workoutSkipOverride: new InMemoryWorkoutSkipOverrideRepository(),
+      workoutEndMark: new InMemoryWorkoutEndMarkRepository(),
     };
     // Every other store that holds a number, so a renumbering or delete reaches them all (#1199).
     macrocycle.attachNumbered(numberedStoresIn(bundle));

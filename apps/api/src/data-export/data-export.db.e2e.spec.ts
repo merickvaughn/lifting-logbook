@@ -45,6 +45,7 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   StrengthGoal: 'strengthGoals',
   WorkoutDateOverride: 'workoutDateOverrides',
   WorkoutSkipOverride: 'workoutSkipOverrides',
+  WorkoutEndMark: 'workoutEndMarks',
   WorkoutLiftOverride: 'workoutLiftOverrides',
   LiftMetadata: 'liftMetadata',
   CustomLift: 'customLifts',
@@ -52,6 +53,7 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   SavedGroup: 'savedGroups',
   ProgramDayGroup: 'programDayGroups',
   PhaseStretch: 'phaseStretches',
+  ProposedAddition: 'proposedAdditions',
   LiftAlias: 'liftAliases',
   LiftModification: 'liftModifications',
   LiftModificationMax: 'liftModificationMaxes',
@@ -103,12 +105,14 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.workoutDateOverride.deleteMany({ where });
   await prisma.workoutSkipOverride.deleteMany({ where });
   await prisma.workoutLiftOverride.deleteMany({ where });
+  await prisma.workoutEndMark.deleteMany({ where });
   await prisma.liftMetadata.deleteMany({ where });
   await prisma.customLift.deleteMany({ where });
   await prisma.barbellComplex.deleteMany({ where });
   await prisma.savedGroup.deleteMany({ where });
   await prisma.programDayGroup.deleteMany({ where });
   await prisma.phaseStretch.deleteMany({ where });
+  await prisma.proposedAddition.deleteMany({ where });
   await prisma.liftAlias.deleteMany({ where });
   await prisma.liftModification.deleteMany({ where });
   await prisma.missingMaxDismissal.deleteMany({ where });
@@ -202,6 +206,7 @@ async function seedUser(
   await prisma.workoutDateOverride.create({ data: { ...workout, newDate: DAY } });
   await prisma.workoutSkipOverride.create({ data: { ...workout, reason: mark } });
   await prisma.workoutLiftOverride.create({ data: { ...workout, lift: 'Squat', action: mark } });
+  await prisma.workoutEndMark.create({ data: workout });
   // With the lifter's own how-to link (#2293), which Download My Data carries with the rest.
   await prisma.liftMetadata.create({
     data: { userId, lift: 'Squat', muscleGroups: [mark], substitutions: [], demoUrl: `https://example.com/${mark}-squat` },
@@ -245,6 +250,8 @@ async function seedUser(
   await prisma.phaseStretch.create({
     data: { userId, setting: 'training', phase: 'power', startDate: DAY, endDate: null, focusSuggestionDismissed: true },
   });
+  // A proposed addition (#2853), in logbook.json only: no import reads them.
+  await prisma.proposedAddition.create({ data: { userId, lift: customLift.id, note: mark } });
   await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });
   await prisma.liftModificationMax.create({
@@ -264,6 +271,10 @@ async function seedUser(
       // Their equipment too (#2287).
       equipment: ['barbell', 'rack'],
       physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
+      // And their maintenance range, as entered (#2874).
+      maintenanceRangeBottom: 160,
+      maintenanceRangeTop: 175.5,
+      maintenanceRangeUnit: 'lbs',
     },
   });
   await prisma.focusBlock.create({
@@ -501,6 +512,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     },
   );
 
+  // spec: requirement-250
   it("holds the owner's settings, not another user's", () => {
     // The body-fat formula (#2071), the age and the Physique settings (#2275) are the lifter's data too.
     expect(logbook.tables['userSettings']).toMatchObject({
@@ -512,6 +524,9 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       ageSetOn: '2026-01-05T00:00:00.000Z',
       equipment: ['barbell', 'rack'],
       physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
+      maintenanceRangeBottom: 160,
+      maintenanceRangeTop: 175.5,
+      maintenanceRangeUnit: 'lbs',
     });
   });
 

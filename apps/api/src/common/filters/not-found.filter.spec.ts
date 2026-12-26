@@ -9,6 +9,7 @@ import {
   ProgramDayGroupNotFoundError,
   PhaseStretchNotFoundError,
   ProgramNotFoundError,
+  ProposedAdditionNotFoundError,
   SavedGroupNotFoundError,
   StrengthGoalNotFoundError,
   WorkoutNotFoundError,
@@ -27,6 +28,7 @@ const cases = [
   [new LiftModificationNotFoundError('m'), 'lift-modification-not-found'],
   [new BarbellComplexNotFoundError('x'), 'barbell-complex-not-found'],
   [new SavedGroupNotFoundError('g'), 'saved-group-not-found'],
+  [new ProposedAdditionNotFoundError('a'), 'proposed-addition-not-found'],
   [new ProgramDayGroupNotFoundError('d'), 'program-day-group-not-found'],
   [new PhaseStretchNotFoundError('s'), 'phase-stretch-not-found'],
 ] as const;

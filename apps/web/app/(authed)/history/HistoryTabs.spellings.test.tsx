@@ -5,6 +5,8 @@ import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
 // MeasurementsTab saves the length unit through a server action, which Jest can't load (#1866).
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
+// The Lift History tab reads its list again once waiting sets are sent (#2891).
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 
 const record = (id: string, lift: string, weight: number): EnrichedRecord => ({
   id,
@@ -109,13 +111,13 @@ describe('HistoryTabs across stored spellings', () => {
   it('keeps two names for one lift as two options', () => {
     render(
       <HistoryTabs
-        records={[record('a', 'C. Lat Raise', 20), record('b', 'Lateral Raise', 40)]}
+        records={[record('a', 'Lateral Raises', 20), record('b', 'Lateral Raise', 40)]}
         tmEntries={[]}
         macrocycles={[]}
         unit="lbs"
       />,
     );
-    expect(liftOptions()).toEqual(expect.arrayContaining(['C. Lat Raise', 'Lateral Raise']));
+    expect(liftOptions()).toEqual(expect.arrayContaining(['Lateral Raises', 'Lateral Raise']));
   });
 
   it('groups bench-press timeline entries under Bench Press', async () => {

@@ -28,6 +28,7 @@ For severity levels, escalation paths, and the incident response checklist, see
 | [Repository guard scripts](repo-guards.md) | A `scripts/check-*.mjs` guard step failing in `ci.yml`; the weekly lift how-to video link issue (`lift-demo-link-check`) | N/A |
 | [CI, staging and the merge queue](ci-and-merge-queue.md) | `Lint & Test` time limit, no checks reported, the staging lock and staging's two databases, merge-queue and auto-merge surprises | SEV3 |
 | [Renumber lift-override occurrences](renumber-override-occurrences.md) | Once per environment after the #1637 release, to backfill old swaps' numbers and move their logged sets | SEV3 |
+| [Move a lifter's history to another catalog lift](move-lift-history.md) | A catalog lift was split in two (#2845: Cable Lateral Raise) and imported history sits under the old id | SEV4 |
 | [Import suggestions from an AI model](import-suggestions.md) | Turning suggestions on or off (`IMPORT_SUGGESTIONS_PROVIDER`), a provider outage, or a local Ollama setup | SEV3 |
 | [Measuring the PRD success metrics](prd-metrics.md) | Reading the workout log completion rate from production, and how each other PRD success metric is measured | N/A |
 | [Android development build](mobile-android-dev-build.md) | Building the mobile app locally and installing it on a phone or emulator; how it is signed and why it isn't built on EAS | N/A |

@@ -91,7 +91,7 @@ describe('nonCycleMaxResets (#1719)', () => {
   });
 
   it('doesn’t choose between two of the program’s lifts another spelling could mean', () => {
-    const bases = [basis('C. Lat Raise', { trainingMax: 20 }), basis('Lateral Raise', { trainingMax: 20 })];
+    const bases = [basis('Lateral Raises', { trainingMax: 20 }), basis('Lateral Raise', { trainingMax: 20 })];
     expect(nonCycleMaxResets([set('r1', 'Lat Raise', 30, 5)], bases, [])).toEqual([]);
     // Nor a set imported under the catalog id they share.
     expect(nonCycleMaxResets([set('r3', 'lateral-raise', 30, 5)], bases, [])).toEqual([]);

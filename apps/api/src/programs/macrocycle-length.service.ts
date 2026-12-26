@@ -10,9 +10,7 @@ import {
   LiftingProgramSpec,
   MACROCYCLE_LENGTH_MAX_WEEKS,
   macrocycleLengthStepWeeks,
-  liftRecordNaturalKey,
   noScheduleWorkoutDateUTC,
-  parseLiftRecordNaturalKey,
   programOwnLengthWeeks,
   programWorkoutKeys,
   toIsoDate,
@@ -28,6 +26,7 @@ import {
   lockForRenumbering,
   macrocycleIdFor,
   notCurrent,
+  rekeyMovedSets,
 } from './macrocycle-history.util';
 import { assertMacrocycleLength } from './macrocycle-spec.util';
 import { redatedScheduledWorkouts, scheduleDatesFrom } from './macrocycle-generation.service';
@@ -234,35 +233,10 @@ type LengthRepos = Pick<
   | 'workoutDateOverride'
   | 'workoutSkipOverride'
   | 'workoutLiftOverride'
+  | 'workoutEndMark'
   | 'focus'
   | 'importBatch'
 >;
-
-/**
- * Rewrites the import keys of the sets a shortening moved (#2726), so undoing their import still
- * finds them: a lift-records batch names each set it created by its natural key, which holds the
- * workout number.
- */
-async function rekeyMovedSets(
-  repos: Pick<RepositoryBundle, 'importBatch'>,
-  program: string,
-  macrocycleNum: number,
-  moves: ReadonlyMap<number, number>,
-): Promise<void> {
-  const updates = [];
-  for (const batch of await repos.importBatch.listWithKeysOn(program, 'lift-records', { on: [macrocycleNum] })) {
-    let changed = false;
-    const entries = Object.entries(batch.preImage).map(([key, entry]) => {
-      const set = parseLiftRecordNaturalKey(key);
-      const to = set?.macrocycleNum === macrocycleNum ? moves.get(set.workoutNum) : undefined;
-      if (!set || to === undefined) return [key, entry] as const;
-      changed = true;
-      return [liftRecordNaturalKey({ ...set, workoutNum: to }), entry] as const;
-    });
-    if (changed) updates.push({ id: batch.id, preImage: Object.fromEntries(entries) });
-  }
-  if (updates.length > 0) await repos.importBatch.updatePreImages(updates);
-}
 
 @Injectable()
 export class MacrocycleLengthService {
@@ -381,20 +355,30 @@ export class MacrocycleLengthService {
     await repos.macrocycle.update(id, { lengthWeeks: stored });
     if (plan.moves.size > 0) {
       await repos.liftRecord.renumberWorkoutSets(program, macrocycleNum, plan.moves);
-      await rekeyMovedSets(repos, program, macrocycleNum, plan.moves);
+      await rekeyMovedSets(repos, program, macrocycleNum, (set) => {
+        const to = plan.moves.get(set.workoutNum);
+        return to === undefined ? undefined : { ...set, workoutNum: to };
+      });
     }
     await repos.workoutDateOverride.deleteOverrides(program, macrocycleNum, plan.cleared);
-    // A skip on a cleared workout goes, and so does one on a day a logged workout moved onto.
-    for (const workoutNum of [...plan.cleared, ...plan.moves.values()]) {
-      if (skipped.has(workoutNum)) await repos.workoutSkipOverride.unskipWorkout(program, macrocycleNum, workoutNum);
-    }
+    // A skip on a cleared workout goes, and so does one on a day a logged workout moved onto. Each
+    // is one write over them all, while the lock is held (#2802).
+    const clearedOrTarget = [...plan.cleared, ...plan.moves.values()];
+    await repos.workoutSkipOverride.unskipWorkouts(
+      program,
+      macrocycleNum,
+      clearedOrTarget.filter((workoutNum) => skipped.has(workoutNum)),
+    );
     // A moved workout keeps the lift changes and focus choices it was logged under, in place of its
     // new day's, so its plan still frames its sets. A cleared workout's go with it.
     const liftOverrides = await repos.workoutLiftOverride.getOverridesForMacrocycle(program, macrocycleNum);
     const focusStates = await repos.focus.getDayStatesForMacrocycle(program, macrocycleNum);
+    await repos.workoutLiftOverride.deleteOverridesForWorkouts(
+      program,
+      macrocycleNum,
+      clearedOrTarget.filter((workoutNum) => liftOverrides.get(workoutNum)?.length),
+    );
     for (const [from, to] of plan.moves) {
-      const replaced = liftOverrides.get(to);
-      if (replaced?.length) await repos.workoutLiftOverride.dropOverrides(program, macrocycleNum, to, replaced);
       for (const override of liftOverrides.get(from) ?? []) {
         await repos.workoutLiftOverride.upsertOverride(program, macrocycleNum, to, override);
       }
@@ -402,11 +386,25 @@ export class MacrocycleLengthService {
       if (state) await repos.focus.saveDayState(program, macrocycleNum, to, state);
       else if (focusStates.has(to)) await repos.focus.deleteDayStates(program, macrocycleNum, [to]);
     }
-    for (const workoutNum of plan.cleared) {
-      const list = liftOverrides.get(workoutNum);
-      if (list?.length) await repos.workoutLiftOverride.dropOverrides(program, macrocycleNum, workoutNum, list);
-    }
     await repos.focus.deleteDayStates(program, macrocycleNum, plan.cleared);
+    // A moved workout stays ended on its new day, and a cleared day or one a workout moved onto
+    // keeps no mark of its own (#2850).
+    const ended = await repos.workoutEndMark.getEndedForMacrocycle(program, macrocycleNum);
+    const vacated = new Set([...plan.moves.keys(), ...plan.cleared]);
+    const endedAfter = new Set([...ended].filter((workoutNum) => !vacated.has(workoutNum)));
+    for (const [from, to] of plan.moves) {
+      if (ended.has(from)) endedAfter.add(to);
+      else endedAfter.delete(to);
+    }
+    await repos.workoutEndMark.clearEnds(
+      program,
+      macrocycleNum,
+      [...ended].filter((workoutNum) => !endedAfter.has(workoutNum)),
+    );
+    await repos.workoutEndMark.endWorkouts(
+      program,
+      [...endedAfter].filter((workoutNum) => !ended.has(workoutNum)).map((workoutNum) => ({ macrocycleNum, workoutNum })),
+    );
     await repos.macrocycleScheduledWorkout.saveScheduledWorkouts(program, macrocycleNum, plan.rows);
     this.logger.log(
       {

@@ -23,6 +23,7 @@ import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
 import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
 import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
+import { InMemoryProposedAdditionRepository } from '../in-memory/proposed-addition.adapter';
 import { InMemoryPhaseStretchRepository } from '../in-memory/phase-stretch.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
@@ -33,6 +34,7 @@ import { InMemoryWorkoutDateOverrideRepository } from '../in-memory/workout-date
 import { InMemoryWorkoutLiftOverrideRepository } from '../in-memory/workout-lift-override.adapter';
 import { InMemoryWorkoutRepository } from '../in-memory/workout.adapter';
 import { InMemoryWorkoutSkipOverrideRepository } from '../in-memory/workout-skip-override.adapter';
+import { InMemoryWorkoutEndMarkRepository } from '../in-memory/workout-end-mark.adapter';
 import { SEED_PROGRAM, seedLiftRecords, seedMacrocycleRow } from '../in-memory/fixtures';
 import { numberedStoresIn } from '../in-memory/renumber';
 import { InMemoryDataSnapshotRepository } from '../in-memory/data-snapshot.adapter';
@@ -71,6 +73,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       // Weigh-ins are measurements of kind weight, as in Prisma's one table (#1865).
       const bodyMeasurement = new InMemoryBodyMeasurementRepository();
       const programDayGroup = new InMemoryProgramDayGroupRepository(user.id);
+      const proposedAddition = new InMemoryProposedAdditionRepository(user.id, (id) => customProgram.exists(id));
       const bundle: RepositoryBundle = {
         dataSnapshot: new InMemoryDataSnapshotRepository(),
         trainingData,
@@ -94,6 +97,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         phaseStretch: new InMemoryPhaseStretchRepository(user.id),
         programDayGroup,
         programPhilosophy: new InMemoryProgramPhilosophyRepository(),
+        proposedAddition,
         savedGroup,
         strengthGoal,
         supplement,
@@ -111,12 +115,14 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
           googleSheetLink,
           liftingProgramSpec,
           programDayGroup,
+          proposedAddition,
         ),
         userSettings,
         workout: new InMemoryWorkoutRepository(sharedRecords),
         workoutDateOverride: new InMemoryWorkoutDateOverrideRepository(),
         workoutLiftOverride: new InMemoryWorkoutLiftOverrideRepository(),
         workoutSkipOverride: new InMemoryWorkoutSkipOverrideRepository(),
+        workoutEndMark: new InMemoryWorkoutEndMarkRepository(),
       };
       // Every other store that holds a number, so a renumbering or delete reaches them all (#1199).
       macrocycle.attachNumbered(numberedStoresIn(bundle));

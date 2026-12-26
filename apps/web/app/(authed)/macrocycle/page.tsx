@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import type { CustomProgramSummaryResponse } from '@lifting-logbook/types';
 import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/api';
@@ -9,7 +10,17 @@ import StartNextMacrocycle from './StartNextMacrocycle';
 import type { Metadata } from 'next';
 import { pageTitle } from '@/lib/page-title';
 
-export const metadata: Metadata = { title: pageTitle('Start your next macrocycle') };
+// One read per request, shared by the title and the page.
+const currentDashboard = cache(async () => fetchMacrocycleDashboard(await getActiveProgram()));
+
+// Named for where the page sends the lifter: Next announces this title during the redirect, so a
+// static "Start your next macrocycle" was read out on every trip to the dashboard (#2868).
+export async function generateMetadata(): Promise<Metadata> {
+  const dashboard = await currentDashboard();
+  return {
+    title: pageTitle(dashboard ? `Macrocycle ${dashboard.macrocycleNum}` : 'Start your next macrocycle'),
+  };
+}
 
 export default async function MacrocyclePage() {
   const program = await getActiveProgram();
@@ -17,7 +28,7 @@ export default async function MacrocyclePage() {
   // No current macrocycle is a 404, which comes back as null. Any other failure throws to the
   // error page: sending the lifter to onboarding on a failed read could write new training maxes
   // over the stored ones (#1550).
-  const dashboard = await fetchMacrocycleDashboard(program);
+  const dashboard = await currentDashboard();
   if (dashboard) redirect(`/macrocycle/${dashboard.macrocycleNum}`);
 
   // getActiveProgram falls back to a default program when the settings read fails. The start form

@@ -25,7 +25,10 @@ test then also names any of the app's own scripts or stylesheets its page couldn
 The first click after a page load or reload can land before React hydrates the page, and is then
 lost. Make that click with `clickOnceHydrated(button, landed)` from `./fixtures`, which clicks until
 `landed` shows. Use it only for a click that does no harm if it lands twice
-([#2656](https://github.com/merickvaughn/lifting-logbook/issues/2656)).
+([#2656](https://github.com/merickvaughn/lifting-logbook/issues/2656)). For a click that mustn't
+repeat, or a field typed into, on a page that may have loaded in full, first wait with
+`expectHydrated(element)`. Hydration resets a field typed into before it
+([#3042](https://github.com/merickvaughn/lifting-logbook/issues/3042)).
 
 ## How to run the staging suite locally
 

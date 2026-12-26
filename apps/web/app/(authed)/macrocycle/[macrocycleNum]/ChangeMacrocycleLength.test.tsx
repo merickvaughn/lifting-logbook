@@ -289,8 +289,11 @@ describe('ChangeMacrocycleLength', () => {
   });
 
   it('Cancel puts the length back and closes', async () => {
+    change.mockReturnValue(new Promise(() => {}));
     renderControl();
     const user = await openWithLength('5');
+    // A slow machine can let the dry-run check fire before Cancel; wait past it so it always does (#2883).
+    await waitFor(() => expect(change).toHaveBeenCalled());
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Change length…' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Change length…' }));

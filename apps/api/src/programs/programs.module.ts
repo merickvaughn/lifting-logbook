@@ -9,6 +9,7 @@ import { MacrocycleGenerationController } from './macrocycle-generation.controll
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
 import { MacrocycleLengthService } from './macrocycle-length.service';
 import { MacrocyclePlanController } from './macrocycle-plan.controller';
+import { AttachWorkoutController } from './attach-workout.controller';
 import { ImportController } from './import.controller';
 import { LiftRecordsController } from './lift-records.controller';
 import { RecordedProgramsController } from './recorded-programs.controller';
@@ -45,6 +46,7 @@ import { WorkoutsController } from './workouts.controller';
     ManageLiftsController,
     NonCycleWorkoutsController,
     NonCycleReferenceController,
+    AttachWorkoutController,
     ProgramSpecController,
     ProgramDayGroupController,
     ImportController,

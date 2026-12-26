@@ -1,6 +1,6 @@
 import type { LiftClassification } from '@lifting-logbook/types';
 import { lookupByStoredId } from '../catalog/liftIdentity';
-import { TIMER_AUDIO_SESSIONS, TIMER_PHASE_KINDS, TIMER_SOUNDS, TIMER_SPEECH } from './types';
+import { LIFT_CHANGE_NAME, TIMER_AUDIO_SESSIONS, TIMER_PHASE_KINDS, TIMER_SOUNDS, TIMER_SPEECH } from './types';
 import type {
   TimerAudioSession,
   TimerBehavior,
@@ -21,7 +21,7 @@ import type {
  * point the override chain falls back to.
  */
 const SHIPPED_PRESETS = {
-  Standard: { warmupSet: 30, workSet: 60, restWarmup: 90, restWork: 240, prep: 10, activation: 60 },
+  Standard: { warmupSet: 30, workSet: 60, restWarmup: 90, restWork: 240, prep: 10, activation: 60, liftChange: 60 },
   'Heavy day': {
     warmupSet: 30,
     workSet: 60,
@@ -29,6 +29,7 @@ const SHIPPED_PRESETS = {
     restWork: 300,
     prep: 15,
     activation: 60,
+    liftChange: 60,
   },
   'Light day': {
     warmupSet: 30,
@@ -37,6 +38,7 @@ const SHIPPED_PRESETS = {
     restWork: 150,
     prep: 10,
     activation: 45,
+    liftChange: 60,
   },
 } satisfies Record<string, TimerPresetDurations>;
 
@@ -74,6 +76,7 @@ export const TIMER_DURATION_FIELDS = [
   'restWork',
   'prep',
   'activation',
+  'liftChange',
 ] as const satisfies readonly TimerDurationField[];
 
 /**
@@ -111,6 +114,11 @@ export const TIMER_FIELD_COPY: Record<
     hint: 'Runs once before each lift that has an activation movement',
     step: 15,
   },
+  liftChange: {
+    label: LIFT_CHANGE_NAME,
+    hint: 'Runs before each lift’s first set, after its activation: load the bar and set up',
+    step: 15,
+  },
 };
 
 /** The longest countdown a phase can tick through, in seconds (#1584). */
@@ -142,6 +150,7 @@ const DEFAULT_SOUNDS: Record<TimerPhaseKind, TimerPhaseSound> = {
   rest: { end: 'bell', tick: 'tick', countdown: 3 },
   prep: { end: 'bell', tick: 'tick', countdown: 3 },
   activation: { end: 'beep', tick: 'tick', countdown: 3 },
+  liftChange: { end: 'beep', tick: 'tick', countdown: 3 },
 };
 
 function defaultSounds(): Record<TimerPhaseKind, TimerPhaseSound> {
@@ -164,6 +173,8 @@ const DEFAULT_BEHAVIOR: Omit<TimerBehavior, 'sounds'> = {
   awake: true,
   skipWarmups: false,
   groupGap: 0,
+  // The owner's default (#3064): the lift change moves on to Prepare by itself.
+  liftChangeWaits: false,
 };
 
 /**
@@ -511,6 +522,7 @@ export function normalizeTimerSettings(raw: unknown): TimerSettings {
       awake: toBool(rawBehavior.awake, DEFAULT_BEHAVIOR.awake),
       skipWarmups: toBool(rawBehavior.skipWarmups, DEFAULT_BEHAVIOR.skipWarmups),
       groupGap: toDuration(rawBehavior.groupGap) ?? DEFAULT_BEHAVIOR.groupGap,
+      liftChangeWaits: toBool(rawBehavior.liftChangeWaits, DEFAULT_BEHAVIOR.liftChangeWaits),
     },
   };
 }

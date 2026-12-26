@@ -1,5 +1,6 @@
 import { displayWeight, GROUP_KIND_LABELS, groupKindOf } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
+import { loggedTotalLoad } from '@lifting-logbook/view-models';
 
 /**
  * For each grouped set, by record id, the names of the other lifts of its group (#1746): those of
@@ -44,7 +45,9 @@ export function setStructureTags(
     tags.push(`${kind}${others}, round ${record.setNum}`);
   }
   const { setStyle, stages } = record;
-  const weight = (lbs: number) => displayWeight(lbs, 'lbs', unit);
+  // A bodyweight lift's stages are stored as added load, like its set: shown as totals (#2976).
+  const weight = (lbs: number) =>
+    displayWeight(loggedTotalLoad({ weight: lbs, loggedBodyWeight: record.loggedBodyWeight }), 'lbs', unit);
   if (stages?.length && setStyle === 'drop') {
     tags.push(`Drop set: then ${stages.map((s) => `${weight(s.weight)} × ${s.reps}`).join(', ')}`);
   }

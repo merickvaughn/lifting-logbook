@@ -80,8 +80,10 @@ function props(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerProps 
   };
 }
 
-async function renderLogger({ withTimer = true }: { withTimer?: boolean } = {}) {
-  const logger = <WorkoutLogger {...props()} />;
+async function renderLogger({ withTimer = true, setOneLogged = false }: { withTimer?: boolean; setOneLogged?: boolean } = {}) {
+  // A later set can be logged only once set 1 is (#2885).
+  const lifts = setOneLogged ? [{ ...SQUAT, workingSets: SQUAT.workingSets.map((s) => (s.setNum === 1 ? { ...s, existing: record(1) } : s)) }] : [SQUAT];
+  const logger = <WorkoutLogger {...props({ lifts })} />;
   const result = render(
     withTimer ?
       <WorkoutTimerProvider lifts={TIMER_LIFTS} program="5-3-1" macrocycleNum={1} workoutNum={1}>
@@ -173,6 +175,7 @@ describe('WorkoutLogger with the timer (#2709)', () => {
       '5-3-1',
       expect.objectContaining({ lift: 'Back Squat', setNum: 1, weight: 200, reps: 4 }),
       undefined,
+      expect.any(String),
     );
     expect(await within(setRow(1)).findByText(/200 lbs × 4/)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
@@ -233,14 +236,15 @@ describe('WorkoutLogger with the timer (#2709)', () => {
   it('leaves the timer where it is when another set is logged', async () => {
     const user = userEvent.setup();
     await renderLogger();
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+    // Set 1 is the one set that can be logged while the timer is on another (#2885).
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Start timer at set 2' }));
 
-    mockCreateLiftRecord.mockResolvedValueOnce(record(2));
-    await user.click(within(setRow(2)).getByRole('button', { name: 'Log set 2' }));
-    await within(setRow(2)).findByText(/200 lbs × 5/);
+    mockCreateLiftRecord.mockResolvedValueOnce(record(1));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
+    await within(setRow(1)).findByText(/200 lbs × 5/);
 
     expect(within(screen.getByRole('region', { name: 'Workout timer' })).queryByText(/^Rest/)).not.toBeInTheDocument();
-    expect(setRow(1)).toHaveAttribute('aria-current', 'step');
+    expect(setRow(2)).toHaveAttribute('aria-current', 'step');
   });
 
   it('times a lift done work/rest from its note, at its first round', async () => {
@@ -306,7 +310,7 @@ describe('WorkoutLogger with the timer (#2709)', () => {
 
   it('logs a set with a drop during a timed run', async () => {
     const user = userEvent.setup();
-    await renderLogger();
+    await renderLogger({ setOneLogged: true });
     await user.click(within(setRow(2)).getByRole('button', { name: 'Start timer at set 2' }));
 
     const stages = within(screen.getByRole('group', { name: 'Set 2 stages' }));
@@ -319,6 +323,7 @@ describe('WorkoutLogger with the timer (#2709)', () => {
       '5-3-1',
       expect.objectContaining({ setNum: 2, weight: 200, reps: 5, setStyle: 'drop', stages: [{ weight: 190, reps: 6 }] }),
       undefined,
+      expect.any(String),
     );
     expect(await within(setRow(2)).findByText(/200 lbs × 5, then 190 lbs × 6/)).toBeInTheDocument();
     // Set 2 is the last set the timer queues, so logging it finishes the timed workout, as a Skip

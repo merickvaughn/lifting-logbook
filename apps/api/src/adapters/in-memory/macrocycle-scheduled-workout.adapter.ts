@@ -2,11 +2,15 @@ import { IMacrocycleScheduledWorkoutRepository, ScheduledWorkout } from '../../p
 import { TrainingRow } from '../../ports/ITrainingDataRepository';
 import { NumberedStore, colonKey, dropFromMap, numbersInMap, rekeyMap } from './renumber';
 import { TrainingStore, numberOf } from './training-data.adapter';
+import { StoredDueDay, withDueDays } from '../scheduled-workout-due-days';
+
+/** A row as stored: the port's fields and the due day (#2840). */
+type StoredWorkout = ScheduledWorkout & Pick<StoredDueDay, 'firstDueDate'>;
 
 export class InMemoryMacrocycleScheduledWorkoutRepository
   implements IMacrocycleScheduledWorkoutRepository, NumberedStore, TrainingStore
 {
-  private readonly store = new Map<string, ScheduledWorkout[]>();
+  private readonly store = new Map<string, StoredWorkout[]>();
 
   readonly trainingTable = 'macrocycleScheduledWorkouts';
 
@@ -28,7 +32,7 @@ export class InMemoryMacrocycleScheduledWorkoutRepository
       const key = this.key(program, numberOf(row, 'macrocycleNum'));
       const stored = this.store.get(key) ?? [];
       if (stored.some((w) => w.workoutNum === workout.workoutNum)) continue;
-      this.store.set(key, [...stored, workout as unknown as ScheduledWorkout]);
+      this.store.set(key, [...stored, workout as unknown as StoredWorkout]);
       added++;
     }
     return added;
@@ -53,10 +57,12 @@ export class InMemoryMacrocycleScheduledWorkoutRepository
   }
 
   async getScheduledWorkouts(program: string, macrocycleNum: number): Promise<ScheduledWorkout[]> {
-    return this.store.get(this.key(program, macrocycleNum)) ?? [];
+    // The due day is the adapter's own (#2840): readers get the port's fields, as from Prisma.
+    return (this.store.get(this.key(program, macrocycleNum)) ?? []).map(({ firstDueDate: _due, ...row }) => row);
   }
 
   async saveScheduledWorkouts(program: string, macrocycleNum: number, workouts: ScheduledWorkout[]): Promise<void> {
-    this.store.set(this.key(program, macrocycleNum), [...workouts]);
+    const key = this.key(program, macrocycleNum);
+    this.store.set(key, withDueDays(this.store.get(key) ?? [], workouts, new Date()));
   }
 }

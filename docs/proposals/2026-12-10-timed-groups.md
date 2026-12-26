@@ -1,6 +1,6 @@
 # Proposal: Timed Groups — Density Zones and Every-Interval Work
 
-**Status:** `accepted`
+**Status:** `shipped`
 **Date:** 2026-12-10
 **Issue:** [#1820](https://github.com/merickvaughn/lifting-logbook/issues/1820)
 

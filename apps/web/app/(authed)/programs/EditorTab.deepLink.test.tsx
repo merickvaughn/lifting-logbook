@@ -16,6 +16,8 @@ jest.mock('./actions', () => ({
   fetchCustomProgram: jest.fn(),
   deleteCustomProgram: jest.fn(),
 }));
+// The Edit Custom list shows each program's proposed additions (#2854); none here.
+jest.mock('@/lib/client-api', () => ({ fetchProposedAdditions: jest.fn().mockResolvedValue([]) }));
 
 const CUSTOM_ID = '0b6f1c9e-4a52-4c1e-9d1b-1a2b3c4d5e6f';
 

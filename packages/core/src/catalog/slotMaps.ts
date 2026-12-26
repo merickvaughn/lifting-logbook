@@ -35,7 +35,7 @@ export const DEFAULT_SLOT_MAP: Readonly<Record<string, string>> = {
   'Calf Raise':      'calf-raise',
   'Dips':            'dip',
   'Face Pulls':      'face-pull',
-  'Cable Lat Raise': 'lateral-raise',
+  'Cable Lat Raise': 'cable-lateral-raise',
   'Upright Row':     'upright-row',
 
   // RPT CSV-abbreviated slot names (where they differ from canonical)
@@ -45,7 +45,8 @@ export const DEFAULT_SLOT_MAP: Readonly<Record<string, string>> = {
   'OH Press':    'overhead-press',
   'OH Press-HV': 'overhead-press',
   'CBL Curls':   'cable-curl',
-  'C. Lat Raise': 'lateral-raise',
+  // Cable and dumbbell lateral raises are two lifts with their own maxes (#2845).
+  'C. Lat Raise': 'cable-lateral-raise',
   'Lat Raise':    'lateral-raise',
 
   // Canonical IDs map to themselves so that rows pre-resolved by liftOverrides pass
@@ -61,6 +62,7 @@ export const DEFAULT_SLOT_MAP: Readonly<Record<string, string>> = {
   'dip':            'dip',
   'face-pull':      'face-pull',
   'lateral-raise':  'lateral-raise',
+  'cable-lateral-raise': 'cable-lateral-raise',
   'upright-row':    'upright-row',
 };
 

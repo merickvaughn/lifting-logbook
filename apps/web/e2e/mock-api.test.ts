@@ -903,6 +903,7 @@ describe('mock-api physique (#2276)', () => {
       age: null,
       ageSetOn: null,
       settings: DEFAULT_PHYSIQUE_SETTINGS,
+      maintenanceRange: null,
     });
     const { settings, areas } = (await (await fetch(`${API}/physique?today=2026-12-14`)).json()) as {
       settings: unknown;
@@ -919,6 +920,15 @@ describe('mock-api physique (#2276)', () => {
     expect((await patch({})).status).toBe(400);
     expect((await jsonRequest('/users/me/settings/physique', 'PATCH', JSON.stringify({ age: 30 }))).status).toBe(400);
     expect(await (await fetch(`${API}/users/me/settings/physique`)).json()).toMatchObject({ age: 34 });
+  });
+
+  it('stores the maintenance range as sent, clears it, and refuses a bottom not below the top (#2874)', async () => {
+    await fetch(`${BASE}/__reset`);
+    const range = { bottom: 160, top: 175, unit: 'lbs' };
+    expect(await (await patch({ maintenanceRange: range })).json()).toMatchObject({ age: null, maintenanceRange: range });
+    expect((await patch({ maintenanceRange: { bottom: 175, top: 160, unit: 'lbs' } })).status).toBe(400);
+    expect(await (await fetch(`${API}/users/me/settings/physique`)).json()).toMatchObject({ maintenanceRange: range });
+    expect(await (await patch({ maintenanceRange: null })).json()).toMatchObject({ maintenanceRange: null });
   });
 });
 

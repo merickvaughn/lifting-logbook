@@ -20,6 +20,7 @@ import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IPhaseStretchRepository } from './IPhaseStretchRepository';
 import { IProgramDayGroupRepository } from './IProgramDayGroupRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
+import { IProposedAdditionRepository } from './IProposedAdditionRepository';
 import { ISavedGroupRepository } from './ISavedGroupRepository';
 import { IStrengthGoalRepository } from './IStrengthGoalRepository';
 import { ISupplementRepository } from './ISupplementRepository';
@@ -32,6 +33,7 @@ import { IWorkoutDateOverrideRepository } from './IWorkoutDateOverrideRepository
 import { IWorkoutLiftOverrideRepository } from './IWorkoutLiftOverrideRepository';
 import { IWorkoutRepository } from './IWorkoutRepository';
 import { IWorkoutSkipOverrideRepository } from './IWorkoutSkipOverrideRepository';
+import { IWorkoutEndMarkRepository } from './IWorkoutEndMarkRepository';
 
 export interface RepositoryBundle {
   barbellComplex: IBarbellComplexRepository;
@@ -55,6 +57,8 @@ export interface RepositoryBundle {
   phaseStretch: IPhaseStretchRepository;
   programDayGroup: IProgramDayGroupRepository;
   programPhilosophy: IProgramPhilosophyRepository;
+  /** Lifts the lifter might add to a program (#2853). Read only by its own routes and the export. */
+  proposedAddition: IProposedAdditionRepository;
   savedGroup: ISavedGroupRepository;
   strengthGoal: IStrengthGoalRepository;
   supplement: ISupplementRepository;
@@ -67,6 +71,7 @@ export interface RepositoryBundle {
   workoutDateOverride: IWorkoutDateOverrideRepository;
   workoutLiftOverride: IWorkoutLiftOverrideRepository;
   workoutSkipOverride: IWorkoutSkipOverrideRepository;
+  workoutEndMark: IWorkoutEndMarkRepository;
 }
 
 export interface IRepositoryFactory {

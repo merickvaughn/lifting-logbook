@@ -280,6 +280,33 @@ export interface SavedGroup {
   createdAt: Date;
 }
 
+/** The bounds a proposed addition is held to, by the API and the editor (#2853). */
+export const PROPOSED_ADDITION_LIMITS = {
+  /** As long as a lift name or custom-lift id any other lift field takes. */
+  MAX_LIFT_LENGTH: 100,
+  MAX_NOTE_LENGTH: 500,
+  /** Entries one lifter can keep: a list of ideas, not a log. */
+  MAX_ENTRIES: 100,
+} as const;
+
+/**
+ * A lift the lifter might add to a program, kept apart from any program's plan (#2846): nothing
+ * that plans, logs or counts training reads it. See docs/proposals/2026-12-23-proposed-additions.md.
+ */
+export interface ProposedAddition {
+  id: string;
+  userId: string;
+  /** A catalog lift by its name, a custom lift by its id, as a saved group stores its lifts. */
+  lift: string;
+  /** The custom program it would go in, or null for none or a program deleted since. */
+  programId: string | null;
+  /** The program editor's 1-based day number; null when `programId` is. */
+  day: number | null;
+  note: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 /** A program-day group's member (#1743): a lift, and which occurrence of it on the day. */
 export interface ProgramDayGroupLift {
   /** Stored as a complex component's lift is: a catalog lift by its name, a custom lift by its id. */

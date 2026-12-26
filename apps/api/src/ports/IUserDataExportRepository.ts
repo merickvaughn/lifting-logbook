@@ -50,6 +50,11 @@ export interface UserDataRows {
    * optional end date. In `logbook.json` only; no CSV writes them.
    */
   phaseStretches: StoredRow[];
+  /**
+   * Lifts the lifter might add to a program (#2853): each a lift (a custom lift by its id), an
+   * optional program and day, and a note. In `logbook.json` only: no import reads them.
+   */
+  proposedAdditions: StoredRow[];
   /** Null until the user changes a setting. */
   userSettings: { activeProgram: string | null; equipment?: unknown } | null;
   /** Typed where the lift-record CSV reads each set's status (#1308). */
@@ -63,6 +68,8 @@ export interface UserDataRows {
   workoutDateOverrides: StoredRow[];
   workoutSkipOverrides: StoredRow[];
   workoutLiftOverrides: StoredRow[];
+  /** Workouts the lifter ended (#2850). */
+  workoutEndMarks: StoredRow[];
   liftMetadata: StoredRow[];
   /** The lifter's own spellings of lifts, for import (#1574). */
   liftAliases: StoredRow[];

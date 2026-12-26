@@ -251,12 +251,13 @@ function savedGroupTiming(params: WeekParams): GroupTiming | null {
  */
 export function specsFromDays(days: WorkoutDayModel[], warmUpBasis: WarmUpBasis = 'top_set'): CustomProgramSpecRow[] {
   const rows: CustomProgramSpecRow[] = [];
-  let prevOffset = -1;
+  const offsets = dayOffsets(days);
   days
-    .filter((day) => day.instances.length > 0)
-    .forEach((day) => {
-      const offset = Math.max(day.offset ?? 0, prevOffset + 1);
-      prevOffset = offset;
+    .flatMap((day, dayIdx) => {
+      const offset = offsets[dayIdx];
+      return offset === null || offset === undefined ? [] : [{ day, offset }];
+    })
+    .forEach(({ day, offset }) => {
       day.instances.forEach((inst, i) => {
         for (const week of WEEKS) {
           const params = inst.weeks[week];
@@ -298,6 +299,20 @@ export function specsFromDays(days: WorkoutDayModel[], warmUpBasis: WarmUpBasis 
       });
     });
   return rows;
+}
+
+/**
+ * Each day's `offset` as {@link specsFromDays} saves it, or null for a day with no lifts, which
+ * isn't saved. A proposed addition names a day by this offset plus one (#2854), which is the
+ * editor's day number only when the days have no gaps.
+ */
+export function dayOffsets(days: readonly WorkoutDayModel[]): (number | null)[] {
+  let prevOffset = -1;
+  return days.map((day) => {
+    if (day.instances.length === 0) return null;
+    prevOffset = Math.max(day.offset ?? 0, prevOffset + 1);
+    return prevOffset;
+  });
 }
 
 /**

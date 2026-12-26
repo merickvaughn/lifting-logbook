@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
 import { DEFAULT_MID_THIGH_DISTANCE_CM, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
+import { addedLoadNote, loggedTotalLoad } from '@lifting-logbook/view-models';
 import type {
   BodyMeasurementResponse,
   BodyMeasurementValue,
@@ -30,13 +31,13 @@ import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import { complexTag } from '@/lib/complexTag';
 import { groupPartners, setStructureTags } from '@/lib/setStructureTags';
 import { rovingKeyDown } from '@/lib/rovingKeys';
+import { useOutbox, waitingSets } from '@/lib/setOutbox';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
 import MeasurementsTab from './MeasurementsTab';
 import EditSetForm from './EditSetForm';
 import styles from './history.module.css';
-
-type Tab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
+import { historyTabHref, type HistoryTab as Tab } from './historyTab';
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
@@ -92,10 +93,17 @@ export default function HistoryTabs({
   /** The lifter's diet and training phases, for each Lift History row's tag (#1564). */
   phaseStretches?: readonly PhaseStretchResponse[];
   unit: WeightUnit;
-  /** The tab shown first: `/history?tab=measurements` opens Measurements, as the Physique page links it (#2276). */
+  /** The tab shown first, from the address: `/history?tab=measurements` opens Measurements (#2276, #2987). */
   initialTab?: Tab;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  // The address names the tab (#2987), so a reload, Back or a link opens it. Replacing the entry,
+  // not adding one, keeps Back leaving the page, as the workout timer's tabs do (#2399). The native
+  // call, which Next.js keeps its router in step with.
+  const chooseTab = (next: Tab) => {
+    setTab(next);
+    window.history.replaceState(window.history.state, '', historyTabHref(window.location.href, next));
+  };
   // The weigh-ins read here, each time the Measurements tab opens rather than with the page (#1681),
   // so one an import's Undo removed is gone the next time. The last list stays shown while a read
   // runs; a read cut short by leaving the tab is dropped.
@@ -103,6 +111,9 @@ export default function HistoryTabs({
   // The lifter's weigh-ins, whichever program is shown (#1629), read by the tab, not the page, so
   // the page doesn't wait on a list that grows by a weigh-in a day.
   const readingWeighIns = tab === 'measurements';
+  // Counts the saves made while the list hadn't loaded: each reads it again, so the saved weigh-ins
+  // aren't shown as the whole history (#2861).
+  const [rereads, setRereads] = useState(0);
   // Where the body form was when a list of weigh-ins arrived, if the lifter was at it; see below.
   const bodyFormTop = useRef<number | null>(null);
   useEffect(() => {
@@ -122,7 +133,7 @@ export default function HistoryTabs({
     return () => {
       live = false;
     };
-  }, [readingWeighIns]);
+  }, [readingWeighIns, rereads]);
   const bodyWeights = readWeighIns?.entries ?? NO_BODY_WEIGHTS;
   const weighInsLoading = readWeighIns === null;
   const weighInsFailed = readWeighIns?.failed ?? false;
@@ -149,8 +160,10 @@ export default function HistoryTabs({
     const saved = [...changes.values()].filter((e): e is BodyWeightResponse => e !== null);
     return [...bodyWeights.filter((e) => !changes.has(e.date)), ...saved];
   }, [bodyWeights, changes]);
-  const onSaved = (saved: BodyWeightResponse[]) =>
+  const onSaved = (saved: BodyWeightResponse[]) => {
     setChanges((held) => new Map([...held, ...saved.map((e) => [e.date, e] as const)]));
+    if (weighInsFailed) setRereads((n) => n + 1);
+  };
   const onDeleted = (date: string) => setChanges((held) => new Map([...held, [date, null]]));
 
   // The recorded measurements, held the same way: by date, kind and side (null for one the API
@@ -204,7 +217,7 @@ export default function HistoryTabs({
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'history' ? styles.tabActive : ''}`}
-          onClick={() => setTab('history')}
+          onClick={() => chooseTab('history')}
           aria-selected={tab === 'history'}
           tabIndex={tab === 'history' ? 0 : -1}
         >
@@ -214,7 +227,7 @@ export default function HistoryTabs({
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'timeline' ? styles.tabActive : ''}`}
-          onClick={() => setTab('timeline')}
+          onClick={() => chooseTab('timeline')}
           aria-selected={tab === 'timeline'}
           tabIndex={tab === 'timeline' ? 0 : -1}
         >
@@ -224,7 +237,7 @@ export default function HistoryTabs({
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'macrocycles' ? styles.tabActive : ''}`}
-          onClick={() => setTab('macrocycles')}
+          onClick={() => chooseTab('macrocycles')}
           aria-selected={tab === 'macrocycles'}
           tabIndex={tab === 'macrocycles' ? 0 : -1}
         >
@@ -234,7 +247,7 @@ export default function HistoryTabs({
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'measurements' ? styles.tabActive : ''}`}
-          onClick={() => setTab('measurements')}
+          onClick={() => chooseTab('measurements')}
           aria-selected={tab === 'measurements'}
           tabIndex={tab === 'measurements' ? 0 : -1}
         >
@@ -243,6 +256,7 @@ export default function HistoryTabs({
       </div>
 
       <div role="tabpanel">
+        {tab === 'history' && <WaitingSetsNote />}
         {tab === 'history' && (
           <LiftHistoryTab
             records={records}
@@ -264,6 +278,7 @@ export default function HistoryTabs({
                 unit={unit}
                 loading={weighInsLoading}
                 loadFailed={weighInsFailed}
+                onlySavedShown={weighInsFailed && bodyWeights.length === 0 && weighIns.length > 0}
               />
             }
             measurements={shownMeasurements}
@@ -277,6 +292,33 @@ export default function HistoryTabs({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * History lists the sets the server has, so a set waiting on this device isn't in it (#2891): says
+ * how many aren't listed, and where they're named, rather than leave the lifter to think them lost.
+ */
+function WaitingSetsNote() {
+  const queue = useOutbox();
+  const waiting = waitingSets(queue).length;
+  // A set sent while History is open is read again, so the list shows it rather than the note just
+  // going (the #2891 tester thought the sent sets lost). Only once an entry leaves the queue: a set
+  // deleted offline stops waiting with nothing sent, and a refresh with no connection would fail.
+  const unsent = queue.filter((q) => q.refused === undefined).length;
+  const router = useRouter();
+  const before = useRef(unsent);
+  useEffect(() => {
+    if (unsent < before.current) router.refresh();
+    before.current = unsent;
+  }, [unsent, router]);
+  if (waiting === 0) return null;
+  return (
+    <p className={styles.waitingNote}>
+      {waiting === 1
+        ? '1 set waiting to send isn’t listed here yet. The notice at the top of the page names it.'
+        : `${waiting} sets waiting to send aren’t listed here yet. The notice at the top of the page names them.`}
+    </p>
   );
 }
 
@@ -776,7 +818,11 @@ function LiftHistoryTab({
                     )}
                   </td>
                   <td>
-                    {formatWeight(r.weight, 'lbs', unit)} × {r.reps}
+                    {formatWeight(loggedTotalLoad(r), 'lbs', unit)} × {r.reps}
+                    {/* A bodyweight lift's set shows its total; the load added to body weight is its note (#2976). */}
+                    {r.loggedBodyWeight !== undefined && (
+                      <div className={styles.loadNote}>{addedLoadNote(r.weight, unit)}</div>
+                    )}
                   </td>
                   <td>
                     {r.tmAtTime !== null

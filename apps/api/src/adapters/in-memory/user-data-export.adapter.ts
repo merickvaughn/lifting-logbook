@@ -2,6 +2,7 @@ import { LiftRecord, parseIsoDate } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
+import { IProposedAdditionRepository } from '../../ports/IProposedAdditionRepository';
 import { ISavedGroupRepository } from '../../ports/ISavedGroupRepository';
 import { groupsOf } from '../../data-export/lift-record-export';
 import { InMemoryGoogleSheetLinkRepository } from './google-sheet-link.adapter';
@@ -40,6 +41,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     // can't carry another user's programs.
     private readonly liftingProgramSpec?: InMemoryLiftingProgramSpecRepository,
     private readonly programDayGroup?: InMemoryProgramDayGroupRepository,
+    private readonly proposedAddition?: IProposedAdditionRepository,
   ) {}
 
   private allLiftRecords(): LiftRecordExportRow[] {
@@ -92,11 +94,16 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     // `ageSetOn` is a date column, a `Date` at UTC midnight there too.
     const physique = await this.userSettings.getPhysique();
     const ageSetOn = physique.ageSetOn === null ? null : parseIsoDate(physique.ageSetOn);
+    // The maintenance range in its three columns (#2874), all null when none is set.
+    const range = physique.maintenanceRange;
     const userSettings = {
       ...settings,
       age: physique.age,
       ageSetOn,
       physiqueSettings: physique.settings,
+      maintenanceRangeBottom: range === null ? null : range.bottom,
+      maintenanceRangeTop: range === null ? null : range.top,
+      maintenanceRangeUnit: range === null ? null : range.unit,
       equipment: await this.userSettings.getEquipment(),
     };
     return {
@@ -129,6 +136,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       // As the table stores them; the export writes each program's to its day-groups.csv (#1845).
       programDayGroups: (this.programDayGroup?.all() ?? []).map(({ userId: _userId, ...rest }) => rest),
       phaseStretches: [],
+      proposedAdditions: ((await this.proposedAddition?.list()) ?? []).map(({ userId: _userId, ...rest }) => rest),
       userSettings,
       macrocycles: [],
       macrocycleDashboards: [],
@@ -139,6 +147,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       workoutDateOverrides: [],
       workoutSkipOverrides: [],
       workoutLiftOverrides: [],
+      workoutEndMarks: [],
       liftMetadata: [],
       liftAliases: [],
       liftModifications: [],

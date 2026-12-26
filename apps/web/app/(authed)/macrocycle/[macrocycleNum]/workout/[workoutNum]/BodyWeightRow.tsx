@@ -7,6 +7,7 @@ import type { WeightUnit } from '@lifting-logbook/types';
 import { recordBodyWeight } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { bodyWeightError } from '@/app/(authed)/history/bodyWeightError';
+import { weighInError } from './weighInError';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
@@ -20,20 +21,29 @@ function shownWeight(weighIn: { weight: number; unit: WeightUnit } | undefined, 
   return String(Math.round(convertWeight(weighIn.weight, weighIn.unit, unit) * 10) / 10);
 }
 
+/** The row's weight field, which the logger focuses after the weigh-in offer is answered (#3004). */
+export const BODY_WEIGHT_ROW_INPUT_ID = 'workout-body-weight';
+
 /**
  * The workout date's body weight (#2707), under the Date row: a lifter at the gym weighs in where
  * they log. Saving replaces the date's weigh-in (`PUT /body-weight/:date`), so a change edits it.
- * `onSaved` gets the weight as entered, in `unit`.
+ * `onSaved` gets the weight as entered, in `unit`. `justSaved` opens the row saying "Saved", for a
+ * weigh-in the session-start prompt has just saved (#2913).
  */
 export default function BodyWeightRow({
   date,
   weighIn,
   unit,
+  justSaved = false,
+  held = false,
   onSaved,
 }: {
   date: string;
   weighIn?: { weight: number; unit: WeightUnit };
   unit: WeightUnit;
+  justSaved?: boolean;
+  /** A weigh-in is being moved to this date, which a save now could race (#3004). */
+  held?: boolean;
   onSaved: (weight: number, unit: WeightUnit) => void;
 }) {
   const recorded = shownWeight(weighIn, unit);
@@ -45,19 +55,18 @@ export default function BodyWeightRow({
     if (input === seen) setInput(recorded);
   }
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(justSaved);
   const [error, setError] = useState<string | null>(null);
   const { min, max } = weighInBounds(unit);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (held) return;
     const weight = Number(input);
     setSaved(false);
-    if (input.trim() === '' || !Number.isFinite(weight) || weight < min || weight > max) {
-      // A missed decimal point (1832 for 183.2) is the likely slip at the gym: offer the tenth.
-      const tenth = weight / 10;
-      const hint = weight > max && tenth >= min && tenth <= max ? ` Did you mean ${tenth}?` : '';
-      setError(`Enter a body weight from ${min} to ${max} ${unit}.${hint}`);
+    const invalid = weighInError(input, unit);
+    if (invalid) {
+      setError(invalid);
       return;
     }
     setError(null);
@@ -81,17 +90,18 @@ export default function BodyWeightRow({
 
   return (
     <form className={`${styles.dateRow} ${styles.bodyWeightRow}`} onSubmit={handleSubmit} noValidate>
-      <label className={styles.dateLabel} htmlFor="workout-body-weight">
+      <label className={styles.dateLabel} htmlFor={BODY_WEIGHT_ROW_INPUT_ID}>
         Body weight ({unit})
       </label>
       <input
-        id="workout-body-weight"
+        id={BODY_WEIGHT_ROW_INPUT_ID}
         className={`${styles.dateInput} ${styles.bodyWeightInput}`}
         type="number"
         inputMode="decimal"
         min={min}
         max={max}
-        step="0.1"
+        // Any precision, as History takes, so a two-decimal weigh-in isn't shown as invalid (#2873).
+        step="any"
         value={input}
         aria-invalid={error !== null}
         aria-describedby={error ? 'workout-body-weight-error' : undefined}
@@ -104,7 +114,7 @@ export default function BodyWeightRow({
       <button
         type="submit"
         className={`${styles.bodyWeightSave} focus-ring`}
-        disabled={saving}
+        disabled={saving || held}
         aria-label="Save body weight"
       >
         {saving ? 'Saving…' : 'Save'}

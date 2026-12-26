@@ -31,6 +31,7 @@ const COUNT_LABELS: Record<keyof TrainingDataCounts, [one: string, many: string]
   workoutDateOverrides: ['moved workout', 'moved workouts'],
   workoutSkipOverrides: ['skipped workout', 'skipped workouts'],
   workoutLiftOverrides: ['lift change in a workout', 'lift changes in workouts'],
+  workoutEndMarks: ['finished or ended workout', 'finished or ended workouts'],
   focusDayStates: ['focus day in progress', 'focus days in progress'],
   importBatches: ['import you could undo', 'imports you could undo'],
 };
@@ -61,10 +62,13 @@ function madeAt(snapshot: DataSnapshotSummary, all: DataSnapshotSummary[]): stri
   return `${when} at ${time}`;
 }
 
-/** The kinds a lifter knows a backup by; the rest are counted together (#2742). */
-const NAMED_KEYS: (keyof TrainingDataCounts)[] = ['liftRecords', 'macrocycles', 'trainingMaxes'];
+/**
+ * The kinds a lifter knows a backup by; the rest are counted together (#2742). Finished workouts
+ * are named too, so a restore says they came back in the words Clear data used (#2931).
+ */
+const NAMED_KEYS: (keyof TrainingDataCounts)[] = ['liftRecords', 'macrocycles', 'trainingMaxes', 'workoutEndMarks'];
 
-/** What a backup holds: its sets, macrocycles and training maxes, then the other rows' total. */
+/** What a backup holds: its sets, macrocycles, training maxes and finished workouts, then the other rows' total. */
 function holds(counts: TrainingDataCounts): string {
   const parts = NAMED_KEYS.filter((key) => counts[key] > 0).map(
     (key) => `${counts[key].toLocaleString()} ${COUNT_LABELS[key][counts[key] === 1 ? 0 : 1]}`,
@@ -312,9 +316,10 @@ export default function TrainingData() {
       <section aria-labelledby="clear-heading">
         <h2 id="clear-heading">Clear training data</h2>
         <p>
-          Removes your logged sets, macrocycles, training maxes and workout changes, so you can
-          start again or import a clean history. Your setup stays: custom programs and lifts, lift
-          settings and modifications, body weight, strength goals, focus blocks and settings.
+          Removes your logged sets, macrocycles, training maxes, the record of the workouts you
+          finished or ended, and workout changes, so you can start again or import a clean
+          history. Your setup stays: custom programs and lifts, lift settings and modifications,
+          body weight, strength goals, focus blocks and settings.
         </p>
         {!confirming && stored && total(stored) === 0 && (
           <p ref={nothingToClear} tabIndex={-1} role="status">There’s nothing to clear: no sets, macrocycles or training maxes are stored.</p>

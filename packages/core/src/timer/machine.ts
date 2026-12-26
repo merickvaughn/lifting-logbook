@@ -4,7 +4,7 @@
 // plumbing, and calls these for every decision (ADR-050 decision 6).
 
 import { comparePhaseKeys, phaseKey, reanchorIndex } from './anchor';
-import { phaseEndedAt, phaseRemaining } from './clock';
+import { isLeadIn, nudgeable, phaseEndedAt, phaseRemaining } from './clock';
 import { currentSetOf, doneThroughIndex, snapshotClassifications } from './queue';
 import type { TimerCue } from './alerts';
 import type {
@@ -161,13 +161,13 @@ export function reduceTimerRun(
       return startAt(run, ctx, event.index, event.startedAt, event.paused, true);
 
     case 'startAtSet': {
-      // Skip the activation: it shares the `setIndex` of the lift's first timed
+      // Skip the activation and the lift change (#3064): they share the `setIndex` of the lift's first timed
       // set (as a prep does), so a plain match would land the per-set ▶ —
       // labelled "Start timer at <lift> <set>" — on a hip-airplane countdown
       // instead of on that set. Starting the whole session still reaches it,
       // because that starts at index 0, the head of the queue.
       const index = ctx.queue.findIndex(
-        (p) => p.setIndex === event.setIndex && p.kind !== 'activation',
+        (p) => p.setIndex === event.setIndex && !isLeadIn(p),
       );
       return startAt(run, ctx, index < 0 ? 0 : index, undefined, undefined, true);
     }
@@ -181,8 +181,9 @@ export function reduceTimerRun(
       const active = activeTimerPhase(ctx.queue, run);
       if (!run || !active) return run;
       // On the set, or on the rest that leads to it (a lifter who started it early); once on its
-      // own rest, the timer is on the next set. An activation isn't the set. The set is done at the
-      // first phase that counts it done: its rest, as a rule.
+      // own rest, the timer is on the next set. An activation isn't the set. A lift change is treated
+      // as the set's prep is, on purpose (#3064): a lifter who loads the bar and logs the set at once
+      // moves on to its rest. The set is done at the first phase that counts it done: its rest, as a rule.
       const { phase, index } = active;
       if (phase.kind === 'activation' || currentSetOf(phase)?.setIndex !== event.setIndex) return run;
       const after = ctx.queue.findIndex((p, i) => i > index && doneThroughIndex(p) >= event.setIndex);
@@ -210,7 +211,7 @@ export function reduceTimerRun(
       // after ten −30s presses on a 4:00 rest, the next two +30s presses change
       // nothing on screen and the button reads as dead.
       const phase = activeTimerPhase(ctx.queue, run)?.phase;
-      const floor = phase && phase.kind === 'rest' ? -phase.dur : 0;
+      const floor = phase && nudgeable(phase) ? -phase.dur : 0;
       const bonus = Math.max(floor, run.bonus + event.seconds);
       return bonus === run.bonus ? run : { ...run, bonus };
     }
@@ -252,6 +253,8 @@ export function reduceTimerRun(
       if (phaseRemaining(phase, run, ctx.now) > 0) return run;
       // An interval's rest (#1556) is fixed, so it moves on even when rest counts up.
       if (phase.kind === 'rest' && ctx.behavior.countUp && phase.autoAdvance !== true) return run;
+      // A lift change set to wait (#3064) counts up until the lifter goes on.
+      if (phase.waitsForTap === true) return run;
       // Start the next phase from the instant this one actually ended, not from
       // now. A hidden tab's interval is throttled to ~1/s and stopped outright on
       // a locked phone, so `now` here would hand back a full fresh phase on

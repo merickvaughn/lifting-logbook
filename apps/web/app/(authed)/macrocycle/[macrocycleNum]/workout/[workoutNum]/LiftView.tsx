@@ -17,6 +17,7 @@ import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import LiveStatus from '@/components/LiveStatus';
 import { liftVideoLinkPath } from '@/lib/liftVideoLink';
 import { AddModification, ModificationToggles } from './ModificationToggles';
+import { firstOpenSetBefore } from './setOrder';
 import styles from './SetRows.module.css';
 import WorkingSetRow from './WorkingSetRow';
 import loggerStyles from './WorkoutLogger.module.css';
@@ -66,7 +67,7 @@ export interface SetContext {
   onEditStart: (key: string) => void;
   onEditSave: (key: string, record: LoggedSet, setNum: number) => void;
   /** The logged set was deleted (#1996); `setNum` names it on the status line, and `row` is its row. */
-  onDeleted: (key: string, setNum: number, row: HTMLElement | null) => void;
+  onDeleted: (key: string, setNum: number, row: HTMLElement | null, keptId?: string) => void;
 }
 
 /** A lift's own modifications, which its sets log with. */
@@ -168,11 +169,17 @@ export function WorkingSetItem({
       onLogged={(record) => context.onLogged(key, record, ws.setNum)}
       onEditStart={() => context.onEditStart(key)}
       onEditSave={(record) => context.onEditSave(key, record, ws.setNum)}
-      onDeleted={(row) => context.onDeleted(key, ws.setNum, row)}
+      onDeleted={(row, keptId) => context.onDeleted(key, ws.setNum, row, keptId)}
       setGroup={setGroup}
       {...(isOverTime && { isOverTime })}
       liftLabel={liftLabel}
       stageHint={context.stageHint}
+      // Each lift waits on its own earlier sets, on a group's card too (#2885).
+      waitsFor={firstOpenSetBefore(
+        lift.workingSets,
+        ws.setNum,
+        (n) => context.loggedSets.has(setKey(lift, n)) || (edits?.isDropped(n) ?? false),
+      )}
     />
   );
 }

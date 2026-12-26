@@ -9,11 +9,15 @@ import { join } from 'path';
  */
 const TEST_LOCK_TIMEOUT = "SET LOCAL lock_timeout = '20s'";
 
+/** The opening of a dollar-quoted body, `$$` or `$tag$`. */
+const DOLLAR_QUOTE = /^\$[A-Za-z_]*\$/;
+
 /**
  * Splits migration SQL into the statements Prisma's `$executeRawUnsafe` runs one at a time, and
  * puts {@link TEST_LOCK_TIMEOUT} in place of any `SET LOCAL lock_timeout`. Comments go, and a `;`
- * splits only outside a comment, a quoted string or a quoted identifier. A dollar-quoted body
- * (`DO $$ ... $$`) isn't recognised, so a migration with one fails at that statement.
+ * splits only outside a comment, a quoted string, a quoted identifier or a dollar-quoted body
+ * (`$$ ... $$` or `$tag$ ... $tag$`, as in a function definition, #2850). A body is kept as written,
+ * comments included, since Postgres reads it as a string.
  */
 export function splitMigrationSql(sql: string): string[] {
   const statements: string[] = [];
@@ -32,6 +36,12 @@ export function splitMigrationSql(sql: string): string[] {
       // of two adjacent quoted runs: the text is kept either way.
       const end = sql.indexOf(ch, i + 1);
       const stop = end === -1 ? sql.length : end + 1;
+      current += sql.slice(i, stop);
+      i = stop - 1;
+    } else if (ch === '$' && DOLLAR_QUOTE.test(sql.slice(i))) {
+      const tag = sql.slice(i, sql.indexOf('$', i + 1) + 1);
+      const end = sql.indexOf(tag, i + tag.length);
+      const stop = end === -1 ? sql.length : end + tag.length;
       current += sql.slice(i, stop);
       i = stop - 1;
     } else if (ch === ';') {

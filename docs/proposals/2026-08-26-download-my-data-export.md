@@ -4,6 +4,8 @@
 **Date:** 2026-08-26
 **Issue:** [#947](https://github.com/merickvaughn/lifting-logbook/issues/947)
 
+> **2026-12-23:** the "Any Google integration" out-of-scope line below is about writing to Google. Importing from a Google Sheets link has since shipped ([ADR-040](../adr/ADR-040-google-sheets-link-import.md)); the export still writes no Google file ([#2738](https://github.com/merickvaughn/lifting-logbook/issues/2738)).
+
 ---
 
 ## Problem

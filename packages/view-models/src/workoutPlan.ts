@@ -94,7 +94,8 @@ export interface WorkoutCell {
   dayNumber?: number;
   date: string; // YYYY-MM-DD
   status: 'completed' | 'upcoming' | 'missed' | 'skipped';
-  lifts: { name: string; sets: PlannedSet[] }[];
+  /** `bodyweight`: a bodyweight-component lift, whose set with no load reads as body weight (#2935). */
+  lifts: { name: string; bodyweight?: boolean; sets: PlannedSet[] }[];
 }
 
 /** One week's working sets counted per muscle group and per movement pattern. */
@@ -594,6 +595,13 @@ export interface WorkoutLiftDetail {
 export const BODY_WEIGHT_UNKNOWN = 'body weight not logged';
 
 /**
+ * A bodyweight lift's working set with nothing added (#2935): its load is the lifter's body
+ * weight, which a "+0 lbs" or "0 lbs" read as missing. A planned total of 0 (no training max)
+ * adds nothing whatever the body weight, so it reads this way with no weigh-in too.
+ */
+export const BODY_WEIGHT_ONLY = 'Body weight';
+
+/**
  * A planned set's weight as the logger shows it (#1326): "+added" (or "BW" for a warm-up at or
  * under body weight) for a bodyweight-component lift with a known body weight, the plain load for
  * any other lift, and {@link BODY_WEIGHT_UNKNOWN} for a bodyweight lift with none, rather than a
@@ -606,9 +614,12 @@ export function formatPlannedWeight(
 ): string {
   if (!detail.bodyweight) return formatWeight(set.weight, 'lbs', unit);
   const { bodyWeight } = detail.bodyweight;
+  if (set.type !== 'warmup' && set.weight === 0) return BODY_WEIGHT_ONLY;
   if (bodyWeight === null) return BODY_WEIGHT_UNKNOWN;
   if (set.type === 'warmup' && set.weight <= bodyWeight) return 'BW';
-  return `+${formatWeight(offeredAddedLoad(set.weight, bodyWeight), 'lbs', unit)}`;
+  const added = offeredAddedLoad(set.weight, bodyWeight);
+  if (added === 0) return BODY_WEIGHT_ONLY;
+  return `+${formatWeight(added, 'lbs', unit)}`;
 }
 
 /**

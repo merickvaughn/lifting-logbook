@@ -6,7 +6,10 @@ import ProgramEditor from './ProgramEditor';
 import { logClientError } from '@/lib/log-client-error';
 import { createCustomProgram, redateMacrocycle, updateCustomProgram } from './actions';
 
-jest.mock('@/lib/client-api', () => ({ fetchLiftModificationsByLift: jest.fn() }));
+jest.mock('@/lib/client-api', () => ({
+  fetchLiftModificationsByLift: jest.fn(),
+  fetchProposedAdditions: jest.fn().mockResolvedValue([]),
+}));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 jest.mock('./actions', () => ({
   createCustomProgram: jest.fn(),

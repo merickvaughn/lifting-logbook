@@ -62,6 +62,20 @@ export async function clickOnceHydrated(button: Locator, landed: Locator) {
   }).toPass({ timeout: 20_000 });
 }
 
+/**
+ * Waits until React has hydrated `element`, by the props React attaches to each DOM node it owns.
+ * For the first action on a page that may have loaded in full, where `clickOnceHydrated` can't be
+ * used: a click that mustn't repeat, such as a save that re-enables its button before the page it
+ * opens has loaded, or a field typed into before hydration, which hydration resets (#3042).
+ */
+export async function expectHydrated(element: Locator) {
+  await expect
+    .poll(() => element.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))), {
+      timeout: 20_000,
+    })
+    .toBe(true);
+}
+
 export const test = base.extend({
   // Each worker has a mock API of its own (#2657): this header, on every request the page and the
   // test's `request` make, tells e2e/mock-router.mjs which one, and lib/api.ts passes it on from

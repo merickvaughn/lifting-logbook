@@ -8,6 +8,9 @@ import styles from './AppNav.module.css';
 
 /** Primary destinations surfaced on every authed screen. */
 const LINKS: ReadonlyArray<{ href: string; label: string; match: string }> = [
+  // The current macrocycle's page: /macrocycle redirects there, as the wordmark does (#2868).
+  // Active on its workouts and plan too, as Settings is across /settings/*.
+  { href: '/macrocycle', label: 'Dashboard', match: '/macrocycle' },
   { href: '/history', label: 'History', match: '/history' },
   // What the body measurements show, and a focus block for an area that lags (#2276).
   { href: '/physique', label: 'Physique', match: '/physique' },
@@ -95,6 +98,11 @@ export default function AppNav() {
   // pre-shell behavior, where the nav lived only under the macrocycle layout.
   if (!shown) return null;
   const nonCycleActive = pathname.startsWith('/non-cycle/');
+  // Boundary-safe: exact hub match or a real sub-path, so a sibling like
+  // `/settings-export` can't mis-highlight `/settings` (mirrors SettingsNav).
+  const isActive = (match: string) => pathname === match || pathname.startsWith(`${match}/`);
+  // Named on the phone's Menu button, where the links are hidden until it opens (#2927).
+  const section = nonCycleActive ? 'Workout' : LINKS.find(({ match }) => isActive(match))?.label;
 
   // A link to the page already shown doesn't change the path, so choosing any link closes the menu.
   const close = () => setOpen(false);
@@ -110,19 +118,18 @@ export default function AppNav() {
           ref={buttonRef}
           type="button"
           className={styles.menuButton}
-          aria-label="Menu"
+          aria-label={section ? `Menu, ${section}` : 'Menu'}
           aria-expanded={open}
           aria-controls={menuId}
           onClick={() => setOpen((wasOpen) => !wasOpen)}
         >
           <span className={styles.menuIcon} aria-hidden="true" />
+          {section && <span className={styles.menuSection}>{section}</span>}
         </button>
         {/* On desktop `display: contents`, so the links stay items of the nav's row. */}
         <div ref={panelRef} id={menuId} className={open ? `${styles.links} ${styles.open}` : styles.links}>
           {LINKS.map(({ href, label, match }) => {
-            // Boundary-safe: exact hub match or a real sub-path, so a sibling like
-            // `/settings-export` can't mis-highlight `/settings` (mirrors SettingsNav).
-            const active = pathname === match || pathname.startsWith(`${match}/`);
+            const active = isActive(match);
             return (
               <Link
                 key={href}

@@ -203,6 +203,26 @@ describe('a superset on a non-cycle workout', () => {
     expect(screen.queryByText(/Bench Press set 1:/)).not.toBeInTheDocument();
   });
 
+  it("holds a lift's round 2 until its round 1 is logged, whatever the other lift has done (#2885)", async () => {
+    const user = userEvent.setup();
+    renderWorkout();
+    await makeSuperset(user);
+    await user.click(screen.getByRole('button', { name: 'Add a round to Superset A' }));
+
+    const bench2 = screen.getByRole('button', { name: 'Log Bench Press, set 2' });
+    expect(bench2).toHaveAttribute('aria-disabled', 'true');
+    expect(bench2).toHaveAccessibleDescription('Log Bench Press set 1 first');
+    await logRow(user, 'Bench Press set 2', '135', '8');
+    expect(createNonCycleWorkout).not.toHaveBeenCalled();
+
+    await logRow(user, 'Bench Press set 1', '135', '8');
+    await waitFor(() => expect(createNonCycleWorkout).toHaveBeenCalledTimes(1));
+    // Barbell Row set 1 is still open; Bench Press set 2 doesn't wait on it.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Log Bench Press, set 2' })).not.toHaveAttribute('aria-disabled'),
+    );
+  });
+
   it('drops a deleted workout’s stored pairing when a new workout takes its number', async () => {
     const user = userEvent.setup();
     writeDayEdits(buildDayEditsKey('non-cycle', 1, 7, 'mc-non-cycle'), {

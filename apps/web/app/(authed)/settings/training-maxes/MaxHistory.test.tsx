@@ -67,7 +67,7 @@ describe('MaxHistory across stored spellings', () => {
   });
 
   it('keeps two names for one lift as two options', () => {
-    renderHistory([entry('a', 'C. Lat Raise', 20), entry('b', 'Lateral Raise', 40)]);
-    expect(options()).toEqual(['All Lifts', 'C. Lat Raise', 'Lateral Raise']);
+    renderHistory([entry('a', 'Lateral Raises', 20), entry('b', 'Lateral Raise', 40)]);
+    expect(options()).toEqual(['All Lifts', 'Lateral Raise', 'Lateral Raises']);
   });
 });

@@ -80,6 +80,11 @@ export interface WorkoutLoggerProps {
   /** The stored lift to open on (#2293). Absent, or not in the workout, it opens on the first. */
   openLift?: string;
   /**
+   * A logged workout was just moved into this one (#2790): on opening, ask Finish workout's
+   * training-max resets for its sets, and stay on the workout after.
+   */
+  askMaxesOnOpen?: boolean;
+  /**
    * Each lift's place in the timer's plan by `occurrenceKey`, when the timer runs here (#2709): a
    * set's ▶ starts the timer at that set. Absent when the workout can't be timed.
    */

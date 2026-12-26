@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import type { InputHTMLAttributes } from 'react';
 import {
   LIFT_CATALOG,
@@ -8,6 +8,7 @@ import {
   complexIdOf,
   complexLift,
   expandComplexSlots,
+  lookupLift,
   programWorkoutKeys,
   singletonGroups,
   timesLoneLift,
@@ -23,27 +24,38 @@ import {
   GROUP_TIMING_LIMITS,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
+  PROPOSED_ADDITION_LIMITS,
   SET_STRUCTURE_LIMITS,
 } from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   CustomProgramResponse,
   CustomProgramSpecRow,
+  CustomProgramSummaryResponse,
   LiftModificationResponse,
+  ProposedAdditionResponse,
   SetStyle,
   WarmUpBasis,
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
-import { catalogProgramFor, templateSeedSpecs } from '@lifting-logbook/view-models';
+import { catalogProgramFor, orderProposedAdditions, templateSeedSpecs } from '@lifting-logbook/view-models';
 import ProgramVolume from '@/components/ProgramVolume';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import { localToday } from '@/lib/calendarDay';
-import { fetchLiftModificationsByLift } from '@/lib/client-api';
+import {
+  createProposedAddition,
+  deleteProposedAddition,
+  fetchLiftModificationsByLift,
+  fetchProposedAdditions,
+  updateProposedAddition,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import ProposedAdditionsSection, { proposedAdditionError, type Choice } from './ProposedAdditionsSection';
 import {
   MAX_DAYS,
   MAX_INSTANCES_PER_DAY,
   WEEKS,
+  dayOffsets,
   daysFromSpecs,
   defaultWeeks,
   groupTimingDraftProblem,
@@ -77,9 +89,46 @@ type Props = {
   complexes?: readonly BarbellComplexResponse[] | null;
   /** What the live weekly set counts need besides the sets (#1018). */
   volumeInputs?: VolumeResolverInputs;
+  /** The lifter's custom programs, which a proposed addition can name (#2854). */
+  customPrograms?: readonly CustomProgramSummaryResponse[];
   onSaved: (id: string) => void;
   onCancel: () => void;
 };
+
+/** A planned row moved to proposed additions, kept until the program is saved (#2854). */
+type StagedMoveRow = { dayId: string; index: number; inst: LiftInstance };
+
+/** A proposed addition's day, changed because the save moved or dropped the day it named. */
+type DayFix = { id: string; day: number | null };
+
+/** What a program save does to the proposed additions, worked out when it saved (#2854). */
+type ListPlan = {
+  /** Promoted entries whose row was saved: they leave the list. */
+  deletes: readonly string[];
+  /** Rows moved out, each an entry naming its saved day, or no day if that day wasn't saved. */
+  creates: readonly { lift: string; day: number | null }[];
+  /** The day fixes, or null until they're worked out from the list. */
+  fixes: readonly DayFix[] | null;
+  /** The list as it stood at the save, or null when it must be read first. */
+  entries: readonly ProposedAdditionResponse[] | null;
+  /** Each loaded day's offset, and the offset the save gave it (null: not saved). */
+  savedOffsetOf: ReadonlyMap<number, number | null>;
+};
+
+/** The entries naming `programId` whose stored day (offset + 1) the save moved or dropped. */
+function dayFixes(
+  entries: readonly ProposedAdditionResponse[],
+  programId: string,
+  savedOffsetOf: ReadonlyMap<number, number | null>,
+  skip: ReadonlySet<string>,
+): DayFix[] {
+  return entries.flatMap((e) => {
+    if (e.programId !== programId || e.day === null || skip.has(e.id)) return [];
+    const saved = savedOffsetOf.get(e.day - 1) ?? null;
+    const day = saved === null ? null : saved + 1;
+    return day === e.day ? [] : [{ id: e.id, day }];
+  });
+}
 
 const WEEK_LABELS: Record<EditableWeek, string> = {
   1: 'Week 1',
@@ -163,7 +212,122 @@ function OptionalNumberField({ value, onCommit, ...inputProps }: OptionalNumberF
  * The headers of a slot's per-week table, one per cell of a week's row. The last-set plan's fields
  * span the whole row beneath it (#1740).
  */
-const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Holds Max', 'Last set'] as const;
+const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Back-off %', 'Holds Max', 'Last set'] as const;
+
+/**
+ * What each of a lift row's fields means (#2909), in the guide beneath the lift's name. Each field
+ * names its entry with `aria-describedby`, so the meaning is reachable from the field itself, on a
+ * phone too, where a title tooltip doesn't show.
+ */
+const FIELD_GUIDE = [
+  {
+    key: 'group',
+    term: 'Group',
+    meaning: (
+      <>
+        Lifts of this day with the same letter are done together: two make a{' '}
+        <Link href="/glossary#superset">superset</Link>, three or more a circuit. A group&apos;s timing is
+        set below the day&apos;s lifts.
+      </>
+    ),
+  },
+  {
+    key: 'activation',
+    term: 'Activation',
+    meaning: (
+      <>
+        A movement you do before the lift&apos;s first set, such as Glute Bridge. Leave it blank for none.
+        Typing in a lift that varies by week sets the same movement every week.
+      </>
+    ),
+  },
+  {
+    key: 'sets-reps',
+    term: 'Sets and Reps',
+    meaning: <>How many working sets that week, and the reps each set aims for.</>,
+  },
+  {
+    key: 'amrap',
+    term: 'AMRAP',
+    meaning: (
+      <>
+        <Link href="/glossary#amrap">As many reps as possible</Link> on the heaviest working set: keep going
+        past the target. Meeting the target can raise the training max.
+      </>
+    ),
+  },
+  {
+    key: 'increment',
+    term: 'Increment',
+    meaning: (
+      <>
+        How much the lift&apos;s training max goes up when it earns a raise, in your weight unit. Planned
+        weights round to it too.
+      </>
+    ),
+  },
+  {
+    key: 'warmup',
+    term: 'Warmup %',
+    // The basis is the program's, so the entry names the one this program uses.
+    meaning: (basis: WarmUpBasis) => (
+      <>
+        The warm-up sets before the working sets: Light, Medium or Heavy, or your own as percent × reps,
+        such as 40x5, 50x4, 60x3. In this program each is a percent of{' '}
+        {basis === 'training_max' ? 'the training max' : "the top working set's weight"}. Numbers up to 1 are
+        fractions with 5, 4, 3… reps, so 0.4,0.5,0.6 is 40×5, 50×4, 60×3. Blank is no warm-up.
+      </>
+    ),
+  },
+  {
+    key: 'load',
+    term: 'Load %',
+    meaning: (
+      <>
+        How heavy the top working set is, as a percent of the lift&apos;s{' '}
+        <Link href="/glossary#training-max">training max</Link>. Blank is the whole training max.
+      </>
+    ),
+  },
+  {
+    key: 'back-off',
+    term: 'Back-off %',
+    meaning: (
+      <>
+        How much lighter each set is than the one before, as a percent of the load (on a row whose sets
+        climb, how much heavier). 0 keeps every set at one weight. With more sets the most it can be is
+        lower, so the last set&apos;s weight stays above zero.
+      </>
+    ),
+  },
+  {
+    key: 'holds-max',
+    term: 'Holds Max',
+    meaning: (
+      <>
+        When ticked, sets logged that week don&apos;t change the lift&apos;s training max, as for a lighter
+        second slot of a lift.
+      </>
+    ),
+  },
+  {
+    key: 'last-set',
+    term: 'Last set',
+    meaning: (
+      <>
+        Whether the week&apos;s last working set goes on past its target: Drop adds lighter stages,
+        Rest-pause adds stages after a short rest. None ends it as planned. Stages is how many follow the
+        set (needed); Stage reps, each stage&apos;s target (blank is as many as possible); Drop %, how
+        many percent lighter each stage is than the one before (needed); Stage rest, the seconds before
+        each stage (blank is {SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS}); Stage rule, what must reach
+        its reps for the training max to go up: First stage is the set itself, before any stage; All
+        stages is the set and every stage after it.
+      </>
+    ),
+  },
+] as const;
+
+type FieldGuideKey = (typeof FIELD_GUIDE)[number]['key'];
 
 /** The Last set select's options (#1740). Never the bare words "drop set" as a control's name. */
 const LAST_SET_STYLES: readonly { value: SetStyle; label: string }[] = [
@@ -202,6 +366,44 @@ function lastSetError(days: readonly WorkoutDayModel[], label: (lift: string) =>
       for (const week of WEEKS) {
         const problem = lastSetDraftProblem(inst.weeks[week].lastSet, inst.lift);
         if (problem !== null) return `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: ${problem}`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a week's back-off decrement can't be saved, or null when it can (#2858): set i plans
+ * `1 - (i - 1) * wtDecrementPct` of the load, so past `1 / (sets - 1)` the last set's weight is
+ * below zero, which the API refuses (`WtDecrementWithinSetBound`, rule-83).
+ */
+function backOffProblem(params: WeekParams): string | null {
+  const max = backOffMax(params);
+  return max === null ? null : `At most ${max}% with ${params.sets} sets`;
+}
+
+/**
+ * The largest percent the field takes with the row's sets, when its value is past it, else null.
+ * Rounded down to four decimals, so the maximum a message names is one a save accepts: 16.6667%
+ * with 7 sets would still be refused, 16.6666% isn't.
+ */
+function backOffMax({ sets, wtDecrementPct }: WeekParams): number | null {
+  if (sets <= 1 || 1 - (sets - 1) * wtDecrementPct >= 0) return null;
+  return Math.floor((100 / (sets - 1)) * 1e4) / 1e4;
+}
+
+/** The editor's message for the first back-off decrement that can't be saved (#2858). */
+function backOffError(days: readonly WorkoutDayModel[], label: (lift: string) => string): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const params = inst.weeks[week];
+        const max = backOffMax(params);
+        if (max === null) continue;
+        return (
+          `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: Back-off % can be at most ` +
+          `${max}% with ${params.sets} sets, or the last set's weight goes below zero.`
+        );
       }
     }
   }
@@ -418,6 +620,39 @@ function LoadPctField({ value, onCommit, ...inputProps }: LoadPctFieldProps) {
   );
 }
 
+type BackOffFieldProps = Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'value' | 'min' | 'max' | 'onChange' | 'onBlur'
+> & {
+  value: number;
+  onCommit: (value: number) => void;
+};
+
+// A row's back-off decrement (#2858), edited as a percent and stored as a fraction: how much of the
+// load each set drops from the one before. Like NumberField it clamps, to the API's 0–100%, and a
+// cleared or partial entry commits nothing and shows the stored value again on blur. The bound that
+// depends on the row's sets is checked before a save instead, as Sets can change after it.
+function BackOffField({ value, onCommit, ...inputProps }: BackOffFieldProps) {
+  const [draft, setDraft] = useState(percentOf(value));
+  return (
+    <input
+      {...inputProps}
+      type="number"
+      min={0}
+      max={100}
+      step="any"
+      value={draft}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const n = Number(raw);
+        if (raw.trim() !== '' && Number.isFinite(n)) onCommit(Math.min(Math.max(n / 100, 0), 1));
+      }}
+      onBlur={() => setDraft(percentOf(value))}
+    />
+  );
+}
+
 export default function ProgramEditor({
   mode,
   existing,
@@ -426,17 +661,30 @@ export default function ProgramEditor({
   defaultWeightIncrement,
   complexes = [],
   volumeInputs,
+  customPrograms = [],
   onSaved,
   onCancel,
 }: Props) {
   const router = useRouter();
+  // Element ids for the back-off field's notes. Slot ids come from a counter that differs between
+  // the server render and the client's, so ids built from them don't match on hydration (#2858).
+  const idPrefix = useId();
   // A row naming a complex shows the complex's name; one deleted since shows as such.
   const complexNames = new Map((complexes ?? []).map((c) => [c.id, c.name]));
-  const liftLabel = (lift: string): string => {
+  const complexLabel = (lift: string): string => {
     const id = complexIdOf(lift);
     if (id === undefined) return lift;
     if (complexes === null) return 'Complex (couldn’t load)';
     return complexNames.get(id) ?? 'Deleted complex';
+  };
+  // A row is named by the lift it stores, not the spelling it was stored as (#2843): a sheet's
+  // abbreviation (`Bench P.`) or a catalog id shows the catalog name, and a custom lift's id its
+  // name. Display only; the row still saves its stored `lift`, so slots kept apart stay apart (#1135).
+  const customLifts = volumeInputs?.customLifts ?? [];
+  const liftLabel = (lift: string): string => {
+    if (complexIdOf(lift) !== undefined) return complexLabel(lift);
+    const { builtIn, custom } = lookupLift(lift, customLifts);
+    return custom?.name ?? builtIn?.name ?? lift;
   };
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -494,8 +742,8 @@ export default function ProgramEditor({
           day.instances.flatMap((inst) => WEEKS.map((week) => ({ week, lift: inst.lift, sets: inst.weeks[week].sets }))),
         ),
         (id) => complexes?.find((c) => c.id === id)?.components.map((c) => c.lift),
-      ).map((slot) => ({ ...slot, lift: liftLabel(slot.lift) })),
-    // liftLabel reads only `complexes`.
+      ).map((slot) => ({ ...slot, lift: complexLabel(slot.lift) })),
+    // complexLabel reads only `complexes`.
     [days, complexes],
   );
 
@@ -670,6 +918,263 @@ export default function ProgramEditor({
     );
   }
 
+  // ---- Proposed additions (#2846, #2854) ----------------------------------------------------
+  // The lifter's list of lifts they might add to a program. Its own changes are kept at once by
+  // the section; a promote or a move changes the program, so it's staged here and applied to the
+  // list after a successful save.
+  const openProgramId = mode === 'edit' ? (existing?.id ?? null) : null;
+  // Undefined while loading, null when the list couldn't be read.
+  const [proposed, setProposed] = useState<ProposedAdditionResponse[] | null | undefined>(undefined);
+  // A promoted entry's id, and the row it added.
+  const [promotes, setPromotes] = useState<ReadonlyMap<string, { dayId: string; instId: string }>>(new Map());
+  const [moves, setMoves] = useState<readonly StagedMoveRow[]>([]);
+  // The last promote, move or undo, for the list's status region (screen readers).
+  const [announcement, setAnnouncement] = useState('');
+  // A save that stood while the list update after it failed: what went wrong, what's left of the
+  // update, and what the save would have done next.
+  const [listFailure, setListFailure] = useState<
+    { message: string; programId: string; plan: ListPlan; finish: () => void } | null
+  >(null);
+  // While a save runs or its list update failed, the list's own controls wait.
+  const listLocked = isPending || listFailure !== null;
+  const loadSeq = useRef(0);
+
+  function loadProposed() {
+    const seq = ++loadSeq.current;
+    setProposed(undefined);
+    // Only the latest read lands, so an older one finishing late can't overwrite it.
+    fetchProposedAdditions().then(
+      (entries) => {
+        if (seq === loadSeq.current) setProposed(entries);
+      },
+      (err: unknown) => {
+        logClientError('fetchProposedAdditions', err, { program: openProgramId });
+        if (seq === loadSeq.current) setProposed(null);
+      },
+    );
+  }
+  // Read once when the editor opens; a different program remounts it.
+  useEffect(loadProposed, []);
+
+  const offsets = dayOffsets(days);
+  // An entry names a day by the offset it was saved at, plus one. Each loaded day keeps the offset
+  // it was loaded with, so the entry finds its day even after days are emptied, removed or added.
+  const dayIndexOfEntry = (day: number) => days.findIndex((d) => d.offset === day - 1);
+  // A day with no lifts isn't saved, so saving removes it; the list says so before the lifter saves.
+  const dayLabelAt = (idx: number, warn: boolean): string => {
+    if (idx < 0) return 'a removed day';
+    const emptied = warn && days[idx]?.instances.length === 0;
+    return `Day ${idx + 1}${emptied ? ' (no lifts left, so saving removes this day)' : ''}`;
+  };
+  /** A stored day (offset + 1) as the editor numbers it. */
+  const dayLabelOf = (day: number, warn = false) => dayLabelAt(dayIndexOfEntry(day), warn);
+  const dayLabelById = (dayId: string, warn = false) => dayLabelAt(days.findIndex((d) => d.id === dayId), warn);
+  const programNames = new Map(customPrograms.map((p) => [p.id, p.name]));
+  if (openProgramId !== null) programNames.set(openProgramId, existing?.name ?? '');
+  const proposedLiftChoices: Choice<string>[] = useMemo(
+    () => [
+      ...ALL_LIFTS.map((lift) => ({ value: lift, label: lift })),
+      ...customLifts.filter((l) => !l.archivedAt).map((l) => ({ value: l.id, label: l.name })),
+    ],
+    [customLifts],
+  );
+  const orderedProposed = useMemo(
+    () => (proposed === null ? null : orderProposedAdditions(proposed ?? [], openProgramId)),
+    [proposed, openProgramId],
+  );
+  // The list holds at most MAX_ENTRIES, counting the moves waiting for a save.
+  const listFull =
+    Array.isArray(proposed) && proposed.length + moves.length >= PROPOSED_ADDITION_LIMITS.MAX_ENTRIES;
+  // The days the API knows: the saved program's, which an entry's day must be one of.
+  const savedDays: Choice<number>[] = [...new Set((existing?.specs ?? []).map((s) => s.offset))]
+    .sort((a, b) => a - b)
+    .map((offset) => ({ value: offset + 1, label: dayLabelOf(offset + 1) }));
+  const placeOfEntry = (entry: ProposedAdditionResponse): string => {
+    if (entry.programId === null) return 'No program';
+    const name = programNames.get(entry.programId) ?? 'A deleted program';
+    if (entry.day === null) return name;
+    return `${name}, ${entry.programId === openProgramId ? dayLabelOf(entry.day, true) : `Day ${entry.day}`}`;
+  };
+
+  function promote(entry: ProposedAdditionResponse, dayId: string) {
+    const day = days.find((d) => d.id === dayId);
+    if (!day || day.instances.length >= MAX_INSTANCES_PER_DAY) return;
+    const instId = uid();
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : { ...d, instances: [...d.instances, { id: instId, lift: entry.lift, weeks: defaultWeeks(increment), modifications: [] }] },
+      ),
+    );
+    setPromotes((prev) => new Map(prev).set(entry.id, { dayId, instId }));
+    setAnnouncement(`${entry.liftName} added to ${dayLabelById(dayId)}; it leaves the list when you save the program.`);
+  }
+
+  function undoPromote(entryId: string) {
+    const staged = promotes.get(entryId);
+    if (staged) removeInstance(staged.dayId, staged.instId);
+    setPromotes((prev) => {
+      const next = new Map(prev);
+      next.delete(entryId);
+      return next;
+    });
+    const entry = proposed?.find((e) => e.id === entryId);
+    if (entry) setAnnouncement(`Undone: ${entry.liftName} stays on the list and out of the program.`);
+  }
+
+  // "Move to proposed additions" on a row: out of every week now, onto the list after the save.
+  // A row a promote added goes back to being the entry it came from.
+  function moveToProposed(dayId: string, instId: string) {
+    const fromPromote = [...promotes].find(([, p]) => p.instId === instId);
+    if (fromPromote) {
+      undoPromote(fromPromote[0]);
+      return;
+    }
+    const day = days.find((d) => d.id === dayId);
+    const index = day?.instances.findIndex((i) => i.id === instId) ?? -1;
+    if (!day || index < 0 || listFull) return;
+    setMoves((prev) => [...prev, { dayId, index, inst: day.instances[index] }]);
+    removeInstance(dayId, instId);
+    setAnnouncement(
+      `${liftLabel(day.instances[index].lift)} is out of every week and moves to proposed additions when you save the program.`,
+    );
+  }
+
+  function undoMove(instId: string) {
+    const move = moves.find((m) => m.inst.id === instId);
+    // A move whose day was removed since has nowhere to go back to, so it stays staged.
+    if (!move || !days.some((d) => d.id === move.dayId)) return;
+    setDays((prev) =>
+      prev.map((d) => {
+        if (d.id !== move.dayId) return d;
+        const instances = [...d.instances];
+        instances.splice(Math.min(move.index, instances.length), 0, move.inst);
+        return { ...d, instances };
+      }),
+    );
+    setMoves((prev) => prev.filter((m) => m !== move));
+    setAnnouncement(`Undone: ${liftLabel(move.inst.lift)} is back in ${dayLabelById(move.dayId)}.`);
+  }
+
+  /**
+   * What the save just made does to the list, worked out from the editor as it was saved. The
+   * staged promotes and moves are now part of the saved program, so they leave the staging.
+   */
+  function planListChanges(): ListPlan {
+    const rows = new Set(days.flatMap((d) => d.instances.map((i) => i.id)));
+    // Each loaded day's offset, and the offset the save gave it: null for a day removed, or left
+    // with no lifts, which isn't saved.
+    const savedOffsetOf = new Map<number, number | null>();
+    for (const s of existing?.specs ?? []) savedOffsetOf.set(s.offset, null);
+    days.forEach((d, idx) => {
+      if (d.offset !== undefined && savedOffsetOf.has(d.offset)) savedOffsetOf.set(d.offset, offsets[idx] ?? null);
+    });
+    const daysChanged = [...savedOffsetOf].some(([loaded, saved]) => loaded !== saved);
+    const plan: ListPlan = {
+      // A promoted row removed before the save leaves its entry on the list.
+      deletes: [...promotes].filter(([, p]) => rows.has(p.instId)).map(([id]) => id),
+      creates: moves.map((m) => {
+        const offset = offsets[days.findIndex((d) => d.id === m.dayId)] ?? null;
+        return { lift: m.inst.lift, day: offset === null ? null : offset + 1 };
+      }),
+      // Only a save that moved or dropped a loaded day leaves entries to fix.
+      fixes: daysChanged ? null : [],
+      entries: Array.isArray(proposed) ? proposed : null,
+      savedOffsetOf,
+    };
+    setPromotes(new Map());
+    setMoves([]);
+    return plan;
+  }
+
+  /**
+   * Carries out a list plan for the saved program. Returns what the lifter is told when part of it
+   * failed, and the part left for a retry, or null when all of it landed.
+   */
+  async function runListPlan(programId: string, plan: ListPlan): Promise<{ message: string; plan: ListPlan } | null> {
+    let failure: string | null = null;
+    const fail = (op: string, err: unknown, action: string, ctx: Record<string, string> = {}) => {
+      logClientError(op, err, { program: programId, ...ctx });
+      failure ??= proposedAdditionError(err, action);
+    };
+
+    const deleted = await Promise.allSettled(plan.deletes.map((id) => deleteProposedAddition(id)));
+    const gone = new Set(plan.deletes.filter((_, i) => deleted[i]?.status === 'fulfilled'));
+    deleted.forEach((r, i) => {
+      if (r.status === 'rejected') fail('deleteProposedAddition', r.reason, 'remove a promoted lift from the list', { entry: plan.deletes[i] ?? '' });
+    });
+    if (gone.size > 0) setProposed((prev) => prev?.filter((e) => !gone.has(e.id)));
+
+    const created = await Promise.allSettled(plan.creates.map((c) => createProposedAddition({ ...c, programId })));
+    const added = created.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    created.forEach((r) => {
+      if (r.status === 'rejected') fail('createProposedAddition', r.reason, 'add a moved lift to the list');
+    });
+    if (added.length > 0) setProposed((prev) => (prev ? [...prev, ...added] : prev));
+
+    // An entry naming a day the save moved follows it; one naming a day the save dropped keeps the
+    // program and loses the day, as when a program is deleted.
+    let fixes = plan.fixes;
+    if (fixes === null) {
+      let entries = plan.entries;
+      if (entries === null) {
+        try {
+          const read = await fetchProposedAdditions();
+          setProposed(read);
+          entries = read;
+        } catch (err) {
+          fail('fetchProposedAdditions', err, 'check the lifts naming a day this save changed');
+        }
+      }
+      if (entries !== null) fixes = dayFixes(entries, programId, plan.savedOffsetOf, gone);
+    }
+    let fixesLeft: readonly DayFix[] | null = null;
+    if (fixes !== null) {
+      const list = fixes;
+      const fixed = await Promise.allSettled(list.map((f) => updateProposedAddition(f.id, { day: f.day })));
+      const updated = new Map(fixed.flatMap((r) => (r.status === 'fulfilled' ? [[r.value.id, r.value] as const] : [])));
+      fixed.forEach((r, i) => {
+        if (r.status === 'rejected') fail('updateProposedAddition', r.reason, 'update the day of a lift whose day this save changed', { entry: list[i]?.id ?? '' });
+      });
+      if (updated.size > 0) setProposed((prev) => prev?.map((e) => updated.get(e.id) ?? e));
+      fixesLeft = list.filter((_, i) => fixed[i]?.status === 'rejected');
+    }
+
+    if (failure === null) return null;
+    return {
+      message: failure,
+      plan: {
+        deletes: plan.deletes.filter((id) => !gone.has(id)),
+        creates: plan.creates.filter((_, i) => created[i]?.status === 'rejected'),
+        fixes: fixesLeft,
+        entries: null,
+        savedOffsetOf: plan.savedOffsetOf,
+      },
+    };
+  }
+
+  /** After a save: update the list, then `finish`, or say the list failed and offer a retry. */
+  async function afterSave(programId: string, finish: () => void) {
+    const left = await runListPlan(programId, planListChanges());
+    if (left === null) finish();
+    else setListFailure({ ...left, programId, finish });
+  }
+
+  function retryListChanges() {
+    if (!listFailure) return;
+    const { programId, plan, finish } = listFailure;
+    startTransition(async () => {
+      const left = await runListPlan(programId, plan);
+      if (left === null) {
+        setListFailure(null);
+        finish();
+      } else {
+        setListFailure({ ...left, programId, finish });
+      }
+    });
+  }
+
   // Validates name, length + at least one exercise and returns the spec rows and length, or null
   // (with an error set) when invalid. Uniqueness of (week, offset, lift, order)
   // is guaranteed by construction — offsets strictly increase across days and
@@ -695,6 +1200,12 @@ export default function ProgramEditor({
     const lastSet = lastSetError(days, liftLabel);
     if (lastSet !== null) {
       setError(lastSet);
+      return null;
+    }
+    // A back-off decrement past its bound for the row's sets, which the API refuses (#2858).
+    const backOff = backOffError(days, liftLabel);
+    if (backOff !== null) {
+      setError(backOff);
       return null;
     }
     // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
@@ -757,9 +1268,21 @@ export default function ProgramEditor({
             logClientError('redateMacrocycle', err, { program: saved.id });
           }
         }
-        onSaved(saved.id);
+        await afterSave(saved.id, () => onSaved(saved.id));
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to save program.');
+      }
+    });
+  }
+
+  function switchTo(programId: string) {
+    startTransition(async () => {
+      try {
+        const result = await switchProgram(programId);
+        router.push(`/macrocycle/${result.macrocycleNum}`);
+        router.refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Failed to save or switch program.');
       }
     });
   }
@@ -768,14 +1291,14 @@ export default function ProgramEditor({
     const specs = collectSpecs();
     if (!specs) return;
     startTransition(async () => {
+      let saved: CustomProgramResponse;
       try {
-        const saved = await persist(specs);
-        const result = await switchProgram(saved.id);
-        router.push(`/macrocycle/${result.macrocycleNum}`);
-        router.refresh();
+        saved = await persist(specs);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to save or switch program.');
+        return;
       }
+      await afterSave(saved.id, () => switchTo(saved.id));
     });
   }
 
@@ -856,25 +1379,52 @@ export default function ProgramEditor({
               {day.instances.length === 0 ? (
                 <p className={styles.infoText}>No lifts yet — add one below.</p>
               ) : (
-                day.instances.map((inst, i) => (
+                day.instances.map((inst, i) => {
+                  const guideId = (key: FieldGuideKey) => `${idPrefix}d${n}l${i + 1}-guide-${key}`;
+                  return (
                   <div key={inst.id} className={styles.instanceRow}>
                     <div className={styles.instanceHeader}>
                       <strong>{liftLabel(inst.lift)}</strong>
-                      <button
-                        type="button"
-                        className={styles.btnSecondary}
-                        aria-label={`Remove ${liftLabel(inst.lift)} #${i + 1} from Day ${n}`}
-                        onClick={() => removeInstance(day.id, inst.id)}
-                      >
-                        Remove
-                      </button>
+                      <span className={styles.instanceActions}>
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          aria-label={`Move ${liftLabel(inst.lift)} #${i + 1} from Day ${n} to proposed additions`}
+                          title="Takes this lift out of every week and keeps it in Proposed additions, when you save"
+                          disabled={
+                            listLocked || (listFull && ![...promotes.values()].some((p) => p.instId === inst.id))
+                          }
+                          onClick={() => moveToProposed(day.id, inst.id)}
+                        >
+                          Move to proposed additions
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          aria-label={`Remove ${liftLabel(inst.lift)} #${i + 1} from Day ${n}`}
+                          onClick={() => removeInstance(day.id, inst.id)}
+                        >
+                          Remove
+                        </button>
+                      </span>
                     </div>
+                    <details className={styles.fieldGuide}>
+                      <summary>What these fields mean</summary>
+                      <dl>
+                        {FIELD_GUIDE.map(({ key, term, meaning }) => (
+                          <div key={key}>
+                            <dt>{term}</dt>
+                            <dd id={guideId(key)}>{typeof meaning === 'function' ? meaning(warmUpBasis) : meaning}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
                     <label className={styles.groupField}>
                       Group{' '}
                       <select
                         value={slotGroup(inst)}
                         aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} group`}
-                        aria-describedby={day.instances.length > 1 ? groupHelp : undefined}
+                        aria-describedby={guideId('group')}
                         onChange={(e) => setInstanceGroup(day.id, inst.id, e.target.value)}
                       >
                         {/* Weeks a spec file grouped differently keep their groups until a letter is picked. */}
@@ -899,6 +1449,7 @@ export default function ProgramEditor({
                         placeholder={slotActivation(inst) === null ? 'Varies by week' : 'None'}
                         title="A movement done before this lift's first set, such as a glute bridge. The rest timer gives it a phase of its own."
                         aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} activation`}
+                        aria-describedby={guideId('activation')}
                         onChange={(e) => setInstanceActivation(day.id, inst.id, e.target.value)}
                       />
                     </label>
@@ -932,6 +1483,8 @@ export default function ProgramEditor({
                             const p = inst.weeks[week];
                             const plan = p.lastSet;
                             const field = `${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week}`;
+                            const backOff = backOffProblem(p);
+                            const backOffId = `${idPrefix}d${n}l${i + 1}w${week}-back-off`;
                             const editPlan = (change: LastSetPlanDraft) =>
                               setLastSet(day.id, inst.id, week, { ...plan, ...change });
                             return (
@@ -945,6 +1498,7 @@ export default function ProgramEditor({
                                     max={20}
                                     value={p.sets}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} sets`}
+                                    aria-describedby={guideId('sets-reps')}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'sets', v)}
                                   />
                                 </td>
@@ -955,6 +1509,7 @@ export default function ProgramEditor({
                                     max={20}
                                     value={p.reps}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} reps`}
+                                    aria-describedby={guideId('sets-reps')}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'reps', v)}
                                   />
                                 </td>
@@ -963,6 +1518,7 @@ export default function ProgramEditor({
                                     type="checkbox"
                                     checked={p.amrap}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} AMRAP`}
+                                    aria-describedby={guideId('amrap')}
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'amrap', e.target.checked)}
                                   />
                                 </td>
@@ -973,6 +1529,7 @@ export default function ProgramEditor({
                                     step={2.5}
                                     value={p.increment}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} increment`}
+                                    aria-describedby={guideId('increment')}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'increment', v)}
                                   />
                                 </td>
@@ -983,6 +1540,7 @@ export default function ProgramEditor({
                                     type="text"
                                     value={p.warmUpPct}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} warmup percents`}
+                                    aria-describedby={guideId('warmup')}
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'warmUpPct', e.target.value)}
                                     placeholder="0.4,0.5,0.6"
                                   />
@@ -992,23 +1550,56 @@ export default function ProgramEditor({
                                     className={styles.specInput}
                                     value={p.loadPct}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} load percent`}
+                                    aria-describedby={guideId('load')}
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'loadPct', v)}
                                   />
                                 </td>
                                 <td data-label={WEEK_COLUMNS[7]}>
+                                  <BackOffField
+                                    className={styles.specInput}
+                                    value={p.wtDecrementPct}
+                                    title={
+                                      p.ascending === true
+                                        ? "This row's sets climb: how much heavier each set is than the one before, as a percent of the load. 0 is every set at one weight."
+                                        : 'How much lighter each set is than the one before, as a percent of the load. 0 is every set at one weight.'
+                                    }
+                                    aria-label={`${field} back-off percent`}
+                                    aria-invalid={backOff !== null || undefined}
+                                    aria-describedby={
+                                      [p.ascending === true && `${backOffId}-climb`, backOff !== null && backOffId, guideId('back-off')]
+                                        .filter(Boolean)
+                                        .join(' ')
+                                    }
+                                    onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'wtDecrementPct', v)}
+                                  />
+                                  {/* The tooltip doesn't show on a phone, so a climbing row says so in words. */}
+                                  {p.ascending === true && (
+                                    <span id={`${backOffId}-climb`} className={styles.fieldNote}>
+                                      Sets climb: each set heavier
+                                    </span>
+                                  )}
+                                  {backOff !== null && (
+                                    <span id={backOffId} className={styles.fieldError} role="alert">
+                                      {backOff}
+                                    </span>
+                                  )}
+                                </td>
+                                <td data-label={WEEK_COLUMNS[8]}>
                                   <input
                                     type="checkbox"
                                     checked={p.holdsMax === true}
                                     title="Sets logged on this row don't move the lift's max"
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} holds max`}
+                                    aria-describedby={guideId('holds-max')}
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'holdsMax', e.target.checked)}
                                   />
                                 </td>
-                                <td data-label={WEEK_COLUMNS[8]}>
+                                <td data-label={WEEK_COLUMNS[9]}>
                                   <select
                                     value={plan?.style ?? ''}
                                     title="How this week's last working set goes on past its first stage"
                                     aria-label={`${field} last set`}
+                                    aria-describedby={guideId('last-set')}
                                     onChange={(e) => {
                                       const style = LAST_SET_STYLES.find((s) => s.value === e.target.value)?.value;
                                       setLastSet(day.id, inst.id, week, style === undefined ? undefined : withStyle(plan, style));
@@ -1036,6 +1627,7 @@ export default function ProgramEditor({
                                           value={plan.stages}
                                           title="How many stages follow the set's first"
                                           aria-label={`${field} stages`}
+                                          aria-describedby={guideId('last-set')}
                                           onCommit={(v) => editPlan({ stages: v })}
                                         />
                                       </label>
@@ -1048,6 +1640,7 @@ export default function ProgramEditor({
                                           placeholder="AMRAP"
                                           title="The reps each stage aims for. Blank is as many as possible."
                                           aria-label={`${field} stage reps`}
+                                          aria-describedby={guideId('last-set')}
                                           onCommit={(v) => editPlan({ reps: v })}
                                         />
                                       </label>
@@ -1063,6 +1656,7 @@ export default function ProgramEditor({
                                             value={plan.dropPct}
                                             title="How much lighter each stage is than the one before"
                                             aria-label={`${field} drop percent`}
+                                            aria-describedby={guideId('last-set')}
                                             onCommit={(v) => editPlan({ dropPct: v })}
                                           />
                                         </label>
@@ -1077,6 +1671,7 @@ export default function ProgramEditor({
                                             placeholder={String(SET_STRUCTURE_LIMITS.DEFAULT_STAGE_REST_SECONDS)}
                                             title="Seconds of rest before each stage"
                                             aria-label={`${field} stage rest seconds`}
+                                            aria-describedby={guideId('last-set')}
                                             onCommit={(v) => editPlan({ restSeconds: v })}
                                           />
                                         </label>
@@ -1087,6 +1682,7 @@ export default function ProgramEditor({
                                           value={plan.rule === 'all' ? 'all' : 'first'}
                                           title="What a set must do for the lift's max to go up"
                                           aria-label={`${field} stage rule`}
+                                          aria-describedby={guideId('last-set')}
                                           onChange={(e) => editPlan({ rule: e.target.value })}
                                         >
                                           <option value="first">First stage</option>
@@ -1104,16 +1700,10 @@ export default function ProgramEditor({
                       </table>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
 
-              {/* A title tooltip doesn't show on a phone, so the activation field is explained here (#973). */}
-              {day.instances.length > 0 && (
-                <p className={styles.infoText}>
-                  Activation: a movement you do before a lift&apos;s first set, such as Glute Bridge. Leave it
-                  blank for none. Typing in a lift that varies by week sets the same movement every week.
-                </p>
-              )}
               {/* One Timing select per group of the day (#2067), written to every slot of the group.
                   A group of one lift is offered only work/rest, the one timing it may have (#2150). */}
               {/* Timing is set per group, so a day with lifts and no group says how to time one (#2150). */}
@@ -1275,9 +1865,72 @@ export default function ProgramEditor({
         <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} announceChanges />
       </div>
 
+      <ProposedAdditionsSection
+        entries={orderedProposed}
+        locked={listLocked}
+        listFull={listFull}
+        programId={openProgramId}
+        programNames={programNames}
+        liftChoices={proposedLiftChoices}
+        savedDays={savedDays}
+        promoteDays={days
+          .map((d, idx) => ({ d, choice: { value: d.id, label: `Day ${idx + 1}` } }))
+          .filter(({ d }) => d.instances.length < MAX_INSTANCES_PER_DAY)
+          .map(({ choice }) => choice)}
+        placeOf={placeOfEntry}
+        promoteDefault={(entry) =>
+          entry.programId === openProgramId && entry.day !== null ? days[dayIndexOfEntry(entry.day)]?.id : undefined
+        }
+        staged={{
+          promotes: new Map([...promotes].map(([id, p]) => [id, { dayLabel: dayLabelById(p.dayId) }])),
+          moves: moves.map((m) => ({
+            key: m.inst.id,
+            liftName: liftLabel(m.inst.lift),
+            dayLabel: dayLabelById(m.dayId, true),
+            undoable: days.some((d) => d.id === m.dayId),
+          })),
+        }}
+        onEntries={(update) => setProposed((prev) => (prev ? update(prev) : prev))}
+        onReload={loadProposed}
+        announcement={announcement}
+        onPromote={promote}
+        onUndoPromote={undoPromote}
+        onUndoMove={undoMove}
+      />
+
       {/* An alert, so a refused save is announced: its message is below the long week tables. */}
       {error && <p className={styles.errorNote} role="alert">{error}</p>}
 
+      {/* The program saved but the list didn't change with it (#2854): the save stands, and the
+          lifter can try the list again or go on without it. */}
+      {listFailure && (
+        <div className={styles.errorNote} role="alert">
+          <p>The program is saved, but your proposed additions weren’t updated. {listFailure.message}</p>
+          <p className={styles.infoText}>
+            Going on without trying again leaves the list as it is: a lift you moved out of the program
+            isn’t kept there. Changes made in the editor now aren’t saved.
+          </p>
+          <div className={styles.programActions}>
+            <button type="button" className={styles.btnPrimary} onClick={retryListChanges} disabled={isPending}>
+              {isPending ? 'Trying…' : 'Try again'}
+            </button>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={isPending}
+              onClick={() => {
+                const { finish } = listFailure;
+                setListFailure(null);
+                finish();
+              }}
+            >
+              Go on without
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!listFailure && (
       <div className={styles.programActions}>
         <button type="button" className={styles.btnSecondary} onClick={onCancel} disabled={isPending}>
           Cancel
@@ -1289,6 +1942,7 @@ export default function ProgramEditor({
           {isPending ? 'Saving…' : 'Save & Switch to This Program'}
         </button>
       </div>
+      )}
     </div>
   );
 }

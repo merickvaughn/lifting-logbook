@@ -465,6 +465,11 @@ export interface WorkoutResponse {
   skipped: boolean;
   /** Why the lifter skipped it, in their own words (#2492). Absent when it isn't skipped or no reason was given. */
   skipReason?: string;
+  /**
+   * The lifter ended the workout, with Finish workout or End workout (#2850). A workout with logged
+   * sets that isn't ended is partly logged (#2797). Absent only from an API that predates the field.
+   */
+  ended?: boolean;
   lifts: WorkoutLiftResponse[];
   /**
    * Lifts the workout lists more than once although the program doesn't plan them so, which the
@@ -630,6 +635,36 @@ export interface NonCycleWorkoutResponse {
   macrocycleId: string;
   /** In lift then set order. */
   records: LiftRecordResponse[];
+}
+
+/**
+ * Request body for `POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/attach`
+ * (#2790): the logged workout whose sets move into that workout of the current macrocycle. It is a
+ * non-cycle workout or a workout of another macrocycle, named by that macrocycle's stable id (the
+ * non-cycle workouts' own macrocycle has one too) and its workout number. The target macrocycle's
+ * id travels in the `X-Macrocycle-Id` header, as with any page write.
+ */
+export interface AttachWorkoutRequest {
+  sourceMacrocycleId: string;
+  sourceWorkoutNum: number;
+}
+
+/**
+ * One workout `GET /programs/:program/macrocycles/:macrocycleNum/attachable-workouts` offers to
+ * move into the current macrocycle (#2790): a logged workout of another macrocycle or a non-cycle
+ * workout, dated on or after the macrocycle's start. Names the macrocycle it belongs to now, so the
+ * lifter knows whose history the move changes.
+ */
+export interface AttachableWorkoutResponse {
+  /** Stable id of the macrocycle the workout belongs to now; the request's `sourceMacrocycleId`. */
+  macrocycleId: string;
+  /** That macrocycle's program; `non-cycle` for a workout that belongs to no macrocycle. */
+  program: string;
+  macrocycleNum: number;
+  workoutNum: number;
+  /** ISO 8601 date of the workout's first set. */
+  date: string;
+  sets: number;
 }
 
 /**
@@ -2033,6 +2068,8 @@ export interface TrainingDataCounts {
   workoutDateOverrides: number;
   workoutSkipOverrides: number;
   workoutLiftOverrides: number;
+  /** Workouts the lifter ended (#2850). */
+  workoutEndMarks: number;
   focusDayStates: number;
   importBatches: number;
 }
@@ -2242,7 +2279,12 @@ export type AssignStatusReason =
 /** One session (every row with one date) at the Assign step. Dates are `YYYY-MM-DD`. */
 export interface AssignSession {
   date: string;
-  /** The file's workout number, or the session's position in its stretch. */
+  /**
+   * The session's workout number, the one the commit stores it under: its lowest `Workout #`;
+   * for a session with none, the lowest number above the session before it that the stretch's
+   * file numbers don't use and no earlier blank session took (counting from 1 before the first
+   * number); and in a stretch with no numbers, its position (#1297).
+   */
   workoutNum: number | null;
   /** Display names of the session's lifts, in file order, each once. */
   lifts: string[];
@@ -2753,6 +2795,47 @@ export interface CreateSavedGroupRequest {
 export interface UpdateSavedGroupRequest {
   name?: string;
   lifts?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Proposed additions (#2846, #2853)
+// ---------------------------------------------------------------------------
+
+/** A proposed addition as the API returns it. `userId` is left out. */
+export interface ProposedAdditionResponse {
+  id: string;
+  /** As stored: a catalog lift's name or a custom lift's id. */
+  lift: string;
+  /** The lift's current name to show. A custom lift deleted since has the name `Deleted lift`. */
+  liftName: string;
+  /** The custom program it would go in, or null. */
+  programId: string | null;
+  /** The program editor's 1-based day number, or null. Always null when `programId` is. */
+  day: number | null;
+  note: string | null;
+  createdAt: string; // ISO 8601 date string
+}
+
+/**
+ * Request body for POST /proposed-additions. `lift` is a catalog or custom lift's name (or a custom
+ * lift's id). `day` needs `programId`, which must be one of the caller's custom programs.
+ */
+export interface CreateProposedAdditionRequest {
+  lift: string;
+  programId?: string | null;
+  day?: number | null;
+  note?: string | null;
+}
+
+/**
+ * Request body for PATCH /proposed-additions/:id. A field left out keeps its value; `null` clears
+ * it. Clearing `programId` clears `day` too.
+ */
+export interface UpdateProposedAdditionRequest {
+  lift?: string;
+  programId?: string | null;
+  day?: number | null;
+  note?: string | null;
 }
 
 // ---------------------------------------------------------------------------

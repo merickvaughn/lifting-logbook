@@ -23,8 +23,12 @@
   }
 }
 
+/* Wide enough for one row with Auto next set and the paused bar's five controls beside the phase
+   and time (about 727 px of content, 768 here). Narrower than the media query's 840 px, the buttons
+   take a row of their own; 840 leaves room for a desktop scrollbar, which the query counts and the
+   fixed bar doesn't (#2886). Change the two numbers together. */
 .dockInner {
-  max-width: 600px;
+  max-width: 800px;
   margin: 0 auto;
   padding: var(--space-3) var(--space-4);
   display: flex;
@@ -149,6 +153,65 @@
   min-width: 6.5em;
 }
 
+/* Auto next set (#2886): the bar's switch for When a rest ends, this workout only. The whole
+   button, label included, is the touch target; the track matches Timer settings' switches. On the
+   buttons' bottom edge, like them. */
+.dockSwitch {
+  flex-shrink: 0;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold, 600);
+  line-height: 1.1;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.switchTrack {
+  position: relative;
+  width: 36px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full, 999px);
+  background: var(--color-border-strong);
+  transition: background var(--transition-fast);
+}
+
+.switchTrack::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-on-fill);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition-fast);
+}
+
+.switchTrackOn {
+  background: var(--color-success-mark);
+}
+
+.switchTrackOn::after {
+  background: var(--color-on-success);
+  transform: translateX(14px);
+}
+
+/* Two short lines, "Auto next" over "set", so the switch takes little of the bar's width. */
+.switchLabel {
+  max-width: 5em;
+}
+
 /* Skip and stay paused, shown while paused (#2397): the icon alone, a full touch target wide. */
 .dockBtnIcon {
   position: relative;
@@ -192,8 +255,9 @@
 }
 
 /* A phone's bar is too narrow for three buttons beside the phase and time, so they take a row of
-   their own there, with End timer at the far left, away from the primary action (#2013). */
-@media (max-width: 480px) {
+   their own there, with End timer at the far left, away from the primary action (#2013). With Auto
+   next set, so is any bar narrower than one row needs: see `.dockInner`'s 800 px (#2886). */
+@media (max-width: 840px) {
   .dockInner {
     flex-wrap: wrap;
     row-gap: var(--space-2);
@@ -207,8 +271,14 @@
     margin-right: auto;
   }
 
+  /* The button row has no room for it while paused, so it ends the top row, by the time (#2886). */
+  .dockSwitch {
+    align-self: flex-start;
+  }
+
   /* A row of their own leaves room for full-size touch targets. */
-  .dockBtn {
+  .dockBtn,
+  .dockSwitch {
     min-height: 44px;
   }
 }
@@ -398,7 +468,9 @@
   .dockBtn,
   .btnPrimary,
   .btnSecondary,
-  .microBtn {
+  .microBtn,
+  .switchTrack,
+  .switchTrack::after {
     transition: none;
   }
 }

@@ -40,8 +40,8 @@ describe('ProgramEditor — activation', () => {
     const field = screen.getByLabelText(ACTIVATION('Bench Press', 1));
     expect(field).toHaveValue('');
     expect(field).toHaveAttribute('placeholder', 'None');
-    // The tooltip doesn't show on a phone, so the field is also explained in words on the page.
-    expect(screen.getByText(/Activation: a movement you do before a lift's first set/)).toBeInTheDocument();
+    // The tooltip doesn't show on a phone, so the field is also explained in words tied to it (#2909).
+    expect(field).toHaveAccessibleDescription(/^A movement you do before the lift's first set, such as Glute Bridge\./);
     const specs = await savedSpecs(user);
     expect(specs.map((s) => s.activation)).toEqual(['', '', '']);
   });

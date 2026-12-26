@@ -394,6 +394,14 @@
 .instanceSpec { overflow-x: auto; }
 .startOn { border: 0; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .startOn legend { font-size: 0.85rem; padding: 0; }
+/* What a lift row's fields mean (#2909), beneath the lift's name and closed until asked for. */
+.fieldGuide { margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--color-text-muted, #6b7280); }
+.fieldGuide summary { cursor: pointer; min-height: 24px; }
+.fieldGuide dl { margin: 0.25rem 0 0; }
+.fieldGuide dl > div { margin: 0 0 0.25rem; }
+.fieldGuide dt { display: inline; font-weight: 600; color: var(--color-text); }
+.fieldGuide dt::after { content: ': '; }
+.fieldGuide dd { display: inline; margin: 0; }
 .groupField { display: block; margin: 0 0 0.5rem; font-size: 0.85rem; }
 /* A group's timing (#2067), below the day's lifts. */
 .groupTimingFields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0 0 0.5rem; font-size: 0.85rem; }
@@ -403,6 +411,30 @@
 .lastSetFields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; font-size: 0.85rem; }
 
 .addExerciseRow { display: flex; align-items: center; gap: 0.5rem; }
+
+/* A row's Remove and Move to proposed additions, which wrap on a phone (#2854). */
+.instanceActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+
+/* The editor's Proposed additions section (#2854), and the read-only lists under My Programs. */
+.proposedSection { margin-top: 1rem; }
+.proposedList { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.proposedItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+.proposedActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.proposedForm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; font-size: 0.875rem; }
+.proposedAdd, .proposedEdit { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.proposedEdit { width: 100%; }
+.proposedReadOnly { margin: 0.25rem 0 0; font-size: 0.8125rem; }
+.proposedReadOnly ul { margin: 0.125rem 0 0; padding-left: 1.25rem; }
 
 .addDayButton {
   align-self: flex-start;
@@ -440,6 +472,25 @@
   margin-top: 0.5rem;
 }
 
+/* A week-row field's own problem, under it (#2858). */
+.fieldError {
+  display: block;
+  color: var(--color-error);
+  font-size: 0.75rem;
+  max-width: 7rem;
+}
+
+/* A week-row field's note, such as a climbing row's (#2858). */
+.fieldNote {
+  display: block;
+  color: var(--color-text-muted, #6b7280);
+  font-size: 0.75rem;
+}
+
+.specInput[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
 .emptyState {
   color: var(--color-text-muted, #6b7280);
   font-style: italic;
@@ -454,4 +505,16 @@
   letter-spacing: 0.05em;
   color: var(--color-text-muted, #6b7280);
   margin: 1rem 0 0.5rem;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }

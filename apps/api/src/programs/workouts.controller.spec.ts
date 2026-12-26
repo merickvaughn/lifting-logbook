@@ -94,6 +94,8 @@ describe('WorkoutsController', () => {
         workoutDateOverride: overrideRepo,
         workoutLiftOverride: liftOverrideRepo,
         workoutSkipOverride: skipOverrideRepo,
+        // No workout ended (#2850).
+        workoutEndMark: { getEndedForMacrocycle: jest.fn().mockResolvedValue(new Set()) },
         // No program-day groups (#1743).
         programDayGroup: { list: jest.fn().mockResolvedValue([]) },
       }),

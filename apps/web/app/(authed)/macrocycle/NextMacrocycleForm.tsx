@@ -59,6 +59,11 @@ interface Props {
   /** The ending macrocycle's logged and planned workouts, said in the warning. */
   progress?: { completed: number; total: number };
   /**
+   * The days the ending macrocycle's workouts were logged on (YYYY-MM-DD), one per workout: those
+   * on or after the chosen start date are counted in a notice (#2807).
+   */
+  loggedDates?: string[];
+  /**
    * The programs the page could name: the catalog's, and the active one unless it is a custom
    * program the page didn't read. The form adds the lifter's custom programs itself (#2368).
    */
@@ -84,6 +89,9 @@ interface Props {
   intro?: string;
 }
 
+/** A review row that depends on the start date, while the date is cleared (#2836). */
+const DATE_NEEDED = 'Shown once you choose a start date';
+
 /**
  * The form both ways to the next macrocycle share (#2317): the dashboard's Next macrocycle card and
  * the start page. It opens on a Review of everything the next macrocycle starts with, so Start is
@@ -93,6 +101,7 @@ export default function NextMacrocycleForm({
   fromProgram,
   endingMacrocycleNum,
   progress,
+  loggedDates = [],
   programs: knownPrograms,
   schedule: initialSchedule,
   unit,
@@ -270,6 +279,17 @@ export default function NextMacrocycleForm({
   // The lifter cleared the start date; before the browser's day is known it is empty too (#2759).
   const dateMissing = !startDate && today !== null;
   const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
+  // The ending macrocycle's workouts on or after a past start date stay in it unless moved (#2807).
+  const overlapping =
+    endingMacrocycleNum !== null && startDay ? loggedDates.filter((d) => d.slice(0, 10) >= startDay).length : 0;
+  const overlapText =
+    overlapping === 0
+      ? ''
+      : `${overlapping === 1 ? '1 workout' : `${overlapping} workouts`} of Macrocycle ${endingMacrocycleNum} ${
+          overlapping === 1 ? 'is' : 'are'
+        } on or after this date. ${overlapping === 1 ? 'It stays' : 'They stay'} in Macrocycle ${endingMacrocycleNum} unless you move ${
+          overlapping === 1 ? 'it' : 'them'
+        }: after you start, open a workout with nothing logged and choose “Use a workout you already logged”.`;
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
   const focusRead = {
     data: spec.data && focusBlocks.data,
@@ -334,8 +354,12 @@ export default function NextMacrocycleForm({
     }
   }
 
+  // Start stays focusable while it can't start (#2833), so a press is refused here instead.
+  const startBlocked =
+    starting || !startDate || invalidLifts.length > 0 || lengthInvalid || (switching && !preview);
+
   async function start() {
-    if (!startDate || invalidLifts.length > 0 || lengthInvalid) return;
+    if (startBlocked) return;
     setStarting(true);
     setError(null);
     let result: StartNextMacrocycleResponse;
@@ -380,6 +404,7 @@ export default function NextMacrocycleForm({
   }
 
   function handleStart() {
+    if (startBlocked) return;
     if (switching) {
       returnTo.current = 'start';
       setStep('confirm');
@@ -564,7 +589,9 @@ export default function NextMacrocycleForm({
                         onChange={(e) => setEdits((prev) => ({ ...prev, [m.lift]: e.target.value }))}
                       />
                       <span id={hintId} className={invalid ? `${styles.hint} ${styles.hintError}` : styles.hint}>
-                        {invalid ? 'Enter a positive number' : sourceText(m)}
+                        {/* Live, like the Length step's hint, so the error is heard as it appears (#2836).
+                            The conversion stays outside: it changes on every keystroke. */}
+                        <span aria-live="polite">{invalid ? 'Enter a positive number' : sourceText(m)}</span>
                         {!invalid && value !== null && unit !== 'lbs' && ` · ≈ ${show(value)}`}
                       </span>
                     </td>
@@ -596,12 +623,23 @@ export default function NextMacrocycleForm({
             type="date"
             className={styles.input}
             value={startDate}
-            aria-describedby={`${ids}-date-hint`}
+            aria-describedby={overlapText ? `${ids}-date-hint ${ids}-date-overlap` : `${ids}-date-hint`}
+            aria-invalid={dateMissing || undefined}
             onChange={(e) => setStartDate(e.target.value)}
           />
-          <span id={`${ids}-date-hint`} className={styles.hint}>
-            Today unless you change it. It can be in the past or the future; the macrocycle’s
-            workouts are dated from it.
+          {/* A cleared date is flagged here, not only back on Review (#2836). */}
+          <span
+            id={`${ids}-date-hint`}
+            className={dateMissing ? `${styles.hint} ${styles.hintError}` : styles.hint}
+            aria-live="polite"
+          >
+            {dateMissing
+              ? 'Choose a start date. The macrocycle’s workouts are dated from it.'
+              : 'Today unless you change it. It can be in the past or the future; the macrocycle’s workouts are dated from it.'}
+          </span>
+          {/* Always rendered, so the live region is in place before its text arrives (#2807). */}
+          <span id={`${ids}-date-overlap`} className={styles.notice} aria-live="polite">
+            {overlapText}
           </span>
         </div>
         <p className={styles.text}>
@@ -789,6 +827,17 @@ export default function NextMacrocycleForm({
                     const typed = edits[m.lift] !== undefined && value !== m.suggested?.weight;
                     const source = sourceText(m);
                     const why = typed ? 'your change' : source.charAt(0).toLowerCase() + source.slice(1);
+                    if (invalidLifts.includes(m)) {
+                      // The typed entry, not "no max yet", so the review doesn't hide what to fix (#2834).
+                      return (
+                        <li key={m.lift}>
+                          {m.name}:{' '}
+                          <span className={styles.hintError}>
+                            “{edits[m.lift]?.trim()}” isn’t a positive number to start from
+                          </span>
+                        </li>
+                      );
+                    }
                     return (
                       <li key={m.lift}>
                         {m.name}: {value === null ? 'no max yet' : show(value)}
@@ -811,7 +860,9 @@ export default function NextMacrocycleForm({
           <div>
             <dt className={styles.rowLabel}>Start date and training days</dt>
             <dd className={styles.rowValue}>
-              {startDate ? formatDay(startDate) : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
+              {/* "…" only until today is known; a cleared date says so (#2836). */}
+              {startDate ? formatDay(startDate) : dateMissing ? 'No start date chosen' : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
+              {overlapText && <span className={styles.notice}>{overlapText}</span>}
             </dd>
           </div>
           {changeButton('dates', 'start date and training days')}
@@ -821,7 +872,7 @@ export default function NextMacrocycleForm({
             <dt className={styles.rowLabel}>Training phase</dt>
             <dd className={styles.rowValue}>
               {startDay === '' ? (
-                '…'
+                dateMissing ? DATE_NEEDED : '…'
               ) : (
                 <WhenLoaded read={phases} what="Your training phases">
                   {(stretches) => {
@@ -839,7 +890,7 @@ export default function NextMacrocycleForm({
             <dt className={styles.rowLabel}>Focus blocks</dt>
             <dd className={styles.rowValue}>
               {startDay === '' ? (
-                '…'
+                dateMissing ? DATE_NEEDED : '…'
               ) : (
                 <WhenLoaded read={focusRead} what="Your focus blocks">
                   {(blocks) => <FocusBlockList blocks={blocks} startDate={startDay} lastDay={lastDay} />}
@@ -901,7 +952,7 @@ export default function NextMacrocycleForm({
           ref={startButton}
           className={buttons.primary}
           onClick={handleStart}
-          // A screen reader that reaches the disabled button hears why (#2759).
+          // A screen reader that reaches the unavailable button hears why (#2759).
           aria-describedby={
             [
               dateMissing && `${ids}-fix-date`,
@@ -911,8 +962,9 @@ export default function NextMacrocycleForm({
               .filter(Boolean)
               .join(' ') || undefined
           }
-          // Another program starts from the maxes the lifter reviewed, so they must have loaded.
-          disabled={starting || !startDate || invalidLifts.length > 0 || lengthInvalid || (switching && !preview)}
+          // aria-disabled, not disabled, so Tab still reaches it and hears why (#2833); another
+          // program starts from the maxes the lifter reviewed, so they must have loaded.
+          aria-disabled={startBlocked || undefined}
         >
           {startLabel}
         </button>

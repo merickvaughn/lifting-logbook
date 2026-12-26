@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import type { LiftRecordResponse } from '@lifting-logbook/types';
 import { createLiftRecord, deleteLiftRecord, fetchLiftModificationsByLift, updateLiftRecord } from '@/lib/client-api';
 import type { WorkingSetData, WorkoutLoggerProps } from './types';
@@ -145,7 +146,8 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
     });
     expect(document.body).toHaveFocus();
 
-    await act(async () => fail(new Error('offline')));
+    // A refusal: a Log that fails for want of a connection is kept to send later instead (#2878).
+    await act(async () => fail(new ApiClientError('Bad request', 400)));
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('button', { name })).toHaveFocus();
@@ -177,6 +179,23 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
 
     await press('Next: Deadlift');
     expect(screen.getByRole('heading', { name: 'Deadlift' })).toHaveFocus();
+  });
+
+  it('goes to the previous lift’s heading after Previous, clearing the status line (#2880)', async () => {
+    const lift = (name: string) => ({ lift: name, isBodyweightComponent: false, warmUpSets: [], workingSets: [planned(1)] });
+    render(<WorkoutLogger {...props([])} lifts={['Squat', 'Bench Press', 'Deadlift'].map(lift)} />);
+
+    await press('Next: Bench Press');
+    await press('Next: Deadlift');
+    await press('Skip set 1 today');
+    expect(screen.getByText('Skipped Deadlift, set 1, for today.')).toBeInTheDocument();
+
+    await press('Previous: Bench Press');
+    expect(screen.queryByText('Skipped Deadlift, set 1, for today.')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bench Press' })).toHaveFocus();
+
+    await press('Previous: Squat');
+    expect(screen.getByRole('heading', { name: 'Squat' })).toHaveFocus();
   });
 
   it('goes into the overview, back to its button, and to the lift chosen there (#2512)', async () => {

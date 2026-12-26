@@ -226,6 +226,29 @@ describe('changing a running macrocycle length (e2e, in-memory adapters)', () =>
       expect((await repos.focus.getDayStatesForMacrocycle('5-3-1', 1)).size).toBe(0);
     });
 
+    it('move: an ended workout stays ended on its new day, and a cleared day keeps no mark (#2850)', async () => {
+      const { repos, change, log } = await seededUser();
+      const n = workoutsAt(6);
+      const from = pastNum();
+      await log(from, '2026-10-26');
+      await repos.workoutEndMark.endWorkout('5-3-1', 1, from);
+      await repos.workoutEndMark.endWorkout('5-3-1', 1, from + 1); // an unlogged day past the end, cleared
+      await repos.workoutEndMark.endWorkout('5-3-1', 1, 1); // a day the change leaves alone
+      const res = await change({ lengthWeeks: 6, loggedPastEnd: 'move', expectedLoggedPastEnd: [from] });
+      expect(res.body).toMatchObject({ moved: [{ from, to: n }] });
+      expect(await repos.workoutEndMark.getEndedForMacrocycle('5-3-1', 1)).toEqual(new Set([1, n]));
+    });
+
+    it('move: a workout that was not ended leaves its new day without a mark (#2850)', async () => {
+      const { repos, change, log } = await seededUser();
+      const n = workoutsAt(6);
+      await log(pastNum(), '2026-10-26');
+      await repos.workoutEndMark.endWorkout('5-3-1', 1, n);
+      const res = await change({ lengthWeeks: 6, loggedPastEnd: 'move', expectedLoggedPastEnd: [pastNum()] });
+      expect(res.body).toMatchObject({ moved: [{ from: pastNum(), to: n }] });
+      expect(await repos.workoutEndMark.getEndedForMacrocycle('5-3-1', 1)).toEqual(new Set());
+    });
+
     it('a workout logged past the end since the check is a 409 that writes nothing', async () => {
       const { repos, change, log } = await seededUser();
       await log(pastNum(), '2026-10-26');

@@ -5,6 +5,7 @@ import type {
   UserSettingsResponse,
   EquipmentItem,
   LengthUnit,
+  MaintenanceRange,
   WeightUnit,
 } from '@lifting-logbook/types';
 import {
@@ -241,12 +242,24 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
           : // checked by core's parsePhysiqueSettings before reaching the repository
             (patch.settings as Prisma.InputJsonValue);
     }
+    if (patch.maintenanceRange !== undefined) {
+      // The three are written together, as the column CHECK holds.
+      const range = patch.maintenanceRange;
+      data.maintenanceRangeBottom = range === null ? null : range.bottom;
+      data.maintenanceRangeTop = range === null ? null : range.top;
+      data.maintenanceRangeUnit = range === null ? null : range.unit;
+    }
     const create: Prisma.UserSettingsUncheckedCreateInput = { userId: this.userId };
     if (patch.age) {
       create.age = patch.age.age;
       create.ageSetOn = parseIsoDate(patch.age.setOn);
     }
     if (patch.settings) create.physiqueSettings = patch.settings as Prisma.InputJsonValue;
+    if (patch.maintenanceRange) {
+      create.maintenanceRangeBottom = patch.maintenanceRange.bottom;
+      create.maintenanceRangeTop = patch.maintenanceRange.top;
+      create.maintenanceRangeUnit = patch.maintenanceRange.unit;
+    }
     const row = await this.prisma.userSettings.upsert({
       where: { userId: this.userId },
       create,
@@ -257,13 +270,30 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
   }
 }
 
-const PHYSIQUE_COLUMNS = { age: true, ageSetOn: true, physiqueSettings: true } as const;
+const PHYSIQUE_COLUMNS = {
+  age: true,
+  ageSetOn: true,
+  physiqueSettings: true,
+  maintenanceRangeBottom: true,
+  maintenanceRangeTop: true,
+  maintenanceRangeUnit: true,
+} as const;
 
-function toStoredPhysique(
-  row: { age: number | null; ageSetOn: Date | null; physiqueSettings: Prisma.JsonValue } | null,
-): StoredPhysique {
-  if (row === null) return { age: null, ageSetOn: null, settings: null };
+type PhysiqueRow = Prisma.UserSettingsGetPayload<{ select: typeof PHYSIQUE_COLUMNS }>;
+
+function toStoredPhysique(row: PhysiqueRow | null): StoredPhysique {
+  if (row === null) return { age: null, ageSetOn: null, settings: null, maintenanceRange: null };
+  const maintenanceRange = toMaintenanceRange(row);
   // Both or neither, as the column CHECK holds.
-  if (row.age === null || row.ageSetOn === null) return { age: null, ageSetOn: null, settings: row.physiqueSettings };
-  return { age: row.age, ageSetOn: toIsoDate(row.ageSetOn), settings: row.physiqueSettings };
+  if (row.age === null || row.ageSetOn === null) {
+    return { age: null, ageSetOn: null, settings: row.physiqueSettings, maintenanceRange };
+  }
+  return { age: row.age, ageSetOn: toIsoDate(row.ageSetOn), settings: row.physiqueSettings, maintenanceRange };
+}
+
+/** All three columns or none, as the column CHECKs hold; the unit CHECK keeps it a weight unit. */
+function toMaintenanceRange(row: PhysiqueRow): MaintenanceRange | null {
+  const { maintenanceRangeBottom: bottom, maintenanceRangeTop: top, maintenanceRangeUnit: unit } = row;
+  if (bottom === null || top === null || (unit !== 'lbs' && unit !== 'kg')) return null;
+  return { bottom, top, unit };
 }

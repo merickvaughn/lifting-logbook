@@ -24,6 +24,7 @@ import { ILiftModificationRepository } from './ILiftModificationRepository';
 import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
 import { IProgramDayGroupRepository } from './IProgramDayGroupRepository';
+import { IProposedAdditionRepository } from './IProposedAdditionRepository';
 import { ISavedGroupRepository } from './ISavedGroupRepository';
 import { IPhaseStretchRepository } from './IPhaseStretchRepository';
 import { ITrainingMaxRepository } from './ITrainingMaxRepository';
@@ -36,6 +37,7 @@ import { IWorkoutDateOverrideRepository } from './IWorkoutDateOverrideRepository
 import { IWorkoutLiftOverrideRepository } from './IWorkoutLiftOverrideRepository';
 import { IWorkoutRepository } from './IWorkoutRepository';
 import { IWorkoutSkipOverrideRepository } from './IWorkoutSkipOverrideRepository';
+import { IWorkoutEndMarkRepository } from './IWorkoutEndMarkRepository';
 import { IImportBatchRepository } from './IImportBatchRepository';
 
 // ---------------------------------------------------------------------------
@@ -241,6 +243,7 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   lockOverrides: () => Promise.resolve(),
   restoreOccurrence: () => Promise.resolve(),
   dropOverrides: () => Promise.resolve(),
+  deleteOverridesForWorkouts: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 
@@ -254,6 +257,14 @@ const _workoutSkipOverrideRepo: IWorkoutSkipOverrideRepository = {
   getSkipReasonsForMacrocycle: () => Promise.resolve(new Map<number, string | null>()),
   skipWorkout: () => Promise.resolve(),
   unskipWorkout: () => Promise.resolve(),
+  unskipWorkouts: () => Promise.resolve(),
+};
+
+const _workoutEndMarkRepo: IWorkoutEndMarkRepository = {
+  getEndedForMacrocycle: () => Promise.resolve(new Set<number>()),
+  endWorkout: () => Promise.resolve(),
+  endWorkouts: () => Promise.resolve(),
+  clearEnds: () => Promise.resolve(),
 };
 
 const _userSettingsRepo: IUserSettingsRepository = {
@@ -285,7 +296,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
   setTimerSettings: () => Promise.resolve(),
   getEquipment: () => Promise.resolve(null),
   setEquipment: () => Promise.resolve(),
-  getPhysique: () => Promise.resolve({ age: null, ageSetOn: null, settings: null }),
+  getPhysique: () => Promise.resolve({ age: null, ageSetOn: null, settings: null, maintenanceRange: null }),
   getSettingsWithPhysique: () =>
     Promise.resolve({
       settings: {
@@ -299,9 +310,10 @@ const _userSettingsRepo: IUserSettingsRepository = {
         midThighDistanceCm: 15.24,
         phaseSuggestionDays: 14,
       },
-      physique: { age: null, ageSetOn: null, settings: null },
+      physique: { age: null, ageSetOn: null, settings: null, maintenanceRange: null },
     }),
-  updatePhysique: () => Promise.resolve({ age: 30, ageSetOn: '2026-12-14', settings: {} }),
+  updatePhysique: () =>
+    Promise.resolve({ age: 30, ageSetOn: '2026-12-14', settings: {}, maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } }),
 };
 
 const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };
@@ -383,6 +395,15 @@ const _barbellComplexRepo: IBarbellComplexRepository = {
 const _savedGroupRepo: ISavedGroupRepository = {
   list: () => Promise.resolve([]),
   create: (input) => Promise.resolve({ id: '', userId: '', name: input.name, lifts: input.lifts, createdAt: new Date() }),
+  update: (id) => Promise.reject(new Error(id)),
+  delete: () => Promise.resolve(),
+};
+
+const _proposedAdditionRepo: IProposedAdditionRepository = {
+  list: () => Promise.resolve([]),
+  get: (id) => Promise.reject(new Error(id)),
+  count: () => Promise.resolve(0),
+  create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date(), updatedAt: new Date() }),
   update: (id) => Promise.reject(new Error(id)),
   delete: () => Promise.resolve(),
 };
@@ -481,6 +502,7 @@ const _repositoryBundle: RepositoryBundle = {
   phaseStretch: _phaseStretchRepo,
   programDayGroup: _programDayGroupRepo,
   programPhilosophy: _programPhilosophyRepo,
+  proposedAddition: _proposedAdditionRepo,
   savedGroup: _savedGroupRepo,
   strengthGoal: _strengthGoalRepo,
   supplement: {
@@ -534,6 +556,7 @@ const _repositoryBundle: RepositoryBundle = {
   workoutDateOverride: _workoutDateOverrideRepo,
   workoutLiftOverride: _workoutLiftOverrideRepo,
   workoutSkipOverride: _workoutSkipOverrideRepo,
+  workoutEndMark: _workoutEndMarkRepo,
   importBatch: _importBatchRepo,
 };
 

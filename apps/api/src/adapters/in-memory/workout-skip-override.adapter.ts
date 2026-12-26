@@ -71,4 +71,9 @@ export class InMemoryWorkoutSkipOverrideRepository
   async unskipWorkout(program: string, macrocycleNum: number, workoutNum: number): Promise<void> {
     this.store.get(this.key(program, macrocycleNum))?.delete(workoutNum);
   }
+
+  async unskipWorkouts(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    const skipped = this.store.get(this.key(program, macrocycleNum));
+    for (const workoutNum of workoutNums) skipped?.delete(workoutNum);
+  }
 }

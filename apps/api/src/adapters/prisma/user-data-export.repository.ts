@@ -62,6 +62,9 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       phaseStretches: withoutUserId(
         await this.prisma.phaseStretch.findMany({ where, orderBy: [{ setting: 'asc' }, { startDate: 'asc' }, { id: 'asc' }] }),
       ),
+      proposedAdditions: withoutUserId(
+        await this.prisma.proposedAddition.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
+      ),
       userSettings: settings,
       macrocycles: withoutUserId(
         await this.prisma.macrocycle.findMany({ where, orderBy: [{ program: 'asc' }, { startDate: 'asc' }] }),
@@ -88,6 +91,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       workoutDateOverrides: withoutUserId(await this.prisma.workoutDateOverride.findMany({ where })),
       workoutSkipOverrides: withoutUserId(await this.prisma.workoutSkipOverride.findMany({ where })),
       workoutLiftOverrides: withoutUserId(await this.prisma.workoutLiftOverride.findMany({ where })),
+      workoutEndMarks: withoutUserId(await this.prisma.workoutEndMark.findMany({ where })),
       liftMetadata: withoutUserId(await this.prisma.liftMetadata.findMany({ where })),
       liftAliases: withoutUserId(await this.prisma.liftAlias.findMany({ where, orderBy: { name: 'asc' } })),
       liftModifications: withoutUserId(await this.prisma.liftModification.findMany({ where })),

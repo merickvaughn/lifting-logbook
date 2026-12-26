@@ -1,4 +1,5 @@
-import { formatDuration } from './clock';
+import { formatDuration, isLeadIn } from './clock';
+import { LIFT_CHANGE_NAME } from './types';
 import type { TimerPhase, TimerPhaseKind, TimerSpeech } from './types';
 
 /**
@@ -74,6 +75,10 @@ const PHASE_SUB_LABEL = {
   // An activation carries the movement name and no prescription, so the
   // `label · spec` form would render a dangling separator.
   activation: (phase) => phase.set.setLabel,
+  // The lift and its first set, which the lifter loads the bar for (#3064). The set and its weight
+  // stay on one line, so a narrow dial breaks after the lift rather than before the weight.
+  liftChange: (phase) =>
+    `Load the bar for ${liftLabel(phase)}: ${`${phase.set.setLabel} · ${phase.set.spec}`.replace(/ /g, '\xa0')}`,
   // The next set's reps and weight too, which the lifter needs to load the bar, kept on one
   // line so a narrow dial doesn't split "5 ×" from "300 lbs" (#1882).
   rest: (phase) =>
@@ -97,6 +102,7 @@ const QUEUE_ROW_DETAIL = {
     : phase.groupGap && phase.next ? ` → ${liftLabel(phase.next)}`
     : '',
   activation: (phase) => ` · ${phase.set.setLabel}`,
+  liftChange: () => '',
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
 /** What follows the lift name on a session-queue row: the prescription, the movement, or a rest's round. */
@@ -126,8 +132,8 @@ export function workoutProgressLabel(
         `After workout set ${ordinal.current} of ${ordinal.total}`
       : `After ${liftLabel(phase)} ${phase.set.setLabel}`;
   }
-  // An activation or a prep comes before the set, so it isn't called one (#2313).
-  if (phase?.kind === 'activation' || phase?.kind === 'prep') {
+  // An activation, a lift change or a prep comes before the set, so it isn't called one (#2313).
+  if (phase && (isLeadIn(phase) || phase.kind === 'prep')) {
     return `Before workout set ${ordinal.current} of ${ordinal.total}`;
   }
   return `Workout set ${ordinal.current} of ${ordinal.total}`;
@@ -160,6 +166,10 @@ export function primaryActionLabel(
       return 'Skip prep';
     case 'activation':
       return 'Skip activation';
+    case 'liftChange':
+      // Named as the phase is, "Lift change" (#3064). Past 0:00 a lift change set to wait is over and
+      // waiting on the lifter, so the control says they are ready.
+      return overrun ? `${LIFT_CHANGE_NAME} done` : `Skip ${LIFT_CHANGE_NAME.toLowerCase()}`;
     default:
       return 'End set';
   }
@@ -197,6 +207,7 @@ const PHASE_SPOKEN_NAME = {
   // itself"), too long to say between rounds, so it is said as plain "Rest".
   rest: (phase) => (isRoundRest(phase) ? 'Rest' : phase.label),
   activation: (phase) => phase.set.setLabel,
+  liftChange: () => LIFT_CHANGE_NAME,
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
 /** What starts, and what it holds: the lift and the set to do, or the rest's length and what's next. */
@@ -215,6 +226,10 @@ const PHASE_SPOKEN_FULL = {
       : rest;
   },
   activation: (phase) => `${liftLabel(phase)}, ${phase.set.setLabel}`,
+  liftChange: (phase) => {
+    const spec = spokenSpec(phase.set.spec);
+    return `${LIFT_CHANGE_NAME}: load the bar for ${liftLabel(phase)}, ${phase.set.setLabel}${spec ? `, ${spec}` : ''}`;
+  },
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
 /** What the timer says as a phase starts (#2712), in the lifter's chosen {@link TimerSpeech}. */

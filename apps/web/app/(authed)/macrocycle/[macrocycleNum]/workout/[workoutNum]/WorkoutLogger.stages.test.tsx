@@ -107,7 +107,9 @@ beforeEach(() => {
 describe('WorkoutLogger — adding stages to a set (#1741)', () => {
   it('adds drops one increment apart, offers only drops once it has one, and logs one set with its stages', async () => {
     const user = userEvent.setup();
-    render(<WorkoutLogger {...makeProps()} />);
+    // Set 1 is already logged, so set 2 can be (#2885).
+    const [first, second] = sets(2) as [WorkingSetData, WorkingSetData];
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: [{ ...first, existing: record(1) }, second] })] })} />);
 
     const stages = stagesOf(2);
     await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
@@ -142,6 +144,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
         ],
       }),
       undefined,
+      expect.any(String),
     );
     // The saved set keeps its stages, which its row shows and Finish workout reads.
     expect(await within(setRow(2)).findByText(/200 lbs × 5, then 190 lbs × 6, 180 lbs × 8/)).toBeInTheDocument();
@@ -169,6 +172,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
       '5-3-1',
       expect.objectContaining({ setStyle: 'rest_pause', stages: [{ weight: 200, reps: 3, restSeconds: 15 }] }),
       undefined,
+      expect.any(String),
     );
   });
 
@@ -191,6 +195,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
       '5-3-1',
       expect.objectContaining({ weight: 210, setStyle: 'rest_pause', stages: [{ weight: 210, reps: 3, restSeconds: 15 }] }),
       undefined,
+      expect.any(String),
     );
   });
 
@@ -372,7 +377,7 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
       />,
     );
 
-    expect(within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(20);
+    expect(within(setRow(1)).getByLabelText(/^Set \d+ added weight in lbs$/)).toHaveValue(20);
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 1 weight in lbs$/)).toHaveValue(15);
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 2 weight in lbs$/)).toHaveValue(10);
   });
@@ -410,7 +415,7 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     // 20 added: 20 × 0.75 = 15, then 11.25 → 10.
-    expect(await within(setRow(1)).findByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(20);
+    expect(await within(setRow(1)).findByLabelText(/^Set \d+ added weight in lbs$/)).toHaveValue(20);
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 1 weight in lbs$/)).toHaveValue(15);
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 2 weight in lbs$/)).toHaveValue(10);
   });

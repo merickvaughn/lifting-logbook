@@ -17,6 +17,7 @@ export const TRAINING_TABLES: readonly TrainingTable[] = [
   'workoutDateOverrides',
   'workoutSkipOverrides',
   'workoutLiftOverrides',
+  'workoutEndMarks',
   'focusDayStates',
   'importBatches',
 ];
@@ -30,6 +31,7 @@ export const NUMBERED_TRAINING_TABLES: readonly TrainingTable[] = [
   'workoutDateOverrides',
   'workoutSkipOverrides',
   'workoutLiftOverrides',
+  'workoutEndMarks',
   'focusDayStates',
 ];
 

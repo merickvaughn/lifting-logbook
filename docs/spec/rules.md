@@ -852,7 +852,7 @@ A row's working set `i` (from 1) plans `1 − (i − 1) × wtDecrementPct` of th
 order, or reversed on an ascending row. A decrement that would make the last set negative (more than
 `1 ÷ (sets − 1)`) is refused.
 
-Code: `packages/core/src/constants/config.ts` (`PROG_SPEC_WORK_PCTS`, `rowWorkPcts`); `apps/api/src/custom-programs/create-custom-program.dto.ts` (`WtDecrementWithinSetBound`)
+Code: `packages/core/src/constants/config.ts` (`PROG_SPEC_WORK_PCTS`, `rowWorkPcts`); `apps/api/src/custom-programs/create-custom-program.dto.ts` (`WtDecrementWithinSetBound`); `apps/web/app/(authed)/programs/ProgramEditor.tsx` (`backOffProblem`)
 
 ### rule-84
 
@@ -2142,6 +2142,77 @@ Note: decision 23 of [Import macrocycle assignment][p-macro-import] says only "n
 
 Code: `apps/api/src/programs/non-cycle.util.ts` (`latestNonCycleDay`, `nonCycleDate`)
 
+### rule-321
+
+**Status:** accepted · **Authority:** owner decision, [#2885][i-2885] (2026-12-23)
+
+A working set waits while any working set of the same lift in the workout with a lower set number
+is neither logged nor skipped for the day; the row names the lowest such set. On a superset or
+circuit card each lift counts only its own sets. Warm-ups don't count, and the API accepts sets in
+any order.
+
+Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/setOrder.ts` (`firstOpenSetBefore`)
+
+### rule-319
+
+**Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
+
+A logged workout can be moved whole into a workout of the program's current macrocycle that has no
+sets logged. The workout is a non-cycle workout or a workout of another of the user's macrocycles,
+in any program. Its sets keep every field but their program, macrocycle and workout number, and
+the workout is gone from where it was; that macrocycle keeps its dates, status and the training
+maxes its end set. The move gets 409 `workout-has-sets` when the target has sets, 400 when the
+target isn't one of the macrocycle's workouts or the workout is already in this macrocycle, 400
+`workout-before-macrocycle` when the workout is dated before the macrocycle's start, 409
+`macrocycle-not-current` when the macrocycle isn't the current one, 409 `macrocycle-read-only` when
+the workout's macrocycle is imported, and 404 when the workout or its macrocycle isn't the user's.
+In each refused case nothing is written. Every place the app offers or confirms a move names the
+macrocycle the workout belongs to now, or says it belongs to none.
+
+Code: `apps/api/src/programs/attach-workout.controller.ts` (`AttachWorkoutController`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/loggedWorkouts.ts`
+(`belongsTo`)
+
+### rule-317
+
+**Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
+
+Moving a logged workout into a skipped workout clears that workout's skip.
+
+Code: `apps/api/src/programs/attach-workout.controller.ts` (`AttachWorkoutController`)
+
+### rule-318
+
+**Status:** accepted · **Authority:** owner decision 2 on [#2790][i-2790] (2026-12-22)
+
+After a logged workout moves into a workout of the current macrocycle, the app opens that workout
+and asks, per lift, Finish workout's training-max reset question for the moved sets, with the same
+rows and answers: either answer holds the lift's sets, and Not now leaves them for the
+end-of-macrocycle pass. A lift whose planned sets are already held is not asked about. A moved set
+that stores the weight it was offered at is read against that weight; one that stores none is read
+against this workout's plan. Unlike Finish workout, answering leaves the lifter on the workout and
+asks nothing else. The question comes once per move: coming back to the workout doesn't ask it
+again, and finishing the workout later doesn't ask again about a lift already answered.
+
+Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.tsx`
+(`askMaxesOnOpen`), `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
+(`askResets`), `apps/web/lib/movedWorkoutFlag.ts`
+
+### rule-323
+
+**Status:** accepted · **Authority:** owner decision 3 on [#2790][i-2790] (2026-12-22), [#2807][i-2807]
+
+A next macrocycle may start on a past date that is on or before days the ending macrocycle's
+workouts were logged on. Starting is allowed, with a warning: while the chosen start date is on or
+before the day any of those workouts was logged, the next-macrocycle form says how many are on or
+after that date, that they stay in the ending macrocycle unless moved, and that opening a workout
+with nothing logged and choosing “Use a workout you already logged” moves them. The count follows
+the date as it changes, is part of the start date field's description and is shown on Review, and
+it never stops the start. A form with no macrocycle ending says nothing.
+
+Code: `apps/web/app/(authed)/macrocycle/NextMacrocycleForm.tsx` (`overlapText`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/page.tsx` (`loggedDates`)
+
 ## Workout timer
 
 ### rule-218
@@ -2168,8 +2239,8 @@ Code: `packages/core/src/timer/settings.ts` (`defaultTimerSettings`)
 **Status:** proposed · **Authority:** none written; found in code
 
 The shipped timer presets' durations, in seconds (warm-up set, work set, warm-up rest, work rest,
-prep, activation): Standard 30, 60, 90, 240, 10, 60; Heavy day 30, 60, 90, 300, 15, 60; Light day
-30, 45, 60, 150, 10, 45.
+prep, activation, lift change): Standard 30, 60, 90, 240, 10, 60, 60; Heavy day 30, 60, 90, 300, 15,
+60, 60; Light day 30, 45, 60, 150, 10, 45, 60.
 
 Code: `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`)
 
@@ -2202,8 +2273,8 @@ Code: `packages/core/src/timer/settings.ts` (`toDuration`, `MAX_TIMER_DURATION_S
 
 **Status:** proposed · **Authority:** none written; found in code
 
-The timer queue gives each set a prep phase, the set phase and a rest phase. A prep or activation of
-0 seconds is left out, and rest phases at the end of the queue are dropped, so a run ends on a set.
+The timer queue gives each set a prep phase, the set phase and a rest phase. A prep, activation or
+lift-change setup of 0 seconds is left out, and rest phases at the end of the queue are dropped, so a run ends on a set.
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`)
 
@@ -2222,7 +2293,8 @@ Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`, `roundRests`)
 **Status:** accepted · **Authority:** [Timed groups][p-timed-groups]
 
 An interval group's rest between rounds is `max(0, interval − total duration of the round's
-phases)`, activation phases excluded, and the next round starts by itself when it runs out.
+phases)`, activation and lift-change setup phases excluded, and the next round starts by itself
+when it runs out.
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`)
 
@@ -2384,6 +2456,20 @@ import date is at least the program's length in weeks × 7 days after its first 
 otherwise `in-progress`.
 
 Code: `packages/core/src/utils/import/segmentLiftHistory.ts` (`suggestStretchStatus`)
+
+### rule-324
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 6)
+
+In a stretch of imported history, a session with `Workout #` values is workout number its lowest
+value. A session with none is the lowest number above the session before it (0 for the stretch's
+first session) that no `Workout #` in the stretch uses and no earlier blank session took: sessions
+A (blank), #5, C (blank), #6 are workouts 1, 5, 7 and 6. A stretch with no `Workout #` is numbered
+1, 2, 3 by session. Assign shows these numbers, counts the stretch's completed workouts as its
+distinct numbers, and the commit stores each session's rows under its number.
+
+Code: `packages/core/src/utils/import/stretchSessionWorkoutNums.ts` (`stretchSessionWorkoutNums`),
+called by `segmentLiftHistory.ts` and `apps/api/src/programs/import-breakdown.ts`
 
 ### rule-244
 
@@ -2681,6 +2767,18 @@ rounded to a whole kg).
 
 Code: `packages/core/src/services/weighInNotes.ts` (`weighInBounds`)
 
+### rule-320
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]
+
+A weigh-in typed by the lifter is taken at any precision and saved as entered: History's form, the
+workout's start prompt and the workout's Body weight row all accept a weight such as `177.6` or
+`177.65`, and none rounds it to a step.
+
+Code: `apps/web/app/(authed)/history/BodyWeightTab.tsx`,
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/BodyWeightGate.tsx`,
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/BodyWeightRow.tsx`
+
 ### rule-275
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]
@@ -2719,6 +2817,37 @@ load, when its total load is at or below the body weight, and otherwise as the a
 minus the body weight.
 
 Code: `packages/view-models/src/workoutLogger/sets.ts` (`formatWarmUpWeight`)
+
+### rule-325
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]
+([#2935](https://github.com/merickvaughn/lifting-logbook/issues/2935))
+
+A bodyweight lift's planned working set with no added load reads "Body weight", not a weight of 0:
+on the macrocycle page's Day cards, the workout details page and the logger, and so does such a
+set once logged. A set has no added load
+when its planned total is 0 (no training max), or when the total less the day's body weight is 0. A
+set with added load still shows it: as "+X lbs" where the day's body weight is known, and on a Day
+card, which has no weigh-in, as its total followed by "total". The logger's weight box on a bodyweight lift is labelled "lbs
+added", since it takes the load added to the body weight.
+
+Code: `packages/view-models/src/workoutPlan.ts` (`formatPlannedWeight`, `BODY_WEIGHT_ONLY`); `packages/view-models/src/workoutLogger/sets.ts` (`formatWorkingWeight`); `apps/web/app/(authed)/macrocycle/[macrocycleNum]/MacrocycleDashboardGrid.tsx`; `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkingSetRow.tsx`
+
+### rule-326
+
+**Status:** accepted · **Authority:** owner decisions on [#3064][i-3064] (2026-12-25)
+
+A timed workout gives each lift a lift change phase, time to load the bar, before its first timed
+set, after the lift's activation phase when it has one and before that set's prep: 60 seconds in
+every shipped preset, set per preset and per lift like the other durations, and left out at 0. A
+lift whose first set falls mid-round in a superset or circuit gets none. At 0:00 it moves on by
+itself, unless the lifter turns on "Wait for me after the lift change", when it counts up until they
+go on. Turning that off while it counts up moves on at once, to a full prep. ±30s lengthens or
+shortens it, as it does a rest. A set's ▶ starts at the set's prep, not at the lift change.
+
+Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`); `packages/core/src/timer/machine.ts`
+(`reduceTimerRun`); `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`, `DEFAULT_BEHAVIOR`);
+`apps/web/lib/useWorkoutTimer.ts` (the wait turned off)
 
 ### rule-279
 
@@ -3075,6 +3204,24 @@ A missing-amount advisory flags each counted dose whose amount is blank.
 
 Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 
+### rule-322
+
+**Status:** accepted · **Authority:** [#2797][i-2797] (the owner's decision, design record)
+
+A workout is ended once the lifter finishes or ends it, or an import stores its first sets. A
+workout that already had sets when an import adds more keeps whatever mark it had, so a partly
+logged one stays partly logged. The mark stays with the workout when its macrocycle is renumbered
+or its length change moves it, and goes when its last logged set is deleted, an import's undo or
+an overwrite empties it, or a length change clears its day. Every workout logged before the mark
+existed was marked ended when it was added. Non-cycle workouts are never marked. The workout
+read returns it as `ended`; reading a workout with logged sets and no mark as partly logged rather
+than done comes with [#2851][i-2851] and [#2852][i-2852].
+
+Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEnd`),
+`apps/api/src/programs/import-handlers.ts` (`workoutsImportStarts`, `clearEmptiedWorkoutsEnd`),
+`apps/api/src/programs/import-overwrite.ts` (`planOverwrite`, `applyOverwrite`),
+`apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`
+
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
 [adr-036]: ../adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md
@@ -3113,6 +3260,13 @@ Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 [i-269]: https://github.com/merickvaughn/lifting-logbook/issues/269
 [i-2748]: https://github.com/merickvaughn/lifting-logbook/issues/2748
 [i-2749]: https://github.com/merickvaughn/lifting-logbook/issues/2749
+[i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
+[i-2790]: https://github.com/merickvaughn/lifting-logbook/issues/2790
+[i-2797]: https://github.com/merickvaughn/lifting-logbook/issues/2797
+[i-2807]: https://github.com/merickvaughn/lifting-logbook/issues/2807
+[i-2851]: https://github.com/merickvaughn/lifting-logbook/issues/2851
+[i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
+[i-3064]: https://github.com/merickvaughn/lifting-logbook/issues/3064
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md

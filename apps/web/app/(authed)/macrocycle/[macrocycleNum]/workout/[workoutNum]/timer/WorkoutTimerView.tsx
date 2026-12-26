@@ -187,9 +187,10 @@ export default function WorkoutTimerView({
         lifts={effectiveLifts}
         openLift={openLift}
         onOpenLift={setOpenLift}
+        workoutAutoNextSet={timer.autoNextSet}
       />
     ),
-    [settings, timer.updateSettings, effectiveLifts, openLift],
+    [settings, timer.updateSettings, effectiveLifts, openLift, timer.autoNextSet],
   );
 
   const primaryLabel = timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun);

@@ -28,6 +28,7 @@ const GOOD_CSS = `
   --color-rest: #27ae60;
   --color-prep: #e0a800;
   --color-activation: #8e44ad;
+  --color-lift-change: #c2185b;
   --color-error-text: #c0392b;
 }
 
@@ -36,6 +37,7 @@ const GOOD_CSS = `
   --color-rest: #0284c7;
   --color-prep: #d97706;
   --color-activation: #7c3aed;
+  --color-lift-change: #db2777;
   --color-error-text: #dc2626;
 }
 `;
@@ -48,6 +50,7 @@ const GOOD_DIAL = `
 .rest { stroke: var(--color-rest); }
 .prep { stroke: var(--color-prep); }
 .activation { stroke: var(--color-activation); }
+.liftChange { stroke: var(--color-lift-change); }
 .overrun { stroke: var(--color-error-text); }
 `;
 
@@ -74,6 +77,7 @@ test('readPhaseColors reads every phase', () => {
     rest: '#0284c7',
     prep: '#d97706',
     activation: '#7c3aed',
+    liftChange: '#db2777',
     overrun: '#dc2626',
   });
 });
@@ -117,10 +121,10 @@ test('findConflicts reports a missing token', () => {
   assert.deepEqual(missing, ['rest']);
 });
 
-test('DIAL_PHASES covers exactly the five dial states', () => {
+test('DIAL_PHASES covers exactly the six dial states', () => {
   assert.deepEqual(
     [...DIAL_PHASES].sort(),
-    ['activation', 'overrun', 'prep', 'rest', 'set'],
+    ['activation', 'liftChange', 'overrun', 'prep', 'rest', 'set'],
   );
 });
 
@@ -149,6 +153,7 @@ test('readDialTokens derives each phase token from the dial stylesheet', () => {
     rest: '--color-rest',
     prep: '--color-prep',
     activation: '--color-activation',
+    liftChange: '--color-lift-change',
     overrun: '--color-error-text',
   });
 });

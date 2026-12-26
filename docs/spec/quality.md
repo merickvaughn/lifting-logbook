@@ -89,9 +89,9 @@ At least 90% of planned sessions are logged within 24 hours of the day they are 
 **Measured by:** the query [`workout-log-completion-rate.sql`][q-completion], run against the
 production database as [`prd-metrics.md`][rb-prd-metrics] says. It compares each planned workout's
 day with when its first set was saved, which sets record since [#2652][i-2652].
-[`workout-log-completion-rate.db.e2e.spec.ts`][t-completion] checks the query, in `apps/api`. The
-schedule holds only the current plan, so a workout missed before a macrocycle is re-dated or
-resized drops out rather than counting as missed, and the rate can read high.
+[`workout-log-completion-rate.db.e2e.spec.ts`][t-completion] checks the query, in `apps/api`. A
+workout counts on the day it fell due, which it keeps once that day has passed, so a macrocycle
+re-dated or resized after a miss still counts the miss ([#2840][i-2840]).
 
 ### quality-6
 
@@ -101,6 +101,8 @@ No lifter loses data they saved: zero data-loss incidents in any 30 days.
 
 **Measured by:** review of the incident records and postmortems in the [on-call guide][on-call]'s
 template. No log query finds a data-loss incident on its own, and [#2652][i-2652] kept none.
+A set whose Log fails for want of a connection is kept on the device and resent rather than lost
+([requirement-251][req-251]).
 
 ### quality-7
 
@@ -298,6 +300,7 @@ their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assi
 [i-2723]: https://github.com/merickvaughn/lifting-logbook/issues/2723
 [i-2809]: https://github.com/merickvaughn/lifting-logbook/issues/2809
 [i-2810]: https://github.com/merickvaughn/lifting-logbook/issues/2810
+[i-2840]: https://github.com/merickvaughn/lifting-logbook/issues/2840
 [jobs]: ../PRD.md#jobs-to-be-done
 [metrics]: ../PRD.md#success-metrics
 [on-call]: ../operations/on-call.md
@@ -309,6 +312,7 @@ their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assi
 [req-197]: requirements.md#requirement-197
 [req-202]: requirements.md#requirement-202
 [req-207]: requirements.md#requirement-207
+[req-251]: requirements.md#requirement-251
 [rules-progression]: rules.md#progression
 [slo]: ../operations/slo.md
 [t-details-narrow]: ../../apps/web/e2e/details-narrow.spec.ts

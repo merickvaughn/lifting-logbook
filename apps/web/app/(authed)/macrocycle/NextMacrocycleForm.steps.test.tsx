@@ -203,12 +203,41 @@ it('refuses to start without a start date, and says why', async () => {
   await user.click(back());
 
   expect(screen.getByRole('alert')).toHaveTextContent('Choose a start date before you start.');
-  expect(startButton()).toBeDisabled();
+  expect(startButton()).toHaveAttribute('aria-disabled', 'true');
   expect(startButton()).toHaveAccessibleDescription('Choose a start date before you start.');
+  // The review's row says the date is missing, not a bare "…" (#2836).
+  expect(row('Start date and training days')).toHaveTextContent(/^No start date chosen · /);
+  // Rows that depend on the date say so, instead of "…" that never resolves.
+  expect(row('Training phase')).toHaveTextContent('Shown once you choose a start date');
+  expect(row('Focus blocks')).toHaveTextContent('Shown once you choose a start date');
 
   await changeStartDate(user, '2027-01-04');
-  expect(startButton()).toBeEnabled();
+  expect(row('Start date and training days')).not.toHaveTextContent('No start date chosen');
+  await waitFor(() => expect(row('Focus blocks')).toHaveTextContent('None during this macrocycle'));
+  expect(row('Training phase')).not.toHaveTextContent('Shown once you choose a start date');
+  expect(startButton()).not.toHaveAttribute('aria-disabled');
   expect(startButton()).not.toHaveAccessibleDescription();
+});
+
+// #2836: a cleared start date is flagged in its own step, and announced as it appears.
+it('says in the Start date step that a cleared date is needed', async () => {
+  const user = userEvent.setup();
+  renderForm();
+  await waitFor(() => expect(row('Focus blocks')).toHaveTextContent('None during this macrocycle'));
+  await openStep(user, 'start date and training days');
+  const field = screen.getByLabelText('Start date');
+  expect(field).not.toHaveAttribute('aria-invalid');
+  expect(field).toHaveAccessibleDescription(/^Today unless you change it\./);
+
+  await user.clear(field);
+  expect(field).toHaveAttribute('aria-invalid', 'true');
+  const needed = 'Choose a start date. The macrocycle’s workouts are dated from it.';
+  expect(field).toHaveAccessibleDescription(needed);
+  expect(screen.getByText(needed)).toHaveAttribute('aria-live', 'polite');
+
+  await user.type(field, '2027-01-04');
+  expect(field).not.toHaveAttribute('aria-invalid');
+  expect(screen.queryByText(needed)).not.toBeInTheDocument();
 });
 
 it('survives a half-typed start date when the lifter has training days', async () => {
@@ -519,7 +548,7 @@ describe('the training phase step (#2318)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save the training phase. Try again.');
     expect(mocks.log).toHaveBeenCalledWith('createPhaseStretch', expect.any(Error), { setting: 'training' });
     await user.click(screen.getByRole('button', { name: 'Back without saving' }));
-    expect(startButton()).toBeEnabled();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
     expect(row('Training phase')).toHaveTextContent('Hypertrophy');
   });
 });
@@ -801,7 +830,7 @@ describe('the focus blocks step (#2318)', () => {
     expect(save).not.toHaveAttribute('aria-disabled');
 
     await user.click(screen.getByRole('button', { name: 'Back without saving' }));
-    expect(startButton()).toBeEnabled();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
   });
 
   it('still holds another save after Cancel and after leaving the step, until the list is read', async () => {
@@ -998,7 +1027,7 @@ describe('the strength goals step (#2318)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
     expect(mocks.log).toHaveBeenCalledWith('saveStrengthGoal', expect.any(Error), { program: CUSTOM, lift: 'squat' });
     await user.click(screen.getByRole('button', { name: 'Back without saving' }));
-    expect(startButton()).toBeEnabled();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
     // Review shows what is stored, not what failed to save.
     expect(row('Strength goals')).toHaveTextContent('405 lbs');
   });
@@ -1018,7 +1047,7 @@ describe('a read that fails (#2318)', () => {
     const retry = await within(row(label)).findByRole('button', { name: /^Try again/ });
     expect(row(label)).toHaveTextContent('couldn’t be loaded. You can still start.');
     expect(mocks.log).toHaveBeenCalledWith(operation, expect.any(Error), expect.anything());
-    expect(startButton()).toBeEnabled();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
 
     await user.click(retry);
     await waitFor(() => expect(row(label)).toHaveTextContent(shown));
@@ -1109,13 +1138,13 @@ describe('the length of the macrocycle (#2675)', () => {
     expect(row('Length')).toHaveTextContent(`27 mesocycles isn’t a length My Block can run. ${refusal}`);
     expect(row('Length')).not.toHaveTextContent('own)');
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the length before you start.');
-    expect(startButton()).toBeDisabled();
-    // A screen reader that reaches the disabled button hears why (#2759).
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
+    // A screen reader that reaches the unavailable button hears why (#2759).
     expect(startButton()).toHaveAccessibleDescription('Fix the length before you start.');
 
     await setLength(user, 'Mesocycles', '26');
     await user.click(back());
-    expect(startButton()).toBeEnabled();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
     expect(startButton()).not.toHaveAccessibleDescription();
   });
 

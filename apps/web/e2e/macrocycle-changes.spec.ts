@@ -15,7 +15,10 @@ const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
  */
 async function dashboardDate(page: Page, workoutNum: number) {
   const toggle = page.getByRole('button', { name: new RegExp(`^Week ${workoutNum}( Current week)?$`) });
-  const date = page.locator(`a[href="/macrocycle/1/workout/${workoutNum}/detail"]`).locator('time');
+  // The card holds its Details link rather than being one (#2871).
+  const date = page
+    .locator('article', { has: page.locator(`a[href="/macrocycle/1/workout/${workoutNum}/detail"]`) })
+    .locator('time');
   await clickOnceHydrated(toggle, date);
   return date;
 }

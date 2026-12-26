@@ -43,6 +43,7 @@ import {
   skipStoredSets,
   startNonCycleAtEarliestSet,
 } from '../snapshots/training-data.service';
+import { clearEmptiedWorkoutsEnd } from './import-handlers';
 import { recomputeMacrocycles } from './import-stored';
 import { NON_CYCLE_ROW_KEY, dashboardOrNull, weekdayOf } from './macrocycle-history.util';
 import { renumberProgram } from './macrocycle-renumbering';
@@ -65,6 +66,7 @@ type Repos = Pick<
   | 'importBatch'
   | 'liftRecord'
   | 'liftingProgramSpec'
+  | 'workoutEndMark'
 >;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -190,6 +192,12 @@ export function planOverwrite(data: TrainingData, scope: ImportOverwriteScope): 
   // Sets left on a macrocycle that stays, or on the non-cycle workouts.
   const loose = [...removedSets].filter((r) => !removedCycles.has(cycleKey(r.program, r.macrocycleNum)));
   removed.liftRecords.push(...loose);
+  // A workout those sets leave empty loses its end mark too (#2850), which the backup keeps so
+  // undo puts it back.
+  const workoutKey = (r: TrainingRow) => `${cycleKey(r.program, r.macrocycleNum)}|${r.workoutNum}`;
+  const keptWorkouts = new Set(sets.filter((r) => !removedSets.has(r)).map(workoutKey));
+  const emptied = new Set(loose.map(workoutKey).filter((key) => !keptWorkouts.has(key)));
+  removed.workoutEndMarks.push(...data.workoutEndMarks.filter((m) => emptied.has(workoutKey(m))));
   const removedNums = groupBy(
     removedCycles,
     (key) => key.slice(0, key.lastIndexOf('|')),
@@ -317,7 +325,10 @@ async function applyOverwrite(
   context: { programs: readonly KnownProgram[]; asOf: Date },
 ): Promise<void> {
   for (const [program, nums] of plan.removedNums) await repos.macrocycle.delete(program, nums);
-  for (const [program, keys] of plan.removedSetKeys) await repos.liftRecord.deleteLiftRecordsByNaturalKeys(program, keys);
+  for (const [program, keys] of plan.removedSetKeys) {
+    await repos.liftRecord.deleteLiftRecordsByNaturalKeys(program, keys);
+    await clearEmptiedWorkoutsEnd(repos, program, keys);
+  }
   for (const s of plan.shortened) await repos.macrocycle.update(s.before.id, { startDate: s.startDate, endDate: s.endDate });
   for (const d of plan.dashboards) {
     const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(d.program);

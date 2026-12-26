@@ -66,8 +66,8 @@ async function inRolledBackTransaction(
 
 /**
  * One macrocycle, ended 2026-01-25, with a planned workout for each case the query decides. In the
- * window 2026-01-01 to 2026-01-31, four count as planned (on time, late, unlogged, moved) and two
- * of those as logged within 24 hours (on time, moved).
+ * window 2026-01-01 to 2026-01-31, five count as planned (on time, late, unlogged, moved, re-dated
+ * after a miss) and two of those as logged within 24 hours (on time, moved).
  */
 async function seed(tx: Prisma.TransactionClient): Promise<void> {
   await tx.macrocycle.create({
@@ -76,9 +76,12 @@ async function seed(tx: Prisma.TransactionClient): Promise<void> {
       startDate: day('2026-01-01'), endDate: day('2026-01-25'), status: 'abandoned', origin: 'live',
     },
   });
-  const plan = (workoutNum: number, scheduledDate: string) =>
+  const plan = (workoutNum: number, scheduledDate: string, firstDueDate?: string) =>
     tx.macrocycleScheduledWorkout.create({
-      data: { userId: USER, program: PROGRAM, macrocycleNum: 1, workoutNum, weekNum: 1, scheduledDate: day(scheduledDate) },
+      data: {
+        userId: USER, program: PROGRAM, macrocycleNum: 1, workoutNum, weekNum: 1, scheduledDate: day(scheduledDate),
+        ...(firstDueDate && { firstDueDate: day(firstDueDate) }),
+      },
     });
   const set = (workoutNum: number, date: string, createdAt: Date | null, setNum = 1) =>
     tx.liftRecord.create({
@@ -115,6 +118,10 @@ async function seed(tx: Prisma.TransactionClient): Promise<void> {
   // 8. Outside the window.
   await plan(8, '2026-02-10');
   await set(8, '2026-02-10', new Date('2026-02-10T18:00:00.000Z'));
+  // 9. Missed on 2026-01-17, then re-dated to 2026-02-03, past the window and the macrocycle's end,
+  //    and logged that day (#2840): it counts on the day it fell due, as planned and not logged.
+  await plan(9, '2026-02-03', '2026-01-17');
+  await set(9, '2026-02-03', new Date('2026-02-03T18:00:00.000Z'));
 }
 
 describeOrSkip('the workout log completion rate (#2652)', () => {
@@ -170,7 +177,7 @@ describeOrSkip('the workout log completion rate (#2652)', () => {
     await inRolledBackTransaction(owner, async (tx) => {
       await seed(tx);
       const rows = await tx.$queryRawUnsafe<Rate[]>(withWindow('2026-01-01', '2026-01-31'));
-      expect(rows).toEqual([{ planned: 4, logged_within_24h: 2, percent: 50 }]);
+      expect(rows).toEqual([{ planned: 5, logged_within_24h: 2, percent: 40 }]);
     });
   }, DB_E2E_HOOK_TIMEOUT_MS * 2);
 
@@ -209,7 +216,7 @@ describeOrSkip('the workout log completion rate (#2652)', () => {
       expect(await tx.$queryRawUnsafe<Rate[]>(query)).toEqual([{ planned: 0, logged_within_24h: 0, percent: null }]);
 
       for (const table of tables) await tx.$executeRawUnsafe(`ALTER TABLE ${table} NO FORCE ROW LEVEL SECURITY`);
-      expect(await tx.$queryRawUnsafe<Rate[]>(query)).toEqual([{ planned: 4, logged_within_24h: 2, percent: 50 }]);
+      expect(await tx.$queryRawUnsafe<Rate[]>(query)).toEqual([{ planned: 5, logged_within_24h: 2, percent: 40 }]);
     });
   }, DB_E2E_HOOK_TIMEOUT_MS * 2);
 });

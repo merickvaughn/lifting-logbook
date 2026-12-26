@@ -123,6 +123,20 @@ describe('builtInLiftFor', () => {
   );
 });
 
+// #2845: Cable Lateral Raise is its own lift; the cable spellings find it, the plain ones don't.
+describe('lookupLift, Cable Lateral Raise (#2845)', () => {
+  it.each(['Cable Lateral Raise', 'Cable Lat Raise', 'C. Lat Raise', 'cable-lateral-raise'])(
+    'finds %s as cable-lateral-raise',
+    (name) => {
+      expect(lookupLift(name, []).builtIn?.id).toBe('cable-lateral-raise');
+    },
+  );
+
+  it.each(['Lateral Raise', 'Lat Raise', 'Lateral Raises', 'lateral-raise'])('keeps %s on lateral-raise', (name) => {
+    expect(lookupLift(name, []).builtIn?.id).toBe('lateral-raise');
+  });
+});
+
 describe('lookupLift, with a deleted custom lift (#1137, #1293)', () => {
   const deleted = { id: 'custom-9', name: 'Power Clean', archivedAt: '2026-12-01T00:00:00.000Z' };
 

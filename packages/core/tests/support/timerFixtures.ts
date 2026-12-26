@@ -1,3 +1,4 @@
+import { defaultTimerSettings as shippedTimerSettings } from '@src/core';
 import type { TimerPresetDurations, TimerRunState, TimerSettings } from '@src/core';
 
 /**
@@ -40,4 +41,17 @@ export function withPreset(settings: TimerSettings, patch: Partial<TimerPresetDu
     ...settings,
     presets: { ...settings.presets, [settings.preset]: { ...preset, ...patch } },
   };
+}
+
+/**
+ * The shipped settings with the lift-change setup time (#3064) off in every preset, for suites that
+ * pin a queue's exact shape for some other behaviour. The setup phase has its own tests.
+ *
+ * A copy lives in `apps/web/lib/__tests__/support/seedSettingsWithoutLiftChange.ts`, since web tests
+ * can't import core's test support; change both together.
+ */
+export function settingsWithoutLiftChange(): TimerSettings {
+  const settings = shippedTimerSettings();
+  for (const preset of Object.values(settings.presets)) preset.liftChange = 0;
+  return settings;
 }

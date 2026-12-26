@@ -265,7 +265,8 @@ describe("resolveLift", () => {
     const cases: [string, string][] = [
       ['Bench P.',    'bench-press'],
       ['BB Row',      'barbell-row'],
-      ['C. Lat Raise','lateral-raise'],
+      ['C. Lat Raise','cable-lateral-raise'],
+      ['Lat Raise',   'lateral-raise'],
       ['OH Press',    'overhead-press'],
       ['OH Press-HV', 'overhead-press'],
       ['CBL Curls',   'cable-curl'],

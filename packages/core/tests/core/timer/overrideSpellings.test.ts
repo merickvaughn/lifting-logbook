@@ -29,7 +29,7 @@ describe('timer overrides across stored spellings', () => {
   });
 
   it('keeps two names apart, since a program can plan them as separate slots', () => {
-    const settings = withOverride('C. Lat Raise', 111);
+    const settings = withOverride('Lateral Raises', 111);
     expect(resolveDurationEntry(settings, 'Lateral Raise', 'restWork', undefined).source).not.toBe('override');
   });
 

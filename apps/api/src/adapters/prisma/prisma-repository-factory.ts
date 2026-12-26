@@ -25,6 +25,7 @@ import { PrismaLiftModificationRepository } from './lift-modification.repository
 import { PrismaLiftRecordRepository } from './lift-record.repository';
 import { PrismaProgramDayGroupRepository } from './program-day-group.repository';
 import { PrismaSavedGroupRepository } from './saved-group.repository';
+import { PrismaProposedAdditionRepository } from './proposed-addition.repository';
 import { PrismaPhaseStretchRepository } from './phase-stretch.repository';
 import { PrismaStrengthGoalRepository } from './strength-goal.repository';
 import { PrismaSupplementRepository } from './supplement.repository';
@@ -33,6 +34,7 @@ import { PrismaTrainingMaxHistoryRepository } from './training-max-history.repos
 import { PrismaWorkoutDateOverrideRepository } from './workout-date-override.repository';
 import { PrismaWorkoutLiftOverrideRepository } from './workout-lift-override.repository';
 import { PrismaWorkoutSkipOverrideRepository } from './workout-skip-override.repository';
+import { PrismaWorkoutEndMarkRepository } from './workout-end-mark.repository';
 import { PrismaWorkoutRepository } from './workout.repository';
 import { HybridLiftingProgramSpecRepository } from './hybrid-program-spec.repository';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
@@ -90,6 +92,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       phaseStretch: new PrismaPhaseStretchRepository(db, user.id),
       programDayGroup: new PrismaProgramDayGroupRepository(db, user.id),
       programPhilosophy: this.philosophyRepo,
+      proposedAddition: new PrismaProposedAdditionRepository(db, user.id),
       savedGroup: new PrismaSavedGroupRepository(db, user.id),
       strengthGoal: new PrismaStrengthGoalRepository(db, user.id),
       supplement: new PrismaSupplementRepository(db, user.id),
@@ -102,6 +105,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       workoutDateOverride: new PrismaWorkoutDateOverrideRepository(db, user.id),
       workoutLiftOverride: new PrismaWorkoutLiftOverrideRepository(db, user.id),
       workoutSkipOverride: new PrismaWorkoutSkipOverrideRepository(db, user.id),
+      workoutEndMark: new PrismaWorkoutEndMarkRepository(db, user.id),
       liftingProgramSpec: new HybridLiftingProgramSpecRepository(
         db,
         user.id,

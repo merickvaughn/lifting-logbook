@@ -231,6 +231,24 @@ export default function WorkoutTimerDock({
             </span>
           </div>
 
+          {/* When a rest ends, for this workout only (#2886): on, a rest that runs out starts the
+              next set; off, it keeps counting. The saved setting in Timer settings is left alone.
+              Just before End timer; on a phone, whose button row has no room for it while paused,
+              it ends the top row, beside the time, above End timer (the owner's choice). */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={timer.autoNextSet}
+            className={`${styles.dockSwitch} focus-ring`}
+            onClick={() => timer.setAutoNextSet(!timer.autoNextSet)}
+          >
+            <span
+              className={`${styles.switchTrack} ${timer.autoNextSet ? styles.switchTrackOn : ''}`}
+              aria-hidden="true"
+            />
+            <span className={styles.switchLabel}>Auto next set</span>
+          </button>
+
           <div className={styles.dockBtns}>
             {/* Ending lives on the bar too, so stopping for the day doesn't mean finding the
                 expand button first (#2013). First, away from the primary action: it asks nothing. */}

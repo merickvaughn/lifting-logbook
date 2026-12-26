@@ -259,6 +259,7 @@ const NO_TRAINING_DATA = {
   workoutDateOverrides: 0,
   workoutSkipOverrides: 0,
   workoutLiftOverrides: 0,
+  workoutEndMarks: 0,
   focusDayStates: 0,
   importBatches: 0,
 };
@@ -307,8 +308,9 @@ function createInitialState() {
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
     // POST /programs/:p/switch changes it, as on the API, so History can be read after a switch (#1304).
     activeProgram: '5-3-1',
-    // What Clear data would remove, and the backups it leaves (#1310).
-    trainingDataCounts: { ...NO_TRAINING_DATA, liftRecords: 42, macrocycles: 2, trainingMaxes: 4 },
+    // What Clear data would remove, and the backups it leaves (#1310). The end marks show the
+    // finished-workout line Clear data lists (#2850, #2931).
+    trainingDataCounts: { ...NO_TRAINING_DATA, liftRecords: 42, macrocycles: 2, trainingMaxes: 4, workoutEndMarks: 3 },
     snapshots: [],
     // /__reset?withClearError=true makes the clear fail with a 500.
     clearError: false,
@@ -377,6 +379,9 @@ function createInitialState() {
     // /lifts/groups (#1742) — the user's saved supersets and circuits, as stored (lifts without names).
     savedGroups: [],
     groupSeq: 0,
+    // /proposed-additions (#2854) — the lifter's list of lifts they might add to a program.
+    proposedAdditions: [],
+    proposedSeq: 0,
     // /phases (#1563) — the user's diet and training phase stretches.
     phaseStretches: [],
     phaseSeq: 0,
@@ -409,6 +414,9 @@ function createInitialState() {
     // Every set POST /lift-records logged, by id, so a PATCH of one the mock doesn't keep answers
     // with that set (#2262). Nothing lists them; a focus block's lifts progress from them (#2236).
     loggedRecords: new Map(),
+    // A set POST /lift-records stored under its Idempotency-Key, by key: a resend under the same key
+    // is answered with it, as the API's ADR-051 interceptor does (#2878).
+    idempotentSets: new Map(),
     // /__reset?withJourney=true (#2119), for the workout journey: workouts also plan chin-ups from
     // CHIN_UP_MAX, each workout is on its own day of the dashboard, the sets logged in a workout are
     // kept (as withGroups), and every set logged in a workout is listed in History (`liftRecords`)
@@ -461,6 +469,8 @@ function createInitialState() {
     physiqueAge: null,
     physiqueAgeSetOn: null,
     physiqueSettings: null,
+    // The maintenance range (#2874), as sent; null until set.
+    maintenanceRange: null,
     timerSettings: null,
     // The lifter's equipment (#2287), null while no list is saved.
     equipment: null,
@@ -1003,7 +1013,12 @@ function physiqueResponse(today) {
 }
 
 function physiqueSettingsResponse() {
-  return { age: state.physiqueAge, ageSetOn: state.physiqueAgeSetOn, settings: physiqueSettingsOf(state.physiqueSettings) };
+  return {
+    age: state.physiqueAge,
+    ageSetOn: state.physiqueAgeSetOn,
+    settings: physiqueSettingsOf(state.physiqueSettings),
+    maintenanceRange: state.maintenanceRange,
+  };
 }
 
 /**
@@ -2089,6 +2104,83 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // /proposed-additions (#2853, #2854) — list, create, edit and delete, with the API's limits: at
+  // most 100 entries, and a day the program has (its offset plus one). The mock takes any lift and
+  // names it as given, or a custom lift by its name.
+  // -------------------------------------------------------------------------
+  const proposedResponse = (e) => ({
+    ...e,
+    liftName: state.customLifts.find((l) => l.id === e.lift)?.name ?? e.lift,
+  });
+  const proposedPlaceError = (programId, day) => {
+    if (programId === null) return day === null ? null : 'A day needs a program';
+    const program = state.customPrograms.find((p) => p.id === programId);
+    if (!program) return `'${programId}' is not one of your programs`;
+    const specs = state.customProgramSpecs.get(programId) ?? [];
+    if (day !== null && !specs.some((r) => r.offset === day - 1)) return `'${program.name}' has no day ${day}`;
+    return null;
+  };
+  if (method === 'GET' && url.pathname === '/proposed-additions') {
+    json(res, state.proposedAdditions.map(proposedResponse));
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/proposed-additions') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const programId = body.programId ?? null;
+    const day = body.day ?? null;
+    const problem =
+      state.proposedAdditions.length >= 100 ? 'You can keep up to 100 proposed additions' : proposedPlaceError(programId, day);
+    if (problem) {
+      json(res, { statusCode: 400, message: problem }, 400);
+      return;
+    }
+    state.proposedSeq += 1;
+    const created = {
+      id: `proposed-${state.proposedSeq}`,
+      lift: body.lift,
+      programId,
+      day,
+      note: body.note || null,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, state.proposedSeq)).toISOString(),
+    };
+    state.proposedAdditions.push(created);
+    json(res, proposedResponse(created), 201);
+    return;
+  }
+  const proposedMatch = url.pathname.match(/^\/proposed-additions\/([^/]+)$/);
+  if (proposedMatch && (method === 'PATCH' || method === 'DELETE')) {
+    const id = decodeURIComponent(proposedMatch[1]);
+    const existing = state.proposedAdditions.find((e) => e.id === id);
+    if (method === 'DELETE') {
+      state.proposedAdditions = state.proposedAdditions.filter((e) => e.id !== id);
+      noContent(res);
+      return;
+    }
+    if (!existing) {
+      json(res, { statusCode: 404, message: `Proposed addition '${id}' not found` }, 404);
+      return;
+    }
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const programId = body.programId === undefined ? existing.programId : body.programId;
+    const day = body.day !== undefined ? body.day : body.programId === null ? null : existing.day;
+    const problem = proposedPlaceError(programId, day);
+    if (problem) {
+      json(res, { statusCode: 400, message: problem }, 400);
+      return;
+    }
+    Object.assign(existing, {
+      ...(body.lift !== undefined && { lift: body.lift }),
+      programId,
+      day,
+      ...(body.note !== undefined && { note: body.note || null }),
+    });
+    json(res, proposedResponse(existing));
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // /phases (#1563) — list, create, edit and delete phase stretches, with the API's rules
   // (planStretch in packages/core): no overlap within a setting, and a new stretch that starts
   // after an open one's start ends it the day before. The mock doesn't check phase names.
@@ -2750,8 +2842,14 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     // A body with neither would save nothing, so the API refuses it, as it does an age without a date.
-    if (body.age === undefined && body.settings === undefined) {
-      json(res, { statusCode: 400, message: 'Send age, settings or both' }, 400);
+    if (body.age === undefined && body.settings === undefined && body.maintenanceRange === undefined) {
+      json(res, { statusCode: 400, message: 'Send age, settings, maintenanceRange or a mix of them' }, 400);
+      return;
+    }
+    // The API refuses a range core's findMaintenanceRangeProblem refuses; the form checks the same
+    // rule before sending, so the mock only keeps the order check.
+    if (body.maintenanceRange && !(body.maintenanceRange.bottom < body.maintenanceRange.top)) {
+      json(res, { statusCode: 400, message: 'The bottom must be below the top.' }, 400);
       return;
     }
     const today = url.searchParams.get('today');
@@ -2764,6 +2862,7 @@ const server = createServer(async (req, res) => {
       state.physiqueAgeSetOn = body.age === null ? null : today;
     }
     if (body.settings !== undefined) state.physiqueSettings = body.settings;
+    if (body.maintenanceRange !== undefined) state.maintenanceRange = body.maintenanceRange;
     json(res, physiqueSettingsResponse());
     return;
   }
@@ -3449,6 +3548,9 @@ const server = createServer(async (req, res) => {
         : [...kept, ...added];
       json(res, {
         ...WORKOUT,
+        // As the API: the macrocycle's stable id, which a write to the workout sends (#1198), and
+        // without which the page offers no move of a logged workout into it (#2790).
+        macrocycleId: 'mc-2',
         workoutNum,
         date,
         ...(overrideDate !== undefined && { overrideDate }),
@@ -3456,6 +3558,53 @@ const server = createServer(async (req, res) => {
         skipped: state.skippedWorkouts.has(workoutNum),
         ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
       });
+      return;
+    }
+
+    // GET /programs/:p/macrocycles/:macrocycleNum/attachable-workouts (#2790): the mock holds
+    // logged workouts only as non-cycle ones, so it offers those, newest first, without the
+    // real API's start-date filter.
+    if (method === 'GET' && rest[0] === 'macrocycles' && rest[2] === 'attachable-workouts') {
+      const byWorkout = new Map();
+      for (const r of state.nonCycleRecords) byWorkout.set(r.workoutNum, [...(byWorkout.get(r.workoutNum) ?? []), r]);
+      json(
+        res,
+        [...byWorkout]
+          .map(([workoutNum, sets]) => ({
+            macrocycleId: NON_CYCLE_MACROCYCLE_ID,
+            program: 'non-cycle',
+            macrocycleNum: 1,
+            workoutNum,
+            date: sets[0].date,
+            sets: sets.length,
+          }))
+          .sort((a, b) => b.date.localeCompare(a.date) || b.workoutNum - a.workoutNum),
+      );
+      return;
+    }
+
+    // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/attach (#2790): moves a
+    // logged workout's sets into the workout, which the dashboard then counts as logged. The mock
+    // holds logged workouts only as non-cycle ones, so another source is a 404.
+    if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'attach') {
+      const workoutNum = Number(rest[3]);
+      const { sourceMacrocycleId, sourceWorkoutNum } = await readBody(req);
+      const moving =
+        sourceMacrocycleId === NON_CYCLE_MACROCYCLE_ID ? state.nonCycleRecords.filter((r) => r.workoutNum === sourceWorkoutNum) : [];
+      if (moving.length === 0) {
+        json(res, { statusCode: 404, message: `Workout ${sourceWorkoutNum} not found` }, 404);
+        return;
+      }
+      if (state.keptSets.some((s) => s.workoutNum === workoutNum)) {
+        json(res, { statusCode: 409, code: 'workout-has-sets', message: `Workout ${workoutNum} already has sets logged.` }, 409);
+        return;
+      }
+      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.workoutNum !== sourceWorkoutNum);
+      for (const r of moving) {
+        state.keptSets.push({ ...r, id: `r-${nextLiftRecordId++}`, program: decodeURIComponent(parts[1]), macrocycleNum: Number(rest[1]), workoutNum });
+      }
+      state.skippedWorkouts.delete(workoutNum);
+      noContent(res);
       return;
     }
 
@@ -3600,6 +3749,12 @@ const server = createServer(async (req, res) => {
     if (method === 'POST' && rest[0] === 'lift-records' && rest.length === 1) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
+      const idempotencyKey = req.headers['idempotency-key'];
+      const replayed = typeof idempotencyKey === 'string' ? state.idempotentSets.get(idempotencyKey) : undefined;
+      if (replayed) {
+        json(res, replayed, 201);
+        return;
+      }
       // A set names its modifications as { id, name }, as the API's response does (#1152).
       // An amount rides on its entry as `amount` (#2157).
       const { modifications, modificationAmounts, ...fields } = body;
@@ -3631,6 +3786,7 @@ const server = createServer(async (req, res) => {
       // Under withJourney (#2119), History lists it too.
       if (state.journey) state.liftRecords.push(record);
       state.loggedRecords.set(record.id, { ...record });
+      if (typeof idempotencyKey === 'string') state.idempotentSets.set(idempotencyKey, { ...record });
       json(res, record, 201);
       return;
     }
@@ -3764,12 +3920,15 @@ const server = createServer(async (req, res) => {
     // as History's Edit set deletes it (#2158).
     if (method === 'DELETE' && rest[0] === 'lift-records' && rest.length === 2) {
       const id = decodeURIComponent(rest[1]);
-      if (!state.complexSets.some((x) => x.id === id) && !state.liftRecords.some((r) => r.id === id)) {
+      const known = [state.complexSets, state.liftRecords, state.keptSets].some((list) => list.some((r) => r.id === id));
+      if (!known) {
         json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
         return;
       }
       state.complexSets = state.complexSets.filter((x) => x.id !== id);
       state.liftRecords = state.liftRecords.filter((r) => r.id !== id);
+      // A set the workout lists (keepSets, #2878's offline delete) leaves the workout too.
+      state.keptSets = state.keptSets.filter((r) => r.id !== id);
       noContent(res);
       return;
     }

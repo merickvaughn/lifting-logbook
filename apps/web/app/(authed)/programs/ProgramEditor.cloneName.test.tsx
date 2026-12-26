@@ -2,7 +2,10 @@ import { render, screen } from '@testing-library/react';
 import { fetchLiftModificationsByLift } from '@/lib/client-api';
 import ProgramEditor from './ProgramEditor';
 
-jest.mock('@/lib/client-api', () => ({ fetchLiftModificationsByLift: jest.fn() }));
+jest.mock('@/lib/client-api', () => ({
+  fetchLiftModificationsByLift: jest.fn(),
+  fetchProposedAdditions: jest.fn().mockResolvedValue([]),
+}));
 jest.mock('./actions', () => ({
   createCustomProgram: jest.fn(),
   updateCustomProgram: jest.fn(),

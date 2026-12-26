@@ -34,6 +34,13 @@ export default async function Home() {
               →
             </span>
           </Link>
+          {/* History, where weigh-ins are recorded too, was reachable only through another page (#2870). */}
+          <Link href="/history" className={styles.cta}>
+            <span>History</span>
+            <span className={styles.ctaArrow} aria-hidden="true">
+              →
+            </span>
+          </Link>
           <Link href="/settings/training-maxes" className={styles.cta}>
             <span>Training Maxes</span>
             <span className={styles.ctaArrow} aria-hidden="true">
