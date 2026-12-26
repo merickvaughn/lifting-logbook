@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from './fixtures';
+import { clickOnceHydrated, expect, test, type Locator, type Page } from './fixtures';
 
 // Mock API base: 127.0.0.1, not localhost (#741); the per-run port comes from playwright.config.ts (#746).
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
@@ -33,8 +33,10 @@ test('History keeps its tabs on screen and marks the link in its intro', async (
   await expect(page.getByRole('tab', { name: 'Measurements' })).toBeInViewport({ ratio: 1 });
   expect(await pageWidth(page)).toBe(375);
   // The Measurements form, with a limb split into sides, fits too (#1866).
-  await page.getByRole('tab', { name: 'Measurements' }).click();
-  await page.getByRole('button', { name: 'Upper arm: add other side', exact: true }).click();
+  // The first click after the load can land before hydration and be lost (#3069).
+  const otherSide = page.getByRole('button', { name: 'Upper arm: add other side', exact: true });
+  await clickOnceHydrated(page.getByRole('tab', { name: 'Measurements' }), otherSide);
+  await otherSide.click();
   await expect(page.getByRole('spinbutton', { name: 'Upper arm, right (in)', exact: true })).toBeVisible();
   expect(await pageWidth(page)).toBe(375);
   await page.getByRole('tab', { name: 'Lift History' }).click();
@@ -142,7 +144,9 @@ test('Menu leads with Dashboard, which goes to the current macrocycle (#2868)', 
   await page.goto('/history');
   const menu = page.getByRole('button', { name: 'Menu' });
   const nav = page.getByRole('navigation', { name: 'Primary' });
-  await menu.click();
+  // The first click after the load can land before hydration and be lost, leaving the menu shut
+  // (#3069). Once it opens, the helper stops, so it isn't toggled shut again.
+  await clickOnceHydrated(menu, nav.getByRole('link', { name: 'Dashboard', exact: true }));
   await expect(nav.getByRole('link').first()).toHaveText('Dashboard');
   await nav.getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1$/, { timeout: 30_000 });
@@ -218,8 +222,9 @@ test('Programs says what a program is before it describes focus work', async ({ 
 
 test('the add-supplement dialog fits the screen without scrolling sideways', async ({ page }) => {
   await page.goto('/supplements');
-  await page.getByRole('button', { name: '+ Add a pending item' }).click();
   const dialog = page.getByRole('dialog');
+  // The first click after the load can land before hydration and be lost (#3069).
+  await clickOnceHydrated(page.getByRole('button', { name: '+ Add a pending item' }), dialog);
   // A link row and a second dose row are the widest the form gets.
   await dialog.getByRole('button', { name: '+ Add link' }).click();
   await dialog.getByRole('button', { name: '+ Add another time' }).click();
@@ -346,7 +351,8 @@ test('help links, back links and Remove dose are at least 24px in both direction
   await expectTappable(page.getByRole('link', { name: 'Record a non-cycle workout' }), 'Record a non-cycle workout');
 
   await page.goto('/supplements');
-  await page.getByRole('button', { name: '+ Add a pending item' }).click();
+  // The first click after the load can land before hydration and be lost (#3069).
+  await clickOnceHydrated(page.getByRole('button', { name: '+ Add a pending item' }), page.getByRole('dialog'));
   await page.getByRole('dialog').getByRole('button', { name: '+ Add another time' }).click();
   await expectTappable(page.getByRole('button', { name: 'Remove dose 1' }), 'Remove dose');
 });
@@ -410,7 +416,14 @@ test('workout details with focus work fits the screen', async ({ page, request }
 
 // The workout schedule form's radios and day checkboxes were 21px tall and ran into each other (#2361).
 async function expectTappableSchedule(page: Page) {
-  await page.getByRole('radio', { name: 'Fixed days' }).check();
+  // On a page just loaded, a radio checked before hydration stays checked with no days shown, as
+  // React never saw the change, and checking it again fires nothing (#3069). So until the days
+  // show, choose No schedule and then Fixed days.
+  await expect(async () => {
+    await page.getByRole('radio', { name: /^No schedule/ }).check({ timeout: 1_000 });
+    await page.getByRole('radio', { name: 'Fixed days' }).check({ timeout: 1_000 });
+    await expect(page.getByRole('checkbox', { name: 'Mon' })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   const labelOf = async (role: 'radio' | 'checkbox', name: string | RegExp) => {
     const label = page.locator('label').filter({ has: page.getByRole(role, { name }) });
     const box = await label.boundingBox();
@@ -465,8 +478,9 @@ for (const size of [
     expect(await pageWidth(page)).toBeLessThanOrEqual(size.width);
 
     await page.goto('/macrocycle/1');
-    await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
-    await page.getByRole('button', { name: 'Change start date and training days' }).click();
+    const change = page.getByRole('button', { name: 'Change start date and training days' });
+    await clickOnceHydrated(page.getByRole('button', { name: 'Start next macrocycle…' }), change);
+    await change.click();
     await expectTappableSchedule(page);
     expect(await pageWidth(page)).toBeLessThanOrEqual(size.width);
   });
