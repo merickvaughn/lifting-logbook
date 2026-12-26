@@ -1,3 +1,5 @@
+import { builtInLiftFor } from '../catalog/builtInLift';
+
 /**
  * Reading and writing the program spec's `activation` column.
  *
@@ -59,12 +61,18 @@ const LEGACY_CLASSIFICATIONS: ReadonlySet<string> = new Set(['compound', 'isolat
  * Compared case-insensitively and trimmed, because the column is free text
  * arriving from a spreadsheet: `'None'` and `' n/a '` are the same placeholder
  * as their canonical forms, and a genuine name keeps its own casing.
+ *
+ * A name the catalog knows, by its name, id, alias or slot name, reads as the
+ * catalog lift's name, so a sheet's abbreviation (`S. Pulldown`, `Lat Raise`)
+ * shows as the lift it means (#3066). The match is exact, as in
+ * {@link builtInLiftFor}; any other name shows as written.
  */
 export function activationExercise(raw: string | undefined | null): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
   const key = trimmed.toLowerCase();
-  return NON_EXERCISE_VALUES.has(key) || LEGACY_CLASSIFICATIONS.has(key) ? undefined : trimmed;
+  if (NON_EXERCISE_VALUES.has(key) || LEGACY_CLASSIFICATIONS.has(key)) return undefined;
+  return builtInLiftFor(trimmed)?.name ?? trimmed;
 }
 
 /**

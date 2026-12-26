@@ -2849,6 +2849,18 @@ Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`); `packages/core/src
 (`reduceTimerRun`); `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`, `DEFAULT_BEHAVIOR`);
 `apps/web/lib/useWorkoutTimer.ts` (the wait turned off)
 
+### rule-328
+
+**Status:** accepted · **Authority:** owner request on [#3066][i-3066] (2026-12-25)
+
+An activation movement that names a catalog lift, by its name, id, alias or slot name, shows as the
+catalog lift's name on the timer and the workout details page: `S. Pulldown` shows as
+"Straight-Arm Pulldown". The match is exact, as the catalog lookup is; any other name shows as
+written. The stored column is not changed.
+
+Code: `packages/core/src/timer/activation.ts` (`activationExercise`); `packages/core/src/catalog/lifts.ts`
+(`straight-arm-pulldown`'s alias)
+
 ### rule-279
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
@@ -3267,6 +3279,7 @@ Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEn
 [i-2851]: https://github.com/merickvaughn/lifting-logbook/issues/2851
 [i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
 [i-3064]: https://github.com/merickvaughn/lifting-logbook/issues/3064
+[i-3066]: https://github.com/merickvaughn/lifting-logbook/issues/3066
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md
