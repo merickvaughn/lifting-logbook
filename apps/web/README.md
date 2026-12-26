@@ -86,6 +86,18 @@ For a real Clerk sign-in flow locally, unset `DEV_AUTH_TOKEN` and set your insta
 [Clerk dashboard](https://dashboard.clerk.com) → API Keys. Never commit real keys —
 `.env` and `.env*.local` are gitignored.
 
+## Home-screen install and icons
+
+[`app/manifest.ts`](app/manifest.ts) serves `/manifest.webmanifest`, so Chrome on Android can
+install the site to the home screen, where it opens without the address bar
+([Next.js manifest](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/manifest),
+[web app manifest](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest)).
+The icon is drawn in [`app/icon.svg`](app/icon.svg), which Next.js also serves as the favicon.
+The PNGs made from it, `public/icons/icon-192.png`, `public/icons/icon-512.png` and
+`app/apple-icon.png`, are committed; after changing the SVG, regenerate them from `apps/web` with
+`node scripts/generate-icons.mjs` and commit them. The middleware matcher leaves `.webmanifest`,
+`.png` and `.svg` paths out of Clerk, so all of these load before sign-in.
+
 ## Environment variables
 
 Public config is injected at **runtime**, not baked into the bundle at build time, so these

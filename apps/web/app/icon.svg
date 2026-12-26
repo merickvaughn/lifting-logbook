@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- The app icon: a barbell on the header navy (colorHeaderFrom). Full bleed, with the barbell
+       inside the central 80% circle, so Android can crop it to any mask shape. The PNGs in
+       public/icons/ and app/apple-icon.png are made from this file by scripts/generate-icons.mjs. -->
+  <rect width="512" height="512" fill="#2c3e50"/>
+  <rect x="70" y="246" width="372" height="20" rx="6" fill="#ffffff"/>
+  <rect x="108" y="176" width="26" height="160" rx="6" fill="#ffffff"/>
+  <rect x="140" y="146" width="36" height="220" rx="6" fill="#ffffff"/>
+  <rect x="336" y="146" width="36" height="220" rx="6" fill="#ffffff"/>
+  <rect x="378" y="176" width="26" height="160" rx="6" fill="#ffffff"/>
+</svg>
