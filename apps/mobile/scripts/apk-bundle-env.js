@@ -1,7 +1,7 @@
 /**
  * Reads which environment an Android APK's JavaScript bundle was built for (#3102), from the
- * BUNDLE_APP_ENV_MARKER string in config.ts. Both environments' API URLs are in every bundle, so the
- * marker is the only thing that tells them apart.
+ * BUNDLE_APP_ENV_MARKER string in config.ts, which build-android-release.mjs sets. Both
+ * environments' API URLs are in every bundle, so the marker is the only thing that tells them apart.
  *
  *   node scripts/apk-bundle-env.js <apk>                # prints the environment and its API URL
  *   node scripts/apk-bundle-env.js <apk> production     # also fails unless it is production
@@ -15,6 +15,11 @@ const zlib = require('node:zlib');
 
 const BUNDLE_ENTRY = 'assets/index.android.bundle';
 const MARKER = /lifting-logbook-app-env=([a-z]+)/g;
+
+/** The marker the release script puts in a bundle built for `appEnv`, as EXPO_PUBLIC_APP_ENV_MARKER. */
+function bundleMarker(appEnv) {
+  return `lifting-logbook-app-env=${appEnv}`;
+}
 
 /** The bytes of one file in a zip (an APK is one), or null when the zip has no such file. */
 function readZipEntry(zip, name) {
@@ -83,7 +88,7 @@ function checkApk(apkPath, expected) {
   return line;
 }
 
-module.exports = { readZipEntry, bundleAppEnv, apiUrls, checkApk };
+module.exports = { bundleMarker, readZipEntry, bundleAppEnv, apiUrls, checkApk };
 
 if (require.main === module) {
   const [apkPath, expected] = process.argv.slice(2);

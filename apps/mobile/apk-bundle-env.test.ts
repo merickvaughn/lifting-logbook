@@ -1,9 +1,9 @@
 // The APK environment check (#3102), run on zips built here: an APK is a zip, and the release build
 // stores its bundle uncompressed, but the reader handles deflated entries too.
 import zlib from 'node:zlib';
-import { BUNDLE_APP_ENV_MARKER, ENVIRONMENTS } from './config';
+import { ENVIRONMENTS } from './config';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the script is CommonJS, so Node runs it directly
-const { readZipEntry, bundleAppEnv, apiUrls } = require('./scripts/apk-bundle-env');
+const { bundleMarker, readZipEntry, bundleAppEnv, apiUrls } = require('./scripts/apk-bundle-env');
 
 /** A zip of the given files, each stored or deflated. */
 function zip(files: { name: string; content: string; deflate?: boolean }[]): Buffer {
@@ -75,9 +75,10 @@ describe('APK bundle environment check', () => {
     expect(() => bundleAppEnv(zip([{ name: 'classes.dex', content: 'x' }]))).toThrow(`no ${BUNDLE}`);
   });
 
-  it("writes a marker the reader recognises, naming one of config.ts's environments", () => {
-    const env = bundleAppEnv(zip([{ name: BUNDLE, content: BUNDLE_APP_ENV_MARKER }]));
-    expect(Object.keys(ENVIRONMENTS)).toContain(env);
+  it("reads back the marker the release script writes, for each of config.ts's environments", () => {
+    for (const env of Object.keys(ENVIRONMENTS)) {
+      expect(bundleAppEnv(zip([{ name: BUNDLE, content: `x\0${bundleMarker(env)}\0y` }]))).toBe(env);
+    }
   });
 
   it("reads every environment's API URL from config.ts", () => {

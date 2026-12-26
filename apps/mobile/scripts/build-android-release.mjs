@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import apkBundleEnv from './apk-bundle-env.js';
 
-const { checkApk } = apkBundleEnv;
+const { bundleMarker, checkApk } = apkBundleEnv;
 
 const ENVIRONMENTS = ['production', 'staging'];
 const appEnv = process.argv[2] ?? 'production';
@@ -26,7 +26,13 @@ if (!ENVIRONMENTS.includes(appEnv)) {
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const androidDir = path.join(projectRoot, 'android');
-const env = { ...process.env, EXPO_PUBLIC_APP_ENV: appEnv, NODE_ENV: 'production' };
+// EXPO_PUBLIC_APP_ENV_MARKER names the environment in the bundle, for the check after the build.
+const env = {
+  ...process.env,
+  EXPO_PUBLIC_APP_ENV: appEnv,
+  EXPO_PUBLIC_APP_ENV_MARKER: bundleMarker(appEnv),
+  NODE_ENV: 'production',
+};
 
 function run(command, args, cwd) {
   console.log(`> ${command} ${args.join(' ')}`);
