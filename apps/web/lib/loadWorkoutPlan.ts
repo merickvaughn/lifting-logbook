@@ -26,9 +26,7 @@ import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
-import { sessionDateOf, statusOf } from '@/lib/workoutStatus';
-import type { WorkoutStatus } from '@/lib/workoutStatus';
+import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, sessionDateOf, statusOf, type WorkoutLiftDetail, type WorkoutStatus } from '@lifting-logbook/view-models';
 
 type CustomLifts = Promise<Awaited<ReturnType<typeof fetchCustomLifts>>>;
 

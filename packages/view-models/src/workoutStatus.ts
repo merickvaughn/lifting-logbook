@@ -79,3 +79,12 @@ export function statusOf(
   const hasLogs = workout.lifts.some((l) => !l.planned);
   return workoutStatus(effectiveDateOf(workout), hasLogs, workout.skipped, today, workout.ended);
 }
+
+/**
+ * The workout to log next (#3057, #3054): the first upcoming one, or with none upcoming the first
+ * missed one, which can still be logged (the rule that picks the dashboard's open week, #2926).
+ * `undefined` when every workout is done or skipped.
+ */
+export function pickUpNext<T extends { status: WorkoutStatus }>(workouts: readonly T[]): T | undefined {
+  return workouts.find((w) => w.status === 'upcoming') ?? workouts.find((w) => w.status === 'missed');
+}

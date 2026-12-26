@@ -3,7 +3,7 @@ import { getActiveProgram } from '@/lib/active-program';
 import { loadFocusPlan, loadWorkoutPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { timerGrouping } from '@/lib/timerPlan';
-import { isTimeable } from '@/lib/workoutStatus';
+import { isTimeable } from '@lifting-logbook/view-models';
 import WorkoutTimerView from './WorkoutTimerView';
 import type { Metadata } from 'next';
 import { pageTitle, titleNumber } from '@/lib/page-title';
