@@ -305,7 +305,7 @@ describe('WorkoutDetailPage — accessory classification', () => {
   });
 });
 
-// spec: rule-325
+// spec: rule-327
 describe('WorkoutDetailPage — partly logged (#2851)', () => {
   // Squat and Cable Curls plan six working sets; one Squat set is logged.
   const oneOfSix = (ended: boolean | undefined) => ({

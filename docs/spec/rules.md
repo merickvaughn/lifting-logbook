@@ -3198,7 +3198,7 @@ or its length change moves it, and goes when its last logged set is deleted, an 
 an overwrite empties it, or a length change clears its day. Every workout logged before the mark
 existed was marked ended when it was added, and every workout logged before the web app wrote it
 was marked when that web app deployed ([#2851][i-2851]). Non-cycle workouts are never marked. The
-workout read returns it as `ended`; the details page reads it ([rule-325](#rule-325)), and the
+workout read returns it as `ended`; the details page reads it ([rule-327](#rule-327)), and the
 dashboard comes with [#2852][i-2852].
 
 Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEnd`),
@@ -3208,7 +3208,7 @@ Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEn
 `apps/api/prisma/migrations/20261226120000_backfill_workout_end_mark_again/migration.sql`,
 `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
 
-### rule-325
+### rule-327
 
 **Status:** accepted · **Authority:** [#2797][i-2797] (the owner's decision, design record)
 
