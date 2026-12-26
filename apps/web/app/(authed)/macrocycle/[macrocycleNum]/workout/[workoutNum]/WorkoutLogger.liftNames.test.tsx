@@ -270,7 +270,19 @@ describe('WorkoutLogger — Change, beside the how-to link (#2293)', () => {
 describe('the lift a reload opens on', () => {
   const lifts = [makeLift('Back Squat'), makeLift('Deadlift')];
   const reloadedLift = () => new URLSearchParams(window.location.search).get('lift') ?? undefined;
-  beforeEach(() => window.history.replaceState(null, '', '/macrocycle/1/workout/1'));
+  // Next's router keeps its own history state (`__NA` and its tree); start with some, as in the app.
+  beforeEach(() => window.history.replaceState({ __NA: true }, '', '/macrocycle/1/workout/1'));
+
+  it('keeps Next’s history state when a move writes the lift into the address', async () => {
+    const user = userEvent.setup();
+    const replace = jest.spyOn(window.history, 'replaceState');
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    expect(reloadedLift()).toBe('Deadlift');
+    expect(replace).toHaveBeenCalled();
+    for (const [state] of replace.mock.calls) expect(state).toEqual({ __NA: true });
+    replace.mockRestore();
+  });
 
   it('opens on the lift shown before the reload', async () => {
     const user = userEvent.setup();
