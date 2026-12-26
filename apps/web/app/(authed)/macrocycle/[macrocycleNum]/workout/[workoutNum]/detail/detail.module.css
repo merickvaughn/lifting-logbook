@@ -69,6 +69,12 @@
   color: var(--color-success-text);
 }
 
+/* Some sets logged and the workout not ended (#2851). */
+.badge_partial {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
 .badge_upcoming {
   background: var(--color-warn-bg);
   color: var(--color-warn-text);

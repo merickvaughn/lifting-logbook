@@ -3196,14 +3196,30 @@ workout that already had sets when an import adds more keeps whatever mark it ha
 logged one stays partly logged. The mark stays with the workout when its macrocycle is renumbered
 or its length change moves it, and goes when its last logged set is deleted, an import's undo or
 an overwrite empties it, or a length change clears its day. Every workout logged before the mark
-existed was marked ended when it was added. Non-cycle workouts are never marked. The workout
-read returns it as `ended`; reading a workout with logged sets and no mark as partly logged rather
-than done comes with [#2851][i-2851] and [#2852][i-2852].
+existed was marked ended when it was added, and every workout logged before the web app wrote it
+was marked when that web app deployed ([#2851][i-2851]). Non-cycle workouts are never marked. The
+workout read returns it as `ended`; the details page reads it ([rule-327](#rule-327)), and the
+dashboard comes with [#2852][i-2852].
 
 Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEnd`),
 `apps/api/src/programs/import-handlers.ts` (`workoutsImportStarts`, `clearEmptiedWorkoutsEnd`),
 `apps/api/src/programs/import-overwrite.ts` (`planOverwrite`, `applyOverwrite`),
-`apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`
+`apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`,
+`apps/api/prisma/migrations/20261226120000_backfill_workout_end_mark_again/migration.sql`,
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
+
+### rule-327
+
+**Status:** accepted · **Authority:** [#2797][i-2797] (the owner's decision, design record)
+
+A workout with logged sets reads "✓ Done" on its details page once it is ended
+([rule-322](#rule-322)), even with sets left unlogged, and "Partly logged" until then. A partly
+logged workout's page still offers Start timed workout, the way into the logger (named Continue
+Logging rather than Start Logging) and each set's ▶, and shows
+its logged sets as "Sets Logged". A workout read from an API that sends no `ended` reads Done.
+
+Code: `apps/web/lib/workoutStatus.ts` (`workoutStatus`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/page.tsx`
 
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md

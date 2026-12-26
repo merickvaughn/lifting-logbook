@@ -19,6 +19,7 @@ const describeOrSkip = OWNER_DATABASE_URL ? describe : describe.skip;
 
 const PROBE = 'workout_end_mark_migrator_probe';
 const MIGRATION = '20261223130000_add_workout_end_mark';
+const SECOND_BACKFILL = '20261226120000_backfill_workout_end_mark_again';
 
 class Rollback extends Error {}
 
@@ -110,5 +111,64 @@ describeOrSkip('20261223130000_add_workout_end_mark (#2850)', () => {
     }
     throw new Error('the migration transaction committed');
     // Room for the transaction's full timeout, so Jest doesn't abandon it with its locks held.
+  }, DB_E2E_HOOK_TIMEOUT_MS * 2);
+
+  // 20261226120000 (#2851): the second backfill, for workouts the old web app logged after the
+  // first one ran. It marks those, keeps an existing mark as it was, and leaves FORCE on.
+  it('marks the workouts logged since the first backfill and keeps existing marks', async () => {
+    try {
+      await owner.$transaction(
+        async (tx) => {
+          const owners = await tx.$queryRaw<{ tableowner: string }[]>`
+            SELECT DISTINCT tableowner FROM pg_tables
+            WHERE schemaname = current_schema() AND tablename IN ('lift_record', 'workout_end_mark')`;
+          await tx.$executeRawUnsafe(`CREATE ROLE "${PROBE}" NOSUPERUSER NOBYPASSRLS NOLOGIN`);
+          for (const { tableowner } of owners) await tx.$executeRawUnsafe(`GRANT "${tableowner}" TO "${PROBE}"`);
+
+          const set = (id: string, userId: string, workoutNum: number, program = '5-3-1') =>
+            tx.$executeRaw`INSERT INTO "lift_record"
+              ("id", "userId", "program", "macrocycleNum", "workoutNum", "date", "lift", "setNum", "weight", "reps")
+              VALUES (${id}, ${userId}, ${program}, 1, ${workoutNum}, '2026-01-05'::date, 'Squat', 1, 225, 5)`;
+          // Workout 1 was finished before the gap; workout 2 and OTHER's workout 1 were logged in
+          // it; the non-cycle workout 4 still gets no mark.
+          await set('em2-1', USER, 1);
+          await set('em2-2', USER, 2);
+          await set('em2-3', OTHER, 1);
+          await set('em2-4', USER, 4, NON_CYCLE_PROGRAM);
+          await tx.$executeRaw`INSERT INTO "workout_end_mark" ("id", "userId", "program", "macrocycleNum", "workoutNum", "endedAt")
+            VALUES ('em2-mark', ${USER}, '5-3-1', 1, 1, '2026-01-05T18:00:00Z'::timestamp)`;
+
+          await tx.$executeRawUnsafe(`SET LOCAL ROLE "${PROBE}"`);
+          for (const statement of migrationStatements(SECOND_BACKFILL, 'migration.sql')) await tx.$executeRawUnsafe(statement);
+          await tx.$executeRawUnsafe('RESET ROLE');
+
+          const marks = await tx.$queryRaw<{ id: string; userId: string; workoutNum: number; program: string }[]>`
+            SELECT "id", "userId", "workoutNum", "program" FROM "workout_end_mark"
+            WHERE "userId" IN (${USER}, ${OTHER}) ORDER BY "userId", "workoutNum"`;
+          expect(marks.map((m) => [m.userId, m.workoutNum, m.program])).toEqual([
+            [USER, 1, '5-3-1'],
+            [USER, 2, '5-3-1'],
+            [OTHER, 1, '5-3-1'],
+          ]);
+          // The mark Finish workout wrote is the one kept.
+          expect(marks[0]?.id).toBe('em2-mark');
+
+          const forced = await tx.$queryRaw<{ relname: string; f: boolean }[]>`
+            SELECT relname, relforcerowsecurity AS f FROM pg_class
+            WHERE relnamespace = current_schema()::regnamespace AND relname IN ('lift_record', 'workout_end_mark')
+            ORDER BY relname`;
+          expect(forced).toEqual([
+            { relname: 'lift_record', f: true },
+            { relname: 'workout_end_mark', f: true },
+          ]);
+          throw new Rollback();
+        },
+        { timeout: DB_E2E_HOOK_TIMEOUT_MS },
+      );
+    } catch (err) {
+      if (err instanceof Rollback) return;
+      throw err;
+    }
+    throw new Error('the migration transaction committed');
   }, DB_E2E_HOOK_TIMEOUT_MS * 2);
 });
