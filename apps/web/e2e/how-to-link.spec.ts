@@ -1,4 +1,4 @@
-import { test, expect, clickOnceHydrated, type BrowserContext, type Page } from './fixtures';
+import { test, expect, clickOnceHydrated, expectHydrated, type BrowserContext, type Page } from './fixtures';
 
 // The "How to" video link beside a lift (#2284, #2292): a plain link that opens in a new tab,
 // loads nothing from YouTube until it is tapped, and leaves the workout as it was.
@@ -210,17 +210,12 @@ test('Change clears a link stored under the lift’s other spelling, and keeps t
   await expect(input).toHaveValue(link);
   await expect(page.getByLabel('Progression', { exact: true })).toHaveValue('double');
   // When the Change link loaded the edit page in full, hydration puts the stored link back into a
-  // field cleared before it, so clear the field once React has attached its props to it (#3042).
-  await expect
-    .poll(() => input.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))))
-    .toBe(true);
+  // field cleared before it, and a Save clicked before it is lost (#3042).
+  await expectHydrated(input);
   await input.fill('');
-  // Save can be the edit page's first click too, when the Change link loaded it in full; saving
-  // twice writes the same settings.
-  await clickOnceHydrated(
-    page.getByRole('button', { name: 'Save Changes' }),
-    page.getByRole('link', { name: /^How to: Deadlift, / }),
-  );
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+
+  await expect(page.getByRole('link', { name: /^How to: Deadlift, / })).toBeVisible();
   await expect(own).toHaveCount(0);
   for (const lift of ['Deadlift', 'deadlift']) {
     expect(await (await page.request.get(metadata(lift))).json()).toMatchObject({ demoUrl: null, progression: 'double' });
