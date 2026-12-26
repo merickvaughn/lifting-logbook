@@ -101,29 +101,41 @@ test('+ Workout links the video for the lift the field names', async ({ page, co
 });
 
 // #2293: the lifter's own link, set in Manage Lifts, shows in place of the catalog's everywhere.
-test('a link set in Manage Lifts shows in the logger, on the lift’s page and in + Workout', async ({ page, context }) => {
-  const LINK = 'https://www.instagram.com/p/squat-form/';
+// One test per place: as a single test, its five page loads ran past the 30 s budget on a loaded
+// machine with no step stuck (#3072).
+const OWN_LINK = 'https://www.instagram.com/p/squat-form/';
+const ownSquatLink = (page: Page) =>
+  page.getByRole('link', { name: /^How to \(instagram\.com\): .*squat, your video link, opens in a new tab$/i });
+
+test('a link set in Manage Lifts shows in the logger and opens from there', async ({ page, context }) => {
   await context.route(/^https:\/\/www\.instagram\.com\//, (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>own video</title>' }),
   );
 
   await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/Squat');
-  await page.getByLabel('Your how-to video link (optional)').fill(LINK);
+  await page.getByLabel('Your how-to video link (optional)').fill(OWN_LINK);
   await page.getByRole('button', { name: 'Save Changes' }).click();
   await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
 
   await page.goto('/macrocycle/1/workout/1');
-  const own = page.getByRole('link', { name: /^How to \(instagram\.com\): .*squat, your video link, opens in a new tab$/i });
-  await expect(own).toHaveAttribute('href', LINK);
+  const own = ownSquatLink(page);
+  await expect(own).toHaveAttribute('href', OWN_LINK);
   const [video] = await Promise.all([context.waitForEvent('page'), own.click()]);
   await video.waitForLoadState();
-  expect(video.url()).toBe(LINK);
-  await video.close();
+  expect(video.url()).toBe(OWN_LINK);
+});
+
+// Manage Lifts saves the Squat link under `Squat` (manage-lifts-edit.spec.ts), so this stores it there.
+test('the lifter’s own link shows on the lift’s page', async ({ page }) => {
+  const saved = await page.request.patch(`${MOCK_API}/v1/lifts/Squat/metadata`, { data: { demoUrl: OWN_LINK } });
+  expect(saved.ok()).toBe(true);
 
   await page.goto('/macrocycle/1/workout/1/detail/Squat');
-  await expect(own).toHaveAttribute('href', LINK);
+  await expect(ownSquatLink(page)).toHaveAttribute('href', OWN_LINK);
+});
 
-  // This step stores a link under a catalog id and types the lift's name.
+test('+ Workout shows the lifter’s own link for a lift typed by name', async ({ page }) => {
+  // This stores a link under a catalog id and types the lift's name.
   const BENCH_LINK = 'https://www.instagram.com/p/bench-form/';
   const saved = await page.request.patch(`${MOCK_API}/v1/lifts/bench-press/metadata`, { data: { demoUrl: BENCH_LINK } });
   expect(saved.ok()).toBe(true);
