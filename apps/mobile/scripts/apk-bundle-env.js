@@ -14,11 +14,14 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 const BUNDLE_ENTRY = 'assets/index.android.bundle';
-const MARKER = /lifting-logbook-app-env=([a-z]+)/g;
+const MARKER = /lifting-logbook-app-env=([a-z]+);/g;
 
-/** The marker the release script puts in a bundle built for `appEnv`, as EXPO_PUBLIC_APP_ENV_MARKER. */
+/**
+ * The marker the release script puts in a bundle built for `appEnv`, as EXPO_PUBLIC_APP_ENV_MARKER.
+ * It ends with `;` because Hermes stores its strings end to end, with nothing between them.
+ */
 function bundleMarker(appEnv) {
-  return `lifting-logbook-app-env=${appEnv}`;
+  return `lifting-logbook-app-env=${appEnv};`;
 }
 
 /** The bytes of one file in a zip (an APK is one), or null when the zip has no such file. */

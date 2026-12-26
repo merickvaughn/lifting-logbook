@@ -185,7 +185,8 @@ node scripts/apk-bundle-env.js android/app/build/outputs/apk/release/app-release
 It prints the environment and its API URL, such as `built for production (API https://lifting-logbook-prod-api-…)`.
 Add `production` or `staging` after the path to make it fail on any other. Both API URLs are in every
 bundle, so searching the APK for a URL proves nothing; the script reads the
-`lifting-logbook-app-env=` marker from `config.ts`. An APK built before #3102 has no marker.
+`lifting-logbook-app-env=<environment>;` marker that the build puts in through `config.ts`. An APK
+built before #3102 has no marker.
 
 **Build from a short checkout path on Windows.** The release build compiles native code with CMake,
 and in a deep checkout its object paths grow too long: CMake warns that they exceed

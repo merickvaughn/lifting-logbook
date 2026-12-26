@@ -55,30 +55,21 @@ describe('APK bundle environment check', () => {
     expect(readZipEntry(apk, 'missing')).toBeNull();
   });
 
-  it('reads the environment from the marker, among the other environment URLs', () => {
-    const both = `${ENVIRONMENTS.staging.apiUrl}\0${ENVIRONMENTS.production.apiUrl}`;
-    expect(bundleAppEnv(zip([{ name: BUNDLE, content: `${both}\0lifting-logbook-app-env=production\0` }]))).toBe(
-      'production',
-    );
-    expect(bundleAppEnv(zip([{ name: BUNDLE, content: `${both}\0lifting-logbook-app-env=staging` }]))).toBe(
-      'staging',
-    );
+  it("reads back the marker the release script writes, for each of config.ts's environments", () => {
+    // Both URLs are in every bundle, and Hermes stores strings end to end, so the next string's
+    // letters follow the marker directly ("staginget" was read before the marker ended with ";").
+    const both = `${ENVIRONMENTS.staging.apiUrl}${ENVIRONMENTS.production.apiUrl}`;
+    for (const env of Object.keys(ENVIRONMENTS)) {
+      expect(bundleAppEnv(zip([{ name: BUNDLE, content: `${both}${bundleMarker(env)}etag` }]))).toBe(env);
+    }
   });
 
   it('finds no environment in a bundle without the marker, and refuses one naming two', () => {
     expect(bundleAppEnv(zip([{ name: BUNDLE, content: ENVIRONMENTS.production.apiUrl }]))).toBeNull();
     expect(() =>
-      bundleAppEnv(
-        zip([{ name: BUNDLE, content: 'lifting-logbook-app-env=staging lifting-logbook-app-env=production' }]),
-      ),
+      bundleAppEnv(zip([{ name: BUNDLE, content: `${bundleMarker('staging')}${bundleMarker('production')}` }])),
     ).toThrow('more than one environment');
     expect(() => bundleAppEnv(zip([{ name: 'classes.dex', content: 'x' }]))).toThrow(`no ${BUNDLE}`);
-  });
-
-  it("reads back the marker the release script writes, for each of config.ts's environments", () => {
-    for (const env of Object.keys(ENVIRONMENTS)) {
-      expect(bundleAppEnv(zip([{ name: BUNDLE, content: `x\0${bundleMarker(env)}\0y` }]))).toBe(env);
-    }
   });
 
   it("reads every environment's API URL from config.ts", () => {
