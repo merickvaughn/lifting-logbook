@@ -1393,9 +1393,11 @@ describe('WorkoutTimerView', () => {
       const row = screen.getByRole('group', { name: 'Notification' });
       const toggle = within(row).getByRole('switch', { name: 'Notification' });
       expect(toggle).toHaveAttribute('aria-checked', 'true');
+      // Asked at the next Start comes first, then what it does and what the browser stops it doing.
+      expect(row).toHaveTextContent(/^.*Your browser asks to allow it when you next press Start\./);
       expect(row).toHaveTextContent(/not a countdown/);
-      expect(row).toHaveTextContent(/freezes the page.*can't move on or alert until you open it/);
-      expect(row).toHaveTextContent(/Swiped away, it's back at the next phase/);
+      expect(row).toHaveTextContent(/keeps time with the screen off.*freezes this page.*can’t change or sound until you open/);
+      expect(row).toHaveTextContent(/Swiped away, it’s back at the next phase/);
 
       await user.click(toggle);
       expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -1411,8 +1413,24 @@ describe('WorkoutTimerView', () => {
     it('says when the site is blocked, and when the browser has no notifications', async () => {
       permission = 'denied';
       const { unmount } = await renderView(LIFTS, 'tab=settings');
-      expect(screen.getByRole('group', { name: 'Notification' })).toHaveTextContent(/blocked for this site/);
+      const blocked = screen.getByRole('group', { name: 'Notification' });
+      // Blocked, the switch reads so and can't be pressed; the steps to allow it come with what it does.
+      expect(blocked).toHaveTextContent(/Blocked: notifications are off for this site\..*Permissions, then Notifications\./);
+      expect(blocked).toHaveTextContent(/not a countdown/);
+      expect(within(blocked).getByText('Blocked')).toBeInTheDocument();
+      expect(within(blocked).getByRole('switch', { name: 'Notification' })).toBeDisabled();
       unmount();
+
+      // Allowed in the browser's settings, the page learns it on coming back.
+      permission = 'granted';
+      const allowed = await renderView(LIFTS, 'tab=settings');
+      expect(within(screen.getByRole('group', { name: 'Notification' })).getByText('On')).toBeInTheDocument();
+      permission = 'denied';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(within(screen.getByRole('group', { name: 'Notification' })).getByText('Blocked')).toBeInTheDocument();
+      allowed.unmount();
 
       Reflect.deleteProperty(window, 'Notification');
       await renderView(LIFTS, 'tab=settings');

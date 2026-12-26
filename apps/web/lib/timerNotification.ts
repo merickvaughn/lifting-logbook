@@ -1,4 +1,4 @@
-import { formatDuration, phaseEndedAt, phaseRemaining, phaseSubject } from '@lifting-logbook/core';
+import { formatDuration, phaseEndedAt, phaseRemaining, phaseSubLabel, phaseSubject } from '@lifting-logbook/core';
 import type { TimerPhase, TimerRunState } from '@lifting-logbook/core';
 
 /**
@@ -70,7 +70,9 @@ export function timerNotificationContent(
   return {
     title,
     options: {
-      body: phaseSubject(phase),
+      // The lift, then the line the timer shows under the dial: the set and its weight, or, on a
+      // rest, the set up next. With the phone out of reach, the weight is what the lifter wants.
+      body: `${phaseSubject(phase)} · ${phaseSubLabel(phase)}`,
       tag: TIMER_NOTIFICATION_TAG,
       renotify: alert,
       silent: !alert,

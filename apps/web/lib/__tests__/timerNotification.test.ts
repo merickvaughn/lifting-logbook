@@ -1,4 +1,4 @@
-import { buildTimerQueue, defaultTimerSettings } from '@lifting-logbook/core';
+import { buildTimerQueue, defaultTimerSettings, phaseSubLabel } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { TIMER_NOTIFICATION_TAG, isTimerNotificationAction, timerNotificationContent } from '../timerNotification';
 import { makeRun } from './support/timerRunFixture';
@@ -31,7 +31,9 @@ describe('timerNotificationContent (#3081)', () => {
     });
 
     expect(title).toBe(`${rest.label} · ends ${clock(START + rest.dur * 1000)}`);
-    expect(options.body).toContain('Bench Press');
+    // The rest names the set up next and its weight, as the dial's line does.
+    expect(options.body).toBe(`Bench Press · ${phaseSubLabel(rest)}`);
+    expect(options.body).toMatch(/Set 2.*200/);
     expect(options.tag).toBe(TIMER_NOTIFICATION_TAG);
     expect(options.actions).toEqual([
       { action: 'pause', title: 'Pause' },

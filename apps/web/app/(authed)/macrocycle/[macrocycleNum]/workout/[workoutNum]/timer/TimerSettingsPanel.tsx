@@ -72,15 +72,19 @@ interface Props {
  */
 export function notificationHint(permission: TimerNotificationPermission): string {
   if (permission === 'unsupported') return "This browser can't show the timer's notification.";
+  const what =
+    'While a timer runs, your phone shows the phase, when it ends and the set, with Pause and Skip. ' +
+    'It shows the end time, not a countdown. The timer keeps time with the screen off, but if the ' +
+    'phone freezes this page (screen off for a while, or the tab closed), the notification can’t ' +
+    'change or sound until you open the page again. Swiped away, it’s back at the next phase.';
   if (permission === 'denied') {
-    return "Notifications are blocked for this site. Allow them in the browser's site settings to use this.";
+    return (
+      'Blocked: notifications are off for this site. To allow them in Chrome on Android, tap the icon ' +
+      'left of the address, then Permissions, then Notifications. ' +
+      what
+    );
   }
-  return (
-    'While a timer runs: the phase and when it ends, with Pause and Skip. It shows the end time, not ' +
-    'a countdown. If the phone freezes the page (screen off for a while, or the tab closed), the ' +
-    "timer can't move on or alert until you open it. Swiped away, it's back at the next phase." +
-    (permission === 'default' ? ' The browser asks to allow it at your next Start.' : '')
-  );
+  return (permission === 'default' ? 'Your browser asks to allow it when you next press Start. ' : '') + what;
 }
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
@@ -288,6 +292,7 @@ function ToggleRow({
   checked,
   onChange,
   unavailable = false,
+  unavailableLabel = 'Unavailable',
 }: {
   label: string;
   hint: string;
@@ -296,6 +301,8 @@ function ToggleRow({
   onChange: (next: boolean, what: string) => void;
   /** This device can't do it: the switch reads off and can't be pressed; the setting is kept. */
   unavailable?: boolean;
+  /** The word beside the switch when unavailable: why it can't be pressed. */
+  unavailableLabel?: string | undefined;
 }) {
   const on = checked && !unavailable;
   return (
@@ -304,7 +311,7 @@ function ToggleRow({
           reader through aria-checked (#2030). */}
       <span className={styles.switchRow}>
         <span className={styles.switchState} aria-hidden="true">
-          {unavailable ? 'Unavailable' : on ? 'On' : 'Off'}
+          {unavailable ? unavailableLabel : on ? 'On' : 'Off'}
         </span>
         <button
           type="button"
@@ -769,7 +776,9 @@ export default function TimerSettingsPanel({
           label="Notification"
           hint={notificationHint(notification?.permission ?? 'unsupported')}
           checked={settings.behavior.notify}
-          unavailable={(notification?.permission ?? 'unsupported') === 'unsupported'}
+          // Blocked, the switch can't do anything until the browser allows it, so it reads so.
+          unavailable={['unsupported', 'denied'].includes(notification?.permission ?? 'unsupported')}
+          unavailableLabel={notification?.permission === 'denied' ? 'Blocked' : undefined}
           onChange={(value, what) => {
             const next = clone(settings);
             next.behavior.notify = value;

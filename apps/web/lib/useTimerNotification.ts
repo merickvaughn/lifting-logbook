@@ -74,7 +74,15 @@ export function useTimerNotification({
 }: UseTimerNotificationArgs): TimerNotificationControls {
   // Read after mount: the server has no Notification, and the first render must match its markup.
   const [permission, setPermission] = useState<TimerNotificationPermission>('unsupported');
-  useEffect(() => setPermission(readPermission()), []);
+  useEffect(() => {
+    setPermission(readPermission());
+    // Allowed or blocked in the browser's site settings, the page learns it on coming back.
+    const reread = () => {
+      if (document.visibilityState === 'visible') setPermission(readPermission());
+    };
+    document.addEventListener('visibilitychange', reread);
+    return () => document.removeEventListener('visibilitychange', reread);
+  }, []);
   const active = enabled && permission === 'granted';
 
   // The caller says whether the setting is on: turning it on asks in the same tap, before the

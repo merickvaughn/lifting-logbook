@@ -2883,12 +2883,15 @@ page's `WorkoutTimerView.tsx`
 **Status:** accepted · **Authority:** owner decisions on [#3081][i-3081] (2026-12-26)
 
 On the web, while a timer run is active, a notification names the phase and the time it ends
-("Rest · ends 14:32"), or the time left while paused, with two buttons: Pause or Resume, and Skip.
+("Rest · ends 14:32"), or the time left while paused, and the lift with the line the timer shows
+under its dial (the set and its weight, or on a rest the set up next), with two buttons: Pause or
+Resume, and Skip.
 It is replaced at each change. It sounds only when a phase begins while the page is hidden, and is
 removed when the run ends or the setting is turned off. A button acts as of the moment it was
 tapped. The Notification setting is on by default; the browser's permission is asked at most once
 from the first tap that starts a run, never when a page loads, and again when the lifter turns the
-setting on. The service worker that shows it caches nothing.
+setting on. Where the site's notifications are blocked, the switch reads Blocked and the setting says
+how to allow them. The service worker that shows it caches nothing.
 
 Code: `apps/web/lib/timerNotification.ts`, `apps/web/lib/useTimerNotification.ts`,
 `apps/web/public/sw.js`; `packages/core/src/timer/settings.ts` (`notify`)
