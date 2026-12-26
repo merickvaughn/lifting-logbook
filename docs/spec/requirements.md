@@ -393,7 +393,8 @@ sets, so the lifter reaches them without scrolling past the sets, at desktop and
 At the top of the dashboard, under its heading, an Up next card names the next workout to log, with
 its day, date and lifts and links to start it and to open its details, so the lifter starts it from
 the first screen at desktop and phone size. The next workout is the first upcoming one or, with none
-upcoming, the first missed one. With neither, the card is not shown.
+upcoming, the first missed one. With neither, the card is not shown. When the workout falls on the
+lifter's today, the card says "Today" before its date, and it names a lift on two slots once.
 
 ## Workout schedule
 
