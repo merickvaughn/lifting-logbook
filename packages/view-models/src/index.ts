@@ -1,3 +1,4 @@
+export * from './bodyweightLoad';
 export * from './equipmentSwaps';
 export * from './focusLifts';
 export * from './focusSetup';
@@ -7,6 +8,7 @@ export * from './macrocycleDates';
 export * from './nonCycleMaxReset';
 export * from './phaseFocus';
 export * from './programs';
+export * from './proposedAdditions';
 export * from './progression';
 export * from './tmAtTime';
 export * from './workoutLogger';

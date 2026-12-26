@@ -27,8 +27,33 @@ function getDevToken(): string | undefined {
 type TokenGetter = () => Promise<string | null>;
 let _getToken: TokenGetter | null = null;
 
+// A read a page starts as it mounts can run before ClerkApiInitializer has registered the token
+// getter, which waits for Clerk to load. Such a request waits here for the registration, so it
+// goes out with the lifter's token rather than none (→ 401, #708).
+let _registerGetter: (fn: TokenGetter) => void = () => {};
+const _getterRegistered = new Promise<TokenGetter>((resolve) => {
+  _registerGetter = resolve;
+});
+
+// How long a request waits for the getter before going out without a token. Longer than
+// CLERK_TOKEN_TIMEOUT_MS because it covers loading Clerk itself, which a background tab or a slow
+// connection can stretch to several seconds.
+export const AUTH_TOKEN_GETTER_WAIT_MS = 10000;
+export const AUTH_TOKEN_GETTER_NOT_READY = 'authTokenGetterNotReady';
+
 export function setAuthTokenGetter(fn: TokenGetter): void {
   _getToken = fn;
+  _registerGetter(fn);
+}
+
+async function waitForTokenGetter(): Promise<TokenGetter | null> {
+  if (_getToken) return _getToken;
+  return withTimeout<TokenGetter | null>(_getterRegistered, AUTH_TOKEN_GETTER_WAIT_MS, null, () =>
+    logClientError(
+      AUTH_TOKEN_GETTER_NOT_READY,
+      new Error(`Sign-in was not ready after ${AUTH_TOKEN_GETTER_WAIT_MS} ms; the request goes out without a token`),
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -44,10 +69,8 @@ export function setAuthTokenGetter(fn: TokenGetter): void {
 async function getClientAuthHeaders(): Promise<Record<string, string>> {
   const devToken = getDevToken();
   if (devToken) return { Authorization: `Bearer ${devToken}` };
-  if (_getToken) {
-    // Snapshot to a local const: _getToken is a mutable module-level `let`, so a
-    // closure referencing it directly loses TS's non-null narrowing from the check above.
-    const getToken = _getToken;
+  const getToken = await waitForTokenGetter();
+  if (getToken) {
     // Bounded via withTimeout — same bound as the server path in lib/api.ts. Clerk's
     // getToken() has no native AbortSignal/timeout option of its own, so this has to be
     // hand-rolled; see with-timeout.ts for the mechanism and CLERK_TOKEN_TIMEOUT_MS (#933).
@@ -210,6 +233,11 @@ export const {
   // The logger's + Group lists saved groups when it opens, and pairs lifts for every Day N of the
   // program, which its Ungroup can delete (#1744).
   fetchSavedGroups,
+  // The program editor's Proposed additions section, and the read-only lists under My Programs (#2854).
+  fetchProposedAdditions,
+  createProposedAddition,
+  updateProposedAddition,
+  deleteProposedAddition,
   createProgramDayGroup,
   deleteProgramDayGroup,
   // Settings → Phases edits the lifter's diet and training phase stretches (#1563), and re-reads

@@ -23,7 +23,7 @@ const mockUpdate = jest.mocked(updatePhysiqueSettings);
 /** A deep copy (jsdom has no structuredClone). */
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
-const DEFAULTS: PhysiqueSettingsResponse = { age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS };
+const DEFAULTS: PhysiqueSettingsResponse = { age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null };
 
 /** The settings the fake API holds: PATCH writes them, and GET /physique runs its checks with them. */
 let stored: PhysiqueSettingsResponse;
@@ -32,6 +32,7 @@ beforeEach(() => {
   stored = clone(DEFAULTS);
   mockUpdate.mockReset().mockImplementation(async (body: UpdatePhysiqueSettingsRequest, today: string) => {
     if (body.age !== undefined) stored = { ...stored, age: body.age, ageSetOn: body.age === null ? null : today };
+    if (body.maintenanceRange !== undefined) stored = { ...stored, maintenanceRange: body.maintenanceRange };
     if (body.settings !== undefined) {
       stored = { ...stored, settings: body.settings === null ? DEFAULT_PHYSIQUE_SETTINGS : { ...DEFAULT_PHYSIQUE_SETTINGS, ...body.settings } };
     }
@@ -43,7 +44,7 @@ beforeEach(() => {
 
 function renderForm(initial: PhysiqueSettingsResponse = DEFAULTS) {
   const user = userEvent.setup();
-  render(<PhysiqueSettingsForm initial={initial} />);
+  render(<PhysiqueSettingsForm initial={initial} unit="lbs" />);
   return user;
 }
 
@@ -134,7 +135,7 @@ describe('PhysiqueSettingsForm (#2276)', () => {
   });
 
   it('reads the day only in the browser, so the server render has no day-dependent text to mismatch (#2276)', () => {
-    const html = renderToString(<PhysiqueSettingsForm initial={{ ...DEFAULTS, age: 34, ageSetOn: '2025-12-14' }} />);
+    const html = renderToString(<PhysiqueSettingsForm initial={{ ...DEFAULTS, age: 34, ageSetOn: '2025-12-14' }} unit="lbs" />);
     expect(html).toContain('Entered 2025-12-14.');
     expect(html).not.toContain('a year or more ago');
   });
@@ -215,6 +216,135 @@ describe('PhysiqueSettingsForm (#2276)', () => {
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith({ settings: null }, '2026-12-14'));
     expect(await screen.findByText('Restored the default Physique settings.')).toBeInTheDocument();
     expect(within(group('Change over time')).getByRole('spinbutton', { name: /^Window/ })).toHaveValue(3);
+  });
+
+  // spec: requirement-245
+  describe('maintenance range (#2874)', () => {
+    const range = () => group('Maintenance range');
+    const edge = (name: 'Bottom' | 'Top') => within(range()).getByRole('spinbutton', { name: new RegExp(`^${name}, `) });
+    const unitSelect = () => within(range()).getByRole('combobox', { name: 'Maintenance range unit' });
+
+    it('saves a range, changes it to kg, and clears it, sending it only when it changed', async () => {
+      const user = renderForm();
+      expect(unitSelect()).toHaveValue('lbs');
+      await user.type(edge('Bottom'), '160');
+      await user.type(edge('Top'), '175');
+      await save(user);
+      await screen.findByText('Saved your Physique settings.');
+      expect(mockUpdate).toHaveBeenLastCalledWith(
+        { settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } },
+        '2026-12-14',
+      );
+
+      // Saving again without a change leaves the range out.
+      await save(user);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+      expect(mockUpdate).toHaveBeenLastCalledWith({ settings: DEFAULT_PHYSIQUE_SETTINGS }, '2026-12-14');
+
+      await user.selectOptions(unitSelect(), 'kg');
+      await user.clear(edge('Bottom'));
+      await user.type(edge('Bottom'), '72.5');
+      await user.clear(edge('Top'));
+      await user.type(edge('Top'), '79.4');
+      expect(edge('Bottom')).toHaveAccessibleName('Bottom, kilograms');
+      await save(user);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(3));
+      expect(mockUpdate).toHaveBeenLastCalledWith(
+        { settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: { bottom: 72.5, top: 79.4, unit: 'kg' } },
+        '2026-12-14',
+      );
+
+      await user.clear(edge('Bottom'));
+      await user.clear(edge('Top'));
+      await save(user);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(4));
+      expect(mockUpdate).toHaveBeenLastCalledWith({ settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null }, '2026-12-14');
+      expect(edge('Bottom')).toHaveValue(null);
+    });
+
+    it('converts the edges already typed when the unit changes, so 160 lb never becomes 160 kg', async () => {
+      const user = renderForm({ ...DEFAULTS, maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } });
+      await user.selectOptions(unitSelect(), 'kg');
+      expect(edge('Bottom')).toHaveValue(72.57);
+      expect(edge('Top')).toHaveValue(79.38);
+      // Back to the unit they were entered in, exactly as entered.
+      await user.selectOptions(unitSelect(), 'lbs');
+      expect(edge('Bottom')).toHaveValue(160);
+      expect(edge('Top')).toHaveValue(175);
+      // An empty edge stays empty.
+      await user.clear(edge('Top'));
+      await user.selectOptions(unitSelect(), 'kg');
+      expect(edge('Top')).toHaveValue(null);
+    });
+
+    it('keeps an edge on a bound accepted when the unit changes: 20 lb becomes 9.08 kg, not 9.07', async () => {
+      mockUpdate.mockImplementation(async (body) => ({ ...DEFAULTS, maintenanceRange: body.maintenanceRange ?? null }));
+      const user = renderForm({ ...DEFAULTS, maintenanceRange: { bottom: 20, top: 1000, unit: 'lbs' } });
+      await user.selectOptions(unitSelect(), 'kg');
+      expect(edge('Bottom')).toHaveValue(9.08);
+      expect(edge('Top')).toHaveValue(453.59);
+      await save(user);
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ maintenanceRange: { bottom: 9.08, top: 453.59, unit: 'kg' } }),
+        expect.anything(),
+      );
+    });
+
+    it('opens on a stored range in its own unit', () => {
+      renderForm({ ...DEFAULTS, maintenanceRange: { bottom: 72.5, top: 79.4, unit: 'kg' } });
+      expect(edge('Bottom')).toHaveValue(72.5);
+      expect(edge('Top')).toHaveValue(79.4);
+      expect(unitSelect()).toHaveValue('kg');
+    });
+
+    it.each([
+      ['only a bottom', { Bottom: '160' }, 'Top', 'Enter both the bottom and the top of the range, or leave both empty to clear it.'],
+      ['only a top', { Top: '175' }, 'Bottom', 'Enter both the bottom and the top of the range, or leave both empty to clear it.'],
+      ['a bottom above the top', { Bottom: '175', Top: '160' }, 'Bottom', 'The bottom must be below the top.'],
+      ['a bottom equal to the top', { Bottom: '170', Top: '170' }, 'Bottom', 'The bottom must be below the top.'],
+      ['a bottom under 20 lb', { Bottom: '15', Top: '175' }, 'Bottom', 'The bottom must be a weight from 20 lbs to 1000 lbs.'],
+      ['a top over 1000 lb', { Bottom: '160', Top: '1200' }, 'Top', 'The top must be a weight from 20 lbs to 1000 lbs.'],
+    ] as const)('refuses %s, pointing that edge at the message, and sends nothing', async (_name, typed, field, message) => {
+      const user = renderForm();
+      for (const [name, value] of Object.entries(typed)) await user.type(edge(name as 'Bottom' | 'Top'), value);
+      await save(user);
+      // Shown inside the range group, beside the edge, which takes focus.
+      expect(within(range()).getByRole('alert')).toHaveTextContent(message);
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(edge(field)).toHaveFocus();
+      expect(edge(field)).toHaveAttribute('aria-invalid', 'true');
+      expect(edge(field)).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
+      expect(edge(field === 'Bottom' ? 'Top' : 'Bottom')).not.toHaveAttribute('aria-invalid');
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses a kg edge outside the weigh-in bounds in kg', async () => {
+      const user = renderForm();
+      await user.selectOptions(unitSelect(), 'kg');
+      await user.type(edge('Bottom'), '70');
+      await user.type(edge('Top'), '500');
+      await save(user);
+      expect(screen.getByRole('alert')).toHaveTextContent('The top must be a weight from 9.08 kg to 453.59 kg.');
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('shows a refusal from the API in its words', async () => {
+      mockUpdate.mockRejectedValue(new Error('The bottom must be below the top.'));
+      const user = renderForm();
+      await user.type(edge('Bottom'), '160');
+      await user.type(edge('Top'), '175');
+      await save(user);
+      expect(await screen.findByRole('alert')).toHaveTextContent('The bottom must be below the top.');
+    });
+
+    it('leaves the range alone when the defaults are restored', async () => {
+      const user = renderForm({ ...DEFAULTS, maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } });
+      stored = { ...DEFAULTS, maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } };
+      await user.click(screen.getByRole('button', { name: 'Restore defaults' }));
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith({ settings: null }, '2026-12-14'));
+      expect(await screen.findByText('Restored the default Physique settings.')).toBeInTheDocument();
+      expect(edge('Bottom')).toHaveValue(160);
+    });
   });
 
   it('says a failed save failed, logging the operation with no values', async () => {

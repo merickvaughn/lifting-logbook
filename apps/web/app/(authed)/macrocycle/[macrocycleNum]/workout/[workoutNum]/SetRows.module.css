@@ -313,6 +313,13 @@
   text-decoration: underline;
 }
 
+/* A set's weight, its unit and its reps, kept on one line together (#2930). */
+.load {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .setInput {
   width: 72px;
   min-height: 44px;
@@ -421,12 +428,75 @@
   cursor: not-allowed;
 }
 
-/* Under a waiting set's row (#2885): which earlier set to log first. */
-.waitNote {
+/* Under a waiting set's row (#2885): which earlier set to log first, and a way there (#2929). */
+.wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
   width: 100%;
+}
+
+.waitNote {
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+}
+
+/* After a press of the waiting Log (#2929): says the press logged nothing, in the error colour. */
+.waitRefused {
+  color: var(--color-error-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  animation: waitNudge 0.4s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waitRefused {
+    animation: none;
+  }
+}
+
+/* After a press of the waiting Log (#2929): the note reads as the answer to it. */
+.waitNoteNudged {
+  color: var(--color-text);
+  font-weight: 600;
+  animation: waitNudge 0.4s ease-out;
+}
+
+@keyframes waitNudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waitNoteNudged {
+    animation: none;
+  }
+}
+
+/* Plain text after the note, as .changeHowTo, at least 24 by 24 CSS px (WCAG 2.2 SC 2.5.8). The
+   focus outline comes from .focus-ring. */
+.waitGo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0 var(--space-1);
+  border: none;
+  background: none;
+  color: var(--color-accent-text);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .editBtn {

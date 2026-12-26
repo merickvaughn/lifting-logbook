@@ -5,6 +5,8 @@ import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
 // MeasurementsTab saves the length unit through a server action, which Jest can't load (#1866).
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
+// The Lift History tab reads its list again once waiting sets are sent (#2891).
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 
 const record = (id: string, lift: string, weight: number): EnrichedRecord => ({
   id,

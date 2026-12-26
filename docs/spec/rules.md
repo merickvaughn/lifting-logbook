@@ -2198,6 +2198,21 @@ Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/Wor
 (`askMaxesOnOpen`), `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
 (`askResets`), `apps/web/lib/movedWorkoutFlag.ts`
 
+### rule-323
+
+**Status:** accepted · **Authority:** owner decision 3 on [#2790][i-2790] (2026-12-22), [#2807][i-2807]
+
+A next macrocycle may start on a past date that is on or before days the ending macrocycle's
+workouts were logged on. Starting is allowed, with a warning: while the chosen start date is on or
+before the day any of those workouts was logged, the next-macrocycle form says how many are on or
+after that date, that they stay in the ending macrocycle unless moved, and that opening a workout
+with nothing logged and choosing “Use a workout you already logged” moves them. The count follows
+the date as it changes, is part of the start date field's description and is shown on Review, and
+it never stops the start. A form with no macrocycle ending says nothing.
+
+Code: `apps/web/app/(authed)/macrocycle/NextMacrocycleForm.tsx` (`overlapText`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/page.tsx` (`loggedDates`)
+
 ## Workout timer
 
 ### rule-218
@@ -2440,6 +2455,20 @@ import date is at least the program's length in weeks × 7 days after its first 
 otherwise `in-progress`.
 
 Code: `packages/core/src/utils/import/segmentLiftHistory.ts` (`suggestStretchStatus`)
+
+### rule-324
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 6)
+
+In a stretch of imported history, a session with `Workout #` values is workout number its lowest
+value. A session with none is the lowest number above the session before it (0 for the stretch's
+first session) that no `Workout #` in the stretch uses and no earlier blank session took: sessions
+A (blank), #5, C (blank), #6 are workouts 1, 5, 7 and 6. A stretch with no `Workout #` is numbered
+1, 2, 3 by session. Assign shows these numbers, counts the stretch's completed workouts as its
+distinct numbers, and the commit stores each session's rows under its number.
+
+Code: `packages/core/src/utils/import/stretchSessionWorkoutNums.ts` (`stretchSessionWorkoutNums`),
+called by `segmentLiftHistory.ts` and `apps/api/src/programs/import-breakdown.ts`
 
 ### rule-244
 
@@ -2787,6 +2816,21 @@ load, when its total load is at or below the body weight, and otherwise as the a
 minus the body weight.
 
 Code: `packages/view-models/src/workoutLogger/sets.ts` (`formatWarmUpWeight`)
+
+### rule-325
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]
+([#2935](https://github.com/merickvaughn/lifting-logbook/issues/2935))
+
+A bodyweight lift's planned working set with no added load reads "Body weight", not a weight of 0:
+on the macrocycle page's Day cards, the workout details page and the logger, and so does such a
+set once logged. A set has no added load
+when its planned total is 0 (no training max), or when the total less the day's body weight is 0. A
+set with added load still shows it: as "+X lbs" where the day's body weight is known, and on a Day
+card, which has no weigh-in, as its total followed by "total". The logger's weight box on a bodyweight lift is labelled "lbs
+added", since it takes the load added to the body weight.
+
+Code: `packages/view-models/src/workoutPlan.ts` (`formatPlannedWeight`, `BODY_WEIGHT_ONLY`); `packages/view-models/src/workoutLogger/sets.ts` (`formatWorkingWeight`); `apps/web/app/(authed)/macrocycle/[macrocycleNum]/MacrocycleDashboardGrid.tsx`; `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkingSetRow.tsx`
 
 ### rule-279
 
@@ -3161,7 +3205,7 @@ Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEn
 `apps/api/src/programs/import-handlers.ts` (`workoutsImportStarts`, `clearEmptiedWorkoutsEnd`),
 `apps/api/src/programs/import-overwrite.ts` (`planOverwrite`, `applyOverwrite`),
 `apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`,
-`apps/api/prisma/migrations/20261224150000_backfill_workout_end_mark_again/migration.sql`,
+`apps/api/prisma/migrations/20261226120000_backfill_workout_end_mark_again/migration.sql`,
 `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
 
 ### rule-325
@@ -3217,6 +3261,7 @@ Code: `apps/web/lib/workoutStatus.ts` (`workoutStatus`),
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2790]: https://github.com/merickvaughn/lifting-logbook/issues/2790
 [i-2797]: https://github.com/merickvaughn/lifting-logbook/issues/2797
+[i-2807]: https://github.com/merickvaughn/lifting-logbook/issues/2807
 [i-2851]: https://github.com/merickvaughn/lifting-logbook/issues/2851
 [i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
 [m-focus]: ../mockups/focus-work.html

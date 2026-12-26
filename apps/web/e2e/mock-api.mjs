@@ -308,8 +308,9 @@ function createInitialState() {
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
     // POST /programs/:p/switch changes it, as on the API, so History can be read after a switch (#1304).
     activeProgram: '5-3-1',
-    // What Clear data would remove, and the backups it leaves (#1310).
-    trainingDataCounts: { ...NO_TRAINING_DATA, liftRecords: 42, macrocycles: 2, trainingMaxes: 4 },
+    // What Clear data would remove, and the backups it leaves (#1310). The end marks show the
+    // finished-workout line Clear data lists (#2850, #2931).
+    trainingDataCounts: { ...NO_TRAINING_DATA, liftRecords: 42, macrocycles: 2, trainingMaxes: 4, workoutEndMarks: 3 },
     snapshots: [],
     // /__reset?withClearError=true makes the clear fail with a 500.
     clearError: false,
@@ -380,6 +381,9 @@ function createInitialState() {
     // /lifts/groups (#1742) — the user's saved supersets and circuits, as stored (lifts without names).
     savedGroups: [],
     groupSeq: 0,
+    // /proposed-additions (#2854) — the lifter's list of lifts they might add to a program.
+    proposedAdditions: [],
+    proposedSeq: 0,
     // /phases (#1563) — the user's diet and training phase stretches.
     phaseStretches: [],
     phaseSeq: 0,
@@ -467,6 +471,8 @@ function createInitialState() {
     physiqueAge: null,
     physiqueAgeSetOn: null,
     physiqueSettings: null,
+    // The maintenance range (#2874), as sent; null until set.
+    maintenanceRange: null,
     timerSettings: null,
     // The lifter's equipment (#2287), null while no list is saved.
     equipment: null,
@@ -1009,7 +1015,12 @@ function physiqueResponse(today) {
 }
 
 function physiqueSettingsResponse() {
-  return { age: state.physiqueAge, ageSetOn: state.physiqueAgeSetOn, settings: physiqueSettingsOf(state.physiqueSettings) };
+  return {
+    age: state.physiqueAge,
+    ageSetOn: state.physiqueAgeSetOn,
+    settings: physiqueSettingsOf(state.physiqueSettings),
+    maintenanceRange: state.maintenanceRange,
+  };
 }
 
 /**
@@ -2095,6 +2106,83 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // /proposed-additions (#2853, #2854) — list, create, edit and delete, with the API's limits: at
+  // most 100 entries, and a day the program has (its offset plus one). The mock takes any lift and
+  // names it as given, or a custom lift by its name.
+  // -------------------------------------------------------------------------
+  const proposedResponse = (e) => ({
+    ...e,
+    liftName: state.customLifts.find((l) => l.id === e.lift)?.name ?? e.lift,
+  });
+  const proposedPlaceError = (programId, day) => {
+    if (programId === null) return day === null ? null : 'A day needs a program';
+    const program = state.customPrograms.find((p) => p.id === programId);
+    if (!program) return `'${programId}' is not one of your programs`;
+    const specs = state.customProgramSpecs.get(programId) ?? [];
+    if (day !== null && !specs.some((r) => r.offset === day - 1)) return `'${program.name}' has no day ${day}`;
+    return null;
+  };
+  if (method === 'GET' && url.pathname === '/proposed-additions') {
+    json(res, state.proposedAdditions.map(proposedResponse));
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/proposed-additions') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const programId = body.programId ?? null;
+    const day = body.day ?? null;
+    const problem =
+      state.proposedAdditions.length >= 100 ? 'You can keep up to 100 proposed additions' : proposedPlaceError(programId, day);
+    if (problem) {
+      json(res, { statusCode: 400, message: problem }, 400);
+      return;
+    }
+    state.proposedSeq += 1;
+    const created = {
+      id: `proposed-${state.proposedSeq}`,
+      lift: body.lift,
+      programId,
+      day,
+      note: body.note || null,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, state.proposedSeq)).toISOString(),
+    };
+    state.proposedAdditions.push(created);
+    json(res, proposedResponse(created), 201);
+    return;
+  }
+  const proposedMatch = url.pathname.match(/^\/proposed-additions\/([^/]+)$/);
+  if (proposedMatch && (method === 'PATCH' || method === 'DELETE')) {
+    const id = decodeURIComponent(proposedMatch[1]);
+    const existing = state.proposedAdditions.find((e) => e.id === id);
+    if (method === 'DELETE') {
+      state.proposedAdditions = state.proposedAdditions.filter((e) => e.id !== id);
+      noContent(res);
+      return;
+    }
+    if (!existing) {
+      json(res, { statusCode: 404, message: `Proposed addition '${id}' not found` }, 404);
+      return;
+    }
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const programId = body.programId === undefined ? existing.programId : body.programId;
+    const day = body.day !== undefined ? body.day : body.programId === null ? null : existing.day;
+    const problem = proposedPlaceError(programId, day);
+    if (problem) {
+      json(res, { statusCode: 400, message: problem }, 400);
+      return;
+    }
+    Object.assign(existing, {
+      ...(body.lift !== undefined && { lift: body.lift }),
+      programId,
+      day,
+      ...(body.note !== undefined && { note: body.note || null }),
+    });
+    json(res, proposedResponse(existing));
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // /phases (#1563) — list, create, edit and delete phase stretches, with the API's rules
   // (planStretch in packages/core): no overlap within a setting, and a new stretch that starts
   // after an open one's start ends it the day before. The mock doesn't check phase names.
@@ -2756,8 +2844,14 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     // A body with neither would save nothing, so the API refuses it, as it does an age without a date.
-    if (body.age === undefined && body.settings === undefined) {
-      json(res, { statusCode: 400, message: 'Send age, settings or both' }, 400);
+    if (body.age === undefined && body.settings === undefined && body.maintenanceRange === undefined) {
+      json(res, { statusCode: 400, message: 'Send age, settings, maintenanceRange or a mix of them' }, 400);
+      return;
+    }
+    // The API refuses a range core's findMaintenanceRangeProblem refuses; the form checks the same
+    // rule before sending, so the mock only keeps the order check.
+    if (body.maintenanceRange && !(body.maintenanceRange.bottom < body.maintenanceRange.top)) {
+      json(res, { statusCode: 400, message: 'The bottom must be below the top.' }, 400);
       return;
     }
     const today = url.searchParams.get('today');
@@ -2770,6 +2864,7 @@ const server = createServer(async (req, res) => {
       state.physiqueAgeSetOn = body.age === null ? null : today;
     }
     if (body.settings !== undefined) state.physiqueSettings = body.settings;
+    if (body.maintenanceRange !== undefined) state.maintenanceRange = body.maintenanceRange;
     json(res, physiqueSettingsResponse());
     return;
   }

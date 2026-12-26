@@ -12,7 +12,7 @@ import {
   fetchMissingTrainingMaxes,
   updateLiftRecord,
 } from '@/lib/client-api';
-import { readOutbox, sendQueued, setOutboxOwner } from '@/lib/setOutbox';
+import { queueChange, readOutbox, sendQueued, setOutboxOwner } from '@/lib/setOutbox';
 
 // A Log that can't reach the server is kept on the device and sent later (#2878).
 // spec: requirement-251
@@ -36,8 +36,9 @@ class FakeBroadcastChannel {
 Object.assign(globalThis, { BroadcastChannel: FakeBroadcastChannel });
 
 const mockPush = jest.fn();
+const mockRefresh = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, refresh: jest.fn() }),
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
 }));
 
 jest.mock('@/lib/client-api', () => ({
@@ -291,6 +292,9 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     expect(await screen.findByText('Not sent yet')).toBeInTheDocument();
     expect(screen.getByText(/105 lbs × 5/)).toBeInTheDocument();
     expect(screen.getByText('Saved Back Squat, set 1, not sent yet.')).toBeInTheDocument();
+    // Beside "Not sent yet", the row's tag says where the change is saved (#2891).
+    expect(screen.getByText('Saved on this device')).toBeInTheDocument();
+    expect(screen.queryByText('Saved', { exact: true })).not.toBeInTheDocument();
   });
 
   it('deletes the waiting copy, with nothing sent to the server until the set is', async () => {
@@ -360,5 +364,170 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
 
     await waitFor(() => expect(mockPush).toHaveBeenCalled());
     expect(confirmSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkoutLogger — an edit or delete of a saved set that can’t reach the server (#2897)', () => {
+  /** Set 1 already saved, at 100 lbs. */
+  const savedProps = () =>
+    makeProps({
+      lifts: [
+        makeLift({
+          workingSets: [
+            { setNum: 1, totalLoad: 100, reps: 5, amrap: false, existing: stored('rec-1', 1) },
+            { setNum: 2, totalLoad: 100, reps: 5, amrap: false },
+          ],
+        }),
+      ],
+    });
+
+  async function editWeight(user: ReturnType<typeof userEvent.setup>, weight: string) {
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    const field = screen.getByLabelText(/^Set 1 weight in lbs$/);
+    await user.clear(field);
+    await user.type(field, weight);
+    await user.click(screen.getByRole('button', { name: 'Save set 1' }));
+  }
+
+  it('keeps the edit, shows the new weight not sent yet, and stores it once the connection returns', async () => {
+    const user = userEvent.setup();
+    jest.mocked(updateLiftRecord).mockRejectedValue(offline());
+    render(<WorkoutLogger {...savedProps()} />);
+
+    await editWeight(user, '105');
+
+    const row = (await screen.findByText(/105 lbs × 5/)).closest('li');
+    expect(within(row as HTMLElement).getByText('Not sent yet')).toBeInTheDocument();
+    expect(screen.queryByText('Failed to save changes. Try again.')).not.toBeInTheDocument();
+    expect(screen.getByText('Saved Back Squat, set 1, not sent yet.')).toBeInTheDocument();
+
+    const writes = { create: jest.fn(), update: jest.fn(), remove: jest.fn() };
+    writes.update.mockImplementation(async (_q, id: string, changes: { weight?: number }) => ({
+      ...stored(id, 1, changes.weight),
+    }));
+    await act(async () => {
+      await sendQueued(writes, { refusal: () => 'refused' });
+    });
+
+    // Sent as the edit alone, to the saved set: never logged a second time.
+    expect(writes.create).not.toHaveBeenCalled();
+    expect(writes.update).toHaveBeenCalledWith(expect.anything(), 'rec-1', expect.objectContaining({ weight: 105 }));
+    expect(readOutbox()).toEqual([]);
+    expect(screen.queryByText('Not sent yet')).not.toBeInTheDocument();
+    expect(screen.getByText(/105 lbs × 5/)).toBeInTheDocument();
+    // The status line no longer says it waits.
+    expect(screen.queryByText(/not sent yet\.$/)).not.toBeInTheDocument();
+  });
+
+  it('shows the kept edit after a reload, over the set the server still has', async () => {
+    const user = userEvent.setup();
+    jest.mocked(updateLiftRecord).mockRejectedValue(offline());
+    const { unmount } = render(<WorkoutLogger {...savedProps()} />);
+    await editWeight(user, '105');
+    await screen.findByText('Not sent yet');
+    unmount();
+
+    render(<WorkoutLogger {...savedProps()} />);
+
+    const row = (await screen.findByText(/105 lbs × 5/)).closest('li');
+    expect(within(row as HTMLElement).getByText('Not sent yet')).toBeInTheDocument();
+    expect(screen.queryByText(/100 lbs × 5/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the delete, reads the set as not logged, and deletes it once the connection returns', async () => {
+    const user = userEvent.setup();
+    jest.mocked(deleteLiftRecord).mockRejectedValue(offline());
+    const { unmount } = render(<WorkoutLogger {...savedProps()} />);
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Log set 1' })).toBeInTheDocument());
+    expect(screen.queryByText('Failed to delete set. Try again.')).not.toBeInTheDocument();
+    expect(readOutbox()).toEqual([expect.objectContaining({ deleted: true })]);
+    expect(screen.getByText('Deleted Back Squat, set 1, not sent yet.')).toBeInTheDocument();
+    // Nothing was written, and offline a refresh can't load the page.
+    expect(mockRefresh).not.toHaveBeenCalled();
+
+    // Still not logged after a reload, though the server still has it.
+    unmount();
+    const { rerender } = render(<WorkoutLogger {...savedProps()} />);
+    expect(await screen.findByRole('button', { name: 'Log set 1' })).toBeInTheDocument();
+    // A refresh that reads the set from the server again doesn't bring it back while its delete waits.
+    rerender(<WorkoutLogger {...savedProps()} />);
+    expect(screen.getByRole('button', { name: 'Log set 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit set 1' })).not.toBeInTheDocument();
+
+    const writes = { create: jest.fn(), update: jest.fn(), remove: jest.fn().mockResolvedValue(undefined) };
+    await act(async () => {
+      await sendQueued(writes, { refusal: () => 'refused' });
+    });
+    expect(writes.create).not.toHaveBeenCalled();
+    expect(writes.remove).toHaveBeenCalledWith(expect.anything(), 'rec-1');
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('keeps a Log of the set behind its kept delete, though the connection is back', async () => {
+    const user = userEvent.setup();
+    jest.mocked(deleteLiftRecord).mockRejectedValue(offline());
+    render(<WorkoutLogger {...savedProps()} />);
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+    await screen.findByRole('button', { name: 'Log set 1' });
+
+    jest.mocked(createLiftRecord).mockClear();
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+
+    // Sent first, the Log would meet the stored set the delete is for.
+    expect(await screen.findByText('Logged Back Squat, set 1, not sent yet.')).toBeInTheDocument();
+    expect(createLiftRecord).not.toHaveBeenCalled();
+    expect(readOutbox()).toEqual([
+      expect.objectContaining({ deleted: true }),
+      expect.objectContaining({ request: expect.objectContaining({ setNum: 1 }) }),
+    ]);
+  });
+
+  it('stops saying a kept delete is not sent once it is sent', async () => {
+    const user = userEvent.setup();
+    jest.mocked(deleteLiftRecord).mockRejectedValue(offline());
+    render(<WorkoutLogger {...savedProps()} />);
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+    expect(await screen.findByText('Deleted Back Squat, set 1, not sent yet.')).toBeInTheDocument();
+
+    // Another workout's change still waits; the line is about this set alone.
+    const other = queueChange(
+      {
+        id: 'other-change',
+        place: { program: '5-3-1', macrocycleNum: 1, workoutNum: 2, lift: 'Back Squat', setNum: 1, date: '2026-12-24' },
+        logged: stored('rec-other', 1),
+      },
+      { edit: { weight: 105 } },
+    );
+    expect(other).not.toBeNull();
+
+    // A sent delete leaves the queue with nothing more to say about it.
+    const writes = {
+      create: jest.fn(),
+      update: jest.fn().mockRejectedValue(offline()),
+      remove: jest.fn().mockResolvedValue(undefined),
+    };
+    await act(async () => {
+      await sendQueued(writes, { refusal: () => 'refused' });
+    });
+    expect(readOutbox()).toEqual([expect.objectContaining({ id: 'other-change' })]);
+    expect(screen.queryByText(/not sent yet\.$/)).not.toBeInTheDocument();
+  });
+
+  it('shows a refused edit as before, and keeps nothing', async () => {
+    const user = userEvent.setup();
+    jest.mocked(updateLiftRecord).mockRejectedValue(new ApiClientError('Weight is too heavy', 400));
+    render(<WorkoutLogger {...savedProps()} />);
+
+    await editWeight(user, '105');
+
+    expect(await screen.findByText('Failed to save changes. Try again.')).toBeInTheDocument();
+    expect(screen.queryByText('Not sent yet')).not.toBeInTheDocument();
+    expect(readOutbox()).toEqual([]);
   });
 });

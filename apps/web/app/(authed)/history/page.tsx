@@ -23,10 +23,11 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import { liftListing } from '@/lib/liftNames';
-import { buildTmAtTimeIndex } from '@lifting-logbook/view-models';
+import { buildTmAtTimeIndex, loggedTotalLoad } from '@lifting-logbook/view-models';
 import FinishedNotice from '@/components/FinishedNotice';
 import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import HistoryTabs from './HistoryTabs';
+import { historyTab } from './historyTab';
 import styles from './history.module.css';
 import type { Metadata } from 'next';
 import { pageTitle } from '@/lib/page-title';
@@ -131,10 +132,11 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   // and one stored by custom lift id with a record under the custom lift's name (#1503).
   const liftNames = customLifts.map(({ id, name }) => ({ id, name }));
   const listing = liftListing(sortedRecords.map((r) => r.lift), liftNames);
+  // A bodyweight lift's set counts as its total load, body weight included (#2976).
   const maxByLift = new Map<string, number>();
   for (const r of sortedRecords) {
     const lift = listing(r.lift);
-    maxByLift.set(lift, Math.max(maxByLift.get(lift) ?? 0, r.weight));
+    maxByLift.set(lift, Math.max(maxByLift.get(lift) ?? 0, loggedTotalLoad(r)));
   }
 
   // Walk oldest→newest; first record per lift that equals the max is the PR. The sort is stable,
@@ -144,7 +146,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const prSeenLifts = new Set<string>();
   for (const r of chronological) {
     const lift = listing(r.lift);
-    if (!prSeenLifts.has(lift) && r.weight >= (maxByLift.get(lift) ?? 0)) {
+    if (!prSeenLifts.has(lift) && loggedTotalLoad(r) >= (maxByLift.get(lift) ?? 0)) {
       prRecordIds.add(r.id);
       prSeenLifts.add(lift);
     }
@@ -156,8 +158,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const enriched: EnrichedRecord[] = sortedRecords.map((r) => {
     // A non-cycle set wasn't done against any program's max, so it shows none (decision 23).
     const tm = r.program === NON_CYCLE_PROGRAM ? null : tmAtTime.find(r.lift, r.date);
+    // A bodyweight lift's max is total load, so its set is weighed against it as a total (#2976).
     const tmPercent =
-      tm !== null ? Math.round((r.weight / tm.weight) * 1000) / 10 : null;
+      tm !== null ? Math.round((loggedTotalLoad(r) / tm.weight) * 1000) / 10 : null;
     return {
       ...r,
       tmAtTime: tm?.weight ?? null,
@@ -214,7 +217,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         midThighDistanceCm={midThighDistanceCm}
         phaseStretches={phaseStretches}
         unit={unit}
-        initialTab={tab === 'measurements' ? 'measurements' : undefined}
+        initialTab={historyTab(tab)}
       />
     </main>
   );

@@ -198,7 +198,9 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     const workout1 = page.getByRole('row', { name: /^2025-01-06 / });
     const chinUps = workout1.filter({ hasText: 'Chin-up' });
     await expect(chinUps).toHaveCount(3);
-    await expect(chinUps.filter({ hasText: '50 lbs × 5' })).toHaveCount(1);
+    // History shows a chin-up as its total load, with the added load as a note (#2976).
+    await expect(chinUps.filter({ hasText: '230 lbs × 5' }).filter({ hasText: '+50 lbs added' })).toHaveCount(1);
+    await expect(chinUps.filter({ hasText: '220 lbs × 5' }).filter({ hasText: '+40 lbs added' })).toHaveCount(2);
     // Workout 1's complex round was removed, so none of its sets is listed.
     await expect(workout1.filter({ hasText: 'Bear' })).toHaveCount(0);
     // Not the calendar: the server reads weigh-ins from its own day's window, which a pinned

@@ -14,6 +14,16 @@
   border: 0;
 }
 
+.waitingCount {
+  margin: 0;
+}
+
+/* Each set waiting to send, named (#2891). */
+.waitingList {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
 .refused {
   margin: 0;
   padding: 0;

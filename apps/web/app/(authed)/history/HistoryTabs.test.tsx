@@ -5,6 +5,7 @@ import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyWeightNoteCandidate,
   BodyWeightResponse,
+  CreateLiftRecordRequest,
   ImportBatchSummary,
   MacrocycleSummaryResponse,
   PhaseStretchResponse,
@@ -19,6 +20,7 @@ import {
   undoImport,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { deleteQueued, discardQueued, queueSet, setOutboxOwner } from '@/lib/setOutbox';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
 
@@ -90,6 +92,17 @@ const RECORD: EnrichedRecord = {
   isPR: false,
 };
 
+const WAITING_REQUEST: CreateLiftRecordRequest = {
+  program: '5-3-1',
+  macrocycleNum: 1,
+  workoutNum: 1,
+  date: '2026-06-01',
+  lift: 'Back Squat',
+  setNum: 1,
+  weight: 225,
+  reps: 5,
+};
+
 const TM_ENTRY: TrainingMaxHistoryEntryResponse = {
   id: 'tm-1',
   lift: 'Back Squat',
@@ -126,6 +139,62 @@ describe('HistoryTabs — unit conversion', () => {
   });
 });
 
+// spec: requirement-251
+describe('HistoryTabs — sets waiting on this device (#2891)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setOutboxOwner('user-a');
+  });
+
+  it('says how many waiting sets it doesn’t list yet, and where they’re named', () => {
+    queueSet({ id: 'key-1', program: '5-3-1', request: { ...WAITING_REQUEST, setNum: 2 } });
+    queueSet({ id: 'key-2', program: '5-3-1', request: { ...WAITING_REQUEST, setNum: 3 } });
+
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    expect(
+      screen.getByText('2 sets waiting to send aren’t listed here yet. The notice at the top of the page names them.'),
+    ).toBeInTheDocument();
+  });
+
+  it('reads the list again once a waiting set is sent, so it shows there', async () => {
+    refresh.mockClear();
+    const queued = queueSet({ id: 'key-3', program: '5-3-1', request: WAITING_REQUEST });
+    if (!queued) throw new Error('not queued');
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+    expect(refresh).not.toHaveBeenCalled();
+
+    // It leaves the queue, as it does once the notice on this page sends it.
+    act(() => {
+      discardQueued(queued.id);
+    });
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+  });
+
+  it('doesn’t read the list again when a waiting set is deleted, with nothing sent', () => {
+    refresh.mockClear();
+    const queued = queueSet({ id: 'key-4', program: '5-3-1', request: WAITING_REQUEST });
+    if (!queued) throw new Error('not queued');
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    // Offline: the delete waits with its Log, so a refresh would only fail.
+    act(() => {
+      deleteQueued(queued.id);
+    });
+
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('says nothing with no set waiting', () => {
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
+  });
+});
+
 describe('HistoryTabs — keyboard (#2261)', () => {
   it('is one Tab stop, and the arrows, Home and End move between the views', async () => {
     const user = userEvent.setup();
@@ -143,6 +212,30 @@ describe('HistoryTabs — keyboard (#2261)', () => {
     expect(tab('Lift History')).toHaveFocus();
     await user.keyboard('{ArrowLeft}');
     expect(tab('Measurements')).toHaveFocus();
+  });
+});
+
+describe('HistoryTabs — the tab in the address (#2987)', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('writes the chosen tab into the address, replacing the entry and keeping the rest', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/history?program=p1#top');
+    const entries = window.history.length;
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+    await user.click(tab('Measurements'));
+    expect(address()).toBe('/history?program=p1&tab=measurements#top');
+    await user.click(tab('Macrocycles'));
+    expect(address()).toBe('/history?program=p1&tab=macrocycles#top');
+    tab('Macrocycles').focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(address()).toBe('/history?program=p1&tab=timeline#top');
+    await user.click(tab('Lift History'));
+    expect(address()).toBe('/history?program=p1#top');
+    expect(window.history.length).toBe(entries);
   });
 });
 
@@ -275,6 +368,40 @@ describe('HistoryTabs — grouped and staged sets (#1746)', () => {
   it('shows stage weights in the preferred unit', () => {
     const [drop] = rowsText([set('a', 'Back Squat', { setStyle: 'drop', stages: [{ weight: 185, reps: 6 }] })], 'kg');
     expect(drop).toContain('Drop set: then 83.91 × 6');
+  });
+
+  it('shows a bodyweight set’s stages as totals, body weight included (#2976)', () => {
+    const [drop] = rowsText([
+      set('a', 'Dips', { weight: 45, loggedBodyWeight: 180, setStyle: 'drop', stages: [{ weight: 25, reps: 6 }] }),
+    ]);
+    expect(drop).toContain('Drop set: then 205 × 6');
+  });
+});
+
+// #2976: a bodyweight lift's set the logger stored as added load shows as its total.
+// spec: requirement-267
+describe('HistoryTabs — bodyweight lifts (#2976)', () => {
+  const CHIN_UP: EnrichedRecord = { ...RECORD, id: 'chin', lift: 'Chin-up', weight: 25, loggedBodyWeight: 180 };
+
+  it('shows the total load with the added load as a note', () => {
+    render(<HistoryTabs records={[CHIN_UP]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    const row = screen.getAllByRole('row')[1];
+    expect(row).toHaveTextContent('205 lbs × 5');
+    expect(row).toHaveTextContent('+25 lbs added');
+  });
+
+  it('says body weight only for a set with nothing added', () => {
+    render(<HistoryTabs records={[{ ...CHIN_UP, weight: 0 }]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    const row = screen.getAllByRole('row')[1];
+    expect(row).toHaveTextContent('180 lbs × 5');
+    expect(row).toHaveTextContent('body weight only');
+  });
+
+  it('shows a set stored as its whole load as before, with no note', () => {
+    render(<HistoryTabs records={[{ ...CHIN_UP, weight: 210, loggedBodyWeight: undefined }]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    const row = screen.getAllByRole('row')[1];
+    expect(row).toHaveTextContent('210 lbs × 5');
+    expect(row).not.toHaveTextContent('added');
   });
 });
 
@@ -598,21 +725,79 @@ describe('HistoryTabs — Body weight', () => {
       await user.type(within(add).getByLabelText('Date'), '2026-11-26');
       await user.type(within(add).getByLabelText('Weight (lbs)'), '181.5');
       await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
-      await waitFor(() => expect(done()).toEqual(['Saved the weigh-in of 2026-11-26.']));
-      expect(region).toHaveTextContent('Saved the weigh-in of 2026-11-26.');
+      await waitFor(() => expect(done()).toEqual(['Saved 181.5 lbs for 2026-11-26.']));
+      expect(region).toHaveTextContent('Saved 181.5 lbs for 2026-11-26.');
       expect(within(add).getByLabelText('Weight (lbs)')).toHaveFocus();
 
       await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
       const field = screen.getByRole('spinbutton', { name: 'Weight on 2026-11-25 (lbs)' });
       await user.clear(field);
       await user.type(field, '179{Enter}');
-      await waitFor(() => expect(done()).toEqual(['Saved the weigh-in of 2026-11-25.']));
+      await waitFor(() => expect(done()).toEqual(['Saved 179 lbs for 2026-11-25, replacing 181 lbs.']));
       expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' })).toHaveFocus();
 
       await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
       await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-11-25' }));
       await waitFor(() => expect(done()).toEqual(['Deleted the weigh-in of 2026-11-25.']));
       expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus();
+    });
+
+    // #2872: saving the date's weigh-in again showed the same line, so an edit looked unregistered.
+    // spec: requirement-263
+    it('says something new when the same date is saved again with another weight', async () => {
+      const user = await openTab();
+      await screen.findByRole('table', { name: 'Weigh-ins, newest first' });
+      const region = screen.getAllByRole('status').find((el) => el.textContent === '');
+
+      const add = screen.getByRole('form', { name: 'Add a weigh-in' });
+      await user.clear(within(add).getByLabelText('Date'));
+      await user.type(within(add).getByLabelText('Date'), '2026-11-26');
+      await user.type(within(add).getByLabelText('Weight (lbs)'), '181.5');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      await waitFor(() => expect(region).toHaveTextContent('Saved 181.5 lbs for 2026-11-26.'));
+      const first = region?.textContent;
+
+      await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-26' }));
+      const field = screen.getByRole('spinbutton', { name: 'Weight on 2026-11-26 (lbs)' });
+      await user.clear(field);
+      await user.type(field, '182{Enter}');
+      await waitFor(() => expect(region).toHaveTextContent('Saved 182 lbs for 2026-11-26, replacing 181.5 lbs.'));
+      expect(region?.textContent).not.toBe(first);
+      // The same status element both times, so it stays in the page and each change is announced (#1972).
+      expect(region).toBeInTheDocument();
+      expect(screen.getAllByRole('status').filter((el) => el.textContent)).toEqual([region]);
+
+      // The same weight again names no replacement it didn't make.
+      await user.clear(within(add).getByLabelText('Date'));
+      await user.type(within(add).getByLabelText('Date'), '2026-11-26');
+      await user.type(within(add).getByLabelText('Weight (lbs)'), '182');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      await waitFor(() => expect(region).toHaveTextContent('Saved 182 lbs for 2026-11-26, the weight it already had.'));
+    });
+
+    // #2953: Edit left the cursor after the old weight, so typing at once appended to it
+    // ("181" then "179" made "181179"), and the save line sat by the add form, far from the row.
+    // spec: requirement-270
+    it('selects the weight on Edit, so typing replaces it, and marks the saved row', async () => {
+      const user = await openTab();
+      await screen.findByRole('table', { name: 'Weigh-ins, newest first' });
+      const region = screen.getAllByRole('status').find((el) => el.textContent === '');
+
+      await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
+      await user.keyboard('179{Enter}');
+
+      await waitFor(() => expect(mockRecord).toHaveBeenCalledWith({ date: '2026-11-25', weight: 179, unit: 'lbs' }));
+      await waitFor(() => expect(region).toHaveTextContent('Saved 179 lbs for 2026-11-25, replacing 181 lbs.'));
+      // Next to the row that was edited, as well as in the one status line.
+      const row = screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }).closest('tr');
+      expect(row).toHaveTextContent('Saved');
+      expect(screen.getAllByRole('status').filter((el) => el.textContent)).toEqual([region]);
+
+      // The mark goes once something else is saved.
+      await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' }));
+      await user.keyboard('180{Enter}');
+      await waitFor(() => expect(region).toHaveTextContent('Saved 180 lbs for 2026-11-20'));
+      expect(row).not.toHaveTextContent('Saved');
     });
 
     it('says nothing but the error after a failed save or delete, and drops the last message', async () => {

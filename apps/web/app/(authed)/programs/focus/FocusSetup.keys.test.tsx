@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreateFocusBlockRequest, FocusBlockResponse } from '@lifting-logbook/types';
 import { makeBlock } from '@/lib/__tests__/focusBlockFixture';
+import { setAuthTokenGetter } from '@/lib/client-api';
 import FocusSetup from './FocusSetup';
 
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
@@ -32,6 +33,8 @@ beforeEach(() => {
   holdReads = false;
   window.sessionStorage.clear();
   window.__PUBLIC_CONFIG__ = { apiUrl: 'http://api.test', defaultProgram: '5-3-1' };
+  // A signed-out session, registered as ClerkApiInitializer does, so requests don't wait for it (#708).
+  setAuthTokenGetter(async () => null);
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
     if (url.includes('/focus/settings')) return ok({ sets: 9, minutes: 20 });
     if (init?.method === 'DELETE') {

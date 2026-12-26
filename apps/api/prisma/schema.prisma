@@ -543,6 +543,12 @@ model UserSettings {
   // The checklist ids of the equipment the lifter has (#2287). Null means no saved list, which
   // counts as having everything; an empty array means having none of it.
   equipment                   Json?
+  // The maintenance body-weight range (#2874), as entered in its unit ('lbs' or 'kg'); all three
+  // null or all three set, and the bottom below the top, which CHECKs hold. The API checks each
+  // edge against a weigh-in's bounds.
+  maintenanceRangeBottom      Float?
+  maintenanceRangeTop         Float?
+  maintenanceRangeUnit        String?
 
   @@map("user_settings")
 }

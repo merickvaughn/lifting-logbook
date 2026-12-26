@@ -45,7 +45,7 @@ beforeEach(() => {
   mockSaveUnit.mockReset().mockResolvedValue({ midThighDistanceCm: 15.24 } as Awaited<ReturnType<typeof saveLengthUnit>>);
   mockFatHistory.mockReset().mockResolvedValue(NO_FAT_HISTORY);
   mockSaveFormula.mockReset().mockResolvedValue({} as Awaited<ReturnType<typeof saveBodyFatFormula>>);
-  mockPhysiqueSettings.mockReset().mockResolvedValue({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS });
+  mockPhysiqueSettings.mockReset().mockResolvedValue({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null });
 });
 
 async function openTab(measurements: BodyMeasurementResponse[] = [], lengthUnit: 'in' | 'cm' = 'in') {
@@ -74,13 +74,25 @@ function latestRows(): string[][] {
     .slice(1)
     .map((row) => [
       within(row).getByRole('rowheader').firstChild?.textContent ?? '',
-      // The last cell holds the row's Delete (#1999), not a value.
+      // The date's cell holds the row's Delete too (#2966), so its text ends with the button's.
       ...within(row)
         .getAllByRole('cell')
-        .slice(0, -1)
-        .map((c) => c.textContent ?? ''),
+        .map((c) => (c.textContent ?? '').replace(/(Delete|Confirm deleteKeep)$/, '')),
     ]);
 }
+
+describe('Measurements tab lists on a phone (#2966)', () => {
+  it('has three Latest columns, with each row Delete in its date cell', async () => {
+    await openTab([m('2026-11-01', 'chest', 40), m('2026-11-10', 'neck', 15.5)]);
+    const table = screen.getByRole('table', { name: 'Latest measurements' });
+    expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Measurement', 'Value', 'Date']);
+    for (const row of within(table).getAllByRole('row').slice(1)) {
+      const cells = within(row).getAllByRole('cell');
+      expect(cells).toHaveLength(2);
+      expect(within(cells[1]).getByRole('button', { name: /^Delete / })).toBeInTheDocument();
+    }
+  });
+});
 
 /** A button in the latest-values table; the newest value's Delete is in the by-date table too (#2167). */
 const latestButton = (name: string) =>
@@ -109,11 +121,60 @@ describe('MeasurementsTab (#1866)', () => {
       { kind: 'upper_arm', side: 'left', value: 15, unit: 'in' },
       { kind: 'upper_arm', side: 'right', value: 14.5, unit: 'in' },
     ]);
-    expect(await screen.findByText('Saved 2 measurements for 2026-12-01.')).toBeInTheDocument();
+    // The message names each value, as the Latest table does, under the form (#2938).
+    expect(
+      await within(form()).findByText('Saved 2 measurements for 2026-12-01: Upper arm (left) 15 in; Upper arm (right) 14.5 in.', {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(within(form()).getByRole('link', { name: 'See your latest values' })).toHaveAttribute('href', '#latest-measurements');
     expect(latestRows()).toEqual([
       ['Upper arm (left)', '15 in', '2026-12-01'],
       ['Upper arm (right)', '14.5 in', '2026-12-01'],
     ]);
+  });
+
+  it('puts the latest values and chart before the record form, with a link to the form (#2938)', async () => {
+    await openTab([m('2026-11-01', 'chest', 40), m('2026-11-20', 'chest', 41)]);
+    const table = screen.getByRole('table', { name: 'Latest measurements' });
+    const chart = screen.getByRole('img', { name: /^Chest over time/ });
+    const following = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(following(table, form())).toBe(true);
+    expect(following(chart, form())).toBe(true);
+    // Links at the tab's top skip the weight section, or go to the form; each lands on a heading that takes focus.
+    expect(screen.getByRole('link', { name: 'measurement chart' })).toHaveAttribute('href', '#measurement-chart');
+    expect(screen.getByRole('combobox', { name: 'Chart' })).toHaveAttribute('id', 'measurement-chart');
+    expect(screen.getByRole('link', { name: 'record new measurements' })).toHaveAttribute('href', '#record-measurements');
+    const formHeading = within(form()).getByRole('heading', { name: 'Record measurements' });
+    expect(formHeading).toHaveAttribute('id', 'record-measurements');
+    expect(formHeading).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('heading', { name: 'Latest' })).toHaveAttribute('id', 'latest-measurements');
+    expect(screen.getByRole('heading', { name: 'Latest' })).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('offers no links past the weight section before anything is recorded, since the form comes first then', async () => {
+    await openTab();
+    expect(screen.queryByRole('link', { name: 'record new measurements' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'measurement chart' })).toBeNull();
+  });
+
+  it('says "Saved again" when a save repeats the last one, so it does not read as the old message', async () => {
+    const user = await openTab();
+    const chest = () => within(form()).getByRole('spinbutton', { name: 'Chest (in)' });
+    const status = () => within(form()).getByRole('status');
+    // The live region is in the page, empty, before any save, so each save's text is announced.
+    expect(status()).toBeEmptyDOMElement();
+    await user.clear(within(form()).getByLabelText('Measurement date'));
+    await user.type(within(form()).getByLabelText('Measurement date'), '2026-12-01');
+    await user.type(chest(), '40');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved 1 measurement for 2026-12-01: Chest 40 in\./));
+    await user.type(chest(), '40');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved again: 1 measurement for 2026-12-01: Chest 40 in\./));
+    await user.type(chest(), '41');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved 1 measurement for 2026-12-01: Chest 41 in\./));
   });
 
   it("shows each kind's latest value with its date", async () => {
@@ -136,7 +197,24 @@ describe('MeasurementsTab (#1866)', () => {
     const chart = screen.getByRole('img', { name: /^Upper arm over time, left and right/ });
     expect(chart.querySelectorAll('polyline')).toHaveLength(2);
     expect([...chart.querySelectorAll('g')].map((g) => g.getAttribute('data-side'))).toEqual(['left', 'right']);
-    expect(screen.getByText('Left: dotted line. Right: dashed line.')).toBeInTheDocument();
+    // Left points are round and right points square, so the lines differ by more than their dashes (#2939).
+    const [left, right] = [...chart.querySelectorAll('g')];
+    expect(left.querySelectorAll('circle')).toHaveLength(2);
+    expect(left.querySelectorAll('rect')).toHaveLength(0);
+    expect(right.querySelectorAll('rect')).toHaveLength(2);
+    expect(right.querySelectorAll('circle')).toHaveLength(0);
+    // The legend draws a sample of each line, with its pattern and marker, beside its name (#2939).
+    const legend = screen.getByRole('list', { name: 'Lines' });
+    const items = within(legend).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Left, dotted line, round points',
+      'Right, dashed line, hollow square points',
+    ]);
+    const sample = (i: HTMLElement) => i.querySelector('svg[aria-hidden="true"]');
+    expect(sample(items[0])?.querySelector('polyline')?.getAttribute('class')).toBe(left.querySelector('polyline')?.getAttribute('class'));
+    expect(sample(items[0])?.querySelector('circle')).not.toBeNull();
+    expect(sample(items[1])?.querySelector('polyline')?.getAttribute('class')).toBe(right.querySelector('polyline')?.getAttribute('class'));
+    expect(sample(items[1])?.querySelector('rect')).not.toBeNull();
     // The values behind the chart, by date, so a past value can be read and compared.
     const byDate = screen.getByRole('table', { name: 'Upper arm by date, newest first' });
     expect(within(byDate).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Date', 'Left', 'Right']);
@@ -144,6 +222,18 @@ describe('MeasurementsTab (#1866)', () => {
       ['2026-11-20', '15 in', '14.6 in'],
       ['2026-11-01', '14.5 in', '14.2 in'],
     ]);
+  });
+
+  it('names the one-value line in the key when it is charted beside sides (#2939)', async () => {
+    const user = await openTab([
+      m('2026-10-01', 'upper_arm', 14),
+      m('2026-10-15', 'upper_arm', 14.1),
+      m('2026-11-01', 'upper_arm', 14.5, 'left'),
+      m('2026-11-20', 'upper_arm', 15, 'left'),
+    ]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Upper arm');
+    const items = within(screen.getByRole('list', { name: 'Lines' })).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual(['One value, solid line, round points', 'Left, dotted line, round points']);
   });
 
   it('shows a stored 15 in as 38.1 cm once the length unit is cm, and changes no stored value', async () => {
@@ -306,6 +396,44 @@ describe('MeasurementsTab (#1866)', () => {
     rerender(<HistoryTabs {...props} measurements={[...before, m('2026-12-01', 'chest', 42)]} />);
     rerender(<HistoryTabs {...props} measurements={[m('2026-12-01', 'chest', 43)]} />);
     expect(latestRows()).toEqual([['Chest', '43 in', '2026-12-01']]);
+  });
+});
+
+describe('The measurements a lifter records come first in the form (#2988)', () => {
+  const legends = () => within(form()).getAllByRole('group').filter((g) => g.tagName === 'FIELDSET').map((g) => g.querySelector('legend')?.textContent);
+  const yours = () => within(form()).getByRole('group', { name: 'Measurements you record' });
+
+  it('puts the kinds already recorded first, once each, and Chest is two Tabs from the date', async () => {
+    const user = await openTab([m('2026-11-01', 'chest', 40), m('2026-11-01', 'upper_arm', 15, 'left'), m('2026-10-01', 'chest', 39)]);
+    expect(legends()[0]).toBe('Measurements you record');
+    expect(within(yours()).getByText('The kinds you’ve recorded before. Every other kind is below, in its group.')).toBeInTheDocument();
+    expect(within(yours()).getAllByRole('spinbutton').map((f) => f.getAttribute('aria-label'))).toEqual(['Chest (in)', 'Upper arm (in)']);
+    expect(within(form()).getAllByRole('spinbutton', { name: 'Chest (in)' })).toHaveLength(1);
+    expect(within(form()).getAllByRole('spinbutton', { name: 'Upper arm (in)' })).toHaveLength(1);
+
+    await user.click(within(form()).getByLabelText('Measurement date'));
+    // Chest's info button, then Chest; on main Chest is about 16 Tabs away.
+    await user.tab();
+    expect(within(form()).getByRole('button', { name: 'How to measure Chest' })).toHaveFocus();
+    await user.tab();
+    expect(within(form()).getByRole('spinbutton', { name: 'Chest (in)' })).toHaveFocus();
+  });
+
+  it('keeps the catalog groups as they are before anything is recorded', async () => {
+    await openTab();
+    expect(within(form()).queryByRole('group', { name: 'Measurements you record' })).not.toBeInTheDocument();
+    expect(legends()).not.toContain('Measurements you record');
+  });
+
+  it('still records any kind, and a save moves no field', async () => {
+    const user = await openTab([m('2026-11-01', 'chest', 40)]);
+    const before = legends();
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Calf (in)' }), '15');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await within(form()).findByText(/^Saved 1 measurement for/);
+    expect(mockRecord).toHaveBeenCalledWith(expect.any(String), [{ kind: 'calf', side: 'none', value: 15, unit: 'in' }]);
+    expect(legends()).toEqual(before);
+    expect(within(yours()).queryByRole('spinbutton', { name: 'Calf (in)' })).not.toBeInTheDocument();
   });
 });
 
@@ -571,7 +699,7 @@ describe('Body fat by method (#2072)', () => {
     await waitFor(() => expect(mockPhysiqueSettings).toHaveBeenCalled());
     const regionsBefore = [...form().querySelectorAll('[aria-live]')];
 
-    await act(async () => answer({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS }));
+    await act(async () => answer({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null }));
     const hint = await within(form()).findByText(/This method needs your age, which isn’t set\./);
     const region = hint.closest('[aria-live]');
     expect(region).toHaveAttribute('aria-live', 'polite');
@@ -579,7 +707,7 @@ describe('Body fat by method (#2072)', () => {
   });
 
   it('says nothing about the age once one is set, and says when it could not be read (#2276)', async () => {
-    mockPhysiqueSettings.mockResolvedValue({ age: 34, ageSetOn: '2026-12-01', settings: DEFAULT_PHYSIQUE_SETTINGS });
+    mockPhysiqueSettings.mockResolvedValue({ age: 34, ageSetOn: '2026-12-01', settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null });
     const user = await openTab();
     await user.selectOptions(methodSelect(), 'Jackson-Pollock seven-site (skinfolds) (calculated)');
     await waitFor(() => expect(mockPhysiqueSettings).toHaveBeenCalled());
@@ -854,7 +982,7 @@ describe('Measurement chart with one date or one value (#2862)', () => {
     expect(document.querySelector('svg')).toBeNull();
     expect(screen.getByText('The chart starts once readings are on two dates.')).toBeInTheDocument();
     // No line, so no line legend.
-    expect(screen.queryByText(/dotted line/)).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Lines' })).toBeNull();
     expect(byDateRows()).toEqual([['2026-11-01', '14.5 in', '14.2 in']]);
   });
 
@@ -862,7 +990,7 @@ describe('Measurement chart with one date or one value (#2862)', () => {
     const user = await openTab([m('2026-11-01', 'chest', 32), m('2026-11-10', 'chest', 32), m('2026-11-20', 'chest', 32)]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
     expect(screen.getByRole('img', { name: 'Chest over time, steady at 32 in' })).toBeInTheDocument();
-    expect(chartLabels()).toEqual(['32', '2026-11-01', '2026-11-20']);
+    expect(chartLabels()).toEqual(['32 in', '2026-11-01', '2026-11-20']);
     expect(screen.queryByText(/two dates/)).toBeNull();
   });
 
@@ -870,7 +998,131 @@ describe('Measurement chart with one date or one value (#2862)', () => {
     const user = await openTab([m('2026-11-01', 'chest', 33), m('2026-11-10', 'chest', 32.5), m('2026-11-20', 'chest', 32)]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
     expect(screen.getByRole('img', { name: 'Chest over time, between 32 and 33 in' })).toBeInTheDocument();
-    expect(chartLabels()).toEqual(['33', '32', '2026-11-01', '2026-11-20']);
+    // Each value label carries its unit, as the table does (#2864).
+    expect(chartLabels()).toEqual(['33 in', '32 in', '2026-11-01', '2026-11-20']);
     expect(document.querySelectorAll('svg circle')).toHaveLength(3);
+  });
+});
+
+// A small change in a measurement looks small: the axis spans at least a minimum per unit (#2965).
+describe('Measurement chart value axis (#2965)', () => {
+  // The chart is 200 tall with 24 above and below its plot, so the plot is 152 high, centred on 100.
+  const heights = () => [...document.querySelectorAll('svg circle')].map((c) => Number(c.getAttribute('cy')));
+  const valueLabels = () => [...document.querySelectorAll('svg text')].slice(0, 2);
+  const chart = async (kind: string, label: string, values: [string, number][], unit?: BodyMeasurementResponse['unit'], lengths?: 'in' | 'cm') => {
+    const user = await openTab(values.map(([d, v]) => m(d, kind, v, 'none', unit)), lengths);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), label);
+  };
+
+  it.each([
+    ['in', 'chest', 'Chest', 1, 2, undefined, 'in'],
+    ['cm', 'chest', 'Chest', 2, 5, 'cm', 'cm'],
+    ['%', 'body_fat', 'Body fat', 1, 5, '%', 'in'],
+    ['mm', 'skinfold_triceps', 'Triceps skinfold', 2, 10, 'mm', 'in'],
+  ] as const)('draws a small change in %s across its share of the minimum span, centred', async (_u, kind, label, change, span, unit, lengths) => {
+    await chart(kind, label, [['2026-11-01', 40 + change], ['2026-11-20', 40]], unit, lengths);
+    const [high, low] = heights();
+    expect(low - high).toBeCloseTo((change / span) * 152);
+    expect((high + low) / 2).toBeCloseTo(100);
+  });
+
+  it('uses the readings own range when it is wider than the minimum', async () => {
+    await chart('chest', 'Chest', [['2026-10-01', 44], ['2026-11-01', 41], ['2026-11-20', 40]]);
+    expect(heights()).toEqual([24, 138, 176]);
+  });
+
+  it('puts the highest and lowest labels level with their points, at least 16 apart', async () => {
+    await chart('chest', 'Chest', [['2026-11-01', 40.1], ['2026-11-20', 40]]);
+    const [high, low] = valueLabels().map((t) => Number(t.getAttribute('y')));
+    expect(valueLabels().map((t) => t.textContent)).toEqual(['40.1 in', '40 in']);
+    expect(low - high).toBeCloseTo(16);
+    expect((high + low) / 2).toBeCloseTo(100);
+  });
+
+  it('keeps each label level with its point when the points are far apart', async () => {
+    await chart('chest', 'Chest', [['2026-11-01', 42], ['2026-11-20', 40]]);
+    const [high, low] = heights();
+    expect(valueLabels().map((t) => Number(t.getAttribute('y')))).toEqual([high, low]);
+  });
+});
+
+// The chart's viewBox is as wide as it renders, so a phone doesn't scale its labels down (#2863).
+describe('Measurement chart width (#2863)', () => {
+  const original = globalThis.ResizeObserver;
+  afterEach(() => {
+    globalThis.ResizeObserver = original;
+  });
+
+  it('takes the rendered width as its viewBox width', async () => {
+    let report: ((width: number) => void) | undefined;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() {
+        report = (width) => this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    await openTab([m('2026-11-01', 'chest', 33), m('2026-11-20', 'chest', 32)]);
+    const chart = screen.getByRole('img', { name: /^Chest over time/ });
+    expect(chart).toHaveAttribute('viewBox', '0 0 600 200');
+    act(() => report?.(340));
+    expect(chart).toHaveAttribute('viewBox', '0 0 340 200');
+  });
+});
+
+// Any date's values can be read from the measurement chart, by tap, click or keyboard (#2991).
+describe('The measurement chart reads a picked date (#2991)', () => {
+  const arms = [
+    m('2026-11-01', 'upper_arm', 14.5, 'left'),
+    m('2026-11-01', 'upper_arm', 14.2, 'right'),
+    m('2026-11-20', 'upper_arm', 15, 'left'),
+    m('2026-11-30', 'upper_arm', 15.2, 'left'),
+    m('2026-11-30', 'upper_arm', 14.8, 'right'),
+  ];
+  const readout = () => screen.getByText(/^2026-11-\d\d: /);
+
+  it('reads the newest date first, each side named with its unit, in a live line', async () => {
+    await openTab(arms);
+    expect(readout()).toHaveTextContent('2026-11-30: Left 15.2 in, Right 14.8 in');
+    expect(readout()).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByRole('button', { name: 'Later date' })).toHaveAttribute('aria-disabled', 'true');
+    // A ring for each side's point: round on the left, square on the right.
+    const rings = [...screen.getByRole('img', { name: /^Upper arm over time/ }).querySelectorAll('rect[data-picked]')];
+    expect(rings.map((r) => r.getAttribute('rx'))).toEqual(['7', '0']);
+  });
+
+  it('steps by keyboard through the dates, naming only the sides read that date', async () => {
+    const user = await openTab(arms);
+    const earlier = screen.getByRole('button', { name: 'Earlier date' });
+    earlier.focus();
+    await user.keyboard('{Enter}');
+    expect(readout()).toHaveTextContent('2026-11-20: Left 15 in');
+    expect(readout()).not.toHaveTextContent('Right');
+    await user.keyboard('{Enter}');
+    expect(readout()).toHaveTextContent('2026-11-01: Left 14.5 in, Right 14.2 in');
+    expect(earlier).toHaveAttribute('aria-disabled', 'true');
+    expect(earlier).toHaveFocus();
+  });
+
+  it('picks the date nearest a tap on the chart, and reads a one-value kind without a side', async () => {
+    const user = await openTab([...arms, m('2026-11-01', 'chest', 40), m('2026-11-30', 'chest', 41)]);
+    expect(readout()).toHaveTextContent('2026-11-30: 41 in');
+    const chart = screen.getByRole('img', { name: /^Chest over time/ });
+    jest.spyOn(chart, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 600 } as DOMRect);
+    // 2026-11-01 is at 72; a tap at 90 is nearest it, not on it.
+    act(() => {
+      chart.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 90 }));
+    });
+    expect(readout()).toHaveTextContent('2026-11-01: 40 in');
+    // Another kind with a reading that date keeps it picked.
+    const picker = screen.getByRole('combobox', { name: 'Chart' });
+    await user.selectOptions(picker, 'Upper arm');
+    expect(readout()).toHaveTextContent('2026-11-01: Left 14.5 in, Right 14.2 in');
+    // One without reads its own newest: Chest has no 2026-11-20.
+    await user.click(screen.getByRole('button', { name: 'Later date' }));
+    expect(readout()).toHaveTextContent('2026-11-20: Left 15 in');
+    await user.selectOptions(picker, 'Chest');
+    expect(readout()).toHaveTextContent('2026-11-30: 41 in');
   });
 });

@@ -19,7 +19,7 @@ const describeOrSkip = OWNER_DATABASE_URL ? describe : describe.skip;
 
 const PROBE = 'workout_end_mark_migrator_probe';
 const MIGRATION = '20261223130000_add_workout_end_mark';
-const SECOND_BACKFILL = '20261224150000_backfill_workout_end_mark_again';
+const SECOND_BACKFILL = '20261226120000_backfill_workout_end_mark_again';
 
 class Rollback extends Error {}
 
@@ -113,7 +113,7 @@ describeOrSkip('20261223130000_add_workout_end_mark (#2850)', () => {
     // Room for the transaction's full timeout, so Jest doesn't abandon it with its locks held.
   }, DB_E2E_HOOK_TIMEOUT_MS * 2);
 
-  // 20261224150000 (#2851): the second backfill, for workouts the old web app logged after the
+  // 20261226120000 (#2851): the second backfill, for workouts the old web app logged after the
   // first one ran. It marks those, keeps an existing mark as it was, and leaves FORCE on.
   it('marks the workouts logged since the first backfill and keeps existing marks', async () => {
     try {

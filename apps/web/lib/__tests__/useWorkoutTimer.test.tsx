@@ -156,6 +156,33 @@ describe('queue and startup', () => {
   });
 });
 
+describe('a start tapped before the saved run is read (#2900)', () => {
+  it('keeps the saved run', async () => {
+    const first = await render();
+    act(() => first.result.current.startAt(2));
+    expect(first.result.current.phase?.kind).toBe('rest');
+    first.unmount();
+
+    // A reload: the saved run is still being read when the lifter taps ▶ at Set 1.
+    const { result } = renderHook(() => useWorkoutTimer(LIFTS, WORKOUT));
+    expect(result.current.hydrated).toBe(false);
+    act(() => result.current.startAtSet(1));
+    await settleTimerStorage();
+
+    expect(result.current.phase?.kind).toBe('rest');
+    expect(result.current.phase?.set.setLabel).toBe('Warm-up 1');
+  });
+
+  it('starts once the read settles when there is no saved run', async () => {
+    const { result } = renderHook(() => useWorkoutTimer(LIFTS, WORKOUT));
+    act(() => result.current.startAtSet(1));
+    await settleTimerStorage();
+
+    expect(result.current.running).toBe(true);
+    expect(result.current.phase?.set.setLabel).toBe('Set 1');
+  });
+});
+
 describe('activation', () => {
   const WITH_ACTIVATION: TimerLiftPlan[] = LIFTS.map((lift) => ({
     ...lift,

@@ -928,7 +928,7 @@ from a training max but has none.
 
 ### use-case-23
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 **Job:** J3 · **Actor:** the Consistent Intermediate Lifter
 

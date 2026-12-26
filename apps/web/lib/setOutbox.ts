@@ -18,6 +18,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
+import { buildLiftRecordId, parseLiftRecordId } from '@lifting-logbook/core';
 import type {
   CreateLiftRecordRequest,
   LiftModificationRef,
@@ -25,7 +26,10 @@ import type {
   UpdateLiftRecordRequest,
 } from '@lifting-logbook/types';
 import type { LoggedSet } from '@lifting-logbook/view-models';
+import { formatDay } from './formatSchedule';
+import { liftListing, NO_CUSTOM_LIFTS } from './liftNames';
 import { movedMacrocycleNum } from './macrocycleUrl';
+import { withTimeout } from './with-timeout';
 
 /** A set waiting to be sent. */
 export interface QueuedSet {
@@ -47,6 +51,8 @@ export interface QueuedSet {
   version: number;
   /** The server's message when a resend was refused; the set waits for the lifter to discard it. */
   refused?: string | undefined;
+  /** Refused because the set is no longer where it was (#3017): Discard doesn't bring it back. */
+  gone?: boolean | undefined;
 }
 
 /**
@@ -200,6 +206,7 @@ const BUSY_CODES = new Set(['idempotency-key-in-use', 'import-in-progress', 'mac
  * other answer is a refusal, which a resend repeats.
  */
 export function isResendable(err: unknown): boolean {
+  if (err instanceof SetGoneError) return false;
   if (!(err instanceof ApiClientError)) return true;
   return (
     err.status >= 500 ||
@@ -219,6 +226,33 @@ function stopsRun(err: unknown): boolean {
   return !(err instanceof ApiClientError) || err.status === 401 || err.status === 429;
 }
 
+/** An edit as the queue keeps it: notes left empty are cleared, as `undefined` won't survive JSON. */
+function keptEdit(changes: UpdateLiftRecordRequest): UpdateLiftRecordRequest {
+  return 'notes' in changes ? { ...changes, notes: changes.notes ?? '' } : changes;
+}
+
+type Place = Pick<CreateLiftRecordRequest, 'program' | 'macrocycleNum' | 'workoutNum' | 'date' | 'lift' | 'occurrence' | 'setNum'>;
+
+function samePlace(a: Place, b: Place): boolean {
+  return (
+    a.program === b.program &&
+    a.macrocycleNum === b.macrocycleNum &&
+    a.workoutNum === b.workoutNum &&
+    a.date === b.date &&
+    a.lift === b.lift &&
+    (a.occurrence ?? 1) === (b.occurrence ?? 1) &&
+    a.setNum === b.setNum
+  );
+}
+
+/**
+ * Whether a delete of the set the server has at `place`, kept to send later (#2897), still waits.
+ * A Log of that place waits behind it: sent first, it would meet the stored set the delete is for.
+ */
+export function keptDeleteWaits(place: Place, list: readonly QueuedSet[] = readOutbox()): boolean {
+  return list.some((q) => q.deleted && q.stored !== undefined && q.refused === undefined && samePlace(q.request, place));
+}
+
 /**
  * Queues a set under `id`, the idempotency key its failed first send carried, so a resend of a set
  * that did reach the server is answered with the stored set. `null` when storage refused it, so the
@@ -230,6 +264,71 @@ export function queueSet(
   if (typeof window === 'undefined') return null;
   const queued: QueuedSet = { ...set, version: 0 };
   return writeOutbox([...readOutbox(), queued]) ? queued : null;
+}
+
+/** Where a set the server has sits: what a queued change to it is shown and matched by. */
+export type SetPlace = Pick<
+  CreateLiftRecordRequest,
+  'program' | 'macrocycleNum' | 'workoutNum' | 'lift' | 'occurrence' | 'setNum'
+> & { date: string };
+
+/**
+ * Queues an edit or a delete of a set the server already has, whose write couldn't reach it (#2897,
+ * the owner's decision). The set is queued as stored, `logged` being what the server holds, so its
+ * send is the edit or the delete alone, never a create. The logger shows it under its queued id: as
+ * edited and "Not sent yet", or, deleted, as not logged. `null` when storage refused it, so the
+ * caller shows the failure instead.
+ */
+export function queueChange(
+  set: { id: string; macrocycleId?: string | undefined; place: SetPlace; logged: LoggedSet },
+  change: { edit: UpdateLiftRecordRequest; modifications?: LiftModificationRef[] | undefined } | { deleted: true },
+): QueuedSet | null {
+  if (typeof window === 'undefined') return null;
+  const { id, macrocycleId, place, logged } = set;
+  const queued: QueuedSet = {
+    id,
+    program: place.program,
+    macrocycleId,
+    request: requestOf(place, logged),
+    modifications: logged.modifications,
+    stored: { ...place, ...logged },
+    version: 0,
+  };
+  const withChange: QueuedSet =
+    'deleted' in change
+      ? { ...queued, deleted: true }
+      : {
+          ...queued,
+          edit: keptEdit(change.edit),
+          ...(change.edit.modifications !== undefined && { modifications: change.modifications }),
+        };
+  return writeOutbox([...readOutbox(), withChange]) ? withChange : null;
+}
+
+/** The set `logged`, at `place`, as a set logged there: what a queued change shows it from. */
+function requestOf(place: SetPlace, logged: LoggedSet): CreateLiftRecordRequest {
+  const refs = logged.modifications ?? [];
+  const amounts = refs.flatMap((m) => (m.amount !== undefined ? [[m.id, m.amount] as const] : []));
+  return {
+    ...place,
+    weight: logged.weight,
+    reps: logged.reps,
+    ...(logged.notes && { notes: logged.notes }),
+    ...(refs.length > 0 && { modifications: refs.map((m) => m.id) }),
+    ...(amounts.length > 0 && { modificationAmounts: Object.fromEntries(amounts) }),
+    ...(logged.holdsMax && { holdsMax: true }),
+    ...(logged.overTime && { overTime: true }),
+    ...(logged.plannedWeight !== undefined && { plannedWeight: logged.plannedWeight }),
+    ...(logged.loggedBodyWeight !== undefined && { loggedBodyWeight: logged.loggedBodyWeight }),
+    ...(logged.setStyle !== undefined && { setStyle: logged.setStyle }),
+    ...(logged.stages !== undefined && { stages: logged.stages }),
+    ...(logged.setGroup !== undefined && { setGroup: logged.setGroup }),
+  };
+}
+
+/** The queued changes to stored sets, by the id the server knows the set under. */
+export function queuedChangesByRecord(list: readonly QueuedSet[]): Map<string, QueuedSet> {
+  return new Map(list.flatMap((q) => (q.stored ? [[q.stored.id, q] as const] : [])));
 }
 
 /**
@@ -244,8 +343,7 @@ export function editQueued(
   changes: UpdateLiftRecordRequest,
   modifications?: LiftModificationRef[],
 ): QueuedSet | null {
-  // Notes left empty are cleared on the stored set; `undefined` alone wouldn't survive JSON.
-  const change: UpdateLiftRecordRequest = 'notes' in changes ? { ...changes, notes: changes.notes ?? '' } : changes;
+  const change = keptEdit(changes);
   return updateQueued(id, (q) => {
     const edit = { ...q.edit, ...change };
     const refusedUnstored = q.refused !== undefined && !q.stored;
@@ -255,6 +353,7 @@ export function editQueued(
       modifications: changes.modifications !== undefined ? modifications : q.modifications,
       version: q.version + 1,
       refused: undefined,
+      gone: undefined,
     };
   });
 }
@@ -268,7 +367,7 @@ export function editQueued(
 export function deleteQueued(id: string): boolean {
   return (
     updateQueued(id, (q) =>
-      q.refused !== undefined && !q.stored ? null : { ...q, deleted: true, version: q.version + 1, refused: undefined },
+      q.refused !== undefined && !q.stored ? null : { ...q, deleted: true, version: q.version + 1, refused: undefined, gone: undefined },
     ) !== null
   );
 }
@@ -280,7 +379,8 @@ export function deleteQueued(id: string): boolean {
 export function discardQueued(id: string): boolean {
   const q = readOutbox().find((s) => s.id === id);
   if (!q) return false;
-  if (q.stored) return sent(q, q.stored);
+  // A set the server just said isn't there isn't swapped back in as logged (#3017).
+  if (q.stored && !q.gone) return sent(q, q.stored);
   return updateQueued(id, () => null) !== null;
 }
 
@@ -346,6 +446,37 @@ export function queuedLoggedSet(queued: QueuedSet): LoggedSet {
   };
 }
 
+/**
+ * The queue's entries a lifter waits on (#2891): a Log, an edit or a delete of a stored set not
+ * sent yet and not refused. A set deleted while its Log waited is left out: it is stored then
+ * deleted, so nothing of it stays.
+ */
+export function waitingSets(list: readonly QueuedSet[]): QueuedSet[] {
+  return list.filter((q) => q.refused === undefined && !(q.deleted && !q.stored));
+}
+
+/**
+ * A waiting entry in a line (#2891): the lift and set, what is sent (the set as logged or as
+ * changed, or its delete) and the workout's date, which tells two workouts' sets apart.
+ */
+export function describeWaiting(q: QueuedSet): string {
+  const r = edited(q.request, q.edit);
+  // A catalog lift stored under its id reads by its name; a custom lift's id has no name here.
+  const set = `${liftListing([r.lift], NO_CUSTOM_LIFTS)(r.lift)} set ${r.setNum}`;
+  const what = describeSent(q);
+  const workout = r.date ? `workout of ${formatDay(r.date)}` : `workout ${r.workoutNum}`;
+  return `${set}: ${what}, ${workout}`;
+}
+
+/**
+ * What a queued entry sends: the set as logged, a change to a saved set as changed, or its delete.
+ * A refused change names the change, not the set it was made to (#3017).
+ */
+export function describeSent(q: QueuedSet): string {
+  const r = edited(q.request, q.edit);
+  return q.deleted ? 'delete' : q.stored ? `change to ${r.weight} × ${r.reps}` : `${r.weight} × ${r.reps}`;
+}
+
 /** The sentence the waiting notice and Finish workout share about where waiting sets are. */
 export function keptOnDevice(count: number): string {
   return `${count === 1 ? 'It’s' : 'They’re'} kept on this device and sent when the connection returns.`;
@@ -389,6 +520,24 @@ export function sendQueued(writes: OutboxWrites, reports: OutboxReports): Promis
   return current;
 }
 
+/**
+ * Waits, up to `ms`, for a send run going in this tab, and gives the sets it sent meanwhile: the
+ * stored record by the id the logger showed each under ({@link queuedRecordId}). `null` when no run
+ * is going, so a caller with nothing to wait for goes on at once (#2898).
+ */
+export function sendsInProgress(ms: number): Promise<Map<string, LiftRecordResponse>> | null {
+  const run = sending;
+  if (!run) return null;
+  const sent = new Map<string, LiftRecordResponse>();
+  const stop = subscribeOutbox((event) => {
+    if (event.type === 'sent') sent.set(queuedRecordId(event.id), event.record);
+  });
+  return withTimeout(run, ms, undefined).then(() => {
+    stop();
+    return sent;
+  });
+}
+
 /** A write of the set at `version` failed with `err`. */
 class Attempt {
   constructor(
@@ -404,7 +553,11 @@ async function drain(writes: OutboxWrites, reports: OutboxReports): Promise<void
   let reported = false;
   for (;;) {
     if (runOwner === null || owner !== runOwner) return;
-    const next = readOutbox().find((q) => q.refused === undefined && !tried.has(q.id));
+    const list = readOutbox();
+    // A Log of a place whose kept delete waits is sent once that delete is (#2897).
+    const next = list.find(
+      (q) => q.refused === undefined && !tried.has(q.id) && (q.stored !== undefined || !keptDeleteWaits(q.request, list)),
+    );
     if (!next) return;
     tried.add(next.id);
     try {
@@ -421,7 +574,9 @@ async function drain(writes: OutboxWrites, reports: OutboxReports): Promise<void
       // An edit made while the refused write ran may be its fix: it's tried next run, taken into the
       // set itself where the server never stored it (a refusal saves nothing under the key).
       updateQueued(next.id, (q) => {
-        if (version === undefined || q.version === version) return { ...q, refused: message };
+        if (version === undefined || q.version === version) {
+          return { ...q, refused: message, gone: err instanceof SetGoneError || undefined };
+        }
         return !q.stored && q.edit ? { ...q, request: edited(q.request, q.edit), edit: undefined } : q;
       });
     }
@@ -483,8 +638,11 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
     try {
       await writes.remove(q, q.stored.id);
     } catch (err) {
-      // Already gone: deleted elsewhere.
-      if (!isNotFound(err)) throw err;
+      const record = renumbered(q.program, q.stored, err);
+      if (record) return keep(id, (s) => ({ ...s, stored: record, request: { ...s.request, macrocycleNum: record.macrocycleNum } }));
+      // Deleted elsewhere, or its workout moved to another date, where the set is still stored: a
+      // 404 can't tell which, so the lifter is told rather than the delete counted as done (#3017).
+      throw isNotFound(err) ? new SetGoneError(err, SET_GONE_DELETE_MESSAGE) : err;
     }
     if (owner === runOwner) updateQueued(id, () => null);
     return false;
@@ -494,10 +652,11 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
     try {
       record = await writes.update(q, q.stored.id, q.edit);
     } catch (err) {
-      // Deleted elsewhere: there's no set left to change.
-      if (!isNotFound(err)) throw err;
-      if (owner === runOwner) updateQueued(id, () => null);
-      return false;
+      const moved = renumbered(q.program, q.stored, err);
+      if (moved) return keep(id, (s) => ({ ...s, stored: moved, request: { ...s.request, macrocycleNum: moved.macrocycleNum } }));
+      // Deleted elsewhere, or its workout moved to another date: the change can't be saved, so the
+      // lifter is told rather than the change dropped (#3017).
+      throw isNotFound(err) ? new SetGoneError(err) : err;
     }
     if (owner !== runOwner) return false;
     const now = readOutbox().find((s) => s.id === id);
@@ -512,6 +671,41 @@ async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promi
 
 function isNotFound(err: unknown): boolean {
   return err instanceof ApiClientError && err.status === 404;
+}
+
+/** What the lifter is told about a kept change to a set that's no longer where it was (#3017). */
+export const SET_GONE_MESSAGE =
+  'it was moved to another date or deleted since you changed it. Discard the change, then make it again where the set is now.';
+
+/**
+ * The same for a kept delete. Discard keeps nothing to undo, so it's said to change nothing, and
+ * a set that moved is deleted again on its new date (usability round 3, #3017).
+ */
+export const SET_GONE_DELETE_MESSAGE =
+  'it was moved to another date or deleted since. If it moved, delete it again on its new date. Discard clears this and changes nothing.';
+
+/**
+ * A kept change's set is no longer where it was: refused, with {@link SET_GONE_MESSAGE} for an
+ * edit or {@link SET_GONE_DELETE_MESSAGE} for a delete. The API's
+ * answer is its `cause`, so the error reported keeps what the server said.
+ */
+export class SetGoneError extends Error {
+  constructor(cause: unknown, message: string = SET_GONE_MESSAGE) {
+    super(message, { cause });
+    this.name = 'SetGoneError';
+  }
+}
+
+/**
+ * The set `stored` at its macrocycle's new number, when `err` says the macrocycle was renumbered;
+ * otherwise null. A set's id names its place, so it's built again for the new one (#3017).
+ */
+function renumbered(program: string, stored: LiftRecordResponse, err: unknown): LiftRecordResponse | null {
+  const num = movedMacrocycleNum(err);
+  if (num === null || num === stored.macrocycleNum) return null;
+  const key = parseLiftRecordId(program, stored.id);
+  if (!key) return null;
+  return { ...stored, macrocycleNum: num, id: buildLiftRecordId(program, { ...key, macrocycleNum: num }) };
 }
 
 /** The set `q` is stored as `record`: listeners here and in other tabs swap it in, then it leaves. */

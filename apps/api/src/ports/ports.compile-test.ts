@@ -243,6 +243,7 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   lockOverrides: () => Promise.resolve(),
   restoreOccurrence: () => Promise.resolve(),
   dropOverrides: () => Promise.resolve(),
+  deleteOverridesForWorkouts: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 
@@ -256,6 +257,7 @@ const _workoutSkipOverrideRepo: IWorkoutSkipOverrideRepository = {
   getSkipReasonsForMacrocycle: () => Promise.resolve(new Map<number, string | null>()),
   skipWorkout: () => Promise.resolve(),
   unskipWorkout: () => Promise.resolve(),
+  unskipWorkouts: () => Promise.resolve(),
 };
 
 const _workoutEndMarkRepo: IWorkoutEndMarkRepository = {
@@ -294,7 +296,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
   setTimerSettings: () => Promise.resolve(),
   getEquipment: () => Promise.resolve(null),
   setEquipment: () => Promise.resolve(),
-  getPhysique: () => Promise.resolve({ age: null, ageSetOn: null, settings: null }),
+  getPhysique: () => Promise.resolve({ age: null, ageSetOn: null, settings: null, maintenanceRange: null }),
   getSettingsWithPhysique: () =>
     Promise.resolve({
       settings: {
@@ -308,9 +310,10 @@ const _userSettingsRepo: IUserSettingsRepository = {
         midThighDistanceCm: 15.24,
         phaseSuggestionDays: 14,
       },
-      physique: { age: null, ageSetOn: null, settings: null },
+      physique: { age: null, ageSetOn: null, settings: null, maintenanceRange: null },
     }),
-  updatePhysique: () => Promise.resolve({ age: 30, ageSetOn: '2026-12-14', settings: {} }),
+  updatePhysique: () =>
+    Promise.resolve({ age: 30, ageSetOn: '2026-12-14', settings: {}, maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } }),
 };
 
 const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };

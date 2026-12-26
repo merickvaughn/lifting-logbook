@@ -1,6 +1,6 @@
 import { useAuth, useUser } from '@clerk/expo';
 import type { BodyWeightResponse } from '@lifting-logbook/types';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -41,12 +41,16 @@ export default function HomeScreen() {
     );
   }, [client]);
 
+  // Read again on coming back from another screen: home stays mounted under the Physique screen,
+  // which records weigh-ins (#2882). Another screen's path doesn't read.
+  const shown = usePathname() === '/';
   useEffect(() => {
+    if (!shown) return;
     load();
     return () => {
       request.current++;
     };
-  }, [load]);
+  }, [load, shown]);
 
   async function handleSignOut() {
     setSignOutFailed(false);

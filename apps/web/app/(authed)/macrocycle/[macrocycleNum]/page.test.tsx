@@ -21,8 +21,22 @@ jest.mock('@/lib/active-program', () => ({
 // The next-macrocycle card, reduced to what the page hands it (#2317). The grid is its child.
 jest.mock('./EndMacrocycle', () => ({
   __esModule: true,
-  default: ({ schedule, programs, children }: { schedule: unknown; programs: unknown; children?: ReactNode }) => (
-    <div data-schedule={JSON.stringify(schedule)} data-programs={JSON.stringify(programs)}>
+  default: ({
+    schedule,
+    programs,
+    loggedDates,
+    children,
+  }: {
+    schedule: unknown;
+    programs: unknown;
+    loggedDates: unknown;
+    children?: ReactNode;
+  }) => (
+    <div
+      data-schedule={JSON.stringify(schedule)}
+      data-programs={JSON.stringify(programs)}
+      data-logged-dates={JSON.stringify(loggedDates)}
+    >
       {children}
     </div>
   ),
@@ -66,12 +80,13 @@ describe('MacrocycleDashboardPage: the next-macrocycle card (#2317)', () => {
     if (encoded === undefined) throw new Error(`${name} attribute not found`);
     return JSON.parse(encoded.replace(/&quot;/g, '"')) as unknown;
   };
-  const renderCard = async () => {
+  const renderCard = async (dashboard: Record<string, unknown> = {}) => {
     (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
       program: 'p',
       macrocycleNum: 1,
       macrocycleStartDate: '2026-01-05',
       weeks: [],
+      ...dashboard,
     });
     (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([]);
     (fetchTrainingMaxes as unknown as jest.Mock).mockResolvedValue([]);
@@ -88,6 +103,16 @@ describe('MacrocycleDashboardPage: the next-macrocycle card (#2317)', () => {
     const html = await renderCard();
     expect(attr(html, 'data-schedule')).toEqual({ type: 'fixed', days: [0, 2, 4] });
     expect((attr(html, 'data-programs') as { id: string }[])[0]?.id).toBe('p');
+  });
+
+  it('hands the card the day each workout was logged, for the overlap notice (#2807)', async () => {
+    const html = await renderCard({ loggedDates: { 1: '2026-01-05', 2: '2026-01-08' } });
+    expect(attr(html, 'data-logged-dates')).toEqual(['2026-01-05', '2026-01-08']);
+  });
+
+  it('hands the card no logged days when the dashboard sends none, as an older API may', async () => {
+    const html = await renderCard();
+    expect(attr(html, 'data-logged-dates')).toEqual([]);
   });
 
   it('leaves the custom programs to the form, reading none on render (#2368)', async () => {
@@ -147,6 +172,43 @@ describe('MacrocycleDashboardPage (#1118)', () => {
     const bench = weeks[0]?.workouts[0]?.lifts[0];
     expect(bench?.name).toBe('Bench Press');
     expect(bench?.sets.filter((s) => s.type === 'work').map((s) => s.weight)).toEqual([200]);
+  });
+
+  // #2935: the card reads a bodyweight lift's unloaded set as body weight, so it marks the lift.
+  it('marks a bodyweight lift on the card, and not a barbell lift', async () => {
+    (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+      program: 'p',
+      macrocycleNum: 1,
+      macrocycleStartDate: '2026-01-05',
+      weeks: [],
+    });
+    const row = (lift: string, order: number) => ({
+      week: 1,
+      offset: 0,
+      lift,
+      order,
+      increment: 5,
+      sets: 1,
+      reps: 5,
+      amrap: false,
+      warmUpPct: '',
+      wtDecrementPct: 0,
+      activation: '',
+    });
+    (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row('Chin-up', 1), row('Bench Press', 2)]);
+    (fetchTrainingMaxes as unknown as jest.Mock).mockResolvedValue([]);
+
+    const element = (await MacrocycleDashboardPage({
+      params: Promise.resolve({ macrocycleNum: '1' }),
+    })) as ReactElement;
+    const encoded = renderToStaticMarkup(element).match(/data-weeks="([^"]*)"/)?.[1];
+    if (encoded === undefined) throw new Error('data-weeks attribute not found');
+    const weeks = JSON.parse(encoded.replace(/&quot;/g, '"')) as WeekRow[];
+
+    expect(weeks[0]?.workouts[0]?.lifts.map((l) => [l.name, l.bodyweight])).toEqual([
+      ['Chin-up', true],
+      ['Bench Press', undefined],
+    ]);
   });
 
   it('names a complex row by the complex and plans it from its weakest lift (#1495)', async () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BODY_FAT_KIND, BODY_FAT_SOURCE_KINDS, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
 import { BODY_FAT_FORMULAS, BODY_FAT_METHODS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import type {
@@ -11,6 +11,7 @@ import type {
   BodyFatReadingResponse,
   BodyMeasurementResponse,
   BodyMeasurementSide,
+  BodyMeasurementUnit,
   BodyMeasurementValue,
   LengthUnit,
 } from '@lifting-logbook/types';
@@ -37,15 +38,27 @@ import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
 import { bodyWeightError } from './bodyWeightError';
+import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
 import styles from './history.module.css';
+import { useChartWidth } from './useChartWidth';
 
 const SIDE_LABEL: Record<BodyMeasurementSide, string> = { none: '', left: 'Left', right: 'Right' };
-/** Each side's line, told apart by its pattern as well as by the legend. */
+/** Each side's line, told apart by its pattern and its points' shape, which the legend draws (#2939). */
 const SIDE_LINE: Record<BodyMeasurementSide, { className: string; legend: string }> = {
-  none: { className: styles.chartLine, legend: 'One value: solid line' },
-  left: { className: styles.chartLineDotted, legend: 'Left: dotted line' },
-  right: { className: styles.chartLineDashed, legend: 'Right: dashed line' },
+  none: { className: styles.chartLine, legend: 'solid line, round points' },
+  left: { className: styles.chartLineDotted, legend: 'dotted line, round points' },
+  right: { className: styles.chartLineDashed, legend: 'dashed line, hollow square points' },
 };
+
+/** A reading's point: a hollow square on the right side's line, so a round left point at the same
+ *  value shows inside it; round otherwise (#2939). */
+function SidePoint({ side, cx, cy }: { side: BodyMeasurementSide; cx: number; cy: number }) {
+  return side === 'right' ? (
+    <rect x={cx - 4.5} y={cy - 4.5} width={9} height={9} className={styles.chartPointHollow} />
+  ) : (
+    <circle cx={cx} cy={cy} r={3} className={styles.chartPoint} />
+  );
+}
 const GROUPS = Object.entries(MEASUREMENT_GROUP_LABELS) as [MeasurementKindDef['group'], string][];
 
 /** A latest row's name, its side in brackets: "Upper arm (left)"; a body-fat row's method after a colon. */
@@ -65,6 +78,11 @@ interface StoredValue {
 type DeletePlace = 'latest' | 'chart';
 /** The focus key of the chart's kind picker, for when a kind's last value is deleted. */
 const CHART_PICKER = 'chart-picker';
+/** In-page targets: the record form, below the values, and the Latest table its save updates (#2938). */
+const RECORD_FORM_ID = 'record-measurements';
+const LATEST_ID = 'latest-measurements';
+/** The chart's kind picker: a link lands on it with the chart just below (#2938). */
+const CHART_ID = 'measurement-chart';
 
 /** A Latest row: a recorded value, or a body-fat percentage the API worked out (#2170). */
 type LatestRow = LatestMeasurement & { calculated?: boolean };
@@ -329,6 +347,14 @@ export default function MeasurementsTab({
 
   return (
     <div>
+      {/* The weight section and the measurements' values and chart come before the long record
+          form (#2938); these skip past the weight section, or to the form. */}
+      {latest.length > 0 && (
+        <p className={styles.bodyWeightHint}>
+          Go to your <a href={`#${CHART_ID}`}>measurement chart</a> or{' '}
+          <a href={`#${RECORD_FORM_ID}`}>record new measurements</a>
+        </p>
+      )}
       <section aria-labelledby="weight-heading" className={styles.measureSection}>
         <h2 id="weight-heading" className={styles.measureHeading}>
           Weight
@@ -368,21 +394,6 @@ export default function MeasurementsTab({
             We couldn’t load your measurements just now. Refresh the page in a moment to try again.
           </p>
         )}
-
-        <RecordMeasurements
-          lengthUnit={lengthUnit}
-          midThighDistanceCm={midThighDistanceCm}
-          onRecorded={(date, values) => {
-            setDeleted(null);
-            onRecorded(date, values);
-          }}
-          formula={formula}
-          onFormulaSaved={(saved) => {
-            setFormula(saved);
-            setFormulaSaves((n) => n + 1);
-          }}
-        />
-
         <p role="status" className={styles.doneLine}>
           {deletedAt('latest')}
         </p>
@@ -391,7 +402,9 @@ export default function MeasurementsTab({
           !loadFailed && <p className={styles.empty}>No measurements yet.</p>
         ) : (
           <>
-            <h3 className={styles.measureSubheading}>Latest</h3>
+            <h3 id={LATEST_ID} tabIndex={-1} className={styles.measureSubheading}>
+              Latest
+            </h3>
             <label className={styles.measureToggle}>
               <input type="checkbox" checked={showFlat} onChange={(e) => setShowFlat(e.target.checked)} />
               Show flat widths
@@ -414,9 +427,6 @@ export default function MeasurementsTab({
                     <th scope="col">Measurement</th>
                     <th scope="col">Value</th>
                     <th scope="col">Date</th>
-                    <th scope="col">
-                      <span className={styles.srOnly}>Actions</span>
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -442,11 +452,17 @@ export default function MeasurementsTab({
                             }
                           />
                         </th>
-                        <td>
+                        <td className={styles.oneLine}>
                           {flat ? `${aroundToFlat(row.kind.id, shown)} ${unit} flat` : `${shown} ${unit}`}
                         </td>
-                        <td>{row.date}</td>
-                        <td className={styles.measureActionsCell}>{row.calculated ? null : deleteControl(row, 'latest', key, neighbours)}</td>
+                        {/* The row's Delete sits with its date, under it on a phone, as in the by-date
+                            tables, so the table fits a 320 px screen (#2966). */}
+                        <td className={styles.oneLine}>
+                          <span className={styles.measureValue}>
+                            {row.date}
+                            {row.calculated ? null : deleteControl(row, 'latest', key, neighbours)}
+                          </span>
+                        </td>
                       </tr>
                     );
                   })}
@@ -475,6 +491,21 @@ export default function MeasurementsTab({
             />
           </>
         )}
+
+        <RecordMeasurements
+          measurements={measurements}
+          lengthUnit={lengthUnit}
+          midThighDistanceCm={midThighDistanceCm}
+          onRecorded={(date, values) => {
+            setDeleted(null);
+            onRecorded(date, values);
+          }}
+          formula={formula}
+          onFormulaSaved={(saved) => {
+            setFormula(saved);
+            setFormulaSaves((n) => n + 1);
+          }}
+        />
       </section>
     </div>
   );
@@ -482,14 +513,34 @@ export default function MeasurementsTab({
 
 type Fields = Record<string, string>;
 
+/**
+ * The form's field groups: the kinds in `recorded` first, as "Measurements you record", then each
+ * catalog group with the rest. A group left with no kinds isn't shown.
+ */
+function formSections(recorded: ReadonlySet<string>): [string, string, MeasurementKindDef[]][] {
+  const yours = RECORDABLE_MEASUREMENT_KINDS.filter((k) => recorded.has(k.id));
+  const sections: [string, string, MeasurementKindDef[]][] = [
+    ['yours', 'Measurements you record', yours],
+    ...GROUPS.map(([group, legend]): [string, string, MeasurementKindDef[]] => [
+      group,
+      legend,
+      RECORDABLE_MEASUREMENT_KINDS.filter((k) => k.group === group && !recorded.has(k.id)),
+    ]),
+  ];
+  return sections.filter(([, , kinds]) => kinds.length > 0);
+}
+
 /** The dated form: every field optional, grouped by catalog group, limbs split on request. */
 function RecordMeasurements({
+  measurements,
   lengthUnit,
   midThighDistanceCm,
   onRecorded,
   formula,
   onFormulaSaved,
 }: {
+  /** The lifter's recorded measurements, whose kinds the form puts first (#2988). */
+  measurements: readonly BodyMeasurementResponse[];
   lengthUnit: LengthUnit;
   midThighDistanceCm: number;
   onRecorded: (date: string, values: BodyMeasurementValue[]) => void;
@@ -498,12 +549,32 @@ function RecordMeasurements({
   onFormulaSaved: (formula: BodyFatFormula) => void;
 }) {
   const [date, setDate] = useState(localToday);
+  // The kinds the lifter has recorded come first, so one measured now and then is the first field
+  // after the date, not two swipes down (#2988). Read once, so a save doesn't move fields about.
+  const [sections] = useState(() => formSections(new Set(measurements.map((m) => m.kind))));
   const [fields, setFields] = useState<Fields>({});
   const [split, setSplit] = useState<ReadonlySet<string>>(new Set());
   const [flat, setFlat] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  /** What the last save recorded, so a repeat of it reads as one (#2938). */
+  const lastSaved = useRef<string | null>(null);
+  // The Save bar stays on screen and grows with its message, so the page keeps that much room
+  // below a field scrolled to, and a save brings the field last typed in back out from under it.
+  const saveBar = useRef<HTMLDivElement>(null);
+  const lastField = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    const bar = saveBar.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    root.style.setProperty('--bottom-strip-room', `${bar.offsetHeight + 8}px`);
+    // The field's whole row, so its name stays in view too, not under the sticky header.
+    if (saved) (lastField.current?.closest(`.${styles.measureRow}`) ?? lastField.current)?.scrollIntoView?.({ block: 'nearest' });
+    return () => {
+      root.style.removeProperty('--bottom-strip-room');
+    };
+  }, [saved, error]);
   // How the body-fat value was measured (#2072); a calculated method saves no value.
   const [fatMethod, setFatMethod] = useState<BodyFatMethod | ''>('');
   const errorId = useId();
@@ -558,7 +629,16 @@ function RecordMeasurements({
       await recordMeasurements(date, values);
       onRecorded(date, values);
       setFields({});
-      setSaved(`Saved ${values.length} measurement${values.length === 1 ? '' : 's'} for ${date}.`);
+      // Names each value as the Latest table does, so the lifter sees what changed here (#2938).
+      const named = values.map((v) => {
+        const kind = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === v.kind);
+        // The API reads a missing side as 'none'; collect() always sets one.
+        return `${kind ? rowName({ kind, side: v.side ?? 'none', method: v.method }) : v.kind} ${v.value} ${v.unit}`;
+      });
+      const message = `${values.length} measurement${values.length === 1 ? '' : 's'} for ${date}: ${named.join('; ')}.`;
+      // A repeat of the last save says so, or it would read as the old message left on screen.
+      setSaved(lastSaved.current === message ? `Saved again: ${message}` : `Saved ${message}`);
+      lastSaved.current = message;
     } catch (e) {
       logClientError('recordMeasurements', e, { date, count: values.length });
       const message = bodyWeightError(e, 'Saving the measurements failed. Try again in a moment.');
@@ -571,7 +651,9 @@ function RecordMeasurements({
 
   return (
     <form className={styles.measureForm} onSubmit={handleSubmit} aria-label="Record measurements">
-      <h3 className={styles.measureSubheading}>Record measurements</h3>
+      <h3 id={RECORD_FORM_ID} tabIndex={-1} className={styles.measureSubheading}>
+        Record measurements
+      </h3>
       <p className={styles.bodyWeightHint}>
         Every field is optional. A measurement already recorded for this date gets the new value.
       </p>
@@ -585,10 +667,13 @@ function RecordMeasurements({
           required
         />
       </label>
-      {GROUPS.map(([group, legend]) => (
-        <fieldset key={group} className={styles.measureGroup}>
+      {sections.map(([key, legend, kinds]) => (
+        <fieldset key={key} className={styles.measureGroup}>
           <legend>{legend}</legend>
-          {RECORDABLE_MEASUREMENT_KINDS.filter((k) => k.group === group).map((kind) => {
+          {key === 'yours' && (
+            <p className={styles.bodyWeightHint}>The kinds you’ve recorded before. Every other kind is below, in its group.</p>
+          )}
+          {kinds.map((kind) => {
             const unit = displayUnitFor(kind, lengthUnit);
             const isSplit = split.has(kind.id);
             const isFlat = flat.has(kind.id);
@@ -673,7 +758,10 @@ function RecordMeasurements({
                           aria-invalid={error !== null && raw.trim() !== '' && !(n > 0)}
                           aria-describedby={error ? errorId : undefined}
                           value={raw}
-                          onChange={(e) => set(key, e.target.value)}
+                          onChange={(e) => {
+                            lastField.current = e.target;
+                            set(key, e.target.value);
+                          }}
                         />
                         <span aria-hidden="true">{unit}</span>
                       </label>
@@ -720,19 +808,25 @@ function RecordMeasurements({
           })}
         </fieldset>
       ))}
-      {error && (
-        <p id={errorId} role="alert" className={styles.bodyWeightError}>
-          {error}
-        </p>
-      )}
-      {saved && (
+      {/* Save and what it said stay on screen while the form is, wherever in it the lifter is (#2938). */}
+      <div ref={saveBar} className={styles.measureSaveBar}>
+        {error && (
+          <p id={errorId} role="alert" className={styles.bodyWeightError}>
+            {error}
+          </p>
+        )}
+        {/* Always in the page, so a screen reader announces each save's text as it changes. */}
         <p role="status" className={styles.bodyWeightHint}>
-          {saved}
+          {saved && (
+            <>
+              {saved} <a href={`#${LATEST_ID}`}>See your latest values</a>
+            </>
+          )}
         </p>
-      )}
-      <button type="submit" className={`${buttons.primary} ${styles.measureSubmit}`} disabled={busy}>
-        {busy ? 'Saving…' : 'Save measurements'}
-      </button>
+        <button type="submit" className={`${buttons.primary} ${styles.measureSubmit}`} disabled={busy}>
+          {busy ? 'Saving…' : 'Save measurements'}
+        </button>
+      </div>
     </form>
   );
 }
@@ -842,8 +936,18 @@ function fieldName(kind: MeasurementKindDef, side: BodyMeasurementSide): string 
   return side === 'none' ? kind.label : `${kind.label}, ${SIDE_LABEL[side].toLowerCase()}`;
 }
 
-const CHART = { width: 600, height: 200, padX: 40, padY: 16 };
+// padY leaves room under the lowest point for the 13 px date labels (#2863).
+// padLeft holds a value with its unit, "100.5 cm" (#2864).
+const CHART = { width: 600, height: 200, padLeft: 72, padX: 40, padY: 24 };
 const DAY_MS = 86_400_000;
+/**
+ * The least the value axis spans, by the unit shown, so a small change looks small, as on the
+ * weight chart (#2864): 2 in is about 5% of a 40 in chest, the share 10 lbs is of a 180 lb
+ * lifter; 10 mm keeps a calliper's 1-2 mm noise small (#2965).
+ */
+const MIN_SPAN: Record<BodyMeasurementUnit, number> = { lbs: 10, kg: 5, in: 2, cm: 5, '%': 5, mm: 10 };
+/** The least gap between the highest and lowest labels, so they don't overlap (#2864). */
+const LABEL_GAP = 16;
 
 /**
  * One kind over time, picked from the kinds the lifter has recorded, one line per side, each side
@@ -886,6 +990,10 @@ function MeasurementChart({
   const withFat = calculated.length > 0 && fatKind && !kinds.some((k) => k.id === BODY_FAT_KIND) ? [...kinds, fatKind] : kinds;
   const options = RECORDABLE_MEASUREMENT_KINDS.filter((k) => withFat.some((o) => o.id === k.id));
   const [picked, setPicked] = useState(options[0]?.id ?? '');
+  // The chart's viewBox is as wide as it renders, so its labels aren't scaled down on a phone (#2863).
+  const [chartRef, chartWidth] = useChartWidth(CHART.width);
+  // The date whose values the line under the chart reads; the newest until one is picked (#2991).
+  const { pickedDate, pick: setPickedDate, pickOnChart, readoutRef } = useChartPick();
   const kind = options.find((k) => k.id === picked) ?? options[0];
   // Body fat shows one method at a time (#2072): the recorded ones and the calculated ones the API
   // lists, starting on the newest reading's method.
@@ -958,6 +1066,7 @@ function MeasurementChart({
       Chart{' '}
       <select
         ref={pickerRef}
+        id={CHART_ID}
         className={styles.select}
         value={kind.id}
         onChange={(e) => {
@@ -1001,9 +1110,17 @@ function MeasurementChart({
   const values = all.map((p) => p.value);
   const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
   const [min, max] = [Math.min(...values), Math.max(...values)];
-  const { width, height, padX, padY } = CHART;
-  const x = (day: number) => (maxDay === minDay ? width / 2 : padX + ((day - minDay) / (maxDay - minDay)) * (width - 2 * padX));
-  const y = (v: number) => (max === min ? height / 2 : padY + ((max - v) / (max - min)) * (height - 2 * padY));
+  const { height, padLeft, padX, padY } = CHART;
+  const width = chartWidth;
+  const x = (day: number) =>
+    maxDay === minDay ? width / 2 : padLeft + ((day - minDay) / (maxDay - minDay)) * (width - padLeft - padX);
+  // The axis spans at least MIN_SPAN for the unit, centred on the readings (#2965).
+  const span = Math.max(max - min, MIN_SPAN[unit]);
+  const top = (max + min) / 2 + span / 2;
+  const y = (v: number) => padY + ((top - v) / span) * (height - 2 * padY);
+  // The highest and lowest labels sit level with their points, held LABEL_GAP apart (#2965).
+  const middle = (y(max) + y(min)) / 2;
+  const [highY, lowY] = [Math.min(y(max), middle - LABEL_GAP / 2), Math.max(y(min), middle + LABEL_GAP / 2)];
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
   // The stored values in the table's order, each date's sides together. A calculated one isn't stored.
   const stored: StoredValue[] =
@@ -1025,33 +1142,53 @@ function MeasurementChart({
   const label = `${isFat ? `${chartName},` : chartName} over time, ${sideClause}${range} ${unit}`;
   // Readings on one date are dots in an empty strip, and the table below lists them (#2862).
   const charted = dates.length > 1;
+  const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+  const xs = dates.map((d) => x(dayOf(d)));
+  const pickedAt = pickedIndex(dates, pickedDate);
+  const pick = dates[pickedAt];
+  // Each side's value on the picked date, its side named when there are sides (#2991).
+  const pickValues = series.flatMap((s) => {
+    const point = s.points.find((p) => p.date === pick);
+    return point ? [{ side: s.side, value: point.value }] : [];
+  });
+  const readout = `${pick}: ${pickValues
+    .map((v) => (v.side === 'none' ? `${v.value} ${unit}` : `${SIDE_LABEL[v.side]} ${v.value} ${unit}`))
+    .join(', ')}`;
 
   return (
     <div className={styles.measureChart}>
       {kindPicker}
       {methodPicker}
       {charted ? (
-        <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+        <svg
+          ref={chartRef}
+          className={styles.bodyWeightChart}
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label={label}
+          onClick={(e) => pickOnChart(dates[pickFromClick(e, width, xs)])}
+        >
           {flat ? (
             <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
-              {min}
+              {min} {unit}
             </text>
           ) : (
             <>
-              <text x={4} y={padY} className={styles.chartLabel}>
-                {max}
+              <text x={4} y={highY} dominantBaseline="middle" className={styles.chartLabel}>
+                {max} {unit}
               </text>
-              <text x={4} y={height - padY} className={styles.chartLabel}>
-                {min}
+              <text x={4} y={lowY} dominantBaseline="middle" className={styles.chartLabel}>
+                {min} {unit}
               </text>
             </>
           )}
-          <text x={padX} y={height - 2} className={styles.chartLabel}>
+          <text x={padLeft} y={height - 2} className={styles.chartLabel}>
             {firstDate}
           </text>
           <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
             {lastDate}
           </text>
+          {pick && <ChartGuide x={x(dayOf(pick))} height={height} />}
           {series.map((s) => (
             <g key={s.side} data-side={s.side}>
               <polyline
@@ -1059,29 +1196,40 @@ function MeasurementChart({
                 className={SIDE_LINE[s.side].className}
               />
               {s.points.map((p) => (
-                <circle
-                  key={p.date}
-                  cx={x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)}
-                  cy={y(p.value)}
-                  r={3}
-                  className={styles.chartPoint}
-                />
+                <SidePoint key={p.date} side={s.side} cx={x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)} cy={y(p.value)} />
               ))}
             </g>
           ))}
+          {pick &&
+            pickValues.map((v) => (
+              <PickedRing key={v.side} cx={x(dayOf(pick))} cy={y(v.value)} square={v.side === 'right'} />
+            ))}
         </svg>
       ) : (
         <p className={styles.bodyWeightHint}>The chart starts once readings are on two dates.</p>
       )}
+      {/* Each side's line drawn small beside its name, so it is matched by sight, not from words (#2939). */}
       {charted && series.some((s) => s.side !== 'none') && (
-        <p className={styles.bodyWeightHint}>{series.map((s) => SIDE_LINE[s.side].legend).join('. ')}.</p>
+        <ul className={styles.lineLegend} aria-label="Lines">
+          {series.map((s) => (
+            <li key={s.side}>
+              <svg aria-hidden="true" className={styles.lineSample} viewBox="0 0 32 12">
+                <polyline points="2,6 30,6" className={SIDE_LINE[s.side].className} />
+                <SidePoint side={s.side} cx={16} cy={6} />
+              </svg>
+              {s.side === 'none' ? 'One value' : SIDE_LABEL[s.side]}
+              <span className={styles.srOnly}>, {SIDE_LINE[s.side].legend}</span>
+            </li>
+          ))}
+        </ul>
       )}
+      {charted && pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={pickedAt} onPick={setPickedDate} text={readout} />}
       <p role="status" className={styles.doneLine}>
         {deleted}
       </p>
       {deleteError}
       <div className={styles.tableWrapper}>
-        <table className={styles.table} aria-label={`${chartName} by date, newest first`}>
+        <table className={`${styles.table} ${styles.byDateTable}`} aria-label={`${chartName} by date, newest first`}>
           <thead>
             <tr>
               <th scope="col">Date</th>
@@ -1095,7 +1243,7 @@ function MeasurementChart({
           <tbody>
             {[...dates].reverse().map((date) => (
               <tr key={date}>
-                <td>{date}</td>
+                <td className={styles.oneLine}>{date}</td>
                 {series.map((s) => {
                   const point = s.points.find((p) => p.date === date);
                   const at = stored.findIndex((v) => v.date === date && v.side === s.side);
@@ -1103,7 +1251,8 @@ function MeasurementChart({
                   return (
                     <td key={s.side}>
                       <span className={styles.measureValue}>
-                        {point ? `${point.value} ${unit}` : '—'}
+                        {/* A set width, so each row's Delete starts in the same place (#2966). */}
+                        <span className={styles.byDateValue}>{point ? `${point.value} ${unit}` : '—'}</span>
                         {value && deleteControl(value, [stored[at + 1], stored[at - 1]].filter((v) => v !== undefined))}
                       </span>
                     </td>

@@ -32,6 +32,26 @@ describe('groupWeeksIntoBlocks', () => {
 });
 
 describe('MacrocycleDashboardGrid', () => {
+  // #2935: a bodyweight set with nothing added is the lifter's body weight, not "0 lbs".
+  it('reads a bodyweight set with no load as body weight, a loaded one as its total, and a barbell lift at its weight', () => {
+    const set = (setLabel: string, weight: number) => ({ setLabel, type: 'work' as const, weight, reps: 5 });
+    const cell: WorkoutCell = {
+      workoutNum: 1,
+      date: '2099-01-01',
+      status: 'upcoming',
+      lifts: [
+        { name: 'Chin-up', bodyweight: true, sets: [set('Set 1', 0), set('Set 2', 225)] },
+        { name: 'Squat', sets: [set('Set 1', 0)] },
+      ],
+    };
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={[{ week: 1, workouts: [cell] }]} unit="lbs" />);
+    const chinUp = screen.getByText('Chin-up').closest('li')!;
+    expect(within(chinUp).getByText('Set 1: Body weight × 5')).toBeInTheDocument();
+    // A loaded one is its total, body weight included, and says so (#2935 usability test).
+    expect(within(chinUp).getByText('Set 2: 225 lbs total × 5')).toBeInTheDocument();
+    expect(within(screen.getByText('Squat').closest('li')!).getByText('Set 1: 0 lbs × 5')).toBeInTheDocument();
+  });
+
   it('labels the macrocycle and links its glossary entry', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
     expect(screen.getByRole('heading', { level: 1, name: 'Macrocycle 2' })).toBeInTheDocument();
@@ -259,6 +279,40 @@ describe('starting a workout from its card (#2871)', () => {
       'href',
       '/macrocycle/1/workout/4/detail',
     );
+  });
+
+  // spec: requirement-265
+  it('puts a card’s links above its sets, so a long day needs no scroll to start (#2934)', () => {
+    const longDay: WeekRow[] = [
+      {
+        week: 1,
+        workouts: [
+          {
+            workoutNum: 1,
+            dayNumber: 1,
+            date: '2099-01-05',
+            status: 'upcoming',
+            lifts: [
+              {
+                name: 'Squat',
+                sets: [
+                  { type: 'warmup', setLabel: 'W1', weight: 135, reps: 5 },
+                  { type: 'work', setLabel: '1', weight: 225, reps: 5 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={longDay} unit="lbs" />);
+
+    const start = screen.getByRole('link', { name: 'Start Logging, Day 1 · 2099-01-05' });
+    const details = screen.getByRole('link', { name: 'Details, Day 1 · 2099-01-05' });
+    const firstSet = screen.getByText(/^W1:/);
+    for (const link of [start, details]) {
+      expect(link.compareDocumentPosition(firstSet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it('nests no link or button inside another', () => {

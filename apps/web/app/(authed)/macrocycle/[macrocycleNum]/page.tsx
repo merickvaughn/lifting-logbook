@@ -3,6 +3,7 @@ import {
   buildMuscleTargetResolver,
   currentMaxLookup,
   expandComplexSlots,
+  isBodyweightLift,
   movementPatternsFor,
   weeklySetsByMuscleGroup,
   weeklySetsByPattern,
@@ -188,7 +189,11 @@ export default async function MacrocycleDashboardPage({
             // A row naming a complex plans from its weakest lift (#1495).
             const complex = planComplex(lift, spec, weightFor, complexes, unit);
             if (complex) return { name: complex.complex.name, sets: complex.plannedSets };
-            return { name: liftName(lift), sets: computePlannedSets(spec, weightFor(lift) ?? 0, undefined, unit) };
+            return {
+              name: liftName(lift),
+              ...(isBodyweightLift(lift, volumeInputs.customLifts) && { bodyweight: true }),
+              sets: computePlannedSets(spec, weightFor(lift) ?? 0, undefined, unit),
+            };
           }),
         };
       });
@@ -224,6 +229,8 @@ export default async function MacrocycleDashboardPage({
       macrocycleNum={dashboard.macrocycleNum}
       completedWorkouts={progress.completedWorkouts}
       totalWorkouts={progress.totalWorkouts}
+      // Each logged workout's day, as the grid dates it, for the form's overlap notice (#2807).
+      loggedDates={Object.values(dashboard.loggedDates ?? {})}
       unit={unit}
       customLifts={volumeInputs.customLifts}
       // The form reads the lifter's custom programs itself, when it needs them (#2368).
