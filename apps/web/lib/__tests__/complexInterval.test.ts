@@ -1,4 +1,6 @@
-import { buildTimerQueue, complexLift, defaultTimerSettings } from '@lifting-logbook/core';
+import { buildTimerQueue, complexLift } from '@lifting-logbook/core';
+// The complex's own clock is under test here; the lift change before it (#3064) has its own tests.
+import { settingsWithoutSetup as defaultTimerSettings } from './support/seedSettingsWithoutSetup';
 import type { BarbellComplexResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import { toTimerLiftPlans } from '../timerPlan';
 import { buildLiftDetails, describeInterval, intervalRounds, planComplex } from '@lifting-logbook/view-models';
