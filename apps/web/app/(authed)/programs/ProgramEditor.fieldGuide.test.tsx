@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { CustomProgramResponse } from '@lifting-logbook/types';
 import ProgramEditor from './ProgramEditor';
 
 jest.mock('./actions', () => ({
@@ -92,6 +93,30 @@ describe('ProgramEditor — field guide', () => {
     expect(benchGuide).toContainElement(document.getElementById(benchActivation.getAttribute('aria-describedby') ?? ''));
     // The old note beneath the day's lifts is gone.
     expect(screen.queryByText(/^Activation: a movement/)).not.toBeInTheDocument();
+  });
+
+  it("names the program's own warm-up basis", async () => {
+    await renderWithTwoLifts();
+    expect(screen.getByLabelText('Back Squat #1 Day 1 Week 1 warmup percents')).toHaveAccessibleDescription(
+      /In this program each is a percent of the top working set's weight\./,
+    );
+  });
+
+  it('says a training-max program warms up from the training max', () => {
+    const program: CustomProgramResponse = {
+      id: 'p1', name: 'TM warm-ups', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '',
+      specs: [1, 2, 3].map((week) => ({
+        week, offset: 0, order: 1, lift: 'Bench Press', increment: 5, sets: 3, reps: 5, amrap: false,
+        warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', warmUpBasis: 'training_max' as const,
+      })),
+    };
+    render(
+      <ProgramEditor mode="edit" existing={program} activeProgram={null} defaultWeightIncrement={null}
+        onSaved={() => {}} onCancel={() => {}} />,
+    );
+    expect(screen.getByLabelText('Bench Press #1 Day 1 Week 1 warmup percents')).toHaveAccessibleDescription(
+      /In this program each is a percent of the training max\./,
+    );
   });
 
   it('links the glossary terms it uses', async () => {

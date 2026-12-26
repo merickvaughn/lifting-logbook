@@ -269,12 +269,13 @@ const FIELD_GUIDE = [
   {
     key: 'warmup',
     term: 'Warmup %',
-    meaning: (
+    // The basis is the program's, so the entry names the one this program uses.
+    meaning: (basis: WarmUpBasis) => (
       <>
         The warm-up sets before the working sets: Light, Medium or Heavy, or your own as percent × reps,
-        such as 40x5, 50x4, 60x3, each a percent of the top working set&apos;s weight (of the training max in
-        a program that says so). Numbers up to 1 are fractions with 5, 4, 3… reps, so 0.4,0.5,0.6 is 40×5,
-        50×4, 60×3. Blank is no warm-up.
+        such as 40x5, 50x4, 60x3. In this program each is a percent of{' '}
+        {basis === 'training_max' ? 'the training max' : "the top working set's weight"}. Numbers up to 1 are
+        fractions with 5, 4, 3… reps, so 0.4,0.5,0.6 is 40×5, 50×4, 60×3. Blank is no warm-up.
       </>
     ),
   },
@@ -1406,7 +1407,7 @@ export default function ProgramEditor({
                         {FIELD_GUIDE.map(({ key, term, meaning }) => (
                           <div key={key}>
                             <dt>{term}</dt>
-                            <dd id={guideId(key)}>{meaning}</dd>
+                            <dd id={guideId(key)}>{typeof meaning === 'function' ? meaning(warmUpBasis) : meaning}</dd>
                           </div>
                         ))}
                       </dl>
