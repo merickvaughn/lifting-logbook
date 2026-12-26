@@ -78,11 +78,18 @@ export default function WorkoutScreen() {
   // Only the newest request may set state, as on the home screen.
   const request = useRef(0);
 
+  /** The workout on screen, which a read again keeps: after one set the dashboard counts it done. */
+  const shown = useRef<CurrentWorkoutView | undefined>(undefined);
+
   const read = useCallback(() => {
     const id = ++request.current;
     setLoad((l) => (l.status === 'loaded' ? l : { status: 'loading' }));
-    loadCurrentWorkout(client).then(
-      (result) => id === request.current && setLoad({ status: 'loaded', result }),
+    loadCurrentWorkout(client, shown.current ? { keep: shown.current } : {}).then(
+      (result) => {
+        if (id !== request.current) return;
+        shown.current = result.kind === 'workout' ? result.workout : undefined;
+        setLoad({ status: 'loaded', result });
+      },
       () => id === request.current && setLoad({ status: 'error' }),
     );
   }, [client]);

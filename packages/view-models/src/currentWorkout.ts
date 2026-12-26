@@ -52,13 +52,16 @@ export function macrocycleWorkouts(
 }
 
 /**
- * The current workout (#3054): {@link pickUpNext} over {@link macrocycleWorkouts}, so the mobile
- * app opens the workout the web dashboard's Up next card offers. `undefined` with none left to log.
+ * The current workout (#3054): a workout logged today, which the lifter may still be in the middle
+ * of, else {@link pickUpNext} over {@link macrocycleWorkouts}, the workout the web dashboard's Up
+ * next card offers. The dashboard counts a workout with any set logged as done, so without the
+ * first rule the phone would move on to the next workout after one set. `undefined` with none.
  */
 export function currentWorkout(
   dashboard: DashboardWorkoutInputs,
   programSpecs: readonly LiftingProgramSpecResponse[],
   today: string,
 ): WorkoutAtStatus | undefined {
-  return pickUpNext(macrocycleWorkouts(dashboard, programSpecs, today));
+  const workouts = macrocycleWorkouts(dashboard, programSpecs, today);
+  return workouts.find((w) => w.status === 'completed' && dashboard.loggedDates?.[w.workoutNum] === today) ?? pickUpNext(workouts);
 }

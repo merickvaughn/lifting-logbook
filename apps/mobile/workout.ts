@@ -8,6 +8,7 @@ import {
   liftListing,
   liftSpecsForWorkout,
   liftsToPlan,
+  macrocycleWorkouts,
   needsProgressionSettings,
   planLoggerLift,
   programDayNumber,
@@ -95,13 +96,27 @@ function webOnlyReason(wl: WorkoutLiftResponse, modifications: number, stages: b
  * day's weigh-in fail on their own, as on the web, planning by the row and the catalog and asking
  * for the weigh-in on the web.
  */
-export async function loadCurrentWorkout(client: ApiClient, today: string = localToday()): Promise<CurrentWorkoutResult> {
+export async function loadCurrentWorkout(
+  client: ApiClient,
+  {
+    today = localToday(),
+    keep,
+  }: {
+    today?: string;
+    /** The workout already on screen, which a read again keeps, once a set logged on it counts it done. */
+    keep?: { program: string; macrocycleNum: number; workoutNum: number };
+  } = {},
+): Promise<CurrentWorkoutResult> {
   const settings = await client.fetchUserSettings();
   const program = settings.activeProgram ?? DEFAULT_PROGRAM;
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
   const [dashboard, specs] = await Promise.all([client.fetchMacrocycleDashboard(program), client.fetchProgramSpec(program)]);
   if (!dashboard) return { kind: 'none', macrocycleNum: null };
-  const current = currentWorkout(dashboard, specs, today);
+  const kept =
+    keep?.program === program && keep.macrocycleNum === dashboard.macrocycleNum
+      ? macrocycleWorkouts(dashboard, specs, today).find((w) => w.workoutNum === keep.workoutNum)
+      : undefined;
+  const current = kept ?? currentWorkout(dashboard, specs, today);
   if (!current) return { kind: 'none', macrocycleNum: dashboard.macrocycleNum };
 
   const [workout, maxes, customLifts] = await Promise.all([

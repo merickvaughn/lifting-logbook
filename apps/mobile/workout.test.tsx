@@ -1,7 +1,7 @@
 import { localToday } from '@lifting-logbook/core';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, Linking } from 'react-native';
+import { Alert, AppState, Linking } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
 import HomeScreen from './app/(authed)/index';
@@ -141,6 +141,25 @@ describe('the workout screen (#3054)', () => {
     await show();
     expect(squatSet(1).getByText('✓ Logged 295 lbs × 7')).toBeTruthy();
     expect(squatSet(1).queryByRole('button', { name: 'Log set 1' })).toBeNull();
+  });
+
+  it('keeps the workout on screen when it reads again, with its logged and typed sets', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    await squatSet(1).findByText('✓ Logged 300 lbs × 5');
+    fireEvent.changeText(squatSet(2).getByLabelText('Set 2 reps'), '4');
+    // The dashboard now counts workout 1 done, and on another day it isn't today's.
+    api.completed = [1];
+    api.squatSets = [{ id: 'rec-1', setNum: 1, weight: 300, reps: 5, amrap: false, notes: '' }];
+    const change = (state: string) =>
+      listen.mock.calls.forEach(([event, tell]) => event === 'change' && (tell as (s: string) => void)(state));
+    act(() => change('background'));
+    act(() => change('active'));
+    await waitFor(() => expect(jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).includes('/workouts/')).length).toBe(2));
+    expect(await screen.findByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
+    expect(squatSet(1).getByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(squatSet(2).getByLabelText('Set 2 reps').props.value).toBe('4');
   });
 
   it('opens the next workout once today’s is logged', async () => {

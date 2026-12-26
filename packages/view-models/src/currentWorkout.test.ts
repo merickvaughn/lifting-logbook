@@ -63,6 +63,13 @@ describe('currentWorkout', () => {
     expect(currentWorkout(dashboard({ completedWorkoutNums: [1] }), SPECS, '2026-12-24')?.workoutNum).toBe(3);
   });
 
+  it('stays on a workout logged today, which may be under way', () => {
+    const inputs = dashboard({ completedWorkoutNums: [1], loggedDates: { 1: '2026-12-21' } });
+    expect(currentWorkout(inputs, SPECS, '2026-12-21')).toMatchObject({ workoutNum: 1, status: 'completed' });
+    // The next day it moves on.
+    expect(currentWorkout(inputs, SPECS, '2026-12-22')?.workoutNum).toBe(2);
+  });
+
   it('skips a skipped workout', () => {
     expect(currentWorkout(dashboard({ skippedWorkoutNums: [3] }), SPECS, '2026-12-24')?.workoutNum).toBe(4);
   });
