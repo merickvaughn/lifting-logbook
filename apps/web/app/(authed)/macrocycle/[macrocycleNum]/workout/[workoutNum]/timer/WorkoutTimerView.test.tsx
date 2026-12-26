@@ -547,6 +547,25 @@ describe('WorkoutTimerView', () => {
     expect(screen.getByRole('button', { name: '+30s' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reset countdown' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Restart this set' })).toBeDisabled();
+  });
+
+  // spec: rule-329
+  // #3065: Restart this set goes back to the set's first phase; before a lift's first set begins,
+  // on its activation, there is no set to restart.
+  it('restarts the running set from its prep, and not on an activation', async () => {
+    const user = userEvent.setup();
+    await renderView(LIFTS.map((lift) => ({ ...lift, activation: 'Band Pull-Apart' })));
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByRole('button', { name: 'Restart this set' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: /^Skip activation/ }));
+    await user.click(screen.getByRole('button', { name: /^Skip prep/ }));
+    expect(screen.getByRole('button', { name: /^End set/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Restart Warm-up 1' }));
+    expect(screen.getByRole('button', { name: /^Skip prep/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled();
   });
 
   it('lists the session queue with a row per phase', async () => {

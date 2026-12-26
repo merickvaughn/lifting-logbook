@@ -220,6 +220,30 @@ test('start the timer at a chosen set from the lift list', async ({ page }) => {
   await expect(page.locator('[class*="setRowActive"]').first()).toBeVisible();
 });
 
+// #3065: a set's ▶ restarts from a chosen set, and the dock's Restart button redoes the set just done.
+test('restart from a chosen set with its ▶, and redo the set just done from its rest', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1/detail');
+  const startSet1 = page.getByRole('button', { name: 'Start timer at Squat Set 1' });
+  const startSet2 = page.getByRole('button', { name: 'Start timer at Squat Set 2' });
+  await clickOnceHydrated(page.getByRole('button', { name: /^Squat .*working$/ }), startSet2);
+  const row = (label: string) => page.locator('[class*="setRow"]').filter({ hasText: new RegExp(`^${label}`) }).first();
+
+  await startSet2.click();
+  await expect(row('Set 2')).toHaveAttribute('aria-current', 'step');
+  // Back to a set the timer passed: the ▶ starts it there.
+  await startSet1.click();
+  await expect(row('Set 1')).toHaveAttribute('aria-current', 'step');
+
+  await page.getByRole('button', { name: 'Expand timer' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Workout timer' });
+  await sheet.getByRole('button', { name: /^Skip prep/ }).click();
+  await sheet.getByRole('button', { name: /^End set/ }).click();
+  await expect(sheet.getByText(/Before workout set \d+ of \d+/)).toBeHidden();
+  // On Set 1's rest the button names the set it redoes; it acts at once, with no confirmation.
+  await sheet.getByRole('button', { name: 'Restart Set 1' }).click();
+  await expect(sheet).toContainText('Get ready: Set 1');
+});
+
 test('the countdown survives a reload — the run is picked up again', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
   // The first click after a load can come before hydration and be lost (#2718).

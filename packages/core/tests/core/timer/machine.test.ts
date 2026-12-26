@@ -4,9 +4,11 @@ import {
   buildTimerQueue,
   defaultTimerSettings,
   doneFromIndex,
+  doneThroughIndex,
   phaseKey,
   phaseRemaining,
   reduceTimerRun,
+  restartableSetIndex,
   startedNewPhase,
   timerTickCue,
 } from '@src/core';
@@ -184,6 +186,93 @@ describe('reduceTimerRun', () => {
       expect(next?.startedFrom).toBeUndefined();
       expect(doneFromIndex(ctx.queue, next)).toBe(0);
       expect(doneFromIndex(ctx.queue, null)).toBe(0);
+    });
+  });
+
+  // spec: rule-329
+  describe('restart this set (#3065)', () => {
+    // The queue: 0 activation, 1 lift change, 2 prep 0, 3 set 0, 4 rest 0, 5 prep 1, 6 set 1,
+    // 7 rest 1, 8 prep 2, 9 set 2.
+    const kindAt = (ctx: TimerMachineContext, i: number | undefined) => pick(ctx.queue, i ?? -1).kind;
+    const prepOf = (ctx: TimerMachineContext, setIndex: number) =>
+      ctx.queue.findIndex((p) => p.kind === 'prep' && p.setIndex === setIndex);
+    const setOf = (ctx: TimerMachineContext, setIndex: number) =>
+      ctx.queue.findIndex((p) => p.kind === 'set' && p.setIndex === setIndex);
+    const restAfter = (ctx: TimerMachineContext, setIndex: number) =>
+      ctx.queue.findIndex((p) => p.kind === 'rest' && p.setIndex === setIndex);
+
+    it('restarts the set the run is on from its prep, with a fresh clock', () => {
+      const ctx = context();
+      const run = started(setOf(ctx, 1), ctx);
+      const later = context({ now: T0 + 20_000 });
+      const restarted = reduceTimerRun(run, { type: 'restartSet' }, later);
+      expect(restarted?.idx).toBe(prepOf(ctx, 1));
+      expect(kindAt(ctx, restarted?.idx)).toBe('prep');
+      expect(restarted).toMatchObject({ startedAt: T0 + 20_000, pausedMs: 0, pausedAt: null, bonus: 0 });
+      expect(startedNewPhase(run, restarted)).toBe(true);
+    });
+
+    it('on a rest, restarts the set the rest follows, not the next one', () => {
+      const ctx = context();
+      const restarted = reduceTimerRun(started(restAfter(ctx, 1), ctx), { type: 'restartSet' }, ctx);
+      expect(restarted?.idx).toBe(prepOf(ctx, 1));
+    });
+
+    it('on the set’s own prep, starts that prep again', () => {
+      const ctx = context();
+      const run = reduce(started(prepOf(ctx, 2), ctx), [{ type: 'nudge', seconds: 30 }], ctx);
+      const restarted = reduceTimerRun(run, { type: 'restartSet' }, context({ now: T0 + 5_000 }));
+      expect(restarted).toMatchObject({ idx: prepOf(ctx, 2), startedAt: T0 + 5_000, bonus: 0 });
+    });
+
+    it('keeps a pause', () => {
+      const ctx = context();
+      const paused = reduce(started(setOf(ctx, 2), ctx), [{ type: 'togglePause' }], ctx);
+      const restarted = reduceTimerRun(paused, { type: 'restartSet' }, context({ now: T0 + 9_000 }));
+      expect(restarted).toMatchObject({ idx: prepOf(ctx, 2), pausedAt: T0 + 9_000 });
+    });
+
+    it('does nothing on the activation or the lift change, before the set begins', () => {
+      const ctx = context();
+      for (const kind of ['activation', 'liftChange'] as const) {
+        const run = started(indexOf(ctx.queue, kind), ctx);
+        expect(reduceTimerRun(run, { type: 'restartSet' }, ctx)).toBe(run);
+      }
+      expect(reduceTimerRun(null, { type: 'restartSet' }, ctx)).toBeNull();
+    });
+
+    it('keeps the sets the run ticked before it, and unticks the set it restarts', () => {
+      const ctx = context();
+      const onRest = reduce(
+        started(0, ctx),
+        Array.from({ length: restAfter(ctx, 1) }, () => ({ type: 'next' }) as TimerEvent),
+        ctx,
+      );
+      // On set 1's rest, sets 0 and 1 are ticked.
+      expect(doneThroughIndex(activeTimerPhase(ctx.queue, onRest)?.phase)).toBe(1);
+      const restarted = reduceTimerRun(onRest, { type: 'restartSet' }, ctx);
+      // Set 0 stays ticked from where the run began; set 1, restarted, is no longer done.
+      expect(doneFromIndex(ctx.queue, restarted)).toBe(0);
+      expect(doneThroughIndex(activeTimerPhase(ctx.queue, restarted)?.phase)).toBe(0);
+    });
+
+    it('names the set the progress line names, or none before a set begins', () => {
+      const ctx = context();
+      expect(ctx.queue.map((p) => restartableSetIndex(p))).toEqual([null, null, 0, 0, 0, 1, 1, 1, 2, 2]);
+      expect(restartableSetIndex(null)).toBeNull();
+    });
+
+    it('a set’s ▶ back to an earlier set keeps the sets ticked before that set', () => {
+      const ctx = context();
+      const run = started(0, ctx);
+      const ahead = reduce(run, Array.from({ length: setOf(ctx, 2) }, () => ({ type: 'next' }) as TimerEvent), ctx);
+      expect(ahead?.idx).toBe(setOf(ctx, 2));
+      const back = reduceTimerRun(ahead, { type: 'startAtSet', setIndex: 1 }, ctx);
+      expect(back?.idx).toBe(prepOf(ctx, 1));
+      expect(doneFromIndex(ctx.queue, back)).toBe(0);
+      // Ahead of the run, a ▶ is still where the lifter started (#2731).
+      const forward = reduceTimerRun(back, { type: 'startAtSet', setIndex: 2 }, ctx);
+      expect(doneFromIndex(ctx.queue, forward)).toBe(2);
     });
   });
 
