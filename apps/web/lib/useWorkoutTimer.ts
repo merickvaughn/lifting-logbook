@@ -666,6 +666,27 @@ export function useWorkoutTimer(
     [workout, queue, dispatch],
   );
 
+  // A lift change waiting past 0:00 that loses its wait, when "Wait for me" is turned off, moves on
+  // now (#3064), as a rest does when Auto next set is turned on. Left to the tick, it would be dated
+  // from when it ran out, counting Prepare and the lift's first set through unseen. Watching the
+  // setting covers every path that changes it: the panel, the server sync and another tab. Declared
+  // before the tick so it runs first on the commit that rebuilds the queue.
+  const liftChangeWaitsRef = useRef(settings.behavior.liftChangeWaits);
+  useEffect(() => {
+    const waited = liftChangeWaitsRef.current;
+    liftChangeWaitsRef.current = settings.behavior.liftChangeWaits;
+    if (!waited || settings.behavior.liftChangeWaits) return;
+    const current = runRef.current;
+    const active = activeTimerPhase(queue, current);
+    if (
+      current !== null &&
+      active?.phase.kind === 'liftChange' &&
+      phaseRemaining(active.phase, current, Date.now()) <= 0
+    ) {
+      dispatch({ type: 'next' });
+    }
+  }, [settings.behavior.liftChangeWaits, queue, dispatch]);
+
   // ---------------------------------------------------------------------------
   // Tick
   // ---------------------------------------------------------------------------

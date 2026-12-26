@@ -15,8 +15,8 @@ import type { TimerPhase, TimerPhaseKey, TimerPhaseKind } from './types';
 /** Order of a set's phases as the queue emits them. */
 const KIND_RANK: Record<TimerPhaseKind, number> = {
   activation: 0,
-  // A lift's setup time (#3064) follows its activation and leads into its first set's prep.
-  setup: 1,
+  // A lift change (#3064) follows its activation and leads into its first set's prep.
+  liftChange: 1,
   prep: 2,
   set: 3,
   rest: 4,
@@ -64,7 +64,7 @@ function comparePosition(a: Position, b: Position): number {
 /**
  * The total order {@link buildTimerQueue} emits phases in: by lift occurrence,
  * then by set, then by a rest-pause set's stage (#1741; none first), then
- * activation < setup < prep < set < rest. Because the activation's
+ * activation < liftChange < prep < set < rest. Because the activation's
  * ordinal is `-1`, it sorts before the lift's first set with no special case.
  * `lift` is not part of the order — see {@link TimerPhaseKey.lift}.
  *

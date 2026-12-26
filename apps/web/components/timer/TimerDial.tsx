@@ -19,7 +19,7 @@ const PHASE_CLASS = {
   rest: styles.rest,
   prep: styles.prep,
   activation: styles.activation,
-  setup: styles.setup,
+  liftChange: styles.liftChange,
 } satisfies Record<TimerPhaseKind, string>;
 
 interface Props {

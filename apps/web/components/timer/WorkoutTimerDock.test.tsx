@@ -4,7 +4,7 @@ import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { toTimerLiftPlans } from '@/lib/timerPlan';
 import WorkoutTimerProvider, { useTimerRowState } from './WorkoutTimerProvider';
-import { seedSettingsWithoutSetup } from '../../lib/__tests__/support/seedSettingsWithoutSetup';
+import { seedSettingsWithoutLiftChange } from '../../lib/__tests__/support/seedSettingsWithoutLiftChange';
 
 jest.mock('@/lib/timerAlerts', () => ({
   playSound: jest.fn(),
@@ -57,7 +57,7 @@ const VISIBLE_ONLY = 'script, style, [aria-live="polite"], [aria-live="polite"] 
 beforeEach(() => {
   window.localStorage.clear();
   // Setup time off: these tests pin the queue's shape for other behaviour (#3064).
-  seedSettingsWithoutSetup();
+  seedSettingsWithoutLiftChange();
 });
 
 describe('WorkoutTimerDock', () => {

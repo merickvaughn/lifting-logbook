@@ -2837,17 +2837,17 @@ Code: `packages/view-models/src/workoutPlan.ts` (`formatPlannedWeight`, `BODY_WE
 
 **Status:** accepted · **Authority:** owner decisions on [#3064][i-3064] (2026-12-25)
 
-A timed workout gives each lift a lift-change setup phase before its first timed set, after the
-lift's activation phase when it has one and before that set's prep: 60 seconds in every shipped
-preset, set per preset and per lift like the other durations, and left out at 0. A lift whose first
-set falls mid-round in a superset or circuit gets none. At 0:00 it moves on by itself, unless the
-lifter turns on "Wait for me after the lift change", when it counts up until they go on. ±30s
-lengthens or shortens it, as it does a rest. What follows it starts when it ends on screen, never
-back-dated to when it reached 0:00, so the lift's first set is never counted through unseen. A set's
-▶ starts at the set's prep, not at the setup.
+A timed workout gives each lift a lift change phase, time to load the bar, before its first timed
+set, after the lift's activation phase when it has one and before that set's prep: 60 seconds in
+every shipped preset, set per preset and per lift like the other durations, and left out at 0. A
+lift whose first set falls mid-round in a superset or circuit gets none. At 0:00 it moves on by
+itself, unless the lifter turns on "Wait for me after the lift change", when it counts up until they
+go on. Turning that off while it counts up moves on at once, to a full prep. ±30s lengthens or
+shortens it, as it does a rest. A set's ▶ starts at the set's prep, not at the lift change.
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`); `packages/core/src/timer/machine.ts`
-(`reduceTimerRun`); `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`, `DEFAULT_BEHAVIOR`)
+(`reduceTimerRun`); `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`, `DEFAULT_BEHAVIOR`);
+`apps/web/lib/useWorkoutTimer.ts` (the wait turned off)
 
 ### rule-279
 

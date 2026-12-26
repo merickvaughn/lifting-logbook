@@ -42,8 +42,8 @@
   stroke: var(--color-activation);
 }
 
-.setup {
-  stroke: var(--color-setup);
+.liftChange {
+  stroke: var(--color-lift-change);
 }
 
 .overrun {

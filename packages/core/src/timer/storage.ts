@@ -50,7 +50,8 @@ export const TIMER_STORAGE_KEY = 'll.timer.v1';
  * optional `stage`, and a plan with a rest-pause last set now emits its mini-set phases and their
  * stage rests, so a shape-6 run resting after that set would match the first stage rest's key and
  * resume into mini-sets already done. Shape 8 (#3064): a lift change phase now opens every lift's
- * first set, so a shape-7 run's position no longer matches the queue it re-anchors in. A run written under a different
+ * first set. The keys of the older kinds are unchanged, so no wrong re-anchor of a shape-7 run is
+ * known; the bump follows the rule above, at the cost of a run under way when it ships. A run written under a different
  * version is dropped rather than resumed at the wrong phase: a run is minutes of
  * ephemeral position (the lifter taps Start again), whereas a silently wrong
  * countdown is indistinguishable from a working one. Settings are stored beside

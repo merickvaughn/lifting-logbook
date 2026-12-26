@@ -172,7 +172,7 @@ describe('toTimerLiftPlans', () => {
     const phases = buildTimerQueue(plans, defaultTimerSettings()).map((p) => [p.kind, p.dur]);
     // The lift-change setup time (#3064) still opens it, from the lifter's preset.
     expect(phases).toEqual([
-      ['setup', 60],
+      ['liftChange', 60],
       ['set', 20],
       ['rest', 10],
       ['set', 20],
@@ -447,7 +447,7 @@ describe('toTimerLiftPlans', () => {
 
       // Each focus lift is a lift change, so the preset's setup time (#3064) opens it.
       expect(phases('Lateral Raise')).toEqual([
-        ['setup', 60],
+        ['liftChange', 60],
         ['prep', 5],
         ['set', 40],
         ['rest', 75],
@@ -455,9 +455,10 @@ describe('toTimerLiftPlans', () => {
         ['set', 40],
         ['rest', 75],
       ]);
-      // A zero setup time omits the phase, and the session ends on the last set.
+      // A zero prep omits the Prepare phase; the lift change still opens the lift, and the session ends
+      // on the last set.
       expect(phases('Hammer Curl')).toEqual([
-        ['setup', 60],
+        ['liftChange', 60],
         ['set', 30],
       ]);
       // Each phase carries the lift's place in the plan, so the details page's rows find it.

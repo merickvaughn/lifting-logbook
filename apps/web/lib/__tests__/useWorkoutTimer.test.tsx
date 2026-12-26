@@ -58,7 +58,7 @@ jest.mock('../client-api', () => ({
 jest.mock('../log-client-error', () => ({ logClientError: jest.fn() }));
 
 import { fetchTimerSettings, putTimerSettings } from '../client-api';
-import { seedSettingsWithoutSetup, settingsWithoutSetup } from './support/seedSettingsWithoutSetup';
+import { seedSettingsWithoutLiftChange, settingsWithoutLiftChange } from './support/seedSettingsWithoutLiftChange';
 
 /** Drives `document.visibilityState` and fires the matching event. */
 function setVisibility(state: 'visible' | 'hidden') {
@@ -125,7 +125,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
   // Setup time off: these tests pin the queue's shape for other behaviour (#3064).
-  seedSettingsWithoutSetup();
+  seedSettingsWithoutLiftChange();
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-08-28T10:00:00Z'));
 });
@@ -140,13 +140,40 @@ describe('the lift change, with shipped settings (#3064)', () => {
 
   it('opens the workout, then moves on to the first set’s Prepare by itself', async () => {
     const { result } = await render();
-    expect(result.current.queue.slice(0, 2).map((p) => p.kind)).toEqual(['setup', 'prep']);
+    expect(result.current.queue.slice(0, 2).map((p) => p.kind)).toEqual(['liftChange', 'prep']);
     act(() => result.current.startAt(0));
-    expect(result.current.phase?.kind).toBe('setup');
+    expect(result.current.phase?.kind).toBe('liftChange');
     act(() => {
       jest.advanceTimersByTime(61_000);
     });
     expect(result.current.phase?.kind).toBe('prep');
+  });
+
+  it('moves on to a full Prepare at once when the wait is turned off past 0:00', async () => {
+    const { result } = await render();
+    const waiting = result.current.settings;
+    act(() => {
+      result.current.updateSettings({ ...waiting, behavior: { ...waiting.behavior, liftChangeWaits: true } });
+    });
+    act(() => result.current.startAt(0));
+    // Five minutes in, it is still waiting for the lifter.
+    act(() => {
+      jest.advanceTimersByTime(300_000);
+    });
+    expect(result.current.phase?.kind).toBe('liftChange');
+    expect(result.current.overrun).toBe(true);
+
+    const on = result.current.settings;
+    act(() => {
+      result.current.updateSettings({ ...on, behavior: { ...on.behavior, liftChangeWaits: false } });
+    });
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    // On Prepare with its whole clock, not dated from 1:00 and counted through with the warm-up.
+    expect(result.current.phase?.kind).toBe('prep');
+    expect(result.current.phase?.set.setLabel).toBe('Warm-up 1');
+    expect(result.current.remaining).toBeGreaterThanOrEqual(result.current.duration - 1);
   });
 });
 
@@ -463,10 +490,10 @@ describe('Auto next set for this workout only (#2886)', () => {
   });
 
   it('moves on when a rest runs out, without changing the saved settings', async () => {
+    // The server already holds the seeded settings, so mounting uploads nothing; any upload would
+    // be the Auto next set switch changing them.
+    jest.mocked(fetchTimerSettings).mockResolvedValueOnce({ settings: { ...settingsWithoutLiftChange() } });
     const { result } = await render();
-    // The seeded settings are uploaded once on mount, as any saved in this browser are; only a
-    // save after that would be the Auto next set switch changing them.
-    jest.mocked(putTimerSettings).mockClear();
     act(() => result.current.setAutoNextSet(true));
     expect(result.current.autoNextSet).toBe(true);
 
@@ -1125,7 +1152,7 @@ describe('persistence', () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
-        settings: settingsWithoutSetup(),
+        settings: settingsWithoutLiftChange(),
         run: makeRun({
           idx: 3,
           // Queue with the setup time off: WU1 prep/set/rest, then Set 1's prep
@@ -1151,7 +1178,7 @@ describe('persistence', () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
-        settings: settingsWithoutSetup(),
+        settings: settingsWithoutLiftChange(),
         run: {
           idx: 3,
           startedAt: Date.now(),
@@ -1171,7 +1198,7 @@ describe('persistence', () => {
     window.localStorage.setItem(
       TIMER_STORAGE_KEY,
       JSON.stringify({
-        settings: settingsWithoutSetup(),
+        settings: settingsWithoutLiftChange(),
         run: makeRun({
           idx: 3,
           on: { liftIndex: 0, setOrdinal: 1, kind: 'prep', lift: 'Bench Press' },

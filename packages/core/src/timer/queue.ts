@@ -193,7 +193,7 @@ function setLabelFor(set: TimerSetPlan): string {
  * for free: a lift whose sets are all warm-ups gets no activation once
  * `skipWarmups` is on, because it contributes no timed set to open.
  *
- * Every lift's first timed set is then led by a `setup` phase (#3064), the time to load the bar,
+ * Every lift's first timed set is then led by a `liftChange` phase (#3064), the time to load the bar,
  * after the activation and before the prep, except where the set falls mid-round in a group.
  */
 export function buildTimerQueue(
@@ -261,15 +261,15 @@ export function buildTimerQueue(
         // a superset or circuit round that follows another member mid-round goes on without it.
         const before = sets[setIndex - 1];
         const midRound = inRound && before !== undefined && before.lead === lead && before.round === round;
-        const setup = resolve('setup');
-        if (setup > 0 && !midRound) {
+        const liftChange = resolve('liftChange');
+        if (liftChange > 0 && !midRound) {
           queue.push({
             ...common,
-            kind: 'setup',
+            kind: 'liftChange',
             // A lift change set to wait says so up front, so the lifter isn't left wondering at 0:00.
-            label: settings.behavior.setupWaits ? `${LIFT_CHANGE_NAME} · waits for you` : LIFT_CHANGE_NAME,
-            dur: setup,
-            ...(settings.behavior.setupWaits && { waitsForTap: true as const }),
+            label: settings.behavior.liftChangeWaits ? `${LIFT_CHANGE_NAME} · waits for you` : LIFT_CHANGE_NAME,
+            dur: liftChange,
+            ...(settings.behavior.liftChangeWaits && { waitsForTap: true as const }),
           });
         }
       }
@@ -344,7 +344,7 @@ export function buildTimerQueue(
       }
       // An interval group's round (#2066) starts every `groupInterval` seconds: the round rests for
       // what its sets leave of the interval, and hands over to the next round when that runs out.
-      // A lift's activation and setup time aren't part of the round, so they don't shorten the rest. After the last
+      // A lift's activation and lift change aren't part of the round, so they don't shorten the rest. After the last
       // round the group rests before the next lift as any other group does.
       const interval = inRound ? entry.groupInterval : undefined;
       const roundFollows = following?.lead === lead && (following?.round ?? 0) > 0;

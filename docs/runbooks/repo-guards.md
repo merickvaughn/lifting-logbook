@@ -135,10 +135,17 @@ the timer's `TimerSettingsPanel.tsx`; compile-enforced, [#1584](https://github.c
 sits in a set's emission order, which re-anchoring depends on — is checked by `anchor.test.ts`), a
 `.<kind> { stroke: … }` rule in `TimerDial.module.css`, `DIAL_PHASES` in the guard, and a new token in
 **each** theme block; the tests' per-kind tables are derived from `TIMER_PHASE_KINDS` and pick it up
-automatically. Not compiler-checked: whether the kind leads in to a set without being part of it,
-as the activation and the lift change do (`isLeadIn` in `packages/core/src/timer/clock.ts`, which a
-set's ▶ and an interval round's worked time read), and whether ±30s applies to it (`nudgeable`,
-beside it), [#3064](https://github.com/merickvaughn/lifting-logbook/issues/3064). See [#960](https://github.com/merickvaughn/lifting-logbook/issues/960),
+automatically. Some kind decisions are not compiler-checked; these are known, but the list may
+not be complete, so search `packages/core/src/timer` for `kind ===` too
+([#3064](https://github.com/merickvaughn/lifting-logbook/issues/3064)):
+
+- whether the kind leads in to a set without being part of it, as the activation and the lift
+  change do: `isLeadIn` in `packages/core/src/timer/clock.ts`, which a set's ▶ and an interval
+  round's worked time read;
+- whether ±30s applies to it: `nudgeable`, beside it;
+- whether the header counts it as before a set: `workoutProgressLabel` in `labels.ts`;
+- whether logging a set moves past it: `finishSet` in `machine.ts`, which treats only the
+  activation as not the set's. See [#960](https://github.com/merickvaughn/lifting-logbook/issues/960),
 [#977](https://github.com/merickvaughn/lifting-logbook/issues/977) and
 [ADR-035](../../docs/adr/ADR-035-client-side-rest-timer-state.md).
 

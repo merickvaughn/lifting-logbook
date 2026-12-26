@@ -161,7 +161,7 @@ export function reduceTimerRun(
       return startAt(run, ctx, event.index, event.startedAt, event.paused, true);
 
     case 'startAtSet': {
-      // Skip the activation and the setup time (#3064): they share the `setIndex` of the lift's first timed
+      // Skip the activation and the lift change (#3064): they share the `setIndex` of the lift's first timed
       // set (as a prep does), so a plain match would land the per-set ▶ —
       // labelled "Start timer at <lift> <set>" — on a hip-airplane countdown
       // instead of on that set. Starting the whole session still reaches it,
@@ -253,19 +253,14 @@ export function reduceTimerRun(
       if (phaseRemaining(phase, run, ctx.now) > 0) return run;
       // An interval's rest (#1556) is fixed, so it moves on even when rest counts up.
       if (phase.kind === 'rest' && ctx.behavior.countUp && phase.autoAdvance !== true) return run;
-      // A setup time set to wait (#3064) counts up until the lifter goes on.
+      // A lift change set to wait (#3064) counts up until the lifter goes on.
       if (phase.waitsForTap === true) return run;
       // Start the next phase from the instant this one actually ended, not from
       // now. A hidden tab's interval is throttled to ~1/s and stopped outright on
       // a locked phone, so `now` here would hand back a full fresh phase on
       // return: lock the phone during a 60s set, unlock five minutes later, and
       // the lifter is told to rest the full 4:00 having already stood there for five.
-      //
-      // A lift change is the exception (#3064): it gets no time back. It may have run past 0:00 while
-      // it waited for a tap and then lost the wait, when the toggle was turned off; dated from when it
-      // ran out, Prepare and the lift's first set would be counted through unseen and the set ticked
-      // as done. Loading the bar has no clock of its own to keep, so what follows starts now.
-      const endedAt = phase.kind === 'setup' ? ctx.now : phaseEndedAt(phase, run);
+      const endedAt = phaseEndedAt(phase, run);
       return startAt(run, ctx, index + 1, Math.min(endedAt, ctx.now));
     }
   }

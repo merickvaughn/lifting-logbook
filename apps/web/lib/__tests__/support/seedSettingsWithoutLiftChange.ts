@@ -10,13 +10,13 @@ import type { TimerSettings } from '@lifting-logbook/core';
  * A copy lives in `packages/core/tests/support/timerFixtures.ts`, since web tests can't import
  * core's test support; change both together.
  */
-export function settingsWithoutSetup(): TimerSettings {
+export function settingsWithoutLiftChange(): TimerSettings {
   const settings = defaultTimerSettings();
-  for (const preset of Object.values(settings.presets)) preset.setup = 0;
+  for (const preset of Object.values(settings.presets)) preset.liftChange = 0;
   return settings;
 }
 
-/** Stores {@link settingsWithoutSetup} as this browser's saved timer settings. */
-export function seedSettingsWithoutSetup(): void {
-  window.localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify({ settings: settingsWithoutSetup() }));
+/** Stores {@link settingsWithoutLiftChange} as this browser's saved timer settings. */
+export function seedSettingsWithoutLiftChange(): void {
+  window.localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify({ settings: settingsWithoutLiftChange() }));
 }

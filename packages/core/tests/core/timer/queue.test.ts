@@ -13,7 +13,7 @@ import {
   snapshotClassifications,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerSettings } from '@src/core';
-import { pick as at, settingsWithoutSetup } from '../../support/timerFixtures';
+import { pick as at, settingsWithoutLiftChange } from '../../support/timerFixtures';
 
 /**
  * A stored classification (what `snapshotClassifications`/`applyClassifications`
@@ -43,7 +43,7 @@ function plan(): TimerLiftPlan[] {
 }
 
 function settings(overrides: Partial<TimerSettings> = {}): TimerSettings {
-  return { ...settingsWithoutSetup(), ...overrides };
+  return { ...settingsWithoutLiftChange(), ...overrides };
 }
 
 describe('buildTimerQueue — accessory durations', () => {
@@ -98,7 +98,7 @@ describe('buildTimerQueue — accessory durations', () => {
   });
 
   it('reverts both lifts to the preset when the accessory toggle is off', () => {
-    const s = settingsWithoutSetup();
+    const s = settingsWithoutLiftChange();
     s.context.accessoryOn = false;
 
     const queue = buildTimerQueue(mixedPlan(), s);
@@ -191,7 +191,7 @@ describe('buildTimerQueue — durations a lift carries (#1060)', () => {
   });
 
   it('outranks a per-lift override and the deload context', () => {
-    const s = settingsWithoutSetup();
+    const s = settingsWithoutLiftChange();
     s.overrides['Lateral Raise'] = { restWork: 300 };
     s.context.deloadOn = true;
     s.context.deload = { workSet: 20, prep: 0 };
@@ -488,7 +488,7 @@ describe('buildTimerQueue', () => {
   });
 
   it('omits the prep phase when the prep duration is zero', () => {
-    const base = settingsWithoutSetup();
+    const base = settingsWithoutLiftChange();
     base.presets[base.preset] = {
       warmupSet: 30,
       workSet: 60,
@@ -496,7 +496,7 @@ describe('buildTimerQueue', () => {
       restWork: 240,
       prep: 0,
       activation: 60,
-      setup: 0,
+      liftChange: 0,
     };
 
     const queue = buildTimerQueue(plan(), base);
@@ -506,7 +506,7 @@ describe('buildTimerQueue', () => {
   });
 
   it('skips warm-ups entirely when skipWarmups is on', () => {
-    const base = settingsWithoutSetup();
+    const base = settingsWithoutLiftChange();
     base.behavior.skipWarmups = true;
 
     const queue = buildTimerQueue(plan(), base);
@@ -516,7 +516,7 @@ describe('buildTimerQueue', () => {
   });
 
   it('keeps setIndex addressing the timed set list when warm-ups are skipped', () => {
-    const base = settingsWithoutSetup();
+    const base = settingsWithoutLiftChange();
     base.behavior.skipWarmups = true;
 
     const queue = buildTimerQueue(plan(), base);
@@ -550,7 +550,7 @@ describe('buildTimerQueue', () => {
     const warmupsOnly: TimerLiftPlan[] = [
       { lift: 'Bench Press', sets: [{ type: 'warmup', setLabel: 'Warm-up 1', spec: '5 × 135' }] },
     ];
-    const base = settingsWithoutSetup();
+    const base = settingsWithoutLiftChange();
     base.behavior.skipWarmups = true;
 
     expect(buildTimerQueue(warmupsOnly, base)).toEqual([]);
@@ -597,8 +597,8 @@ describe('buildTimerQueue — activation', () => {
   });
 
   it('omits the phase when the resolved duration is zero', () => {
-    const base = settingsWithoutSetup();
-    base.presets[base.preset] = { ...STANDARD_DURATIONS, activation: 0, setup: 0 };
+    const base = settingsWithoutLiftChange();
+    base.presets[base.preset] = { ...STANDARD_DURATIONS, activation: 0, liftChange: 0 };
 
     const queue = buildTimerQueue(planWithActivation(), base);
 
@@ -607,7 +607,7 @@ describe('buildTimerQueue — activation', () => {
   });
 
   it('honours a per-lift override of the activation duration', () => {
-    const base = settingsWithoutSetup();
+    const base = settingsWithoutLiftChange();
     base.overrides['Bench Press'] = { activation: 90 };
 
     const queue = buildTimerQueue(planWithActivation(), base);
@@ -622,7 +622,7 @@ describe('buildTimerQueue — activation', () => {
   });
 
   it('opens the first TIMED set when warm-ups are skipped', () => {
-    const base = settingsWithoutSetup();
+    const base = settingsWithoutLiftChange();
     base.behavior.skipWarmups = true;
 
     const queue = buildTimerQueue(planWithActivation(), base);
@@ -642,7 +642,7 @@ describe('buildTimerQueue — activation', () => {
         sets: [{ type: 'warmup', setLabel: 'Warm-up 1', spec: '5 × 135' }],
       },
     ];
-    const base = settingsWithoutSetup();
+    const base = settingsWithoutLiftChange();
     base.behavior.skipWarmups = true;
 
     // An activation with nothing left to open would be a phase for a lift that
@@ -666,7 +666,7 @@ describe('buildTimerQueue — activation', () => {
       },
     ];
 
-    const queue = buildTimerQueue(twice, settingsWithoutSetup());
+    const queue = buildTimerQueue(twice, settingsWithoutLiftChange());
     const activations = queue.filter((p) => p.kind === 'activation');
 
     expect(activations).toHaveLength(2);
@@ -684,7 +684,7 @@ describe('positional identity (issue #980)', () => {
   const withActivation: TimerLiftPlan[] = [{ ...bench, activation: 'Band Pull-Apart' }, rows];
 
   it('carries liftIndex and setOrdinal on every phase, with the activation at ordinal -1', () => {
-    const queue = buildTimerQueue(withActivation, settingsWithoutSetup());
+    const queue = buildTimerQueue(withActivation, settingsWithoutLiftChange());
     expect(queue.map((p) => [p.kind, p.liftIndex, p.setOrdinal])).toEqual([
       ['activation', 0, -1],
       ['prep', 0, 0], ['set', 0, 0], ['rest', 0, 0],
@@ -695,7 +695,7 @@ describe('positional identity (issue #980)', () => {
   });
 
   it('keeps setOrdinal stable when warm-ups are skipped, while setIndex renumbers', () => {
-    const skip = settingsWithoutSetup();
+    const skip = settingsWithoutLiftChange();
     skip.behavior.skipWarmups = true;
     const queue = buildTimerQueue(withActivation, skip);
     const set1 = queue.find((p) => p.kind === 'set' && p.set.setLabel === 'Set 1');
@@ -715,7 +715,7 @@ describe('positional identity (issue #980)', () => {
   it('emits exactly one activation per lift with no reliance on grouping order', () => {
     // The boundary is `firstOfLift`, computed in flattenSets — not a comparison
     // against the previous set's lift, so it holds for any survivor list.
-    const queue = buildTimerQueue(withActivation, settingsWithoutSetup());
+    const queue = buildTimerQueue(withActivation, settingsWithoutLiftChange());
     expect(queue.filter((p) => p.kind === 'activation')).toHaveLength(1);
   });
 });
