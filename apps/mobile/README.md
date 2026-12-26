@@ -95,7 +95,9 @@ either build on a phone are in
 The app's name on the phone is "Lifting Logbook". `assets/icon.png` and `assets/adaptive-icon.png`
 are the barbell from the web app's `apps/web/app/icon.svg`: the full icon on the header navy
 (`colorHeaderFrom`), and the adaptive icon's foreground scaled into Android's safe zone, over that
-navy as `adaptiveIcon.backgroundColor`.
+navy as `adaptiveIcon.backgroundColor`. The launch screen's `assets/splash-icon.png` is the same
+barbell on a navy circle with a transparent surround, so it suits both the light and dark splash
+backgrounds.
 
 ## Testing
 
