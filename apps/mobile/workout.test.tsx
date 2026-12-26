@@ -232,6 +232,67 @@ describe('the workout screen (#3054)', () => {
     expect(screen.queryByText('This set is already logged.')).toBeNull();
   });
 
+  it('keeps a set’s key while its first request is still running, and Retry resends under it', async () => {
+    await show();
+    api.logAnswer = 'in-use';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('This set is still being logged. Try again in a moment.')).toBeTruthy();
+    api.logAnswer = 'ok';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
+  });
+
+  it('shows the API’s words for a 409 that stored nothing, and doesn’t read again', async () => {
+    await show();
+    const reads = jest.mocked(global.fetch).mock.calls.length;
+    api.logAnswer = 'busy';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('This macrocycle is busy. Try again in a moment.')).toBeTruthy();
+    // Only the Log itself went out.
+    expect(jest.mocked(global.fetch).mock.calls.length).toBe(reads + 1);
+  });
+
+  it('keeps a set logged while a read already on its way comes back without it', async () => {
+    await show();
+    let land = () => {};
+    api.logGate = new Promise((resolve) => (land = resolve));
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    // A read goes out first and answers without the set; the Log lands after it was sent.
+    const tell = (state: string) =>
+      jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+    act(() => tell('background'));
+    act(() => tell('active'));
+    await act(async () => land());
+    expect(await squatSet(1).findByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    await waitFor(() => expect(jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).includes('/workouts/')).length).toBe(2));
+    expect(squatSet(1).getByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+  });
+
+  it('drops the answer to a Log for a workout no longer on screen', async () => {
+    await show();
+    let land = () => {};
+    api.logGate = new Promise((resolve) => (land = resolve));
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    // Workout 1 is ended on the web meanwhile, so the read moves to workout 2, which has a Squat
+    // set 1 of its own: the set the Log's answer would otherwise land on.
+    api.specs = [...SPECS, row('Squat', 2, { order: 2 })];
+    api.nextLifts = [{ lift: 'Deadlift', sets: [], planned: true }, { lift: 'Squat', sets: [], planned: true }];
+    api.completed = [1];
+    api.ended = [1];
+    await backAndForth();
+    expect(await screen.findByRole('header', { name: 'Workout 2 · Week 1' })).toBeTruthy();
+    await act(async () => land());
+    expect(screen.queryByText(/Logged/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Log set 1' })).toHaveLength(2);
+  });
+
+  it('says what is left for the web when every set the app can log is logged', async () => {
+    api.squatSets = [1, 2, 3].map((setNum) => ({ id: `s${setNum}`, setNum, weight: 300, reps: 5, amrap: false, notes: '' }));
+    await show();
+    expect(screen.getByText('Every set the app can log is logged. Log the lifts above on the web, then finish the workout there.')).toBeTruthy();
+  });
+
   it('says so when no workout is left, and links the macrocycle on the web', async () => {
     api.completed = [1, 2];
     api.ended = [1, 2];

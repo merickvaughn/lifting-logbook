@@ -107,7 +107,8 @@ function unplannedReason(wl: WorkoutLiftResponse, hasRow: boolean, rowModificati
  * again; the progression settings and the day's weigh-in fail on their own, as on the web, planning
  * by the row and the catalog and asking for the weigh-in on the web.
  */
-export async function loadCurrentWorkout(client: ApiClient, { today = localToday() }: { today?: string } = {}): Promise<CurrentWorkoutResult> {
+export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWorkoutResult> {
+  const today = localToday();
   const settings = await client.fetchUserSettings();
   const program = settings.activeProgram ?? DEFAULT_PROGRAM;
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;

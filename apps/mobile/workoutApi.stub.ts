@@ -37,10 +37,12 @@ export interface WorkoutApi {
   /** Each Log's request, its body parsed, and the idempotency key it carried. */
   logs: { body: Record<string, unknown>; key: string | null }[];
   /**
-   * How the next Logs answer: stored, a lost connection, refused with the API's words, or 409, the
-   * set already stored.
+   * How the next Logs answer: stored, a lost connection, refused with the API's words, a 409 for
+   * the set already stored, a 409 for its key still in use, or a 409 for a busy macrocycle.
    */
-  logAnswer: 'ok' | 'offline' | 'refused' | 'conflict';
+  logAnswer: 'ok' | 'offline' | 'refused' | 'conflict' | 'in-use' | 'busy';
+  /** When set, each Log waits for it before answering, for a Log still on its way during a read. */
+  logGate: Promise<void> | null;
   /** Makes the workout read fail, for the screen's read-again path. */
   readFails: boolean;
   /** Which workouts are logged, as the dashboard lists them. */
@@ -53,6 +55,8 @@ export interface WorkoutApi {
   specs: LiftingProgramSpecResponse[];
   /** More lifts on workout 1, after Squat and Pull-up. */
   extraLifts: WorkoutLiftResponse[];
+  /** Workout 2's lifts; a Deadlift by default. */
+  nextLifts: WorkoutLiftResponse[];
   /** Makes the lift-settings read fail, which plans by the row and the catalog. */
   metadataFails: boolean;
   /** The lifter's lift settings, as `/lifts/metadata` returns them. */
@@ -69,12 +73,14 @@ export function install(): WorkoutApi {
   const api: WorkoutApi = {
     logs: [],
     logAnswer: 'ok',
+    logGate: null,
     readFails: false,
     completed: [],
     ended: [],
     squatSets: [],
     specs: SPECS,
     extraLifts: [],
+    nextLifts: [{ lift: 'Deadlift', sets: [], planned: true }],
     metadataFails: false,
     metadata: [],
     weighIn: null,
@@ -119,7 +125,7 @@ export function install(): WorkoutApi {
                 { lift: 'Pull-up', sets: [], planned: true, group: 'A' },
                 ...api.extraLifts,
               ]
-            : [{ lift: 'Deadlift', sets: [], planned: true }],
+            : api.nextLifts,
       };
       return json(workout);
     }
@@ -133,16 +139,30 @@ export function install(): WorkoutApi {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       const key = new Headers(init.headers).get('Idempotency-Key');
       api.logs.push({ body, key });
-      if (api.logAnswer === 'offline') return Promise.reject(new TypeError('Network request failed'));
-      if (api.logAnswer === 'refused') {
-        return json({ statusCode: 400, error: 'Bad Request', code: 'invalid-input', message: 'Reps must be at most 100.' }, 400);
-      }
-      if (api.logAnswer === 'conflict') {
-        return json({ statusCode: 409, error: 'Conflict', code: 'conflict', message: 'This set is already logged.' }, 409);
-      }
-      return json({ id: `rec-${api.logs.length}`, notes: '', ...body });
+      const answer = api.logAnswer;
+      if (api.logGate) return api.logGate.then(() => logResponse(answer, body, api.logs.length));
+      return logResponse(answer, body, api.logs.length);
     }
     return Promise.reject(new Error(`No stub for ${url}`));
   }) as typeof fetch;
   return api;
+}
+
+/** The answer to the `n`th Log, as the API gives it. */
+function logResponse(answer: WorkoutApi['logAnswer'], body: Record<string, unknown>, n: number): Promise<Response> {
+  switch (answer) {
+    case 'offline':
+      return Promise.reject(new TypeError('Network request failed'));
+    case 'refused':
+      return json({ statusCode: 400, error: 'Bad Request', code: 'invalid-input', message: 'Reps must be at most 100.' }, 400);
+    case 'conflict':
+      // The controller's own 409 for a set stored with other values: Nest's, with no code.
+      return json({ statusCode: 409, error: 'Conflict', message: 'A lift record already exists for Squat.' }, 409);
+    case 'in-use':
+      return json({ statusCode: 409, code: 'idempotency-key-in-use', message: 'A request with this key is in progress.' }, 409);
+    case 'busy':
+      return json({ statusCode: 409, code: 'macrocycle-busy', message: 'This macrocycle is busy. Try again in a moment.' }, 409);
+    case 'ok':
+      return json({ id: `rec-${n}`, notes: '', ...body });
+  }
 }

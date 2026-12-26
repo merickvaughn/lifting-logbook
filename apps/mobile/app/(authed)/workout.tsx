@@ -56,7 +56,11 @@ type Load =
 
 /** Which workout a result shows, so state typed against one workout isn't shown on another. */
 function identity(result: CurrentWorkoutResult): string {
-  return result.kind === 'workout' ? `${result.workout.program}:${result.workout.macrocycleNum}:${result.workout.workoutNum}` : 'none';
+  if (result.kind !== 'workout') return 'none';
+  // The macrocycle's id too: one deleted and started again under its number is another workout,
+  // whose keys the API would refuse as reused (#1697).
+  const { program, macrocycleNum, macrocycleId, workoutNum } = result.workout;
+  return `${program}:${macrocycleNum}:${macrocycleId ?? ''}:${workoutNum}`;
 }
 
 /**
@@ -73,8 +77,11 @@ export default function WorkoutScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
-  /** Sets logged on this screen since the last read, by `setKey`; a read's own records replace them. */
-  const [logged, setLogged] = useState<Record<string, LoggedSet>>({});
+  /**
+   * Sets logged on this screen since the last read, by `setKey`, each with the newest read sent when
+   * it was stored. A read's own records replace those stored before it was sent.
+   */
+  const [logged, setLogged] = useState<Record<string, { record: LoggedSet; read: number }>>({});
   /** Typed weight and reps, by `setKey`; a set with none shows its plan. */
   const [entries, setEntries] = useState<Record<string, { weight: string; reps: string }>>({});
   const [sends, setSends] = useState<Record<string, SendState>>({});
@@ -95,14 +102,17 @@ export default function WorkoutScreen() {
     loadCurrentWorkout(client).then(
       (result) => {
         if (id !== request.current) return;
-        // The read holds every stored set, so it wins over sets logged here: one edited or removed
-        // on the web shows as it now is. Another workout starts clean.
-        setLogged({});
+        // The read holds every set stored before it was sent, so it wins over those logged here: one
+        // edited or removed on the web shows as it now is. A set stored while it was on its way is
+        // kept. Another workout starts clean.
         if (identity(result) !== shown.current) {
           shown.current = identity(result);
+          setLogged({});
           setEntries({});
           setSends({});
           keys.current.clear();
+        } else {
+          setLogged((l) => Object.fromEntries(Object.entries(l).filter(([, set]) => set.read >= id)));
         }
         setLoad({ status: 'loaded', result });
       },
@@ -161,22 +171,36 @@ export default function WorkoutScreen() {
     const idempotencyKey = held?.body === json ? held.key : randomUUID();
     keys.current.set(key, { body: json, key: idempotencyKey });
     setSends((s) => ({ ...s, [key]: { status: 'sending' } }));
+    // A read may change the workout on screen while the Log is on its way; its answer is then for a
+    // workout no longer shown, whose set keys can name another workout's sets.
+    const showing = shown.current;
     try {
       const record = await client.createLiftRecord(workout.program, body, workout.macrocycleId, idempotencyKey);
+      if (shown.current !== showing) return;
       keys.current.delete(key);
-      setLogged((l) => ({ ...l, [key]: record }));
+      setLogged((l) => ({ ...l, [key]: { record, read: request.current } }));
       setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
     } catch (e) {
-      // The set is already stored (an earlier Log whose answer was lost, then a changed entry):
-      // read the workout again, which shows it logged as stored.
-      if (e instanceof ApiClientError && e.status === 409) {
+      if (shown.current !== showing) return;
+      // The first request under this key is still running: keep the key, so Retry resends under it.
+      if (e instanceof ApiClientError && e.status === 409 && e.body?.code === 'idempotency-key-in-use') {
+        setSends((s) => ({ ...s, [key]: { status: 'failed', message: 'This set is still being logged. Try again in a moment.' } }));
+        return;
+      }
+      // The set is already stored (an earlier Log whose answer was lost, then a changed entry): the
+      // controller's own 409, the only one with no code. Read the workout again, which shows it as
+      // stored. Every other 409 (a busy or read-only macrocycle) stored nothing and says why below.
+      if (e instanceof ApiClientError && e.status === 409 && e.body?.code === undefined) {
         keys.current.delete(key);
         setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
         read();
         return;
       }
-      // The API's own words for a set it refuses; otherwise the connection.
+      // The API's own words for a set it refuses; otherwise the connection. A refused request
+      // stored nothing, so its key goes: a retry is a new request (one replayed under a reused key
+      // would be refused again).
       const refused = e instanceof ApiClientError && e.status >= 400 && e.status < 500 && e.body?.message !== undefined;
+      if (refused) keys.current.delete(key);
       const message = refused ? e.message : 'Couldn’t log this set. Check your connection and try again.';
       setSends((s) => ({ ...s, [key]: { status: 'failed', message } }));
     }
@@ -285,7 +309,7 @@ export default function WorkoutScreen() {
             {lift.workingSets.map((set) => {
               const key = setKey(lift, set.setNum);
               const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
-              const record = logged[key] ?? set.existing;
+              const record = logged[key]?.record ?? set.existing;
               const entry = entries[key] ?? initialSetEntry(null, undefined, set, offered.value);
               return (
                 <SetRow
@@ -313,7 +337,9 @@ export default function WorkoutScreen() {
       )}
       {allLogged ? (
         <Text accessibilityLiveRegion="polite" style={styles.body}>
-          Every set here is logged. Finish the workout on the web to update your training maxes.
+          {loggable.length === workout.lifts.length
+            ? 'Every set here is logged. Finish the workout on the web to update your training maxes.'
+            : 'Every set the app can log is logged. Log the lifts above on the web, then finish the workout there.'}
         </Text>
       ) : null}
       <View style={styles.links}>

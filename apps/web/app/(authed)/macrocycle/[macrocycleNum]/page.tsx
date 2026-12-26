@@ -33,6 +33,7 @@ import {
   planComplex,
   programDayNumber,
   workoutDateResolver,
+  workoutStatus,
   type WeekRow,
   type WeekVolumeCounts,
   type WorkoutCell,
@@ -155,13 +156,10 @@ export default async function MacrocycleDashboardPage({
         const skipped = skippedWorkoutNums.has(w.workoutNum);
         // Priority: logged day > user override date > API scheduled date > spec-computed date.
         const effectiveDate = dateOf(w);
-        const status: WorkoutCell['status'] = logged
-          ? 'completed'
-          : skipped
-            ? 'skipped'
-            : effectiveDate < today
-              ? 'missed'
-              : 'upcoming';
+        // The status rule the phone's current workout reads too (`macrocycleWorkouts`, #3054). The
+        // dashboard carries no ended mark (#2850), so a partly logged workout reads as completed.
+        const judged = workoutStatus(effectiveDate, logged, skipped, today);
+        const status: WorkoutCell['status'] = judged === 'partial' ? 'completed' : judged;
         // Overrides apply to the rows as stored, once for the card and the counts. A planned complex
         // round is a set of each of its lifts (#1818, #2082); sets logged in a complex are already
         // stored per lift. A complex that didn't load is counted under its name, which no muscle

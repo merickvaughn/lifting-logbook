@@ -1,5 +1,4 @@
 export * from './bodyweightLoad';
-export * from './currentWorkout';
 export * from './equipmentSwaps';
 export * from './focusLifts';
 export * from './focusSetup';

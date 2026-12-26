@@ -12,7 +12,7 @@ React hooks and components stay in each app.
 ## Entry points
 
 Five entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
-rows 1 to 7, 14, 16, 18 and 21 to 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
+rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/logger`, built from [`src/logger.ts`](src/logger.ts),
 re-exports what the mobile Workout screen uses: rows 7 and 21 to 24, and `liftSpecsForWorkout` from
