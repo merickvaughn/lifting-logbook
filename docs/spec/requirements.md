@@ -1167,6 +1167,13 @@ A focus block targets one muscle area or one strength quality.
 The lifter sets a focus block's period (a month, a quarter or the macrocycle's length) and how it
 lines up with the calendar.
 
+### requirement-245
+
+**Status:** accepted · **Authority:** owner decision, [#2628][i-2628] (2026-12-22)
+
+When adding a focus block, the lifter chooses how long it runs, and each choice names the date it
+ends. Unless the lifter chooses otherwise, it runs a month from the day it starts.
+
 ### requirement-222
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
@@ -2176,6 +2183,7 @@ rest of that proposal does.
 [i-2350]: https://github.com/merickvaughn/lifting-logbook/issues/2350
 [i-2540]: https://github.com/merickvaughn/lifting-logbook/issues/2540
 [i-2672]: https://github.com/merickvaughn/lifting-logbook/issues/2672
+[i-2628]: https://github.com/merickvaughn/lifting-logbook/issues/2628
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
 [i-2843]: https://github.com/merickvaughn/lifting-logbook/issues/2843

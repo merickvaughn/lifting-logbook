@@ -46,9 +46,11 @@ jest.mock('@/lib/client-api', () => ({
   updatePhaseStretch: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+// The page's today; the #2814 cases move it to the 20th of a month.
+let mockToday = '2026-10-26';
 jest.mock('@/lib/calendarDay', () => ({
   ...jest.requireActual('@/lib/calendarDay'),
-  localToday: () => '2026-10-26',
+  localToday: () => mockToday,
 }));
 
 const TODAY = '2026-10-26';
@@ -148,13 +150,15 @@ function renderPage(
   owned?: readonly EquipmentItem[],
   phaseSuggestionDays?: number,
   customLifts?: readonly { name: string; archivedAt?: string }[],
+  macrocycle?: { start?: string; workouts: FocusWeekWorkout[] },
 ) {
   return render(
     <FocusSetup
       program="5-3-1"
       macrocycleNum={1}
       programLifts={['Squat', 'Overhead Press']}
-      workouts={prefill?.workouts ?? WORKOUTS}
+      workouts={macrocycle?.workouts ?? prefill?.workouts ?? WORKOUTS}
+      macrocycleStart={macrocycle?.start}
       unit="lbs"
       waveIncrements={{ plate: 5, plateVaries: false }}
       phaseSuggestionDays={phaseSuggestionDays}
@@ -174,6 +178,7 @@ let storedGuide: { sets: number; minutes: number };
 beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
+  mockToday = TODAY;
   stored = BLOCKS.map((b) => ({ ...b }));
   storedGuide = { sets: 9, minutes: 20 };
   mocks.list.mockImplementation(async () => stored.map((b) => ({ ...b })));
@@ -1861,5 +1866,87 @@ describe('FocusSetup — the block a training phase suggests (#2478)', () => {
     await waitFor(() => expect(mocks.logError).toHaveBeenCalledWith('fetchPhaseStretches', down));
     noCard();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+// spec: requirement-245
+describe('FocusSetup — the length of a new focus block (#2814)', () => {
+  // Friday, November 20: a block added today used to run November 1 to 30, with 10 days left.
+  const D20 = '2026-11-20';
+  const MACROCYCLE = {
+    start: '2026-09-14',
+    workouts: [
+      { workoutNum: 20, week: 10, date: D20, done: false },
+      { workoutNum: 21, week: 12, date: '2026-12-11', done: false },
+    ],
+  };
+  beforeEach(() => {
+    mockToday = D20;
+  });
+  const lengthSelect = () => screen.findByRole('combobox', { name: 'Length of a new focus block' });
+  const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((option) => option.textContent);
+
+  it('offers a month from today, the end of the quarter and the end of the macrocycle, each naming its end', async () => {
+    renderPage(undefined, undefined, undefined, undefined, undefined, MACROCYCLE);
+    const select = await lengthSelect();
+    expect(optionTexts(select)).toEqual([
+      'A month, to Sat, Dec 19',
+      'To the end of the quarter, Thu, Dec 31',
+      'To the end of this macrocycle, Fri, Dec 11',
+    ]);
+    expect(select).toHaveDisplayValue('A month, to Sat, Dec 19');
+  });
+
+  it.each([
+    ['month', { period: 'monthly', align: 'custom', start: D20 }],
+    ['quarter', { period: 'quarterly', align: 'calendar', start: D20 }],
+    ['macrocycle', { period: 'macrocycle', align: 'custom', start: D20, macrocycleStart: '2026-09-14', end: '2026-12-11' }],
+  ] as const)('adds a block lasting %s with the matching create request', async (key, dates) => {
+    const user = userEvent.setup();
+    renderPage(undefined, undefined, undefined, undefined, undefined, MACROCYCLE);
+    await user.selectOptions(await lengthSelect(), key);
+    // Read before the add: the picker then moves on to the next area without a block.
+    const area = (screen.getByRole('combobox', { name: 'Area or quality for a new focus block' }) as HTMLSelectElement).value;
+    await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    const [request, today] = mocks.create.mock.calls[0];
+    expect(today).toBe(D20);
+    expect(request).toMatchObject({ area, ...dates });
+    if (key !== 'macrocycle') {
+      expect(request).not.toHaveProperty('macrocycleStart');
+      expect(request).not.toHaveProperty('end');
+    }
+    // After the add, the length goes back to a month, as the area goes back to one without a block.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Length of a new focus block' })).toHaveValue('month'));
+  });
+
+  it('doesn’t offer the macrocycle without one, or once its last workout has passed', async () => {
+    const { unmount } = renderPage(undefined, undefined, undefined, undefined, undefined, { workouts: [] });
+    expect(optionTexts(await lengthSelect())).toEqual(['A month, to Sat, Dec 19', 'To the end of the quarter, Thu, Dec 31']);
+    unmount();
+    renderPage(undefined, undefined, undefined, undefined, undefined, { start: '2026-09-14', workouts: [MACROCYCLE.workouts[0]] });
+    expect(optionTexts(await lengthSelect())).toEqual(['A month, to Sat, Dec 19', 'To the end of the quarter, Thu, Dec 31']);
+  });
+
+  it('offers the lengths in the physique finding’s form, a month to begin with, and saves the one chosen', async () => {
+    const user = userEvent.setup();
+    renderPage(undefined, { area: 'Quads' }, undefined, undefined, undefined, MACROCYCLE);
+    const section = await screen.findByRole('region', { name: 'New Quads focus block' });
+    const length = within(section).getByRole('group', { name: 'Length' });
+    expect(within(length).getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual([
+      'A month, to Sat, Dec 19',
+      'A quarter, to Fri, Feb 19',
+      'To the end of this macrocycle, Fri, Dec 11',
+    ]);
+    expect(within(length).getByRole('radio', { name: 'A month, to Sat, Dec 19' })).toBeChecked();
+
+    await user.click(within(length).getByRole('radio', { name: 'To the end of this macrocycle, Fri, Dec 11' }));
+    await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith(
+        { ...prefilledFocusBlock('Quads', D20, D20), period: 'macrocycle', macrocycleStart: '2026-09-14', end: '2026-12-11' },
+        D20,
+      ),
+    );
   });
 });

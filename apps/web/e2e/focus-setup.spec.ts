@@ -93,6 +93,24 @@ test('the program page links to edit focus blocks once there are some', async ({
 });
 
 // A browser drops focus from a button that becomes disabled, which jsdom doesn't (#2518).
+// #2814: the add row chooses how long a new block runs, each length naming its end.
+test('a block added to the end of the quarter keeps that length after a reload', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.clock.setFixedTime(new Date('2026-11-20T12:00:00'));
+  await page.goto('/programs/focus');
+  await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
+  const length = page.getByRole('combobox', { name: 'Length of a new focus block' });
+  await expect(length).toHaveValue('month');
+  await length.selectOption({ label: 'To the end of the quarter, Thu, Dec 31' });
+  const created = saved(page, 'POST');
+  await page.getByRole('button', { name: '+ Add focus block' }).click();
+  expect((await created).request().postDataJSON()).toMatchObject({ area: 'Triceps', period: 'quarterly', align: 'calendar' });
+
+  await page.reload();
+  // A calendar quarter's header names the quarter, which ends December 31.
+  await expect(page.getByRole('button', { name: /^Triceps Quarterly/ })).toContainText('Quarterly · Q4 2026');
+});
+
 test.describe('keyboard focus after a create', () => {
   /** A day in the last ten of its month, so the seeded Biceps block asks what follows it. */
   const ENDING = '2026-10-26';
