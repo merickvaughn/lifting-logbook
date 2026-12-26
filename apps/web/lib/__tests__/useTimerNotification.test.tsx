@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { buildTimerQueue, defaultTimerSettings } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
+import { logClientError } from '../log-client-error';
 import { TIMER_ACTION_MESSAGE, TIMER_NOTIFICATION_TAG } from '../timerNotification';
 import { NOTIFY_ASKED_KEY, useTimerNotification } from '../useTimerNotification';
 import type { UseTimerNotificationArgs } from '../useTimerNotification';
@@ -22,16 +23,22 @@ const [first, second] = queue;
 if (!first || !second) throw new Error('the fixture plan has two phases');
 
 // The browser pieces jsdom lacks: Notification, and a service worker that records what it shows.
-const shown: { title: string; options: Record<string, unknown>; close: jest.Mock }[] = [];
+type Shown = { title: string; options: Record<string, unknown>; close: jest.Mock };
+const shown: Shown[] = [];
+const showNotification = async (title: string, options: Record<string, unknown>) => {
+  shown.push({ title, options, close: jest.fn() });
+};
 const registration = {
-  showNotification: jest.fn(async (title: string, options: Record<string, unknown>) => {
-    shown.push({ title, options, close: jest.fn() });
-  }),
+  showNotification: jest.fn(showNotification),
   getNotifications: jest.fn(async ({ tag }: { tag: string }) => shown.filter((n) => n.options.tag === tag)),
 };
 const messageListeners = new Set<(event: MessageEvent) => void>();
-const requestPermission = jest.fn(async () => 'granted' as NotificationPermission);
 let permission: NotificationPermission = 'granted';
+const requestPermission = jest.fn(async () => {
+  permission = 'granted';
+  return permission;
+});
+const register = jest.fn(async (_url: string) => registration);
 
 beforeAll(() => {
   Object.defineProperty(window, 'Notification', {
@@ -46,7 +53,7 @@ beforeAll(() => {
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
     value: {
-      register: jest.fn(async () => registration),
+      register: (url: string) => register(url),
       ready: Promise.resolve(registration),
       getRegistration: jest.fn(async () => registration),
       addEventListener: (_type: string, listener: (event: MessageEvent) => void) => messageListeners.add(listener),
@@ -56,42 +63,62 @@ beforeAll(() => {
   });
 });
 
+function setVisibility(state: 'visible' | 'hidden') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+}
+
 beforeEach(() => {
   shown.length = 0;
   permission = 'granted';
   localStorage.clear();
+  setVisibility('visible');
   jest.clearAllMocks();
+  register.mockImplementation(async () => registration);
+  registration.showNotification.mockImplementation(showNotification);
 });
+
+afterEach(() => jest.restoreAllMocks());
 
 function args(overrides: Partial<UseTimerNotificationArgs> = {}): UseTimerNotificationArgs {
   return {
     enabled: true,
     run: makeRun({ idx: 0, startedAt: Date.now() }),
     phase: first,
-    hydrated: true,
+    fromOtherTab: false,
     apply: jest.fn(),
     ...overrides,
   };
 }
 
+function mount(initial: UseTimerNotificationArgs = args()) {
+  return renderHook((props: UseTimerNotificationArgs) => useTimerNotification(props), { initialProps: initial });
+}
+
 /** Sends a button tap as `public/sw.js` does, and returns what the page answered on the port. */
-function tap(action: string, id = 'tap-1'): boolean | undefined {
+function tap(action: string, id = 'tap-1', at = 1234): boolean | undefined {
   let answer: boolean | undefined;
   const port = { postMessage: (value: boolean) => (answer = value) };
   act(() => {
     messageListeners.forEach((listener) =>
-      listener({ data: { type: TIMER_ACTION_MESSAGE, action, at: 1234, id }, ports: [port] } as unknown as MessageEvent),
+      listener({ data: { type: TIMER_ACTION_MESSAGE, action, at, id }, ports: [port] } as unknown as MessageEvent),
     );
   });
   return answer;
 }
 
+/** A promise held open until `release` is called. */
+function held() {
+  let release: () => void = () => undefined;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
 // spec: rule-330
 describe('useTimerNotification (#3081)', () => {
   it('shows the phase while a run is active, replaced in place at the next phase', async () => {
-    const { rerender } = renderHook((props: UseTimerNotificationArgs) => useTimerNotification(props), {
-      initialProps: args(),
-    });
+    const { rerender } = mount();
     await waitFor(() => expect(shown).toHaveLength(1));
     expect(shown[0]?.title).toContain(first.label);
     expect(shown[0]?.options).toMatchObject({ tag: TIMER_NOTIFICATION_TAG, silent: true });
@@ -103,9 +130,7 @@ describe('useTimerNotification (#3081)', () => {
   });
 
   it('removes it when the run ends, and when the setting is turned off', async () => {
-    const { rerender } = renderHook((props: UseTimerNotificationArgs) => useTimerNotification(props), {
-      initialProps: args(),
-    });
+    const { rerender } = mount();
     await waitFor(() => expect(shown).toHaveLength(1));
     rerender(args({ enabled: false }));
     await waitFor(() => expect(shown[0]?.close).toHaveBeenCalled());
@@ -117,18 +142,77 @@ describe('useTimerNotification (#3081)', () => {
     await waitFor(() => expect(shown[0]?.close).toHaveBeenCalled());
   });
 
+  it("leaves another page's notification alone: one that never showed it doesn't close it", async () => {
+    const running: Shown = { title: 'Set · ends 10:05', options: { tag: TIMER_NOTIFICATION_TAG }, close: jest.fn() };
+    shown.push(running);
+    // Another workout's page, or a page still reading its run: no run here.
+    const { rerender } = mount(args({ run: null, phase: null }));
+    rerender(args({ run: null, phase: null, enabled: false }));
+    await act(async () => undefined);
+    expect(running.close).not.toHaveBeenCalled();
+  });
+
+  it('removes it even when the run ends while it is still being shown', async () => {
+    const showing = held();
+    registration.showNotification.mockImplementationOnce(async (title: string, options: Record<string, unknown>) => {
+      await showing.promise;
+      shown.push({ title, options, close: jest.fn() });
+    });
+    const { rerender } = mount();
+    rerender(args({ run: null, phase: null }));
+    await act(async () => showing.release());
+    await waitFor(() => expect(shown[0]?.close).toHaveBeenCalled());
+  });
+
+  it('sounds for a phase this page began while hidden, never for one another tab began', async () => {
+    const { rerender } = mount();
+    await waitFor(() => expect(shown).toHaveLength(1));
+    setVisibility('hidden');
+
+    rerender(args({ run: makeRun({ idx: 1, startedAt: Date.now() + 1 }), phase: second, fromOtherTab: true }));
+    await waitFor(() => expect(shown).toHaveLength(2));
+    expect(shown[1]?.options).toMatchObject({ silent: true });
+
+    rerender(args({ run: makeRun({ idx: 0, startedAt: Date.now() + 2 }), phase: first }));
+    await waitFor(() => expect(shown).toHaveLength(3));
+    expect(shown[2]?.options).toMatchObject({ silent: false, renotify: true });
+  });
+
   it('shows nothing without the permission', async () => {
     permission = 'denied';
-    const { result } = renderHook(() => useTimerNotification(args()));
+    const { result } = mount();
     await waitFor(() => expect(result.current.permission).toBe('denied'));
     expect(registration.showNotification).not.toHaveBeenCalled();
-    expect(navigator.serviceWorker.register).not.toHaveBeenCalled();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('registers again at the next change when registering failed, and logs the failure once', async () => {
+    register.mockRejectedValueOnce(new Error('offline'));
+    const { rerender } = mount();
+    await waitFor(() => expect(logClientError).toHaveBeenCalledWith('timerNotificationRegister', expect.any(Error)));
+    expect(shown).toHaveLength(0);
+
+    rerender(args({ run: makeRun({ idx: 1, startedAt: Date.now() }), phase: second }));
+    await waitFor(() => expect(shown).toHaveLength(1));
+    expect(logClientError).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a notification it could not show or remove', async () => {
+    registration.showNotification.mockRejectedValueOnce(new Error('show failed'));
+    const { rerender } = mount();
+    await waitFor(() => expect(logClientError).toHaveBeenCalledWith('timerNotificationShow', expect.any(Error)));
+
+    registration.getNotifications.mockRejectedValueOnce(new Error('close failed'));
+    rerender(args({ run: null, phase: null }));
+    await waitFor(() => expect(logClientError).toHaveBeenCalledWith('timerNotificationClose', expect.any(Error)));
   });
 
   it('asks the permission at most once from a Start, and again only when turned on', async () => {
     permission = 'default';
-    const { result } = renderHook(() => useTimerNotification(args()));
+    const { result } = mount();
     act(() => result.current.askPermission({ once: true }));
+    // Answered "not now" in the browser: the next Start doesn't ask again.
+    permission = 'default';
     act(() => result.current.askPermission({ once: true }));
     expect(requestPermission).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(NOTIFY_ASKED_KEY)).not.toBeNull();
@@ -138,36 +222,56 @@ describe('useTimerNotification (#3081)', () => {
     await waitFor(() => expect(result.current.permission).toBe('granted'));
   });
 
-  it('applies a button tap once, as of the tap, and tells the service worker it did', async () => {
+  it('never throws from asking, so a Start goes ahead where storage is blocked', () => {
+    permission = 'default';
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    const { result } = mount();
+    expect(() => act(() => result.current.askPermission({ once: true }))).not.toThrow();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(logClientError).toHaveBeenCalledWith('timerNotificationStorage', expect.any(DOMException), {
+      key: NOTIFY_ASKED_KEY,
+    });
+  });
+
+  it('logs a permission request the browser refused', async () => {
+    permission = 'default';
+    requestPermission.mockRejectedValueOnce(new Error('refused'));
+    const { result } = mount();
+    act(() => result.current.askPermission());
+    await waitFor(() => expect(logClientError).toHaveBeenCalledWith('timerNotificationPermission', expect.any(Error)));
+  });
+
+  it('applies each button tap once, as of the tap, and tells the service worker it did', async () => {
     const apply = jest.fn();
-    renderHook(() => useTimerNotification(args({ apply })));
+    mount(args({ apply }));
     await waitFor(() => expect(shown).toHaveLength(1));
 
-    expect(tap('pause')).toBe(true);
+    expect(tap('pause', 'tap-1')).toBe(true);
     expect(apply).toHaveBeenCalledWith('pause', 1234);
-    // The same tap reaching this page again (another tab, a woken page) does nothing more.
-    expect(tap('pause')).toBe(true);
-    expect(apply).toHaveBeenCalledTimes(1);
+    expect(tap('resume', 'tap-2')).toBe(true);
+    // Both taps reaching this page again, in order (a page woken with both queued), do nothing more.
+    expect(tap('pause', 'tap-1')).toBe(true);
+    expect(tap('resume', 'tap-2')).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(2);
   });
 
-  it('answers no when it has no run, so the service worker opens the timer', () => {
+  it('shows the notification again after a tap, which the service worker leaves in place', async () => {
+    mount();
+    await waitFor(() => expect(shown).toHaveLength(1));
+    // A tap that changed nothing (an out-of-date Pause): the run is the same, the notification redrawn.
+    tap('pause');
+    await waitFor(() => expect(shown).toHaveLength(2));
+  });
+
+  it('answers no when it has no run, so the service worker opens or wakes the timer', () => {
     const apply = jest.fn();
-    renderHook(() => useTimerNotification(args({ apply, run: null, phase: null })));
+    mount(args({ apply, run: null, phase: null }));
     expect(tap('skip')).toBe(false);
     expect(apply).not.toHaveBeenCalled();
-  });
-
-  it('applies a tap carried in the address once the saved run is read, and clears the address', () => {
-    window.history.replaceState(null, '', '/macrocycle/1/workout/3/timer?timerAction=skip&at=999&id=tap-9');
-    const apply = jest.fn();
-    const { rerender } = renderHook((props: UseTimerNotificationArgs) => useTimerNotification(props), {
-      initialProps: args({ apply, hydrated: false }),
-    });
-    expect(apply).not.toHaveBeenCalled();
-
-    rerender(args({ apply, hydrated: true }));
-    expect(apply).toHaveBeenCalledWith('skip', 999);
-    expect(window.location.search).toBe('');
-    expect(window.location.pathname).toBe('/macrocycle/1/workout/3/timer');
   });
 });

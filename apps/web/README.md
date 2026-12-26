@@ -98,6 +98,19 @@ The PNGs made from it, `public/icons/icon-192.png`, `public/icons/icon-512.png` 
 `node scripts/generate-icons.mjs` and commit them. The middleware matcher leaves `.webmanifest`,
 `.png` and `.svg` paths out of Clerk, so all of these load before sign-in.
 
+## Service worker
+
+[`public/sw.js`](public/sw.js) exists only for the workout timer's phone notification (#3081):
+Chrome shows a page's notification, with buttons, only through a service worker. It has scope `/`,
+no `fetch` handler and no cache, so every page and API call still goes to the network. It is
+registered from [`lib/useTimerNotification.ts`](lib/useTimerNotification.ts) the first time a
+notification is shown, never on page load. A new copy takes over at once (`skipWaiting` and
+`clients.claim`): the browser checks the file on navigation, and the middleware leaves `.js` paths
+out of Clerk, so it loads before sign-in. To remove it, ship a copy that calls
+`self.registration.unregister()`
+([service worker lifecycle](https://web.dev/articles/service-worker-lifecycle),
+[`notificationclick`](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerGlobalScope/notificationclick_event)).
+
 ## Environment variables
 
 Public config is injected at **runtime**, not baked into the bundle at build time, so these

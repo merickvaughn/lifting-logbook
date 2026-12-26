@@ -62,15 +62,15 @@ interface Props {
    */
   workoutAutoNextSet: boolean;
   /** The phone notification's permission, and asking it when the lifter turns it on (#3081). */
-  notification?: TimerNotificationControls;
+  notification: TimerNotificationControls;
 }
 
 /**
  * What the phone notification does, and what the browser stops it doing, in plain words (#3081):
- * its text can't count down, a frozen page can't move on or post one, and a swiped-away one comes
- * back only at the next phase.
+ * it shows an end time, not a countdown; a page the phone has frozen can't change or sound it; and
+ * a swiped-away one comes back only at the next phase.
  */
-export function notificationHint(permission: TimerNotificationPermission): string {
+function notificationHint(permission: TimerNotificationPermission): string {
   if (permission === 'unsupported') return "This browser can't show the timer's notification.";
   const what =
     'While a timer runs, your phone shows the phase, when it ends and the set, with Pause and Skip. ' +
@@ -774,17 +774,17 @@ export default function TimerSettingsPanel({
         />
         <ToggleRow
           label="Notification"
-          hint={notificationHint(notification?.permission ?? 'unsupported')}
+          hint={notificationHint(notification.permission)}
           checked={settings.behavior.notify}
           // Blocked, the switch can't do anything until the browser allows it, so it reads so.
-          unavailable={['unsupported', 'denied'].includes(notification?.permission ?? 'unsupported')}
-          unavailableLabel={notification?.permission === 'denied' ? 'Blocked' : undefined}
+          unavailable={['unsupported', 'denied'].includes(notification.permission)}
+          unavailableLabel={notification.permission === 'denied' ? 'Blocked' : undefined}
           onChange={(value, what) => {
             const next = clone(settings);
             next.behavior.notify = value;
             onChange(next, what);
             // Turning it on is a tap, so the browser may ask here too.
-            if (value) notification?.askPermission();
+            if (value) notification.askPermission();
           }}
         />
         <ToggleRow

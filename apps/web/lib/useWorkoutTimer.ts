@@ -243,10 +243,14 @@ export function useWorkoutTimer(
   // A start tapped before the read above resolved, held until it has (#2900).
   const pendingStartRef = useRef<Extract<TimerEvent, { type: 'start' | 'startAtSet' }> | null>(null);
 
+  // The run last came from another tab's write (#3081): its phase change sounds there, not here.
+  const [runFromOtherTab, setRunFromOtherTab] = useState(false);
+
   const commitRun = useCallback((next: TimerRunState | null) => {
     runCommitsRef.current += 1;
     runRef.current = next;
     setRun(next);
+    setRunFromOtherTab(false);
     void timerStorage.saveRun(next);
   }, []);
 
@@ -323,6 +327,7 @@ export function useWorkoutTimer(
           runCommitsRef.current += 1;
           runRef.current = stored;
           setRun(stored);
+          setRunFromOtherTab(true);
           if (stored) setFinished(false);
         },
       );
@@ -569,23 +574,30 @@ export function useWorkoutTimer(
     [queue, lifts, workout, commitRun, sayAloud, runBehavior],
   );
 
-  // A button on the phone notification (#3081), as of the tap: a page woken later moves the run on
-  // to that moment first. Pause and Resume each act only from the state they name, so a tap on a
+  // A button on the phone notification (#3081), as of the tap: a page woken later first brings the
+  // run up to that moment, every phase that ran out on the way. The tap time is held between the
+  // run's latest change and now, so a tap can't date anything before the phase it acts on, or
+  // after the present. Pause and Resume each act only from the state they name, so a tap on a
   // notification that was out of date does nothing.
   const applyNotificationAction = useCallback(
-    (action: TimerNotificationAction, at: number) => {
-      dispatch({ type: 'tick' }, at, 'silent');
-      const paused = runRef.current?.pausedAt != null;
+    (action: TimerNotificationAction, tappedAt: number) => {
+      const now = Date.now();
+      const current = runRef.current;
+      if (!current) return;
+      const at = Math.min(now, Math.max(tappedAt, current.startedAt, current.pausedAt ?? 0));
+      for (let i = 0; i <= queue.length && runRef.current && dispatch({ type: 'tick' }, at, 'silent'); i += 1);
+      if (!runRef.current) return;
+      const paused = runRef.current.pausedAt != null;
       if (action === 'skip') dispatch({ type: 'next' }, at);
       else if ((action === 'pause') !== paused) dispatch({ type: 'togglePause' }, at);
     },
-    [dispatch],
+    [dispatch, queue.length],
   );
   const notification = useTimerNotification({
     enabled: settings.behavior.notify,
     run,
     phase,
-    hydrated,
+    fromOtherTab: runFromOtherTab,
     apply: applyNotificationAction,
   });
   const { askPermission } = notification;
