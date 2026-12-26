@@ -67,7 +67,7 @@ function args(overrides: Partial<UseTimerNotificationArgs> = {}): UseTimerNotifi
   return {
     enabled: true,
     run: makeRun({ idx: 0, startedAt: Date.now() }),
-    phase: first ?? null,
+    phase: first,
     hydrated: true,
     apply: jest.fn(),
     ...overrides,
@@ -93,12 +93,12 @@ describe('useTimerNotification (#3081)', () => {
       initialProps: args(),
     });
     await waitFor(() => expect(shown).toHaveLength(1));
-    expect(shown[0]?.title).toContain(first?.label);
+    expect(shown[0]?.title).toContain(first.label);
     expect(shown[0]?.options).toMatchObject({ tag: TIMER_NOTIFICATION_TAG, silent: true });
 
-    rerender(args({ run: makeRun({ idx: 1, startedAt: Date.now() }), phase: second ?? null }));
+    rerender(args({ run: makeRun({ idx: 1, startedAt: Date.now() }), phase: second }));
     await waitFor(() => expect(shown).toHaveLength(2));
-    expect(shown[1]?.title).toContain(second?.label);
+    expect(shown[1]?.title).toContain(second.label);
     expect(shown[1]?.options.tag).toBe(TIMER_NOTIFICATION_TAG);
   });
 
