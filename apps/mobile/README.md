@@ -83,10 +83,19 @@ find those packages and an old one runs a stale build.
 
 ## Running on a phone
 
-The Android package name is `com.merickvaughn.liftinglogbook`. The app runs as a development build
-with `expo-dev-client`, built locally by `npx expo run:android`; the generated `android/` folder and
-every keystore stay out of git. The steps from a clean checkout to the app on a phone are in
+The Android package name is `com.merickvaughn.liftinglogbook`. For development the app runs as a
+development build with `expo-dev-client`, built locally by `npx expo run:android`, which loads its
+JavaScript from Metro. For daily use, `npm run android:release` builds a release APK with the
+JavaScript bundled in, for production, signed with a key named in `~/.gradle/gradle.properties` by
+the config plugin [`plugins/with-release-signing.js`](plugins/with-release-signing.js) (#3053). The
+generated `android/` folder and every keystore stay out of git. The steps from a clean checkout to
+either build on a phone are in
 [`docs/runbooks/mobile-android-dev-build.md`](../../docs/runbooks/mobile-android-dev-build.md).
+
+The app's name on the phone is "Lifting Logbook". `assets/icon.png` and `assets/adaptive-icon.png`
+are the barbell from the web app's `apps/web/app/icon.svg`: the full icon on the header navy
+(`colorHeaderFrom`), and the adaptive icon's foreground scaled into Android's safe zone, over that
+navy as `adaptiveIcon.backgroundColor`.
 
 ## Testing
 
