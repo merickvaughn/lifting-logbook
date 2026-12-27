@@ -68,7 +68,8 @@ describe('the tab bar (#3128)', () => {
 });
 
 describe('the More tab (#3128)', () => {
-  it.each(MORE_SECTIONS.map((s) => [s.title, s] as const))('opens %s over the tabs, with a header that goes back', async (title, section) => {
+  // A place built in the app (Proposed additions) is tested with its screen.
+  it.each(MORE_SECTIONS.filter((s) => s.webOnly).map((s) => [s.title, s] as const))('opens %s over the tabs, with a header that goes back', async (title, section) => {
     const router = renderRouter(ROUTES, { initialUrl: '/' });
     fireEvent.press(await screen.findByRole('button', { name: 'More' }));
     // The list says it's on the web before the tap, without naming internal work.

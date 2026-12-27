@@ -7,8 +7,9 @@
  * here, drops `webOnly`.
  */
 export type Section = {
-  /** The screen's path in the app, and the web page's. */
-  path: '/history' | '/programs' | '/calendar' | '/supplements' | '/import' | '/settings' | '/glossary';
+  /** The screen's path in the app, and the web page's (Proposed additions is in the app only: on
+   * the web it's part of the program editor). */
+  path: '/history' | '/programs' | '/proposed-additions' | '/calendar' | '/supplements' | '/import' | '/settings' | '/glossary';
   title: string;
   /** What it holds, under its name in the More list. */
   detail: string;
@@ -26,6 +27,7 @@ export const HISTORY: Section = {
 /** The More tab's list, in its order. */
 export const MORE_SECTIONS: readonly Section[] = [
   { path: '/programs', title: 'Programs', detail: 'Browse, switch and edit programs', webOnly: true },
+  { path: '/proposed-additions', title: 'Proposed additions', detail: 'Lifts you might add to a program later' },
   { path: '/calendar', title: 'Calendar', detail: 'Your training calendar', webOnly: true },
   { path: '/supplements', title: 'Supplements', detail: 'What you take and when', webOnly: true },
   { path: '/import', title: 'Import', detail: 'Bring in a training log', webOnly: true },
