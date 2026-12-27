@@ -298,6 +298,15 @@ A program's details on the Browse view list the proposed additions that name tha
 Each custom program in the program editor's list of the lifter's programs (My Programs → Edit
 Custom) lists, read-only, the proposed additions that name it.
 
+### requirement-278
+
+**Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
+
+The mobile app has a Proposed additions screen, opened from home, that lists the lifter's proposed
+additions under the custom program each names, then those naming no program, and adds, edits and
+removes entries, each kept at once. Promoting an entry and moving a row out of a program are done
+on the web until the mobile app has a program editor ([#3127][i-3127]).
+
 ### requirement-241
 
 **Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
@@ -2244,3 +2253,5 @@ rest of that proposal does.
 [i-2940]: https://github.com/merickvaughn/lifting-logbook/issues/2940
 [i-2929]: https://github.com/merickvaughn/lifting-logbook/issues/2929
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
+[i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
+[i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127

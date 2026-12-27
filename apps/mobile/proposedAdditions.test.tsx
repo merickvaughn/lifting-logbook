@@ -135,7 +135,7 @@ function confirm(text: string) {
   act(() => buttons.find((b) => b.text === text)?.onPress?.());
 }
 
-// spec: requirement-268
+// spec: requirement-278
 describe('the Proposed additions screen (#2881)', () => {
   it('opens from home under its own header', async () => {
     const router = renderRouter(
