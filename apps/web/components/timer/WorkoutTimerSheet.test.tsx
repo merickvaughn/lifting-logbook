@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
@@ -130,14 +130,14 @@ describe('WorkoutTimerSheet', () => {
   it('opens nothing for an ask it does not know, and takes it out of the address', async () => {
     await renderView(LIFTS, 'timer=other');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(window.location.search).toBe('');
+    await waitFor(() => expect(window.location.search).toBe(''));
   });
 
   // The ask is read once: a reload or the in-progress bar's link back must not repeat it (#3067).
   it('takes the ask out of the address, keeping the rest of it', async () => {
     await renderView(LIFTS, 'lift=Squat&timer=settings');
     expect(screen.getByRole('dialog', { name: 'Workout timer' })).toBeInTheDocument();
-    expect(window.location.search).toBe('?lift=Squat');
+    await waitFor(() => expect(window.location.search).toBe('?lift=Squat'));
   });
 
   describe('a link that starts the timed workout (#3067)', () => {
@@ -145,7 +145,8 @@ describe('WorkoutTimerSheet', () => {
       await renderView(LIFTS, 'timer=start');
       const stored = JSON.parse(window.localStorage.getItem(TIMER_STORAGE_KEY) ?? '{}');
       expect(stored.run?.idx).toBe(0);
-      expect(window.location.search).toBe('');
+      // Taken out a task later, after the router's own mount (#3067).
+      await waitFor(() => expect(window.location.search).toBe(''));
       // The in-progress bar's link back leaves the start out.
       expect(readWorkoutInProgress()?.href).toBe('/');
     });
