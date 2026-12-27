@@ -2,8 +2,11 @@ import '@testing-library/jest-dom';
 
 // The workout logger keeps the lift shown in the address as `?lift=` and opens on it (#3013).
 // jsdom keeps one address for a whole test file, so a lift one test moved to is cleared before
-// the next test, which would otherwise open on it.
-afterEach(() => {
+// the next test, which would otherwise open on it. It is cleared before each test, not after:
+// an `afterEach` runs before Testing Library's cleanup unmounts the logger, so a render still
+// settling from the last test (a save resolving late on a loaded runner) wrote `?lift=` back
+// (#3113).
+beforeEach(() => {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
   if (!url.searchParams.has('lift')) return;

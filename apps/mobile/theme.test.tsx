@@ -1,8 +1,10 @@
 import { themes } from '@lifting-logbook/design-tokens';
 import { render, screen } from '@testing-library/react-native';
+import type { ComponentType } from 'react';
 import { StyleSheet, useColorScheme } from 'react-native';
 
 import HomeScreen from './app/(authed)/index';
+import WorkoutScreen from './app/(authed)/workout';
 import { ThemeProvider } from './theme';
 
 // expo-status-bar renders nothing under Jest; record its props instead.
@@ -16,15 +18,15 @@ type DeviceScheme = ReturnType<typeof useColorScheme>;
 // React Native's own Jest setup (react-native/jest/setup.js) replaces useColorScheme with a
 // jest.fn that returns 'light'; setting its return value is what the app sees as the device's
 // setting. The screen is wrapped in the theme as app/_layout.tsx wraps it.
-function renderUnder(scheme: DeviceScheme) {
+function renderUnder(scheme: DeviceScheme, Screen: ComponentType, testID: string) {
   jest.mocked(useColorScheme).mockReturnValue(scheme);
   render(
     <ThemeProvider>
-      <HomeScreen />
+      <Screen />
     </ThemeProvider>,
   );
   return {
-    background: StyleSheet.flatten(screen.getByTestId('home-screen').props.style).backgroundColor,
+    background: StyleSheet.flatten(screen.getByTestId(testID).props.style).backgroundColor,
     statusBarStyle: StatusBar.mock.lastCall?.[0].style,
   };
 }
@@ -34,26 +36,32 @@ afterEach(() => {
   StatusBar.mockClear();
 });
 
-describe('the home screen follows the device color scheme', () => {
+// Each signed-in screen by hand: there is no registry of screens to loop over.
+describe.each([
+  ['home', HomeScreen, 'home-screen'],
+  ['workout', WorkoutScreen, 'workout-screen'],
+] as const)('the %s screen follows the device color scheme', (_name, Screen, testID) => {
   it('uses navy-dark and light status-bar content when the device is dark', () => {
-    const { background, statusBarStyle } = renderUnder('dark');
+    const { background, statusBarStyle } = renderUnder('dark', Screen, testID);
     expect(background).toBe(themes['navy-dark'].colorBg);
     expect(statusBarStyle).toBe('light');
   });
 
   it('uses navy and dark status-bar content when the device is light', () => {
-    const { background, statusBarStyle } = renderUnder('light');
+    const { background, statusBarStyle } = renderUnder('light', Screen, testID);
     expect(background).toBe(themes.navy.colorBg);
     expect(statusBarStyle).toBe('dark');
   });
 
   it('falls back to light when the device reports no scheme', () => {
-    const { background, statusBarStyle } = renderUnder('unspecified');
+    const { background, statusBarStyle } = renderUnder('unspecified', Screen, testID);
     expect(background).toBe(themes.navy.colorBg);
     expect(statusBarStyle).toBe('dark');
   });
+});
 
-  it('gives the two schemes different backgrounds', () => {
+describe('the two schemes', () => {
+  it('give different backgrounds', () => {
     expect(themes['navy-dark'].colorBg).not.toBe(themes.navy.colorBg);
   });
 });

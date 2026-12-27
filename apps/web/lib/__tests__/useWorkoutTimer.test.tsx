@@ -11,6 +11,7 @@ import { TIMER_RUN_SHAPE, TIMER_STORAGE_KEY, provisionalWorkoutKey } from '@lift
 import { timerStorage } from '../timerSettings';
 import { settleTimerStorage } from './support/settleTimerStorage';
 import { makeRun } from './support/timerRunFixture';
+import { TIMER_ACTION_MESSAGE } from '../timerNotification';
 
 // The alert wrappers reach for AudioContext / navigator.vibrate / wakeLock, none of
 // which jsdom implements. Mocked at the module boundary so the tests assert on the
@@ -1498,5 +1499,88 @@ describe('classification pinning across two mounts (issue #966)', () => {
     // `effectiveLifts`, not just its `queue`, must reflect the pin.
     const mountB = await mount(() => useWorkoutTimer(liftsClassifiedAs(undefined), WORKOUT));
     expect(mountB.result.current.effectiveLifts[0]?.classification).toBe('accessory');
+  });
+});
+
+// spec: rule-330
+describe('a button on the phone notification (#3081)', () => {
+  let onMessage: ((event: MessageEvent) => void) | null = null;
+
+  beforeEach(() => {
+    onMessage = null;
+    const registration = { showNotification: jest.fn(async () => undefined), getNotifications: jest.fn(async () => []) };
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      value: { permission: 'granted', requestPermission: jest.fn() },
+    });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        register: jest.fn(async () => registration),
+        ready: Promise.resolve(registration),
+        getRegistration: jest.fn(async () => registration),
+        addEventListener: (_type: string, listener: (event: MessageEvent) => void) => {
+          onMessage = listener;
+        },
+        removeEventListener: jest.fn(),
+      },
+    });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'Notification');
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+  });
+
+  /** A tap as the service worker posts it, `at` its time. */
+  function tap(action: string, at: number) {
+    act(() => {
+      onMessage?.({
+        data: { type: TIMER_ACTION_MESSAGE, action, at, id: `tap-${action}-${at}` },
+        ports: [{ postMessage: jest.fn() }],
+      } as unknown as MessageEvent);
+    });
+  }
+
+  it('brings a page that fell several phases behind up to the tap, then acts', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(0));
+    const [prep, set] = result.current.queue;
+    if (!prep || !set) throw new Error('the plan starts with a prep and a set');
+    const startedAt = Date.now();
+    // A throttled page: the clock runs past the prep and the set with no tick.
+    const at = startedAt + (prep.dur + set.dur + 5) * 1000;
+    act(() => {
+      jest.setSystemTime(at + 1000);
+    });
+
+    tap('pause', at);
+    expect(result.current.phase?.kind).toBe('rest');
+    expect(result.current.paused).toBe(true);
+    expect(result.current.run?.pausedAt).toBe(at);
+  });
+
+  it("holds a tap time to the run's latest change and to now", async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(0));
+    const startedAt = Date.now();
+
+    // From before the phase began: acts as of its start, never earlier.
+    tap('pause', 0);
+    expect(result.current.run?.pausedAt).toBe(startedAt);
+    // From the future: acts as of now.
+    act(() => {
+      jest.setSystemTime(startedAt + 3000);
+    });
+    tap('resume', startedAt + 3_600_000);
+    expect(result.current.paused).toBe(false);
+    expect(result.current.run?.pausedMs).toBe(3000);
+
+    // Paused and resumed in the page after the tap was made: never dated into the time paused.
+    act(() => {
+      jest.setSystemTime(startedAt + 5000);
+    });
+    tap('pause', startedAt + 1000);
+    expect(result.current.run?.pausedAt).toBe(startedAt + 3000);
   });
 });

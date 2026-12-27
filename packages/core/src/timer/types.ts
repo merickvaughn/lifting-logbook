@@ -254,6 +254,11 @@ export interface TimerBehavior {
    * than moving on to Prepare by itself; off by default.
    */
   liftChangeWaits: boolean;
+  /**
+   * While a run is active, a phone notification names the phase and when it ends, with Pause or
+   * Resume and Skip (#3081). On by default; the browser's permission is asked at the first Start.
+   */
+  notify: boolean;
 }
 
 /**

@@ -36,6 +36,7 @@ import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
 import { onVoicesChanged, speak, supportsSpeech } from '@/lib/timerSpeech';
 import type { RunningPhaseChange } from '@/lib/useWorkoutTimer';
+import type { TimerNotificationControls, TimerNotificationPermission } from '@/lib/useTimerNotification';
 import { rovingKeyDown } from '@/lib/rovingKeys';
 import styles from './timer.module.css';
 
@@ -60,6 +61,30 @@ interface Props {
    * can differ from the saved choice. When it does, When a rest ends says so.
    */
   workoutAutoNextSet: boolean;
+  /** The phone notification's permission, and asking it when the lifter turns it on (#3081). */
+  notification: TimerNotificationControls;
+}
+
+/**
+ * What the phone notification does, and what the browser stops it doing, in plain words (#3081):
+ * it shows an end time, not a countdown; a page the phone has frozen can't change or sound it; and
+ * a swiped-away one comes back only at the next phase.
+ */
+function notificationHint(permission: TimerNotificationPermission): string {
+  if (permission === 'unsupported') return "This browser can't show the timer's notification.";
+  const what =
+    'While a timer runs, your phone shows the phase, when it ends and the set, with Pause and Skip. ' +
+    'It shows the end time, not a countdown. The timer keeps time with the screen off, but if the ' +
+    'phone freezes this page (screen off for a while, or the tab closed), the notification can’t ' +
+    'change or sound until you open the page again. Swiped away, it’s back at the next phase.';
+  if (permission === 'denied') {
+    return (
+      'Blocked: notifications are off for this site. To allow them in Chrome on Android, tap the icon ' +
+      'left of the address, then Permissions, then Notifications. ' +
+      what
+    );
+  }
+  return (permission === 'default' ? 'Your browser asks to allow it when you next press Start. ' : '') + what;
 }
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
@@ -267,6 +292,7 @@ function ToggleRow({
   checked,
   onChange,
   unavailable = false,
+  unavailableLabel = 'Unavailable',
 }: {
   label: string;
   hint: string;
@@ -275,6 +301,8 @@ function ToggleRow({
   onChange: (next: boolean, what: string) => void;
   /** This device can't do it: the switch reads off and can't be pressed; the setting is kept. */
   unavailable?: boolean;
+  /** The word beside the switch when unavailable: why it can't be pressed. */
+  unavailableLabel?: string | undefined;
 }) {
   const on = checked && !unavailable;
   return (
@@ -283,7 +311,7 @@ function ToggleRow({
           reader through aria-checked (#2030). */}
       <span className={styles.switchRow}>
         <span className={styles.switchState} aria-hidden="true">
-          {unavailable ? 'Unavailable' : on ? 'On' : 'Off'}
+          {unavailable ? unavailableLabel : on ? 'On' : 'Off'}
         </span>
         <button
           type="button"
@@ -320,6 +348,7 @@ export default function TimerSettingsPanel({
   openLift,
   onOpenLift,
   workoutAutoNextSet,
+  notification,
 }: Props) {
   const restEndsHere =
     workoutAutoNextSet === !settings.behavior.countUp ? ''
@@ -741,6 +770,21 @@ export default function TimerSettingsPanel({
             const next = clone(settings);
             next.behavior.awake = value;
             onChange(next, what);
+          }}
+        />
+        <ToggleRow
+          label="Notification"
+          hint={notificationHint(notification.permission)}
+          checked={settings.behavior.notify}
+          // Blocked, the switch can't do anything until the browser allows it, so it reads so.
+          unavailable={['unsupported', 'denied'].includes(notification.permission)}
+          unavailableLabel={notification.permission === 'denied' ? 'Blocked' : undefined}
+          onChange={(value, what) => {
+            const next = clone(settings);
+            next.behavior.notify = value;
+            onChange(next, what);
+            // Turning it on is a tap, so the browser may ask here too.
+            if (value) notification.askPermission();
           }}
         />
         <ToggleRow

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react-native';
 import { KeyboardAvoidingView, ScrollView, Text } from 'react-native';
 
 import HomeScreen from './app/(authed)/index';
+import WorkoutScreen from './app/(authed)/workout';
 import { Screen } from './components/Screen';
 import { ThemeProvider } from './theme';
 
@@ -36,13 +37,16 @@ describe('Screen', () => {
 
   // The sign-in screen isn't framed: Clerk's native view (#3104) fills it and lays out its own
   // form above the keyboard, and it can't sit in a ScrollView.
-  it('frames the home screen', () => {
+  it.each([
+    ['home', HomeScreen, 'home-screen'],
+    ['workout', WorkoutScreen, 'workout-screen'],
+  ])('frames the %s screen', (_name, Component, testID) => {
     clerk.isSignedIn = true;
     render(
       <ThemeProvider>
-        <HomeScreen />
+        <Component />
       </ThemeProvider>,
     );
-    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.testID).toBe('home-screen');
+    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.testID).toBe(testID);
   });
 });

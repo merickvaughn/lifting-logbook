@@ -411,6 +411,14 @@ describe('normalizeTimerSettings', () => {
     expect(behavior.awake).toBe(true);
   });
 
+  // spec: rule-330
+  it('turns the phone notification on by default, and keeps it off once turned off (#3081)', () => {
+    expect(defaultTimerSettings().behavior.notify).toBe(true);
+    expect(normalizeTimerSettings({ behavior: {} }).behavior.notify).toBe(true);
+    expect(normalizeTimerSettings({ behavior: { notify: false } }).behavior.notify).toBe(false);
+    expect(normalizeTimerSettings({ behavior: { notify: 'no' } }).behavior.notify).toBe(true);
+  });
+
   describe('sounds (#1584)', () => {
     it('ships a 3 s countdown on every phase, and one, two and three bells', () => {
       const { sounds, done, volume, audioSession } = defaultTimerSettings().behavior;

@@ -175,6 +175,8 @@ const DEFAULT_BEHAVIOR: Omit<TimerBehavior, 'sounds'> = {
   groupGap: 0,
   // The owner's default (#3064): the lift change moves on to Prepare by itself.
   liftChangeWaits: false,
+  // The owner's default (#3081): on, with the browser's permission asked at the first Start.
+  notify: true,
 };
 
 /**
@@ -523,6 +525,7 @@ export function normalizeTimerSettings(raw: unknown): TimerSettings {
       skipWarmups: toBool(rawBehavior.skipWarmups, DEFAULT_BEHAVIOR.skipWarmups),
       groupGap: toDuration(rawBehavior.groupGap) ?? DEFAULT_BEHAVIOR.groupGap,
       liftChangeWaits: toBool(rawBehavior.liftChangeWaits, DEFAULT_BEHAVIOR.liftChangeWaits),
+      notify: toBool(rawBehavior.notify, DEFAULT_BEHAVIOR.notify),
     },
   };
 }

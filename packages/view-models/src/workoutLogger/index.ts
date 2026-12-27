@@ -2,6 +2,7 @@ export * from './dayEdits';
 export * from './finish';
 export * from './groupPicking';
 export * from './groups';
+export * from './loggerLift';
 export * from './modifications';
 export * from './sets';
 export * from './stages';
