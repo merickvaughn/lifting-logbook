@@ -3,7 +3,7 @@ import { LIFT_CHANGE_NAME } from './types';
 import type { TimerPhase, TimerPhaseKind, TimerSpeech } from './types';
 
 /**
- * Copy shared by the timer page and the workout-detail dock, and by mobile's
+ * Copy shared by the web's timer sheet and dock, and by mobile's
  * timer screens (#1634).
  *
  * The two are halves of one session by design — a lifter moves between them

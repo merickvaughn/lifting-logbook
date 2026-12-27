@@ -362,6 +362,10 @@ describe('the Up next card (#3057)', () => {
       'href',
       '/macrocycle/2/workout/4/detail',
     );
+    // The timed start opens the same logger with the timer running (#3067).
+    expect(
+      within(card).getByRole('link', { name: 'Start timed workout, up next, Day 1 · 2026-01-04' }),
+    ).toHaveAttribute('href', '/macrocycle/2/workout/4?timer=start');
   });
 
   it('names a lift the day repeats once, in the order the day first lists it', () => {

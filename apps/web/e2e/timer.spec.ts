@@ -1,4 +1,4 @@
-import { test, expect, clickOnceHydrated } from './fixtures';
+import { test, expect, clickOnceHydrated, openTimerSheet } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -121,11 +121,14 @@ test('start a timed workout — dock appears, expands, pauses and ends', async (
   await expect(sheet).toBeHidden();
   await expect(dock).toBeVisible();
 
-  // Ending the session removes the dock entirely.
+  // Ending the session removes the dock. The sheet stays open, ready to start again, until the
+  // lifter goes back to the workout (#3067).
   await dock.click();
   await page.getByRole('dialog').getByRole('button', { name: 'End timer' }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(dock).toBeHidden();
+  await expect(sheet.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+  await sheet.getByRole('button', { name: 'Back to workout' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
 });
 
 // #1923: the dock is fixed over the bottom of the page, so the page's last action must scroll clear of it.
@@ -260,48 +263,42 @@ test('the countdown survives a reload — the run is picked up again', async ({ 
 });
 
 // ---------------------------------------------------------------------------
-// Timer page
+// The timer sheet over the logger (#3067: the logger is the one workout screen)
 // ---------------------------------------------------------------------------
 
-test('the timer page shows the live dial and the session queue', async ({ page }) => {
-  await page.goto('/macrocycle/1/workout/1/timer');
+test('the timer sheet shows the live dial and the session queue', async ({ page }) => {
+  const sheet = await openTimerSheet(page);
 
-  await expect(page.getByRole('tab', { name: 'Timer' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await expect(page.getByText('Ready')).toBeVisible();
-  await expect(page.getByText(/\d+ timed sets · \d+:\d{2} estimated/)).toBeVisible();
+  await expect(sheet.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+  await expect(sheet.getByText('Ready')).toBeVisible();
+  await expect(sheet.getByText(/\d+ timed sets · \d+:\d{2} estimated/)).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Session queue' })).toBeVisible();
 
-  const start = page.getByRole('button', { name: 'Start', exact: true });
+  const start = sheet.getByRole('button', { name: 'Start', exact: true });
   await expect(start).toBeEnabled();
-  // The first click after a load can come before hydration and be lost (#2718).
-  // Pause shows, disabled, before the run starts, so only an enabled Pause says Start landed.
-  await clickOnceHydrated(start, page.getByRole('button', { name: 'Pause', disabled: false }));
+  await start.click();
 
-  await expect(page.getByText(/Before workout set \d+ of \d+/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  await expect(sheet.getByText(/Before workout set \d+ of \d+/)).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Pause' })).toBeEnabled();
 });
 
 // #2496/#2497: at 320 px the run line stays in view while a rest is changed, and a lift's
 // name doesn't run into its status.
 test('at 320 px the Settings tab keeps the run in view and lift rows readable', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto('/macrocycle/1/workout/1/timer');
-  // The first click after a load can come before hydration and be lost (#2718).
-  await clickOnceHydrated(
-    page.getByRole('button', { name: 'Start', exact: true }),
-    page.getByRole('button', { name: 'Pause', disabled: false }),
-  );
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  const sheet = await openTimerSheet(page);
+  await sheet.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  await sheet.getByRole('tab', { name: 'Settings' }).click();
 
   await page.getByRole('textbox', { name: 'Between working sets' }).first().scrollIntoViewIfNeeded();
   const line = await page.getByRole('button', { name: /^Back to the timer/ }).boundingBox();
   expect(line).not.toBeNull();
   expect(line?.y ?? -1).toBeGreaterThanOrEqual(0);
   expect((line?.y ?? 0) + (line?.height ?? 0)).toBeLessThanOrEqual(640);
-  // A field scrolled into view stops above the pinned line, not under it (WCAG 2.4.11).
-  const padding = await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom);
+  // A field scrolled into view stops above the pinned line, not under it (WCAG 2.4.11). The sheet
+  // is the scroller now, so the padding is on it.
+  const padding = await sheet.evaluate((el) => getComputedStyle(el).scrollPaddingBottom);
   expect(parseFloat(padding)).toBeGreaterThan(0);
 
   const rows = page.locator('[aria-controls^="override-"]');
@@ -321,39 +318,33 @@ test('at 320 px the Settings tab keeps the run in view and lift rows readable', 
 });
 
 test('timer settings persist and change the plan estimate', async ({ page }) => {
-  await page.goto('/macrocycle/1/workout/1/timer');
+  let sheet = await openTimerSheet(page);
 
-  const estimate = page.getByText(/\d+ timed sets · \d+:\d{2} estimated/);
+  const estimate = sheet.getByText(/\d+ timed sets · \d+:\d{2} estimated/);
   const before = await estimate.textContent();
 
-  const settings = page.getByRole('tab', { name: 'Settings' });
   const heavy = page.getByRole('radio', { name: 'Heavy day' });
-  // The first click after a load or reload can come before hydration and be lost (#2715).
-  await clickOnceHydrated(settings, heavy);
+  await sheet.getByRole('tab', { name: 'Settings' }).click();
   await heavy.click();
 
   // Reload: the preset was written to localStorage, so it survives.
-  await page.reload();
-  await clickOnceHydrated(settings, heavy);
+  await page.goto('/macrocycle/1/workout/1?timer=settings');
   await expect(heavy).toBeChecked();
 
-  await page.getByRole('tab', { name: 'Timer' }).click();
-  await expect(estimate).not.toHaveText(before ?? '');
+  sheet = page.getByRole('dialog', { name: 'Workout timer' });
+  await sheet.getByRole('tab', { name: 'Timer' }).click();
+  await expect(sheet.getByText(/\d+ timed sets · \d+:\d{2} estimated/)).not.toHaveText(before ?? '');
 });
 
 test('sound settings persist across a reload (#1584)', async ({ page }) => {
-  await page.goto('/macrocycle/1/workout/1/timer');
-  const settings = page.getByRole('tab', { name: 'Settings' });
+  await page.goto('/macrocycle/1/workout/1?timer=settings');
   const restEnd = page.getByRole('combobox', { name: 'Rest end sound' });
-  // The first click after a load or reload can come before hydration and be lost (#2715).
-  await clickOnceHydrated(settings, restEnd);
 
   await restEnd.selectOption('chime');
   await page.getByRole('button', { name: 'Increase Rest countdown' }).click();
   await page.getByRole('button', { name: 'Preview Rest end sound' }).click();
 
-  await page.reload();
-  await clickOnceHydrated(settings, restEnd);
+  await page.goto('/macrocycle/1/workout/1?timer=settings');
   await expect(restEnd).toHaveValue('chime');
   await expect(page.getByRole('status', { name: 'Rest countdown' })).toHaveText('4 s');
 });
@@ -381,87 +372,71 @@ test('the timer says each phase aloud, and the voice settings persist', async ({
   });
   const said = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
 
-  await page.goto('/macrocycle/1/workout/1/timer');
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const sheet = await openTimerSheet(page);
+  await sheet.getByRole('button', { name: 'Start', exact: true }).click();
   // This workout opens on an activation drill: "Squat, Hip Airplane".
   await expect.poll(said).toEqual([expect.stringMatching(/^Squat, /)]);
-  await page.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
+  await sheet.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
   // Each phase is said once, as it starts.
   await expect.poll(async () => (await said()).length).toBe(2);
 
-  const settings = page.getByRole('tab', { name: 'Settings' });
   const name = page.getByRole('radio', { name: 'Phase name' });
-  await clickOnceHydrated(settings, name);
+  await sheet.getByRole('tab', { name: 'Settings' }).click();
   await name.click();
   await page.getByRole('button', { name: 'Preview voice' }).click();
   await expect.poll(async () => (await said()).at(-1)).toBe('Get ready');
   await page.getByRole('switch', { name: 'Keep the beep' }).click();
 
-  await page.reload();
-  await clickOnceHydrated(settings, name);
+  await page.goto('/macrocycle/1/workout/1?timer=settings');
   await expect(name).toBeChecked();
   await expect(page.getByRole('switch', { name: 'Keep the beep' })).not.toBeChecked();
   await expect(page.getByRole('slider', { name: 'Volume' })).toHaveValue('100');
 });
 
-// #2399: both links say Timer settings, so both open the Settings tab.
-test('Timer settings opens the Settings tab, from the workout page and from the sheet', async ({ page }) => {
+// #2399: Timer settings opens the Settings tab. Since #3067 it opens the sheet over the page.
+test('Timer settings opens the Settings tab over the workout page', async ({ page }) => {
   const settingsTab = page.getByRole('tab', { name: 'Settings' });
   await page.goto('/macrocycle/1/workout/1/detail');
-  await page.getByRole('link', { name: 'Timer settings' }).click();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(page.getByRole('button', { name: 'Timer settings' }), settingsTab);
   await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Timer settings' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
 
-  await page.goto('/macrocycle/1/workout/1/detail');
-  // The first click after a load can come before hydration and be lost (#2718).
-  await clickOnceHydrated(
-    page.getByRole('button', { name: '▶ Start timed workout' }),
-    page.getByRole('button', { name: 'Expand timer' }),
-  );
+  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
   await page.getByRole('button', { name: 'Expand timer' }).click();
-  await page.getByRole('dialog').getByRole('link', { name: 'Timer settings' }).click();
+  await page.getByRole('dialog').getByRole('tab', { name: 'Settings' }).click();
   await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
 
-  // Switching tabs updates the address, so a reload or Back returns to the tab left.
+  // The run shows on the Settings tab, with its time left, and leads back to the Timer tab (#2496).
   const timerTab = page.getByRole('tab', { name: 'Timer' });
-  await timerTab.click();
-  await expect(page).toHaveURL(/\/timer$/);
-  await page.reload();
-  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
-  // The first click after a reload can come before hydration and be lost (#2718).
-  await clickOnceHydrated(settingsTab, page.getByRole('heading', { name: 'Timer settings' }));
-  await expect(page).toHaveURL(/\/timer\?tab=settings$/);
-  // The run started from the sheet shows here, with its time left, and leads back (#2496).
   const runLine = page.getByRole('button', { name: /^Back to the timer, .+, \d+:\d\d left$/ });
   await expect(runLine).toBeVisible();
   await runLine.click();
   await expect(timerTab).toHaveAttribute('aria-selected', 'true');
-  await settingsTab.click();
-  // Back over the in-page link, with the page still open.
-  await page.getByRole('link', { name: 'Per-lift overrides' }).click();
-  await timerTab.click();
-  await page.goBack();
-  await expect(page).toHaveURL(/\/timer\?tab=settings$/);
-  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
-  await expect(page).toHaveURL(/\/detail$/);
-  await page.goBack();
-  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
-  await timerTab.click();
-  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
-  await expect(page).toHaveURL(/\/detail$/);
-  await page.goBack();
-  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
 
-  await page.goto('/macrocycle/1/workout/1/timer');
-  await expect(page.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+  // The sheet closes back onto the workout, with the run still going.
+  await page.getByRole('button', { name: 'Back to workout' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Expand timer' })).toBeVisible();
 });
 
-test('the timer page links back to the workout detail page', async ({ page }) => {
+// #3067: the timer page is gone. Its address opens the logger, and its Settings tab the sheet's.
+test('the old timer page’s address opens the logger, and its settings address the Settings tab', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1$/);
+  await expect(page.getByRole('button', { name: 'Go to Squat' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
 
-  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
-  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
+  await page.goto('/macrocycle/1/workout/1/timer?tab=settings');
+  const sheet = page.getByRole('dialog', { name: 'Workout timer' });
+  await expect(sheet.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+  // The ask is used once: the address drops it, so a reload doesn't open the sheet again.
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1$/);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Go to Squat' })).toBeVisible();
+  await expect(sheet).toBeHidden();
 });
 
 // ---------------------------------------------------------------------------
@@ -476,9 +451,9 @@ test('an activation the program names appears in the plan and the queue', async 
   // The first click after a load can come before hydration and be lost (#2718).
   await clickOnceHydrated(page.getByRole('button', { name: /warm-up/ }).first(), page.getByText('Hip Airplane'));
 
-  await page.goto('/macrocycle/1/workout/1/timer');
+  const sheet = await openTimerSheet(page);
 
-  const queueRow = page.getByRole('listitem').filter({ hasText: 'Hip Airplane' });
+  const queueRow = sheet.getByRole('listitem').filter({ hasText: 'Hip Airplane' });
   await expect(queueRow).toHaveCount(1);
   await expect(queueRow).toContainText('Activation');
 
@@ -489,44 +464,38 @@ test('an activation the program names appears in the plan and the queue', async 
   // if Start landed on the prep. The dial's sub-label is the movement name only
   // while the activation is the live phase (`phaseSubLabel` returns
   // `phase.set.setLabel` for it), so this can actually fail.
-  // The first click after a load can come before hydration and be lost (#2718).
-  await clickOnceHydrated(
-    page.getByRole('button', { name: 'Start', exact: true }),
-    page.getByRole('button', { name: 'Pause', disabled: false }),
-  );
-  const dial = page.getByRole('timer').locator('xpath=ancestor::div[1]');
+  await sheet.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  const dial = sheet.getByRole('timer').locator('xpath=ancestor::div[1]');
   await expect(dial).toContainText('Activation');
   await expect(dial).toContainText('Hip Airplane');
 });
 
 test('a lift change gives a minute to set up after the activation, before the first warm-up (#3064)', async ({ page }) => {
   // spec: rule-326
-  await page.goto('/macrocycle/1/workout/1/timer');
-  await clickOnceHydrated(
-    page.getByRole('button', { name: 'Start', exact: true }),
-    page.getByRole('button', { name: 'Pause', disabled: false }),
-  );
-  const dial = page.getByRole('timer').locator('xpath=ancestor::div[1]');
+  const sheet = await openTimerSheet(page);
+  await sheet.getByRole('button', { name: 'Start', exact: true }).click();
+  const dial = sheet.getByRole('timer').locator('xpath=ancestor::div[1]');
   await expect(dial).toContainText('Hip Airplane');
 
-  await page.getByRole('button', { name: 'Skip activation' }).click();
+  await sheet.getByRole('button', { name: 'Skip activation' }).click();
   await expect(dial).toContainText('Lift change');
   await expect(dial).toContainText(/Load the bar for Squat: Warm-up.1/);
   // A minute, already counting down.
-  await expect(page.getByRole('timer')).toHaveText(/^(1:00|0:[3-5]\d)$/);
+  await expect(sheet.getByRole('timer')).toHaveText(/^(1:00|0:[3-5]\d)$/);
 
-  await page.getByRole('button', { name: 'Skip lift change' }).click();
+  await sheet.getByRole('button', { name: 'Skip lift change' }).click();
   await expect(dial).toContainText('Prepare');
 });
 
 test('a legacy activation placeholder produces no phase', async ({ page }) => {
-  await page.goto('/macrocycle/1/workout/1/timer');
+  const sheet = await openTimerSheet(page);
 
   // 'none' is a classification placeholder, not a movement — rendering it would
   // put "Activation · none" on the dial for three of the four lifts. Scoped to
   // the queue and exact: a page-wide substring match would also hit any future
   // copy containing "none" ("None", "nonexistent") and pass for the wrong reason.
-  const queue = page.getByRole('listitem');
+  const queue = sheet.getByRole('listitem');
   await expect(queue.filter({ hasText: /^none$/ })).toHaveCount(0);
   await expect(queue.filter({ hasText: 'Activation' })).toHaveCount(1);
 });
@@ -544,9 +513,9 @@ test.describe('focus work in the timed workout', () => {
   });
 
   test('the session queue runs the focus lifts after the planned lifts, on their own timer', async ({ page }) => {
-    await page.goto('/macrocycle/1/workout/1/timer');
+    const sheet = await openTimerSheet(page);
 
-    const queue = page.getByRole('listitem');
+    const queue = sheet.getByRole('listitem');
     await expect(queue.filter({ hasText: 'Arnold Press' }).first()).toBeVisible();
     const rows = await queue.allTextContents();
     const indexesOf = (pattern: RegExp) => rows.flatMap((row, index) => (pattern.test(row) ? [index] : []));

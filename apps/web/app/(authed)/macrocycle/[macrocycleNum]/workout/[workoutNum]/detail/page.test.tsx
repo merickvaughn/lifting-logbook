@@ -86,7 +86,7 @@ jest.mock('./DuplicateLiftAdvisory', () => ({
     <div>duplicate-advisory: {lifts.map((l) => `${l.lift}=${l.name}`).join(', ')}</div>
   ),
 }));
-jest.mock('./StartTimedWorkout', () => ({
+jest.mock('@/components/timer/StartTimedWorkout', () => ({
   __esModule: true,
   default: () => <div>start-timed-workout</div>,
 }));
@@ -180,8 +180,8 @@ describe('WorkoutDetailPage — accessory classification', () => {
   it('classifies each lift and hands it to the timer provider', async () => {
     mockedCustomLifts.mockResolvedValue([]);
 
-    // The dock must resolve the same durations as the timer page, so this page
-    // has to classify too — not just the /timer route.
+    // The dock must resolve the same durations as the logger's, so this page
+    // has to classify too — not just the logger.
     expect(passedLifts(await renderPage())).toEqual([
       ['Squat', 'compound'],
       ['Cable Curls', 'accessory'],

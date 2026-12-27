@@ -17,8 +17,8 @@ import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/Comple
 import styles from './detail.module.css';
 
 /**
- * What the list renders per lift — the shape `loadWorkoutPlan` builds once for
- * this page and the timer route, with the activation movement already narrowed.
+ * What the list renders per lift — the shape `loadWorkoutPlan` builds for this
+ * page, with the activation movement already narrowed.
  */
 export type LiftDetail = WorkoutLiftDetail;
 

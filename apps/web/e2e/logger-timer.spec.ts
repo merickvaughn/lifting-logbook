@@ -191,6 +191,8 @@ async function savedCountUp(page: Page): Promise<boolean | undefined> {
 // The bar's Auto next set flips When a rest ends for this workout only, and lasts through a reload
 // (#2886). The saved setting is left alone.
 test('Auto next set beside End timer holds for this workout, leaving Timer settings alone (#2886)', async ({ page }) => {
+  // The bar's layout: at 1200 px and wider the dock is a column beside the sets instead (#3067).
+  await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto('/macrocycle/1/workout/1');
   await page.getByRole('button', { name: 'Go to Squat' }).click();
   const sets = page.getByRole('region', { name: 'Working sets' });
@@ -317,7 +319,7 @@ test.describe('on a phone', () => {
     await dock.getByRole('button', { name: 'Pause' }).click();
     await dock.getByRole('button', { name: 'Expand timer' }).click();
     const sheet = page.getByRole('dialog', { name: 'Workout timer' });
-    await expect(sheet.getByRole('link', { name: 'Timer settings' })).toBeVisible();
+    await expect(sheet.getByRole('tab', { name: 'Settings' })).toBeVisible();
 
     const controls = sheet.locator('button, a');
     const sizes = await controls.evaluateAll((els) =>
@@ -332,4 +334,99 @@ test.describe('on a phone', () => {
       expect(size.height, `${size.name} height`).toBeGreaterThanOrEqual(24);
     }
   });
+});
+
+// #3067: the logger is the one workout screen. A timed workout starts from the dashboard, and the
+// lifter logs each set on the screen the timer runs on.
+test('Start timed workout on the dashboard runs the timer in the logger, where a set logs beside it (#3067)', async ({
+  page,
+}) => {
+  await page.goto('/macrocycle/1');
+  const timed = page.getByRole('region', { name: 'Up next' }).getByRole('link', { name: /^Start timed workout, up next, / });
+  const href = (await timed.getAttribute('href')) ?? '';
+  expect(href).toMatch(/^\/macrocycle\/1\/workout\/\d+\?timer=start$/);
+  await timed.click();
+
+  // The logger, with the timer running and the ask gone from the address.
+  await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await expect(dock.getByRole('button', { name: 'Pause' })).toBeEnabled();
+
+  await page.getByRole('button', { name: /^Go to / }).first().click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await expect(sets.getByLabel(/^Set 1 .*weight/)).not.toHaveValue('');
+  await sets.getByLabel('Set 1 reps').fill('4');
+  // The logger the set is logged on stays the same page: the refresh after the save must not
+  // remount it, as a page keyed by another address would.
+  await sets.evaluate((el) => {
+    (window as unknown as { loggedOn: Element }).loggedOn = el;
+  });
+  const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+  await sets.getByRole('button', { name: 'Log set 1' }).click();
+  const body = (await posted).postDataJSON();
+  expect(body).toMatchObject({ setNum: 1, reps: 4 });
+  expect(body.weight).toBeGreaterThan(0);
+  await expect(sets.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+  await page.waitForTimeout(1_500);
+  expect(await page.evaluate(() => (window as unknown as { loggedOn: Element }).loggedOn.isConnected)).toBe(true);
+  // Still the same screen, with the timer still going.
+  await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
+  await expect(dock).toBeVisible();
+
+  // The start was asked for once: after the set's save refreshes the page, the address still has no
+  // ask, so ending the timer and reloading doesn't start another run.
+  await dock.getByRole('button', { name: 'End timer' }).click();
+  await expect(dock).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Go to / }).first()).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(dock).toBeHidden();
+});
+
+// #3067: opened straight from the address (a bookmark, a typed link), the ask leaves it for good. On
+// a full load Next's router used to write the address it loaded with back over the stripped one,
+// so a set's refresh brought `?timer=start` back and a reload after End timer started a new run.
+test('a loaded ?timer=start leaves the address for good, so a reload starts no second run (#3067)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1?timer=start');
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await expect(dock.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1$/);
+
+  await page.getByRole('button', { name: /^Go to / }).first().click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await expect(sets.getByLabel(/^Set 1 .*weight/)).not.toHaveValue('');
+  const saved = page.waitForResponse((res) => res.request().method() === 'POST' && res.url().endsWith('/lift-records'));
+  await sets.getByRole('button', { name: 'Log set 1' }).click();
+  await saved;
+  await expect(sets.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1$/);
+
+  await dock.getByRole('button', { name: 'End timer' }).click();
+  await expect(dock).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Go to / }).first()).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(dock).toBeHidden();
+});
+
+// #3067: at 1200 px and wider the dock becomes a column beside the sets, with the dial, the progress
+// and the session queue, and the page needs no room kept clear at its foot.
+test('at 1280 px the timer is a column beside the sets, not over them (#3067)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/macrocycle/1/workout/1?timer=start');
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await expect(dock.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await expect(sets).toBeVisible();
+
+  const [d, s] = [await dock.boundingBox(), await sets.boundingBox()];
+  if (d === null || s === null) throw new Error('not on screen');
+  expect(d.x).toBeGreaterThanOrEqual(s.x + s.width);
+  expect(d.height).toBeGreaterThan(300);
+  await expect(dock.getByText(/Before workout set \d+ of \d+/)).toBeVisible();
+  await expect(dock.getByText('Session queue')).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom)).toBe('0px');
 });

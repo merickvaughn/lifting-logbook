@@ -460,7 +460,7 @@ export interface TimerRunState {
    * started — snapshotted via {@link snapshotClassifications} and reapplied via
    * {@link applyClassifications}.
    *
-   * The timer page and the workout-detail dock each resolve a custom lift's
+   * The logger and the workout-detail dock each resolve a custom lift's
    * classification independently (their own `fetchCustomLifts()` call, bounded
    * and caught so neither a failure nor a slow response can hold up a timer).
    * Without this, the same in-flight rest could end at a different time on each

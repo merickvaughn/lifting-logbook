@@ -1,57 +1,50 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 import {
   END_SESSION_LABEL,
-  RESET_PHASE_LABEL,
-  groupPlaceLabel,
-  isRoundRest,
   phaseSubject,
   phaseLabel,
   phaseSubLabel,
   primaryActionLabel,
-  restNamesNextLift,
-  restartableSetIndex,
-  restartSetLabel,
   workoutProgressLabel,
   signedTime,
 } from '@lifting-logbook/core';
 import LiveStatus from '@/components/LiveStatus';
-import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
+import SessionQueue from './SessionQueue';
 import { SkipAndStartIcon, SkipStayPausedIcon, skipAndStartName, skipStayPausedName } from './SkipIcons';
 import TimerDial from './TimerDial';
 import styles from './WorkoutTimerDock.module.css';
 
 interface Props {
   timer: UseWorkoutTimerResult;
-  macrocycleNum: number;
-  workoutNum: number;
+  /** Opens the timer sheet on its countdown. */
+  onOpen: () => void;
+  /** Whether the sheet is open, for the expand button's state. */
+  sheetOpen: boolean;
+  /** What the page's live region says (#1838); the sheet has its own while it is open (#2310). */
+  says: string;
   /**
-   * Where **Timer settings** goes: the Settings tab of the workout's timer page by default. `null` leaves the
-   * link out, for a page with no timer page of its own, such as a non-cycle workout (#1571).
+   * On a wide screen, a column beside the page's content rather than a bar along its foot (#3067):
+   * for a page whose content is narrow enough to leave the room, such as the logger.
    */
-  timerHref?: string | null;
+  column?: boolean;
 }
 
 /**
- * The docked mini-timer, and the full-screen sheet it expands into.
+ * The docked timer: a bar along the foot of the page, or on a wide screen a column beside it, with
+ * the dial, the phase and time, and the run's main controls. The dial opens the timer sheet, which
+ * has every control, the queue and the settings.
  *
- * Renders nothing until a session is running, so the workout-detail page is
- * unchanged for anyone not using the timer.
+ * Renders nothing until a session is running, so a page is unchanged for anyone not using the timer.
  */
-export default function WorkoutTimerDock({
-  timer,
-  macrocycleNum,
-  workoutNum,
-  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer?tab=settings`,
-}: Props) {
-  const { phase, running, paused, remaining, progress, overrun, setOrdinal } = timer;
-  const [expanded, setExpanded] = useState(false);
+export default function WorkoutTimerDock({ timer, onOpen, sheetOpen, says, column = false }: Props) {
+  const { phase, running, paused, remaining, progress, overrun, setOrdinal, sessionProgress } = timer;
   // Escape hides the stay-paused button's name until focus and the pointer leave it: on a phone it
   // covers the bar's lift line (WCAG 2.2 SC 1.4.13, #2730).
   const [tipDismissed, setTipDismissed] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
   // Shown on hover too, while focus may be elsewhere, so Escape is heard from the whole page then.
   const [tipHovered, setTipHovered] = useState(false);
   useEffect(() => {
@@ -69,21 +62,31 @@ export default function WorkoutTimerDock({
     setTipDismissed(false);
   }, [paused]);
 
-  const sheetRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const shown = running && phase !== null;
 
-  // The dock is fixed over the bottom of the page, so the page makes room for it: the body is
-  // padded by the dock's height, which grows when its sub-label wraps, so the last of the page
-  // scrolls clear of it (#1923). The page's scroll padding matches, so a control the keyboard
-  // focuses is scrolled into view above the dock, not under it (WCAG 2.2 SC 2.4.11). Without a
-  // session the page has neither, as before the timer.
+  // A bar is fixed over the foot of the page, so the page makes room for it: the body is padded by
+  // the bar's height, which grows when its sub-label wraps, so the last of the page scrolls clear
+  // of it (#1923). The page's scroll padding matches, so a control the keyboard focuses is scrolled
+  // into view above the bar, not under it (WCAG 2.2 SC 2.4.11). A column beside the content covers
+  // none of it, so the page keeps neither (#3067). Without a session the page has neither, as
+  // before the timer.
   useEffect(() => {
     const dock = dockRef.current;
     if (!shown || !dock) return;
     const body = document.body;
     const root = document.documentElement;
+    const clear = () => {
+      body.style.removeProperty('padding-bottom');
+      root.style.removeProperty('--timer-dock-room');
+      root.style.removeProperty('scroll-padding-bottom');
+    };
     const pad = () => {
+      // The stylesheet says which the dock is at this width (`--dock-column`).
+      if (getComputedStyle(dock).getPropertyValue('--dock-column').trim() === '1') {
+        clear();
+        return;
+      }
       body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
       // Plus room for the focus ring, drawn 4px outside a control (`.focus-ring`), and a little air,
       // and for a bar of the page's own fixed above the dock: the logger's bottom strip, which
@@ -96,7 +99,7 @@ export default function WorkoutTimerDock({
       // isn't pulled back to it when a lifter has scrolled away and the dock grows.
       const focused = document.activeElement;
       if (!(focused instanceof HTMLElement) || focused === body || dock.contains(focused)) return;
-      if (sheetRef.current?.contains(focused)) return;
+      if (focused.closest('[role="dialog"]')) return;
       const rect = focused.getBoundingClientRect();
       const room = parseFloat(getComputedStyle(root).scrollPaddingBottom) || dock.offsetHeight + 8;
       if (rect.top < window.innerHeight && rect.bottom > window.innerHeight - room) {
@@ -104,30 +107,17 @@ export default function WorkoutTimerDock({
       }
     };
     pad();
+    // A bar becoming a column, or back, changes the dock's size too, so this hears both.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
     observer?.observe(dock);
     return () => {
       observer?.disconnect();
-      body.style.removeProperty('padding-bottom');
-      root.style.removeProperty('--timer-dock-room');
-      root.style.removeProperty('scroll-padding-bottom');
+      clear();
     };
   }, [shown]);
 
-  const close = useCallback(() => setExpanded(false), []);
-
-  function open() {
-    setExpanded(true);
-  }
-
-  // A session that ends while the sheet is open would otherwise leave a
-  // full-screen panel with nothing in it.
-  useEffect(() => {
-    if (!running) setExpanded(false);
-  }, [running]);
-
   // Ending from the bar removes the bar, and focus with it; it goes to the start button, which
-  // is on the page either way, as when ending from the sheet (#2013).
+  // is on the page either way (#2013).
   const endedFromBar = useRef(false);
   useEffect(() => {
     if (running || !endedFromBar.current) return;
@@ -140,46 +130,14 @@ export default function WorkoutTimerDock({
     timer.end();
   }
 
-  useFocusTrap(sheetRef, {
-    active: expanded,
-    onEscape: close,
-    // The opener is a dock control, and the dock unmounts when the session
-    // ends, so closing the sheet by ending the session would focus a detached
-    // node and drop focus to <body>. Fall back to the start button, which is on
-    // the page either way.
-    returnFocus: (opener) =>
-      opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-timer-start]'),
-  });
-
-  // While the sheet is open, announcements go to a region inside it: some screen readers don't
-  // read a live region outside an open modal (#2310). Each region gets only what is said while it
-  // is the one in use, so opening or closing the sheet repeats nothing.
-  const [pageSays, setPageSays] = useState('');
-  const [sheetSays, setSheetSays] = useState('');
-  const inSheet = expanded && running;
-  const routed = useRef(timer.announcement);
-  useEffect(() => {
-    if (timer.announcement !== routed.current) {
-      routed.current = timer.announcement;
-      if (inSheet) setSheetSays(timer.announcement);
-      else setPageSays(timer.announcement);
-    }
-  }, [timer.announcement, inSheet]);
-  useEffect(() => {
-    if (inSheet) setPageSays('');
-    else setSheetSays('');
-  }, [inSheet]);
-
   // Rendered before a session starts, so the region is in the page when the first phase is
   // announced; a live region added along with its text is often not read (#1838).
-  const live = (
-    <LiveStatus className={styles.srOnly}>{running || timer.finished ? pageSays : ''}</LiveStatus>
-  );
+  const live = <LiveStatus className={styles.srOnly}>{running || timer.finished ? says : ''}</LiveStatus>;
 
   if (!running || !phase) return live;
 
-  // Derived in @lifting-logbook/core (`timer/labels`) so this and the timer page cannot
-  // drift — they are two views of one session, and they had already diverged on two controls.
+  // Derived in @lifting-logbook/core (`timer/labels`) so this and the sheet cannot drift: they are
+  // two views of one session.
   const time = signedTime(remaining, overrun);
   const label = phaseLabel(phase, paused);
   const sub = phaseSubLabel(phase);
@@ -191,22 +149,25 @@ export default function WorkoutTimerDock({
       {live}
       {/* A named region, so a lifter moving by landmarks finds the bar, which comes after all the
           page's content in reading order (#2312). */}
-      <section ref={dockRef} className={styles.dock} aria-label="Workout timer">
+      <section ref={dockRef} className={`${styles.dock} ${column ? styles.dockColumn : ''}`} aria-label="Workout timer">
+        {/* How far through the session the run is (#3067), along the bar's top edge. The column's
+            line names it in words. */}
+        <div className={styles.progressTrack} aria-hidden="true">
+          <div className={styles.progressFill} style={{ width: `${Math.round(sessionProgress * 100)}%` }} />
+        </div>
         <div className={styles.dockInner}>
+          {/* Where the run is, in words, in the column only: the bar has its line along the top. */}
+          {column && <p className={styles.dockProgress}>{workoutProgressLabel(phase, setOrdinal)}</p>}
           <button
             type="button"
             className={`${styles.dockRing} focus-ring`}
             aria-label="Expand timer"
-            aria-expanded={expanded}
-            onClick={open}
+            aria-expanded={sheetOpen}
+            // Where focus goes when the sheet closes and its opener has gone (#3067).
+            data-timer-expand
+            onClick={() => onOpen()}
           >
-            <TimerDial
-              size={44}
-              stroke={4}
-              progress={progress}
-              kind={phase.kind}
-              overrun={overrun}
-            />
+            <TimerDial size={160} stroke={10} progress={progress} kind={phase.kind} overrun={overrun} fluid />
             {/* The ring alone didn't say it opens anything (#2730): an "open upward" mark, the
                 sheet's "⌄ Back to workout" turned over. The button's name says it in words. */}
             <span className={styles.expandMark} aria-hidden="true" data-expand-mark>
@@ -217,7 +178,7 @@ export default function WorkoutTimerDock({
           {/* Clicking the text opens the sheet too, a bigger target than the ring. It isn't a second
               button: "Expand timer" already does this, and a button's name would be all this text
               run together, which a screen reader instead reads as the bar's content (#2312). */}
-          <div className={styles.dockMeta} onClick={open}>
+          <div className={styles.dockMeta} onClick={() => onOpen()}>
             <span className={styles.dockPhase}>
               {label}
               {/* A grouped round beside the phase, kept short so a phone's narrow bar fits it, so the
@@ -311,135 +272,17 @@ export default function WorkoutTimerDock({
               {paused && <><SkipAndStartIcon />{' '}</>}{nextLabel}
             </button>
           </div>
+
+          {/* The session queue (#3067), in the column only: the bar has no room for it, and the
+              sheet shows it on any screen. Built only while open, as a phone hides the column. */}
+          {column && (
+            <details className={styles.dockQueue} onToggle={(e) => setQueueOpen(e.currentTarget.open)}>
+              <summary className="focus-ring">Session queue</summary>
+              {queueOpen && <SessionQueue queue={timer.queue} running={running} activeIdx={timer.run?.idx ?? -1} />}
+            </details>
+          )}
         </div>
       </section>
-
-      {expanded && (
-        <div
-          ref={sheetRef}
-          className={styles.sheet}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Workout timer"
-        >
-          <div className={styles.sheetInner}>
-            <LiveStatus className={styles.srOnly}>{sheetSays}</LiveStatus>
-            <div className={styles.sheetTop}>
-              <button type="button" className={`${styles.sheetCollapse} focus-ring`} onClick={close}>
-                ⌄ Back to workout
-              </button>
-              <span className={styles.sheetProgress}>
-                {workoutProgressLabel(phase, setOrdinal)}
-              </span>
-            </div>
-
-            <TimerDial
-              size={240}
-              stroke={10}
-              progress={progress}
-              kind={phase.kind}
-              overrun={overrun}
-            >
-              {/* The sheet's heading, so a screen reader moving by headings lands on the phase (#2207). */}
-              <h2 className={styles.bigPhase}>{label}</h2>
-              <span role="timer" className={styles.bigTime}>
-                {time}
-              </span>
-              <span className={styles.bigSub}>{sub}</span>
-            </TimerDial>
-
-            {/* A rest's "Up next" already names the lift to load, so the lift just finished isn't
-                shown beside it, as on the docked bar (#1834, #1882). */}
-            <div className={styles.sheetLift}>
-              {/* Kept, empty, during such a rest, so the controls below stay put. */}
-              <p className={styles.sheetLiftName}>{restNamesNextLift(phase) ? '' : phaseSubject(phase)}</p>
-              {groupPlaceLabel(phase) && <p className={styles.sheetLiftSpec}>{groupPlaceLabel(phase)}</p>}
-              {/* A round's rest is every lift's, so no one lift's training max (#1876). */}
-              <p className={styles.sheetLiftSpec}>
-                {isRoundRest(phase) || restNamesNextLift(phase) ? '' : (phase.tm ?? phase.set.spec)}
-              </p>
-            </div>
-
-            <div className={styles.sheetControls}>
-              <button
-                type="button"
-                className={`${styles.btnSecondary} focus-ring`}
-                onClick={timer.togglePause}
-              >
-                {paused ? 'Resume' : 'Pause'}
-              </button>
-              {paused && (
-                <button
-                  type="button"
-                  className={`${styles.btnSecondary} focus-ring`}
-                  onClick={timer.skipStayPaused}
-                  aria-label={stayPausedName}
-                >
-                  <SkipStayPausedIcon /> Stay paused
-                </button>
-              )}
-              <button
-                type="button"
-                className={`${styles.btnPrimary} focus-ring`}
-                onClick={timer.next}
-                aria-label={paused ? skipAndStartName(nextLabel) : undefined}
-              >
-                {paused && <><SkipAndStartIcon />{' '}</>}{nextLabel}
-              </button>
-            </div>
-
-            <div className={styles.sheetMicro}>
-              <button
-                type="button"
-                className={`${styles.microBtn} focus-ring`}
-                onClick={() => timer.nudge(30)}
-              >
-                +30s
-              </button>
-              <button
-                type="button"
-                className={`${styles.microBtn} focus-ring`}
-                onClick={() => timer.nudge(-30)}
-              >
-                −30s
-              </button>
-              <button
-                type="button"
-                className={`${styles.microBtn} focus-ring`}
-                onClick={timer.previous}
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                className={`${styles.microBtn} focus-ring`}
-                onClick={timer.reset}
-              >
-                {RESET_PHASE_LABEL}
-              </button>
-              {/* Before a lift's first set begins (its activation, its lift change) there is no set to restart. */}
-              <button
-                type="button"
-                className={`${styles.microBtn} focus-ring`}
-                onClick={timer.restartSet}
-                disabled={restartableSetIndex(phase) === null}
-              >
-                {restartSetLabel(phase)}
-              </button>
-              <button type="button" className={`${styles.microBtn} focus-ring`} onClick={timer.end}>
-                {END_SESSION_LABEL}
-              </button>
-            </div>
-
-            {timerHref !== null && (
-              <Link href={timerHref} className={styles.sheetLink}>
-                {/* The same words as the page's link to the same page (#2313). */}
-                Timer settings
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
     </>
   );
 }

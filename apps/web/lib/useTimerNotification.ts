@@ -115,6 +115,9 @@ export function useTimerNotification({
     try {
       if (!supported() || Notification.permission !== 'default') return;
       if (once && readStored(NOTIFY_ASKED_KEY) !== null) return;
+      // A start with no tap behind it, such as a link's timed start on load (#3067), can't ask:
+      // browsers refuse or ignore it. The once is kept for a start the lifter taps.
+      if (once && navigator.userActivation?.isActive === false) return;
       writeStored(NOTIFY_ASKED_KEY, '1');
       // Older browsers take a callback and return nothing; the answer is read back either way.
       void Promise.resolve(Notification.requestPermission()).then(

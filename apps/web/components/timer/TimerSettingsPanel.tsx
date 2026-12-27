@@ -38,7 +38,7 @@ import { onVoicesChanged, speak, supportsSpeech } from '@/lib/timerSpeech';
 import type { RunningPhaseChange } from '@/lib/useWorkoutTimer';
 import type { TimerNotificationControls, TimerNotificationPermission } from '@/lib/useTimerNotification';
 import { rovingKeyDown } from '@/lib/rovingKeys';
-import styles from './timer.module.css';
+import styles from './WorkoutTimerSheet.module.css';
 
 interface Props {
   settings: TimerSettings;
