@@ -1333,4 +1333,110 @@ describe('WorkoutTimerView', () => {
       expect(screen.getByLabelText('Working set (Bench Press)')).toBeInTheDocument();
     });
   });
+
+  // spec: rule-330
+  // #3081: the phone notification, on by default, asked for at the first Start, and its limits.
+  describe('the notification (#3081)', () => {
+    let permission: NotificationPermission;
+    const requestPermission = jest.fn(async () => {
+      permission = 'granted';
+      return permission;
+    });
+
+    beforeEach(() => {
+      permission = 'default';
+      requestPermission.mockClear();
+      Object.defineProperty(window, 'Notification', {
+        configurable: true,
+        value: {
+          get permission() {
+            return permission;
+          },
+          requestPermission: () => requestPermission(),
+        },
+      });
+      const registration = { showNotification: jest.fn(async () => undefined), getNotifications: jest.fn(async () => []) };
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: {
+          register: jest.fn(async () => registration),
+          ready: Promise.resolve(registration),
+          getRegistration: jest.fn(async () => registration),
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn(),
+        },
+      });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(window, 'Notification');
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    });
+
+    it('asks the browser at the first Start only, never on load', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      expect(requestPermission).not.toHaveBeenCalled();
+
+      // A string name matches the whole accessible name, so "Restart this set" doesn't match.
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      permission = 'default';
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+    });
+
+    it('is on, says in plain words what the browser stops it doing, and turns off', async () => {
+      const user = userEvent.setup();
+      const { container } = await renderView(LIFTS, 'tab=settings');
+      const row = screen.getByRole('group', { name: 'Notification' });
+      const toggle = within(row).getByRole('switch', { name: 'Notification' });
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      // Asked at the next Start comes first, then what it does and what the browser stops it doing.
+      expect(row).toHaveTextContent(/^.*Your browser asks to allow it when you next press Start\./);
+      expect(row).toHaveTextContent(/not a countdown/);
+      expect(row).toHaveTextContent(/keeps time with the screen off.*freezes this page.*can’t change or sound until you open/);
+      expect(row).toHaveTextContent(/Swiped away, it’s back at the next phase/);
+
+      await user.click(toggle);
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(container).toHaveTextContent('Notification: off, saved');
+      expect((await timerStorage.loadSettings())?.behavior.notify).toBe(false);
+      expect(requestPermission).not.toHaveBeenCalled();
+
+      // Turning it back on is a tap, so the browser may ask then.
+      await user.click(toggle);
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+    });
+
+    it('says when the site is blocked, and when the browser has no notifications', async () => {
+      permission = 'denied';
+      const { unmount } = await renderView(LIFTS, 'tab=settings');
+      const blocked = screen.getByRole('group', { name: 'Notification' });
+      // Blocked, the switch reads so and can't be pressed; the steps to allow it come with what it does.
+      expect(blocked).toHaveTextContent(/Blocked: notifications are off for this site\..*Permissions, then Notifications\./);
+      expect(blocked).toHaveTextContent(/not a countdown/);
+      expect(within(blocked).getByText('Blocked')).toBeInTheDocument();
+      expect(within(blocked).getByRole('switch', { name: 'Notification' })).toBeDisabled();
+      unmount();
+
+      // Allowed in the browser's settings, the page learns it on coming back.
+      permission = 'granted';
+      const allowed = await renderView(LIFTS, 'tab=settings');
+      expect(within(screen.getByRole('group', { name: 'Notification' })).getByText('On')).toBeInTheDocument();
+      permission = 'denied';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(within(screen.getByRole('group', { name: 'Notification' })).getByText('Blocked')).toBeInTheDocument();
+      allowed.unmount();
+
+      Reflect.deleteProperty(window, 'Notification');
+      await renderView(LIFTS, 'tab=settings');
+      const row = screen.getByRole('group', { name: 'Notification' });
+      expect(row).toHaveTextContent("This browser can't show the timer's notification.");
+      expect(within(row).getByRole('switch', { name: 'Notification' })).toBeDisabled();
+    });
+  });
 });

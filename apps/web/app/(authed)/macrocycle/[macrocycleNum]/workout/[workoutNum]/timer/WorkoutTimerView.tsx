@@ -191,9 +191,10 @@ export default function WorkoutTimerView({
         openLift={openLift}
         onOpenLift={setOpenLift}
         workoutAutoNextSet={timer.autoNextSet}
+        notification={timer.notification}
       />
     ),
-    [settings, timer.updateSettings, effectiveLifts, openLift, timer.autoNextSet],
+    [settings, timer.updateSettings, effectiveLifts, openLift, timer.autoNextSet, timer.notification],
   );
 
   const primaryLabel = timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun);
