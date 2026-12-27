@@ -290,7 +290,7 @@ describe('the Proposed additions screen (#2881)', () => {
   it('removes an entry only once the lifter confirms', async () => {
     await show();
     fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
-    expect(Alert.alert).toHaveBeenCalledWith('Remove Spider Curl?', 'It leaves your proposed additions.', expect.any(Array));
+    expect(Alert.alert).toHaveBeenCalledWith('Remove Spider Curl?', 'This takes it off your proposed additions.', expect.any(Array));
     confirm('Cancel');
     expect(writes()).toEqual([]);
     fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));

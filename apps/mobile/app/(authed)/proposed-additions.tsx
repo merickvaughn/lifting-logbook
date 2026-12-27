@@ -193,7 +193,7 @@ export default function ProposedAdditionsScreen() {
 
   function remove(entry: ProposedAdditionResponse) {
     // A tap on a phone lands on the wrong button more easily than a click, so removing asks first.
-    Alert.alert(`Remove ${entry.liftName}?`, 'It leaves your proposed additions.', [
+    Alert.alert(`Remove ${entry.liftName}?`, 'This takes it off your proposed additions.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
