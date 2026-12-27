@@ -703,7 +703,7 @@ matching workout.
 
 ### requirement-53
 
-**Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]
+**Status:** superseded by [requirement-278](#requirement-278) · **Authority:** [Workout rest timer][p-rest-timer]
 
 The lifter can start a timed workout from the workout detail page. The timer page has a dial and a
 settings tab, and the detail page shows a docked small timer.
@@ -757,6 +757,17 @@ name and the time left, says when it is paused, and links back to the workout.
 
 The workout-in-progress bar is hidden on a page that already shows the timer, and disappears when
 the run ends.
+
+### requirement-278
+
+**Status:** accepted · **Authority:** owner decisions on [#3067][i-3067] (2026-12-27)
+
+The timer runs on the same screen as the logger, so the lifter logs each set without leaving the
+timer. The lifter can start a timed workout from the dashboard's Up next card, the workout detail
+page or the logger. The logger shows a docked timer: a bar along the bottom on a phone, and a column
+beside the sets with the dial, progress and session queue on a wide screen. The dock expands to a
+sheet with the dial, the controls, the session queue, the progress and estimate, and a settings tab.
+The old timer page's address opens the logger.
 
 ## Training maxes
 
@@ -2244,3 +2255,4 @@ rest of that proposal does.
 [i-2940]: https://github.com/merickvaughn/lifting-logbook/issues/2940
 [i-2929]: https://github.com/merickvaughn/lifting-logbook/issues/2929
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
+[i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
