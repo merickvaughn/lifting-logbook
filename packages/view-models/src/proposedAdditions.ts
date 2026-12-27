@@ -14,6 +14,9 @@ export const PROPOSED_ADDITIONS_FULL = `You can keep up to ${PROPOSED_ADDITION_L
  * `status` and `message` so this package needn't depend on the client.
  */
 export function proposedAdditionError(err: unknown, action: string): string {
+  if (proposedAdditionGone(err)) {
+    return 'That lift is no longer in your proposed additions. It may have been removed on another device.';
+  }
   const refused = err instanceof Error && (err as Error & { status?: unknown }).status === 400;
   if (refused) {
     // Anchored to each message's fixed words, since the names they quote are the lifter's own.
@@ -25,6 +28,11 @@ export function proposedAdditionError(err: unknown, action: string): string {
     if (/' is not a lift$/.test(err.message)) return 'That lift no longer exists. Pick another.';
   }
   return `Couldn’t ${action}. Check your connection and try again.`;
+}
+
+/** Whether a change failed because its entry no longer exists (removed on another device: 404). */
+export function proposedAdditionGone(err: unknown): boolean {
+  return err instanceof Error && (err as Error & { status?: unknown }).status === 404;
 }
 
 /** The fields of a proposed addition the ordering reads. */
@@ -58,14 +66,19 @@ export type ProposedAdditionGroup<T> = { program: { id: string; name: string } |
 /**
  * The whole list grouped for a screen with no program open (the mobile app, #2881): each program
  * with entries, in the order given, its entries as `proposedAdditionsFor` lists them, then the
- * entries naming no program, oldest first. An entry naming a program not in `programs` can't
- * happen (deleting a program clears its entries' program), so it isn't shown.
+ * entries naming no program, oldest first. An entry naming a program not in `programs` (deleted
+ * between reading the entries and reading the programs) is grouped under "A deleted program", as
+ * web names it, so it stays visible and can be removed.
  */
 export function proposedAdditionGroups<T extends Placed>(
   entries: readonly T[],
   programs: readonly { id: string; name: string }[],
 ): ProposedAdditionGroup<T>[] {
-  const groups: ProposedAdditionGroup<T>[] = programs
+  const known = new Set(programs.map((p) => p.id));
+  const deleted = [
+    ...new Set(entries.flatMap((e) => (e.programId !== null && !known.has(e.programId) ? [e.programId] : []))),
+  ].map((id) => ({ id, name: 'A deleted program' }));
+  const groups: ProposedAdditionGroup<T>[] = [...programs, ...deleted]
     .map((p) => ({ program: { id: p.id, name: p.name }, entries: proposedAdditionsFor(entries, p.id) }))
     .filter((g) => g.entries.length > 0);
   const unplaced = orderProposedAdditions(

@@ -4,6 +4,7 @@ import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
 import {
   PROPOSED_ADDITIONS_FULL,
   proposedAdditionError,
+  proposedAdditionGone,
   proposedAdditionGroups,
   proposedAdditionText,
   proposedLiftChoices,
@@ -30,6 +31,8 @@ type Loaded = {
   entries: ProposedAdditionResponse[];
   programs: CustomProgramSummaryResponse[];
   liftChoices: ProposedLiftChoice[];
+  /** The custom lifts couldn't be read, so the picker offers catalog lifts only. */
+  liftsMissing: boolean;
 };
 type State = { status: 'loading' } | ({ status: 'loaded' } & Loaded) | { status: 'error' };
 /** The form open, if any: adding, or editing the entry with this id. */
@@ -67,19 +70,29 @@ export default function ProposedAdditionsScreen() {
   const asked = useRef(new Set<string>());
   // Only the newest request may set state, as on the home screen; a program's days too.
   const request = useRef(0);
-  // A read on coming back to the app waits while a form is open, so a draft isn't thrown away.
-  const formOpen = useRef(false);
-  formOpen.current = mode !== null;
+  // A read on coming back to the app is skipped while a form is open, so a draft isn't thrown away,
+  // and while a change is saving, so an older list can't come back over it.
+  const holdReload = useRef(false);
+  holdReload.current = mode !== null || busy;
 
   const load = useCallback(() => {
     const id = ++request.current;
     setState({ status: 'loading' });
     setDays({});
     asked.current.clear();
-    Promise.all([client.fetchProposedAdditions(), client.fetchCustomPrograms(), client.fetchCustomLifts()]).then(
-      ([entries, programs, customLifts]) =>
+    // Custom lifts only feed the picker, so a failed read of them leaves the list usable; the form
+    // then says only catalog lifts are offered.
+    const customLifts = client.fetchCustomLifts().catch(() => null);
+    Promise.all([client.fetchProposedAdditions(), client.fetchCustomPrograms(), customLifts]).then(
+      ([entries, programs, lifts]) =>
         id === request.current &&
-        setState({ status: 'loaded', entries, programs, liftChoices: proposedLiftChoices(CATALOG_NAMES, customLifts) }),
+        setState({
+          status: 'loaded',
+          entries,
+          programs,
+          liftChoices: proposedLiftChoices(CATALOG_NAMES, lifts ?? []),
+          liftsMissing: lifts === null,
+        }),
       () => id === request.current && setState({ status: 'error' }),
     );
   }, [client]);
@@ -92,7 +105,7 @@ export default function ProposedAdditionsScreen() {
       if (next === 'background') left = true;
       if (next === 'active' && left) {
         left = false;
-        if (!formOpen.current) load();
+        if (!holdReload.current) load();
       }
     });
     return () => {
@@ -111,7 +124,12 @@ export default function ProposedAdditionsScreen() {
         (program) =>
           id === request.current &&
           setDays((d) => ({ ...d, [programId]: { status: 'loaded', days: savedProgramDays(program.specs) } })),
-        () => id === request.current && setDays((d) => ({ ...d, [programId]: { status: 'error' } })),
+        () => {
+          if (id !== request.current) return;
+          // Picking the program again tries again.
+          asked.current.delete(programId);
+          setDays((d) => ({ ...d, [programId]: { status: 'error' } }));
+        },
       );
     },
     [client],
@@ -122,28 +140,30 @@ export default function ProposedAdditionsScreen() {
     setState((s) => (s.status === 'loaded' ? { ...s, entries: update(s.entries) } : s));
   }
 
-  async function run(action: string, change: () => Promise<void>) {
+  /** Runs a change; `entryId` names the entry it acts on, dropped from the list if it's gone (404). */
+  async function run(action: string, change: () => Promise<void>, entryId?: string) {
     setBusy(true);
     setError(null);
     setSaid('');
     try {
       await change();
     } catch (err) {
+      if (entryId !== undefined && proposedAdditionGone(err)) {
+        setEntries((prev) => prev.filter((e) => e.id !== entryId));
+        setMode(null);
+      }
       setError(proposedAdditionError(err, action));
     } finally {
       setBusy(false);
     }
   }
 
-  const fields = (d: ProposedDraft) => ({
-    programId: d.programId,
-    day: d.programId === null ? null : d.day,
-    note: d.note.trim() === '' ? null : d.note.trim(),
-  });
+  const place = (d: ProposedDraft) => ({ programId: d.programId, day: d.programId === null ? null : d.day });
+  const noteOf = (d: ProposedDraft) => (d.note.trim() === '' ? null : d.note.trim());
 
   function add(d: ProposedDraft) {
     void run('add the lift', async () => {
-      const created = await client.createProposedAddition({ lift: d.lift, ...fields(d) });
+      const created = await client.createProposedAddition({ lift: d.lift, ...place(d), note: noteOf(d) });
       setEntries((prev) => [...prev, created]);
       setMode(null);
       setSaid(`Added ${created.liftName} to proposed additions.`);
@@ -151,15 +171,24 @@ export default function ProposedAdditionsScreen() {
   }
 
   function save(entry: ProposedAdditionResponse, d: ProposedDraft) {
-    void run('save the change', async () => {
-      const updated = await client.updateProposedAddition(entry.id, {
-        ...(d.lift !== entry.lift && { lift: d.lift }),
-        ...fields(d),
-      });
-      setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-      setMode(null);
-      setSaid(`Saved the change to ${updated.liftName}.`);
-    });
+    // As on web, the place is sent only when it changed, so the API checks it only then: a note
+    // edit keeps a day the program has since been saved without.
+    const to = place(d);
+    const moved = to.programId !== entry.programId || to.day !== entry.day;
+    void run(
+      'save the change',
+      async () => {
+        const updated = await client.updateProposedAddition(entry.id, {
+          ...(d.lift !== entry.lift && { lift: d.lift }),
+          ...(moved && to),
+          note: noteOf(d),
+        });
+        setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+        setMode(null);
+        setSaid(`Saved the change to ${updated.liftName}.`);
+      },
+      entry.id,
+    );
   }
 
   function remove(entry: ProposedAdditionResponse) {
@@ -174,7 +203,7 @@ export default function ProposedAdditionsScreen() {
             await client.deleteProposedAddition(entry.id);
             setEntries((prev) => prev.filter((e) => e.id !== entry.id));
             setSaid(`Removed ${entry.liftName} from proposed additions.`);
-          }),
+          }, entry.id),
       },
     ]);
   }
@@ -187,7 +216,11 @@ export default function ProposedAdditionsScreen() {
 
   const form = (name: string, initial: ProposedDraft, submitLabel: string, onSubmit: (d: ProposedDraft) => void) =>
     state.status === 'loaded' ? (
-      <ProposedAdditionForm
+      <>
+        {state.liftsMissing ? (
+          <Text style={styles.text}>Couldn’t read your custom lifts, so only catalog lifts are listed.</Text>
+        ) : null}
+        <ProposedAdditionForm
         name={name}
         initial={initial}
         liftChoices={state.liftChoices}
@@ -201,7 +234,8 @@ export default function ProposedAdditionsScreen() {
           setMode(null);
           setError(null);
         }}
-      />
+        />
+      </>
     ) : null;
 
   const full = state.status === 'loaded' && state.entries.length >= PROPOSED_ADDITION_LIMITS.MAX_ENTRIES;

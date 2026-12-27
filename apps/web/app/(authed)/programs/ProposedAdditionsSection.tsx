@@ -48,9 +48,6 @@ type Props = {
   announcement: string;
 };
 
-/** What a failed change says (#2854), shared with the mobile app (#2881). */
-export { proposedAdditionError };
-
 type Draft = { lift: string; programId: string; day: string; note: string };
 
 const NO_PROGRAM = '';

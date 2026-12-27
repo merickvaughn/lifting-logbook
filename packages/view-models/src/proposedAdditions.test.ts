@@ -3,6 +3,7 @@ import {
   orderProposedAdditions,
   PROPOSED_ADDITIONS_FULL,
   proposedAdditionError,
+  proposedAdditionGone,
   proposedAdditionGroups,
   proposedAdditionsFor,
   proposedAdditionText,
@@ -79,6 +80,17 @@ describe('proposedAdditionGroups (#2881)', () => {
     expect(proposedAdditionGroups(placed, programs).map((g) => g.program?.id)).toEqual(['p2', 'p1']);
     expect(proposedAdditionGroups([], programs)).toEqual([]);
   });
+
+  it('keeps entries naming a program no longer listed, under "A deleted program" before the unplaced ones', () => {
+    const others = programs.filter((p) => p.id !== 'p1');
+    expect(
+      proposedAdditionGroups(entries, others).map((g) => [g.program?.name ?? 'no program', g.entries.map((x) => x.id)]),
+    ).toEqual([
+      ['Second', ['other-old']],
+      ['A deleted program', ['mine-day1', 'mine-day3', 'mine-noday']],
+      ['no program', ['none']],
+    ]);
+  });
 });
 
 describe('proposedAdditionError (#2854, #2881)', () => {
@@ -95,6 +107,16 @@ describe('proposedAdditionError (#2854, #2881)', () => {
       'That program no longer exists. Pick another, or none.',
     );
     expect(proposedAdditionError(refused("'x' is not a lift"), 'add the lift')).toBe('That lift no longer exists. Pick another.');
+  });
+
+  it('says an entry gone from the list (404) was removed, and only then reads it as gone', () => {
+    const gone = Object.assign(new Error('not found'), { status: 404 });
+    expect(proposedAdditionGone(gone)).toBe(true);
+    expect(proposedAdditionGone(refused('x'))).toBe(false);
+    expect(proposedAdditionGone(new Error('Network request failed'))).toBe(false);
+    expect(proposedAdditionError(gone, 'save the change')).toBe(
+      'That lift is no longer in your proposed additions. It may have been removed on another device.',
+    );
   });
 
   it('reads anything else, and a refusal quoting a name, as a connection problem', () => {

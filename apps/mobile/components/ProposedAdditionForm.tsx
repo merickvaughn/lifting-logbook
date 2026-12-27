@@ -63,20 +63,25 @@ export function ProposedAdditionForm({
     if (draft.programId !== null) readDays(draft.programId);
   }, [draft.programId, readDays]);
   const days = draft.programId === null ? null : (daysOf(draft.programId) ?? { status: 'loading' as const });
-  // The entry's own day stays offered while its program's days are read, or if they can't be.
+  // The entry's own day stays offered under its own program: while the days are read, if they
+  // can't be, and if the program was saved without it since. An edit that keeps the place doesn't
+  // send it (as on web), so the API doesn't check it again.
+  const ownDay = draft.programId !== null && draft.programId === initial.programId ? initial.day : null;
   const dayChoices =
     days?.status === 'loaded'
-      ? days.days
-      : draft.programId !== null && draft.programId === initial.programId && initial.day !== null
-        ? [initial.day]
-        : [];
+      ? ownDay === null || days.days.includes(ownDay)
+        ? days.days
+        : [...days.days, ownDay].sort((a, b) => a - b)
+      : ownDay === null
+        ? []
+        : [ownDay];
 
-  // A day the newly read program doesn't have is dropped, so the API isn't sent a day it refuses.
+  // Any other day the newly read program doesn't have is dropped, so the API isn't sent a day it refuses.
   useEffect(() => {
-    if (days?.status === 'loaded' && draft.day !== null && !days.days.includes(draft.day)) {
+    if (days?.status === 'loaded' && draft.day !== null && draft.day !== ownDay && !days.days.includes(draft.day)) {
       setDraft((d) => ({ ...d, day: null }));
     }
-  }, [days, draft.day]);
+  }, [days, draft.day, ownDay]);
 
   const programChoices: { id: string | null; label: string }[] = [
     { id: null, label: 'No program' },
@@ -132,7 +137,15 @@ export function ProposedAdditionForm({
             key={c.id ?? 'none'}
             label={c.label}
             checked={draft.programId === c.id}
-            onPress={() => setDraft({ ...draft, programId: c.id, day: c.id === initial.programId ? initial.day : null })}
+            onPress={() => {
+              // Tapping the chosen program again keeps the day picked under it, and retries its
+              // days if reading them failed (`readDays` does nothing once they're read).
+              if (c.id === draft.programId) {
+                if (c.id !== null) readDays(c.id);
+                return;
+              }
+              setDraft({ ...draft, programId: c.id, day: c.id === initial.programId ? initial.day : null });
+            }}
             styles={styles}
           />
         ))}
@@ -143,7 +156,7 @@ export function ProposedAdditionForm({
           <Text style={styles.label}>Day</Text>
           {days?.status === 'loading' ? <Text style={styles.text}>Reading the program’s days…</Text> : null}
           {days?.status === 'error' ? (
-            <Text style={styles.text}>Couldn’t read this program’s days, so only its current day can be kept.</Text>
+            <Text style={styles.text}>Couldn’t read this program’s days, so only its current day can be kept. Choose the program again to retry.</Text>
           ) : null}
           <View accessibilityRole="radiogroup" accessibilityLabel={`${name} day`} style={styles.group}>
             {[null, ...dayChoices].map((d) => (

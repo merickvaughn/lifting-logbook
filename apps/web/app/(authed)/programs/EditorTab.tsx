@@ -8,7 +8,7 @@ import type {
   CustomProgramSummaryResponse,
   ProposedAdditionResponse,
 } from '@lifting-logbook/types';
-import { proposedAdditionsFor } from '@lifting-logbook/view-models';
+import { proposedAdditionText, proposedAdditionsFor } from '@lifting-logbook/view-models';
 import { fetchProposedAdditions } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { deleteCustomProgram, fetchCustomProgram } from './actions';
@@ -300,8 +300,7 @@ function ProposedForProgram({
       <ul aria-label={`Proposed additions for ${programName}`}>
         {mine.map((e) => (
           <li key={e.id}>
-            {e.liftName}
-            {e.day !== null && `, Day ${e.day}`}
+            {proposedAdditionText(e)}
             {e.note && <span className={styles.customProgramMeta}> ({e.note})</span>}
           </li>
         ))}

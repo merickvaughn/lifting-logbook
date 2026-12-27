@@ -1,6 +1,6 @@
 import type { CustomLiftResponse, CustomProgramSummaryResponse, ProposedAdditionResponse } from '@lifting-logbook/types';
 import { PROPOSED_ADDITIONS_FULL } from '@lifting-logbook/view-models/proposedAdditions';
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Linking, type AlertButton } from 'react-native';
 
@@ -43,6 +43,13 @@ let offsets: Record<string, number[]>;
 let failing: boolean;
 /** The API's answer to the next write: a refusal with this message, or none. */
 let refuse: string | null;
+/** Reading the custom lifts fails. */
+let liftsFail: boolean;
+/** How many reads of a program's days fail before one succeeds. */
+let dayFailures: number;
+/** A write held until the test settles it. */
+let holdWrites: boolean;
+let release: () => void;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -70,13 +77,22 @@ beforeEach(() => {
   offsets = { lg: [0, 1, 2], other: [0, 3] };
   failing = false;
   refuse = null;
+  liftsFail = false;
+  dayFailures = 0;
+  holdWrites = false;
   let next = 0;
-  global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+  global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
-    if (url.endsWith('/body-weight/latest')) return Promise.resolve(new Response(null, { status: 204 }));
+    if (url.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
     if (failing) return json({ code: 'internal-error', message: 'x' }, 500);
     if (method !== 'GET' && refuse !== null) return json({ code: 'validation-failed', message: refuse }, 400);
+    if (method !== 'GET' && holdWrites) await new Promise<void>((resolve) => (release = resolve));
+    if (liftsFail && url.endsWith('/lifts/custom')) return json({ code: 'internal-error', message: 'x' }, 500);
+    if (/\/programs\/custom\/[^/?]+$/.test(url) && dayFailures > 0) {
+      dayFailures--;
+      return json({ code: 'internal-error', message: 'x' }, 500);
+    }
     const id = /\/proposed-additions\/([^/?]+)$/.exec(url)?.[1];
     if (method === 'POST') {
       const body = JSON.parse(String(init?.body));
@@ -91,9 +107,9 @@ beforeEach(() => {
       entries = entries.map((e) => (e.id === id ? updated : e));
       return json(updated);
     }
-    if (method === 'DELETE' && id) {
+    if (method === 'DELETE' && old) {
       entries = entries.filter((e) => e.id !== id);
-      return Promise.resolve(new Response(null, { status: 204 }));
+      return new Response(null, { status: 204 });
     }
     if (url.endsWith('/proposed-additions')) return json(entries);
     if (url.endsWith('/programs/custom')) return json(programs);
@@ -300,6 +316,94 @@ describe('the Proposed additions screen (#2881)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Add to proposed additions' }));
     expect(await screen.findByText('Couldn’t add the lift. Check your connection and try again.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add to proposed additions' })).toBeTruthy();
+  });
+
+  it('keeps the list when the custom lifts can’t be read, and offers catalog lifts only', async () => {
+    liftsFail = true;
+    await show();
+    expect(lines()).toEqual(['Face Pull, Day 2', 'Reverse Lunge, Day 3', 'Spider Curl', 'Upright Row']);
+    fireEvent.press(screen.getByRole('button', { name: 'Add a proposed addition' }));
+    expect(screen.getByText('Couldn’t read your custom lifts, so only catalog lifts are listed.')).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('New lift, search by name'), 'squat');
+    expect(screen.getByRole('button', { name: 'Back Squat' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Belt Squat' })).toBeNull();
+  });
+
+  it('reads a program’s days again when the lifter chooses it again after a failed read', async () => {
+    dayFailures = 1;
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Add a proposed addition' }));
+    const program = screen.getByLabelText('New program');
+    fireEvent.press(within(program).getByRole('radio', { name: 'Arms' }));
+    expect(await screen.findByText(/Couldn’t read this program’s days/)).toBeTruthy();
+    fireEvent.press(within(program).getByRole('radio', { name: 'Arms' }));
+    expect(await within(screen.getByLabelText('New day')).findByRole('radio', { name: 'Day 4' })).toBeTruthy();
+    expect(screen.queryByText(/Couldn’t read this program’s days/)).toBeNull();
+  });
+
+  it('keeps the chosen day when the lifter taps the chosen program again', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Add a proposed addition' }));
+    fireEvent.changeText(screen.getByLabelText('New lift, search by name'), 'face');
+    fireEvent.press(screen.getByRole('button', { name: 'Face Pull' }));
+    const program = screen.getByLabelText('New program');
+    fireEvent.press(within(program).getByRole('radio', { name: 'Arms' }));
+    fireEvent.press(await within(screen.getByLabelText('New day')).findByRole('radio', { name: 'Day 4' }));
+    fireEvent.press(within(program).getByRole('radio', { name: 'Arms' }));
+    expect(within(screen.getByLabelText('New day')).getByRole('radio', { name: 'Day 4' }).props.accessibilityState).toEqual({ checked: true });
+    fireEvent.press(screen.getByRole('button', { name: 'Add to proposed additions' }));
+    expect(await screen.findByText('Added Face Pull to proposed additions.')).toBeTruthy();
+    expect(writes()[0].body).toEqual({ lift: 'Face Pull', programId: 'other', day: 4, note: null });
+  });
+
+  it('sends only the note when the place is kept, even a day the program was saved without', async () => {
+    // LG_Modified was saved without its third day since Reverse Lunge was put on it.
+    offsets.lg = [0, 1];
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Edit Reverse Lunge' }));
+    const day = screen.getByLabelText('Edit Reverse Lunge day');
+    await within(day).findByRole('radio', { name: 'Day 2' });
+    expect(within(day).getByRole('radio', { name: 'Day 3' }).props.accessibilityState).toEqual({ checked: true });
+    fireEvent.changeText(screen.getByLabelText('Edit Reverse Lunge note'), 'slow');
+    fireEvent.press(screen.getByRole('button', { name: 'Save change' }));
+    expect(await screen.findByText('Saved the change to Reverse Lunge.')).toBeTruthy();
+    expect(writes()).toEqual([{ method: 'PATCH', path: '/proposed-additions/b', body: { note: 'slow' } }]);
+    expect(lines()).toContain('Reverse Lunge, Day 3');
+  });
+
+  it('drops an entry removed on another device when a change to it finds it gone', async () => {
+    await show();
+    entries = entries.filter((e) => e.id !== 'd');
+    fireEvent.press(screen.getByRole('button', { name: 'Edit Spider Curl' }));
+    fireEvent.changeText(screen.getByLabelText('Edit Spider Curl note'), 'x');
+    fireEvent.press(screen.getByRole('button', { name: 'Save change' }));
+    expect(
+      await screen.findByText('That lift is no longer in your proposed additions. It may have been removed on another device.'),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Edit Spider Curl note')).toBeNull();
+    expect(sections()).toEqual(['LG_Modified', 'No program']);
+  });
+
+  it('doesn’t read the list again on coming back while a change is saving', async () => {
+    let onChange: (state: string) => void = () => {};
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+      onChange = handler as (state: string) => void;
+      return { remove: () => {} } as ReturnType<typeof AppState.addEventListener>;
+    });
+    await show();
+    const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/proposed-additions')).length;
+    const before = reads();
+    holdWrites = true;
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
+    confirm('Remove');
+    // The removal has reached the API and waits there.
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    act(() => onChange('background'));
+    act(() => onChange('active'));
+    expect(reads()).toBe(before);
+    await act(async () => release());
+    expect(await screen.findByText('Removed Spider Curl from proposed additions.')).toBeTruthy();
+    expect(sections()).toEqual(['LG_Modified', 'No program']);
   });
 
   it('turns Add off when the list holds as many as it can', async () => {
