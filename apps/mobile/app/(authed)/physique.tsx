@@ -19,7 +19,7 @@ import {
 } from '@lifting-logbook/view-models/physique';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
@@ -27,13 +27,10 @@ import { PhysiqueBodyMap } from '../../components/PhysiqueBodyMap';
 import { Screen } from '../../components/Screen';
 import { WeighInForm } from '../../components/WeighInForm';
 import { resolveConfig } from '../../config';
+import { openInBrowser } from '../../open-in-browser';
 import { useTheme, type Theme } from '../../theme';
 
 const { webUrl } = resolveConfig();
-
-function openInBrowser(url: string) {
-  Linking.openURL(url).catch(() => Alert.alert('Couldn’t open your browser', `You can go to this page yourself: ${url}`));
-}
 
 const openWeb = (path: string) => openInBrowser(`${webUrl}${path}`);
 
