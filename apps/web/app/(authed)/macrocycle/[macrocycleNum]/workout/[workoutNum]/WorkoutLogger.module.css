@@ -11,7 +11,7 @@
   padding: 0 var(--space-4) 80px; /* bottom padding for fixed footer */
 }
 
-/* "‹ Workout details", as the details and timer pages' back links (#2514); 24px tall, the smallest
+/* "‹ Workout details", as the details page's back link (#2514); 24px tall, the smallest
    target size (WCAG 2.2, 2.5.8). */
 .backLink {
   align-self: flex-start;

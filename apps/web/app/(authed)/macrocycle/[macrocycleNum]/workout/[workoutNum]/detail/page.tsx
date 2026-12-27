@@ -16,7 +16,7 @@ import CollapsibleLiftList from './CollapsibleLiftList';
 import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';
 import FocusWorkout from './FocusWorkout';
 import SetPlayHint from './SetPlayHint';
-import StartTimedWorkout from './StartTimedWorkout';
+import StartTimedWorkout from '@/components/timer/StartTimedWorkout';
 import RescheduleForm from './RescheduleForm';
 import SkipForm from './SkipForm';
 import UseLoggedWorkout from './UseLoggedWorkout';
@@ -54,8 +54,8 @@ export default async function WorkoutDetailPage({
   const markerLoad = loadEquipmentMarker('WorkoutDetailPage');
 
   const program = await getActiveProgram();
-  // One loader for this page and the timer route, so the plan the dock counts
-  // down and the plan the timer page displays are the same computation. Its
+  // One loader for this page's plan, built as the logger builds its own, so the
+  // plan the dock counts down here and there is the same computation. Its
   // custom-lift fetch is started up front but awaited only through
   // `plan.timerLifts()` — see `WorkoutPlan.timerLifts` for why that matters on
   // the app's most-visited page.
@@ -77,8 +77,8 @@ export default async function WorkoutDetailPage({
   const { macrocycleId } = workout;
 
   // A finished or skipped workout has nothing left to time, so the timer is not
-  // mounted at all rather than being mounted and hidden. The timer route applies
-  // the same check via `isTimeable`, so the two surfaces cannot disagree.
+  // mounted at all rather than being mounted and hidden. The dashboard offers a
+  // timed start by the same check, `isTimeable`, so the two cannot disagree.
   const timerAvailable = isTimeable(status);
   // Focus work (#1058) is offered on the same workouts the timer is: there is no
   // focus work left to do on one already logged or skipped. A failed fetch is

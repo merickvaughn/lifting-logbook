@@ -6,7 +6,7 @@ import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import CollapsibleLiftList from './CollapsibleLiftList';
-import StartTimedWorkout from './StartTimedWorkout';
+import StartTimedWorkout from '@/components/timer/StartTimedWorkout';
 import SetPlayHint, { SET_PLAY_HINT, SET_PLAY_SPOKEN, SET_PLAY_WHERE } from './SetPlayHint';
 import type { LiftDetail } from './CollapsibleLiftList';
 

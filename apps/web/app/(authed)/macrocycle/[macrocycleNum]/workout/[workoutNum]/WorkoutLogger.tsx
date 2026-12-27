@@ -36,7 +36,7 @@ import {
 import { recordBodyWeight } from '@/lib/client-api';
 import LiveStatus from '@/components/LiveStatus';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
-import StartTimedWorkout from './detail/StartTimedWorkout';
+import StartTimedWorkout from '@/components/timer/StartTimedWorkout';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { claimMovedQuestion } from '@/lib/movedWorkoutFlag';
 import BodyWeightGate, { BODY_WEIGHT_GATE_INPUT_ID } from './BodyWeightGate';

@@ -44,6 +44,7 @@ export default function WorkoutTimerDock({ timer, onOpen, sheetOpen, says, colum
   // Escape hides the stay-paused button's name until focus and the pointer leave it: on a phone it
   // covers the bar's lift line (WCAG 2.2 SC 1.4.13, #2730).
   const [tipDismissed, setTipDismissed] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
   // Shown on hover too, while focus may be elsewhere, so Escape is heard from the whole page then.
   const [tipHovered, setTipHovered] = useState(false);
   useEffect(() => {
@@ -204,14 +205,21 @@ export default function WorkoutTimerDock({ timer, onOpen, sheetOpen, says, colum
             className={`${styles.dockSwitch} focus-ring`}
             onClick={() => timer.setAutoNextSet(!timer.autoNextSet)}
           >
-            <span className={`${styles.switchTrack} ${timer.autoNextSet ? styles.switchTrackOn : ''}`} aria-hidden="true" />
+            <span
+              className={`${styles.switchTrack} ${timer.autoNextSet ? styles.switchTrackOn : ''}`}
+              aria-hidden="true"
+            />
             <span className={styles.switchLabel}>Auto next set</span>
           </button>
 
           <div className={styles.dockBtns}>
             {/* Ending lives on the bar too, so stopping for the day doesn't mean finding the
                 expand button first (#2013). First, away from the primary action: it asks nothing. */}
-            <button type="button" className={`${styles.dockBtn} ${styles.dockBtnEnd} focus-ring`} onClick={endFromBar}>
+            <button
+              type="button"
+              className={`${styles.dockBtn} ${styles.dockBtnEnd} focus-ring`}
+              onClick={endFromBar}
+            >
               {END_SESSION_LABEL}
             </button>
             {/* While paused, skipping can keep the pause too (#2397). The bar has no room for words
@@ -236,7 +244,11 @@ export default function WorkoutTimerDock({ timer, onOpen, sheetOpen, says, colum
                 }}
               >
                 <SkipStayPausedIcon />
-                <span className={`${styles.tip} ${tipDismissed ? styles.tipDismissed : ''}`} aria-hidden="true" data-tip>
+                <span
+                  className={`${styles.tip} ${tipDismissed ? styles.tipDismissed : ''}`}
+                  aria-hidden="true"
+                  data-tip
+                >
                   {stayPausedName}
                 </span>
               </button>
@@ -262,11 +274,11 @@ export default function WorkoutTimerDock({ timer, onOpen, sheetOpen, says, colum
           </div>
 
           {/* The session queue (#3067), in the column only: the bar has no room for it, and the
-              sheet shows it on any screen. */}
+              sheet shows it on any screen. Built only while open, as a phone hides the column. */}
           {column && (
-            <details className={styles.dockQueue}>
+            <details className={styles.dockQueue} onToggle={(e) => setQueueOpen(e.currentTarget.open)}>
               <summary className="focus-ring">Session queue</summary>
-              <SessionQueue queue={timer.queue} running={running} activeIdx={timer.run?.idx ?? -1} />
+              {queueOpen && <SessionQueue queue={timer.queue} running={running} activeIdx={timer.run?.idx ?? -1} />}
             </details>
           )}
         </div>

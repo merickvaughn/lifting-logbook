@@ -184,7 +184,10 @@ export default function WorkoutTimerProvider({
   }, [closed]);
 
   // A link's ask (#3067), read once and then taken out of the address, so a reload or the
-  // in-progress bar's link back doesn't start the workout again.
+  // in-progress bar's link back doesn't start the workout again. Read on mount only: every link
+  // that carries an ask comes from another route (the dashboard, the details page, the old timer
+  // address), so the provider mounts afresh with it. A same-route link with an ask would need
+  // this to follow the search params instead.
   const [asked, setAsked] = useState<'start' | null>(null);
   useEffect(() => {
     const url = new URL(window.location.href);

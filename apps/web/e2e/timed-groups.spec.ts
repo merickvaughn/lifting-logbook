@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, openTimerSheet, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -54,9 +54,7 @@ test('runs a capped group: the zone counts down from the first set, then marks t
 test('runs an interval group: each round rests for what is left of its interval', async ({ page, request }) => {
   // Every 10 minutes: far longer than any rest the preset plans, so a round's rest shows it.
   await request.get(`${MOCK_API}/__reset?withRowGroup=true&rowGroupTiming=every:600:3`);
-  // The timer sheet over the logger, on its Timer tab (#3067).
-  await page.goto('/macrocycle/1/workout/1?timer=settings');
-  await page.getByRole('dialog', { name: 'Workout timer' }).getByRole('tab', { name: 'Timer' }).click();
+  await openTimerSheet(page);
   await expect(page.getByText('Ready')).toBeVisible();
 
   const kinds = page.getByTestId('queue-kind');
@@ -107,8 +105,7 @@ test('runs a lone lift timed work/rest: its rounds in the logger, and its work a
   expect(new Set(weights).size).toBe(1);
   await expect(rounds.getByText('AMRAP')).toHaveCount(0);
 
-  await page.goto('/macrocycle/1/workout/1?timer=settings');
-  await page.getByRole('dialog', { name: 'Workout timer' }).getByRole('tab', { name: 'Timer' }).click();
+  await openTimerSheet(page);
   await expect(page.getByText('Ready')).toBeVisible();
   const kinds = page.getByTestId('queue-kind');
   await expect(kinds.first()).toBeVisible();

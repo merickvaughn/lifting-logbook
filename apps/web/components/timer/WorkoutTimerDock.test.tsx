@@ -650,6 +650,22 @@ describe('WorkoutTimerDock', () => {
     });
   });
 
+  it('builds the column’s session queue only once it is opened (#3067)', async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkoutTimerProvider lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={1} column>
+        <StartButton />
+      </WorkoutTimerProvider>,
+    );
+    await settleTimerStorage();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    const dock = screen.getByRole('region', { name: 'Workout timer' });
+    expect(within(dock).queryByRole('list')).not.toBeInTheDocument();
+
+    await user.click(within(dock).getByText('Session queue'));
+    expect(within(dock).getByRole('list')).toBeInTheDocument();
+  });
+
   it('leaves focus where it is when the page loads', async () => {
     await renderHarness();
     expect(document.body).toHaveFocus();

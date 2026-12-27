@@ -1,4 +1,4 @@
-import { clickOnceHydrated, expect, test, type Locator, type Page } from './fixtures';
+import { clickOnceHydrated, expect, openTimerSheet, test, type Locator, type Page } from './fixtures';
 
 // Mock API base: 127.0.0.1, not localhost (#741); the per-run port comes from playwright.config.ts (#746).
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
@@ -58,9 +58,7 @@ test('a lift on the details page keeps its training max on one line (#2486)', as
 for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
   test(`the timer sheet centres its dial over the lift’s name at ${size.width} px (#2493)`, async ({ page }) => {
     await page.setViewportSize(size);
-    // The sheet over the logger, on its Timer tab (#3067).
-    await page.goto('/macrocycle/1/workout/1?timer=settings', { timeout: 90_000 });
-    await page.getByRole('dialog', { name: 'Workout timer' }).getByRole('tab', { name: 'Timer' }).click();
+    await openTimerSheet(page, undefined, { timeout: 90_000 });
     const live = page.getByRole('tabpanel', { name: 'Timer' });
     const name = live.locator('p', { hasText: /^Squat$/ });
     const dial = live.locator('div').filter({ has: page.locator(':scope > svg') });

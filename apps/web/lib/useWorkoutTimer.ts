@@ -209,7 +209,7 @@ export const LOG_YOUR_SETS_LABEL = 'Log your sets';
  * how the run moves and what a tick sounds is a pure function in
  * @lifting-logbook/core (`reduceTimerRun`, `timerTickCue`), and the storage and
  * alerts are the core ports' web implementations (`timerStorage`, `webTimerAlerts`).
- * Mounting this hook on two routes (the timer page and the detail-page dock) is
+ * Mounting this hook on two routes (the logger and the detail-page dock) is
  * what makes a run continue across a navigation — both read the same persisted run.
  */
 export function useWorkoutTimer(
@@ -342,7 +342,7 @@ export function useWorkoutTimer(
   // A live run pins its lifts' classification (see `TimerRunState.classifications`
   // in @lifting-logbook/core) so that once a run exists, every queue rebuild — on
   // this route or the other — reapplies that pinned answer rather than whatever
-  // this mount resolved on its own. Without it, the timer page and the
+  // this mount resolved on its own. Without it, the logger and the
   // workout-detail dock could independently resolve a custom lift's
   // classification differently (a `fetchCustomLifts()` failure on one route and
   // not the other, or a mid-session reclassification) and disagree about the
@@ -437,7 +437,7 @@ export function useWorkoutTimer(
     const behavior = settingsRef.current.behavior;
     if (behavior.speak) speak(text, behavior, afterCue ? cueSeconds(afterCue) : 0);
   }, []);
-  // No cancel on unmount: the timer page and the workout page each run this hook on the same run,
+  // No cancel on unmount: the logger and the details page each run this hook on the same run,
   // so moving between them must not cut off a phase's words. End and Reset stop the voice.
 
   // ---------------------------------------------------------------------------
@@ -651,7 +651,7 @@ export function useWorkoutTimer(
 
   // The main button moves on and runs, as it always has; while paused, a second button keeps the
   // pause (#2397).
-  // With no run, it starts one: the timer page's Start.
+  // With no run, it starts one: the timer sheet's Start.
   const next = useCallback(() => {
     askAtStart();
     dispatch({ type: 'next', paused: false });

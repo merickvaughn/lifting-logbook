@@ -1,9 +1,9 @@
 'use client';
 
-import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
-import { useFocusTimerPause } from '@/components/timer/useFocusTimerPause';
+import { useTimerRowState } from './WorkoutTimerProvider';
+import { useFocusTimerPause } from './useFocusTimerPause';
 import { TIMER_LOGS_NOTHING_HERE, TIMER_LOGS_NOTHING_HINT, WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
-import styles from './detail.module.css';
+import styles from './StartTimedWorkout.module.css';
 
 /**
  * Asked before a restart discards the running session (#2311). The timer logs nothing, so it
@@ -13,7 +13,7 @@ export const RESTART_CONFIRM =
   'Restart the timed workout? The session under way ends, and timing starts again from the first phase. Sets you have logged are kept.';
 
 /** Said once, under the start (#3067): it was the timer page's footnote. */
-export const TIMER_PERSIST_NOTE = 'Timers run on the clock, not the screen: lock your phone mid-rest and it keeps counting.';
+const TIMER_PERSIST_NOTE = 'Timers run on the clock, not the screen: lock your phone mid-rest and it keeps counting.';
 
 interface Props {
   /**

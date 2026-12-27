@@ -1,4 +1,4 @@
-import { test, expect, clickOnceHydrated, type Page } from './fixtures';
+import { test, expect, clickOnceHydrated, openTimerSheet } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -265,18 +265,6 @@ test('the countdown survives a reload — the run is picked up again', async ({ 
 // ---------------------------------------------------------------------------
 // The timer sheet over the logger (#3067: the logger is the one workout screen)
 // ---------------------------------------------------------------------------
-
-/**
- * Opens the timer sheet over the logger on its Timer tab, with no run started. The address asks
- * for the Settings tab, which the logger opens once it has hydrated, so no click can be lost.
- */
-async function openTimerSheet(page: Page, path = '/macrocycle/1/workout/1') {
-  await page.goto(`${path}?timer=settings`);
-  const sheet = page.getByRole('dialog', { name: 'Workout timer' });
-  await expect(sheet.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
-  await sheet.getByRole('tab', { name: 'Timer' }).click();
-  return sheet;
-}
 
 test('the timer sheet shows the live dial and the session queue', async ({ page }) => {
   const sheet = await openTimerSheet(page);
