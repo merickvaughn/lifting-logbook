@@ -84,9 +84,9 @@ beforeEach(() => {
       entries = [...entries, created];
       return json(created, 201);
     }
-    if (method === 'PATCH' && id) {
+    const old = entries.find((e) => e.id === id);
+    if (method === 'PATCH' && old) {
       const body = JSON.parse(String(init?.body));
-      const old = entries.find((e) => e.id === id)!;
       const updated = { ...old, ...body, ...(body.lift && { liftName: body.lift }) };
       entries = entries.map((e) => (e.id === id ? updated : e));
       return json(updated);
@@ -99,9 +99,9 @@ beforeEach(() => {
     if (url.endsWith('/programs/custom')) return json(programs);
     if (url.endsWith('/lifts/custom')) return json([customLift('c1', 'Belt Squat'), customLift('c2', 'Old Squat', '2026-01-01')]);
     const programId = /\/programs\/custom\/([^/?]+)$/.exec(url)?.[1];
-    if (programId && offsets[programId]) {
-      const p = programs.find((x) => x.id === programId)!;
-      return json({ ...p, lengthWeeks: null, specs: offsets[programId].map((offset) => ({ week: 1, offset, lift: 'Back Squat' })) });
+    const p = programs.find((x) => x.id === programId);
+    if (p && offsets[p.id]) {
+      return json({ ...p, lengthWeeks: null, specs: offsets[p.id].map((offset) => ({ week: 1, offset, lift: 'Back Squat' })) });
     }
     return json({ code: 'not-found', message: url }, 404);
   }) as typeof fetch;

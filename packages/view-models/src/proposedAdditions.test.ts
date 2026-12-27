@@ -66,11 +66,11 @@ describe('proposedAdditionGroups (#2881)', () => {
 
   it('groups by program in the order given, skipping programs with none, then the entries naming no program', () => {
     expect(
-      proposedAdditionGroups(entries, programs).map((g) => [g.program?.name ?? null, g.entries.map((x) => x.id)]),
+      proposedAdditionGroups(entries, programs).map((g) => [g.program?.name ?? 'no program', g.entries.map((x) => x.id)]),
     ).toEqual([
       ['Second', ['other-old']],
       ['First', ['mine-day1', 'mine-day3', 'mine-noday']],
-      [null, ['none']],
+      ['no program', ['none']],
     ]);
   });
 
