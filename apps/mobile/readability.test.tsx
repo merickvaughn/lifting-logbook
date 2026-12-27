@@ -5,7 +5,7 @@ import { StyleSheet, Text, useColorScheme } from 'react-native';
 
 import HomeScreen from './app/(authed)/index';
 import WorkoutScreen from './app/(authed)/workout';
-import SignInScreen from './app/sign-in';
+import { clerkTheme } from './clerk-theme';
 import { Button } from './components/Button';
 import { ThemeProvider } from './theme';
 import { install as installWorkoutApi } from './workoutApi.stub';
@@ -58,30 +58,29 @@ describe.each([
   });
 });
 
-// #2543: the sign-in fields' 1 px edge was #ddd on #f8f9fa (1.3:1), so a field was hard to see.
-// Its edge is what identifies it, so it needs 3:1 against the field and the screen (SC 1.4.11).
+// #2543: the sign-in field's 1 px edge was #ddd on #f8f9fa (1.3:1), so the field was hard to see.
+// Since #3104 the field is drawn by Clerk's native view from clerk-theme.json, so its colours are
+// checked there: an edge at 3:1 (SC 1.4.11) and text at 4.5:1 (SC 1.4.3).
 describe.each([
-  ['light', 'navy'],
-  ['dark', 'navy-dark'],
-] as const)('a sign-in field on the %s theme', (scheme, themeName) => {
-  it.each(['Email', 'Code'] as const)('gives the %s field an edge at 3:1', async (field) => {
-    jest.mocked(useColorScheme).mockReturnValue(scheme);
-    clerk.isSignedIn = false;
-    render(
-      <ThemeProvider>
-        <SignInScreen />
-      </ThemeProvider>,
-    );
-    if (field === 'Code') {
-      fireEvent.changeText(screen.getByLabelText('Email'), 'lifter@example.com');
-      fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-      await screen.findByLabelText('Code');
-    }
-    const style = StyleSheet.flatten(screen.getByLabelText(field).props.style);
+  ['light', 'colors'],
+  ['dark', 'darkColors'],
+] as const)("Clerk's sign-in view on the %s theme", (_scheme, key) => {
+  const colors = clerkTheme()[key];
 
-    expect(style.borderWidth).toBeGreaterThanOrEqual(1);
-    expect(contrast(style.borderColor, style.backgroundColor)).toBeGreaterThanOrEqual(3);
-    expect(contrast(style.borderColor, themes[themeName].colorBg)).toBeGreaterThanOrEqual(3);
+  it('gives the email field an edge at 3:1 against the field and the screen', () => {
+    expect(contrast(colors.border, colors.input)).toBeGreaterThanOrEqual(3);
+    expect(contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ['text', 'foreground', 'background'],
+    ['muted text', 'mutedForeground', 'background'],
+    ['typed email', 'inputForeground', 'input'],
+    ['primary button label', 'primaryForeground', 'primary'],
+    ['secondary button label', 'secondaryButtonForeground', 'secondaryButtonBackground'],
+    ['error', 'danger', 'background'],
+  ] as const)('keeps its %s at 4.5:1', (_name, fg, bg) => {
+    expect(contrast(colors[fg], colors[bg])).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -141,20 +140,6 @@ describe.each([
 // It starts its own line, where it fits whole on a phone.
 describe('the email address starts its own line', () => {
   const email = 'mobile-signin+clerk_test@example.com';
-
-  it('on the code step', async () => {
-    clerk.isSignedIn = false;
-    render(
-      <ThemeProvider>
-        <SignInScreen />
-      </ThemeProvider>,
-    );
-    fireEvent.changeText(screen.getByLabelText('Email'), email);
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-
-    expect(await screen.findByText(email)).toBeTruthy();
-    expect(lineBreakAfter('We sent a code to')).toBe(true);
-  });
 
   it('on the home screen', () => {
     const before = clerk.email;

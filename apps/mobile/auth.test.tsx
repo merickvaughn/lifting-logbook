@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
@@ -6,7 +6,10 @@ import HomeScreen from './app/(authed)/index';
 import PhysiqueScreen from './app/(authed)/physique';
 import RootLayout from './app/_layout';
 import SignInScreen from './app/sign-in';
+import { Linking } from 'react-native';
+
 import { makeGetAuthHeaders } from './auth';
+import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
 
 // Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
@@ -43,7 +46,7 @@ describe('getAuthHeaders', () => {
   });
 });
 
-// spec: use-case-22
+// spec: use-case-24
 describe('the signed-in routes', () => {
   it('send a signed-out visit to the sign-in screen', async () => {
     clerk.isSignedIn = false;
@@ -113,6 +116,9 @@ describe('the home screen', () => {
   });
 });
 
+// #3104: Clerk's JavaScript sign-in flows can't take an email link on native, so the screen is
+// Clerk's native view. What it must ask of that view is pinned here; the link itself was proven on
+// the emulator (PR evidence).
 describe('the sign-in screen', () => {
   function renderSignIn() {
     clerk.isSignedIn = false;
@@ -123,97 +129,29 @@ describe('the sign-in screen', () => {
     );
   }
 
-  it('emails a code, then signs in with it', async () => {
-    clerk.signIn.emailCode.verifyCode.mockImplementation(async () => {
-      clerk.signIn.status = 'complete';
-      return { error: null };
+  it("shows Clerk's sign-in view, sending a link first and only signing in", () => {
+    renderSignIn();
+    expect(JSON.parse(String(screen.getByTestId('clerk-auth-view').props.children))).toEqual({
+      mode: 'signIn',
+      isDismissible: false,
+      preferredEmailStrategy: 'email_link',
     });
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), ' lifter+clerk_test@example.com ');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    fireEvent.changeText(await screen.findByLabelText('Code'), '424242');
-    fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-    await waitFor(() => expect(clerk.signIn.finalize).toHaveBeenCalled());
-    expect(clerk.signIn.emailCode.sendCode).toHaveBeenCalledWith({ emailAddress: 'lifter+clerk_test@example.com' });
-    expect(clerk.signIn.emailCode.verifyCode).toHaveBeenCalledWith({ code: '424242' });
   });
 
-  it("shows Clerk's message when the code is wrong, and stays on the code step", async () => {
-    clerk.signIn.emailCode.verifyCode.mockResolvedValue({
-      error: { message: 'Incorrect code', longMessage: 'Incorrect code. Try again.' },
-    });
+  it('says the sign-in comes as a link to open on this phone', () => {
     renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    fireEvent.changeText(await screen.findByLabelText('Code'), '000000');
-    fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText('Incorrect code. Try again.')).toBeTruthy();
-    expect(clerk.signIn.finalize).not.toHaveBeenCalled();
-    // Editing the code clears the error, so it never sits under a code that hasn't been tried.
-    fireEvent.changeText(screen.getByLabelText('Code'), '424242');
-    expect(screen.queryByText('Incorrect code. Try again.')).toBeNull();
+    expect(screen.getByText(/We email you a sign-in link\. Open it on this phone/)).toBeTruthy();
   });
 
-  it('tells someone without an account where to make one', async () => {
-    clerk.signIn.emailCode.sendCode.mockResolvedValue({ error: { message: "Couldn't find your account." } });
-    renderSignIn();
-    expect(screen.getByText(/Create your account on the web app first/)).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'friend-lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    expect(await screen.findByText("Couldn't find your account.")).toBeTruthy();
-    expect(screen.getByLabelText('Email')).toBeTruthy();
-  });
-
-  it('ignores the keyboard submit key on an empty field', async () => {
-    renderSignIn();
-    fireEvent(screen.getByLabelText('Email'), 'submitEditing');
-    expect(clerk.signIn.emailCode.sendCode).not.toHaveBeenCalled();
-  });
-
-  it('sends one code when submit is pressed twice', async () => {
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    // Both presses in one frame, so neither sees a re-render in between.
-    const field = screen.getByLabelText('Email');
-    act(() => {
-      field.props.onSubmitEditing();
-      field.props.onSubmitEditing();
-    });
-    await screen.findByLabelText('Code');
-    expect(clerk.signIn.emailCode.sendCode).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows an error Clerk throws instead of returning', async () => {
-    clerk.signIn.emailCode.sendCode.mockRejectedValueOnce(new Error('Network request failed'));
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    expect(await screen.findByText('Network request failed')).toBeTruthy();
-  });
-
-  it('starts over, saying why, when the account needs a step the app lacks', async () => {
-    clerk.signIn.emailCode.verifyCode.mockImplementation(async () => {
-      clerk.signIn.status = 'needs_second_factor';
-      return { error: null };
-    });
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    fireEvent.changeText(await screen.findByLabelText('Code'), '424242');
-    fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText(/needs a sign-in step the app doesn’t support yet/)).toBeTruthy();
-    expect(screen.getByLabelText('Email')).toBeTruthy();
-    expect(clerk.signIn.reset).toHaveBeenCalled();
-    expect(clerk.signIn.finalize).not.toHaveBeenCalled();
-  });
-
-  it('goes back to the email step', async () => {
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    fireEvent.press(await screen.findByRole('button', { name: 'Use a different email' }));
-    expect(await screen.findByLabelText('Email')).toBeTruthy();
-    expect(clerk.signIn.reset).toHaveBeenCalled();
+  it('opens the web app for someone without an account', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    try {
+      renderSignIn();
+      fireEvent.press(screen.getByRole('link', { name: /Create your account on the web/ }));
+      expect(open).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in`);
+    } finally {
+      open.mockRestore();
+    }
   });
 });
 
