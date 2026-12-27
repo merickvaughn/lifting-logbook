@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 
 const useAuth = jest.fn();
 const useSignIn = jest.fn();
@@ -9,7 +10,7 @@ jest.mock('@/lib/log-client-error', () => ({ logClientError: (...args: unknown[]
 const go = jest.fn();
 jest.mock('./go', () => ({ go: (url: string) => go(url) }));
 
-import { FromApp } from './FromApp';
+import { CLERK_LOAD_WAIT_MS, FromApp } from './FromApp';
 
 const create = jest.fn();
 const setActive = jest.fn();
@@ -43,7 +44,9 @@ describe('FromApp: the mobile app’s sign-in hand-off (#2997)', () => {
     expect(screen.getByText('Signing you in…')).toBeTruthy();
   });
 
-  it('goes straight to the page when the browser is already signed in', () => {
+  // Even when the app's user differs from the browser's: a link can never switch a signed-in browser
+  // to another account (login cross-site request forgery, #2997 design record).
+  it('goes straight to the page, keeping its account, when the browser is already signed in', () => {
     signedOut('#ticket=t-1');
     useAuth.mockReturnValue({ isLoaded: true, isSignedIn: true });
     render(<FromApp to="/settings/physique" />);
@@ -51,12 +54,48 @@ describe('FromApp: the mobile app’s sign-in hand-off (#2997)', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('waits for Clerk to load', () => {
+  it('waits for Clerk to load, then redeems the ticket it read before the address was cleaned', async () => {
     signedOut('#ticket=t-1');
+    create.mockResolvedValue({ status: 'complete', createdSessionId: 'sess_1' });
     useSignIn.mockReturnValue({ isLoaded: false });
-    render(<FromApp to="/settings/physique" />);
+    const { rerender } = render(<FromApp to="/settings/physique" />);
     expect(create).not.toHaveBeenCalled();
     expect(go).not.toHaveBeenCalled();
+
+    useSignIn.mockReturnValue({ isLoaded: true, signIn: { create }, setActive });
+    rerender(<FromApp to="/settings/physique" />);
+    await waitFor(() => expect(go).toHaveBeenCalledWith('/settings/physique'));
+    expect(create).toHaveBeenCalledWith({ strategy: 'ticket', ticket: 't-1' });
+  });
+
+  it('keeps the ticket when React runs its effects twice (development Strict Mode)', async () => {
+    signedOut('#ticket=t-1');
+    create.mockResolvedValue({ status: 'complete', createdSessionId: 'sess_1' });
+    render(
+      <StrictMode>
+        <FromApp to="/settings/physique" />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(go).toHaveBeenCalledWith('/settings/physique'));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({ strategy: 'ticket', ticket: 't-1' });
+  });
+
+  it('gives up on a Clerk that never loads, reports it, and opens the sign-in page', () => {
+    jest.useFakeTimers();
+    try {
+      signedOut('#ticket=t-1');
+      useSignIn.mockReturnValue({ isLoaded: false });
+      render(<FromApp to="/settings/physique" />);
+      act(() => jest.advanceTimersByTime(CLERK_LOAD_WAIT_MS - 1));
+      expect(go).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(1));
+      expect(go).toHaveBeenCalledWith(signInPage);
+      expect(logClientError).toHaveBeenCalledWith('signInFromApp', new Error('Clerk did not load'));
+      expect(screen.getByText('Couldn’t sign you in from the app. Opening the sign-in page…')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('opens the sign-in page, returning to the page, without a ticket', () => {

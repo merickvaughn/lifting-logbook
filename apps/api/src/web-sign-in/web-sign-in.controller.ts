@@ -1,4 +1,4 @@
-import { Controller, HttpCode, HttpStatus, Inject, Post } from '@nestjs/common';
+import { Controller, ForbiddenException, HttpCode, HttpStatus, Inject, Post } from '@nestjs/common';
 import type { WebSignInTokenResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
@@ -14,10 +14,15 @@ import { IWebSignInTokenIssuer } from '../ports/web-sign-in';
 export class WebSignInController {
   constructor(@Inject(WEB_SIGN_IN_TOKEN_ISSUER) private readonly issuer: IWebSignInTokenIssuer) {}
 
-  /** Always for the caller: the route takes no user id, so it can't sign anyone else in. */
+  /**
+   * Always for the caller: the route takes no user id, so it can't sign anyone else in. Only the
+   * app may ask: a browser already has a web session, and a browser session token (short-lived,
+   * marked with its origin) must not become a new long-lived session if it leaks.
+   */
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async create(@CurrentUser() user: AuthUser): Promise<WebSignInTokenResponse> {
+    if (user.authorizedParty !== undefined) throw new ForbiddenException('Only the mobile app can ask for a web sign-in token');
     return { token: await this.issuer.issue(user.id) };
   }
 }

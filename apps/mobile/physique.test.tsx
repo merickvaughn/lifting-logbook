@@ -16,6 +16,7 @@ import HomeScreen from './app/(authed)/index';
 import PhysiqueScreen from './app/(authed)/physique';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
+import { WEB_SIGN_IN_WAIT_MS } from './open-web';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -117,7 +118,7 @@ let failing: 'physique' | 'settings' | null;
 /** How the weigh-in save answers: saved, refused with the API's words, or no connection. */
 let saving: 'ok' | 'refused' | 'offline';
 /** Whether the API gives a web sign-in token (#2997). */
-let tokens: 'ok' | 'offline';
+let tokens: 'ok' | 'offline' | 'stuck';
 const realFetch = global.fetch;
 /** A web page as the app opens it: through the web's hand-off page, signed in (#2997). */
 const signedIn = (path: string) => `${WEB}/sign-in/from-app?to=${encodeURIComponent(path)}#ticket=ticket-1`;
@@ -132,6 +133,7 @@ beforeEach(() => {
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
     if (String(input).endsWith('/web-sign-in-tokens')) {
       if (tokens === 'offline') return Promise.reject(new TypeError('Network request failed'));
+      if (tokens === 'stuck') return new Promise<Response>(() => {});
       return Promise.resolve(new Response(JSON.stringify({ token: 'ticket-1' }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
     }
     if (String(input).endsWith('/body-weight/latest')) {
@@ -332,9 +334,40 @@ describe('the Physique screen (#2277)', () => {
 
   it('opens the page anyway, to sign in there, when the app can’t get a sign-in token', async () => {
     tokens = 'offline';
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await show();
     fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
     await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/settings/physique`));
+    expect(warn).toHaveBeenCalledWith('[open-web] web sign-in token failed; opening the page signed out', expect.any(TypeError));
+  });
+
+  it('opens the page signed out after five seconds when the token doesn’t come', async () => {
+    tokens = 'stuck';
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await show();
+    jest.useFakeTimers();
+    try {
+      fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
+      await act(async () => jest.advanceTimersByTime(WEB_SIGN_IN_WAIT_MS - 1));
+      expect(Linking.openURL).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTime(1));
+      expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/settings/physique`);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('opens one tab for taps made while the token is on its way', async () => {
+    await show();
+    const link = screen.getByRole('link', { name: 'Physique settings' });
+    fireEvent.press(link);
+    fireEvent.press(link);
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/physique')));
+    expect(Linking.openURL).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/web-sign-in-tokens'))).toHaveLength(1);
+    // Once it has opened, the next tap asks again.
+    fireEvent.press(link);
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledTimes(2));
   });
 
   // spec: requirement-268

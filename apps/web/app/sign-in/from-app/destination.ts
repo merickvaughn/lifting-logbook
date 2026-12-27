@@ -4,11 +4,14 @@
  * freshly signed-in browser somewhere a link's author chose.
  */
 export function appDestination(to: string | string[] | undefined): string {
-  if (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//') || to.startsWith('/\\')) return '/';
+  if (typeof to !== 'string') return '/';
   try {
     const base = 'https://app.invalid';
     const url = new URL(to, base);
-    return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : '/';
+    // Checked after parsing, on the path the browser will follow: `/.//host` and `/./\host`
+    // start with one slash but come out as `//host`, which a browser reads as another site.
+    if (url.origin !== base || !to.startsWith('/') || url.pathname.startsWith('//')) return '/';
+    return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return '/';
   }

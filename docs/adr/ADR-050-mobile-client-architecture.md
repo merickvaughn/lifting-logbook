@@ -127,10 +127,22 @@ seconds and redeemable once
 opens `/sign-in/from-app?to=<path>#ticket=<token>` on the web. That public page takes the token from
 the fragment, which the browser never sends to a server, so it stays out of Cloud Run's request logs;
 removes it from the address bar; redeems it with the `ticket` strategy; and goes on to `to`, which
-must be a path on the same site. A browser already signed in goes straight on. A refused or missing
-token opens the sign-in page, which returns to `to`. When the app can't get a token, it opens the
-page as before. A sign-in token skips every sign-in factor, which is safe only because the route
-takes no user id: it signs in the caller, who already holds a session.
+must be a path on the same site, checked after the URL is parsed. A refused or missing token, or a
+Clerk script that hasn't loaded in 10 seconds, opens the sign-in page, which returns to `to`. When the
+app can't get a token within 5 seconds, it opens the page as before. A sign-in token skips every
+sign-in factor, which is safe only because the route takes no user id (it signs in the caller, who
+already holds a session) and only the app may call it: a session token carrying an authorized party
+(`azp`), which is a browser's, is refused, so a leaked browser token, which lives about a minute,
+can't be turned into a new week-long web session.
+A browser already signed in goes straight on and keeps its account, even when it differs from the
+app's. That is deliberate: it means no link can switch a signed-in browser to another account (login
+cross-site request forgery). Its cost is that a lifter whose browser is signed in to a second
+account lands in that one. A browser that is signed out can still be signed in to whichever account
+a link's token is for. Someone with their own account could mint a token and send it within the
+minute it lives, and the victim would then be working in the sender's account. That risk is
+accepted: the web app shows which account is signed in on every page, nothing of the victim's is
+exposed, and ruling it out would need a step on every hand-off (binding the token to the phone that
+asked for it, or a "Continue as" confirmation).
 **Rejected:** native screens for each destination, which would rebuild a 1,268-line measurement
 tab, a 494-line settings form and about 2,000 lines of focus setup, and leave every later web link
 with the same problem; and an in-app web view, which has no session either.
