@@ -69,6 +69,19 @@ describe('ClerkAuthProvider profile from session-token claims (#1694)', () => {
     });
   });
 
+  // A browser's token names its origin; a native client's names none (#2997).
+  it('reads the authorized party from a browser token, and leaves it out for a native one', async () => {
+    mockVerifyToken.mockResolvedValue({ sub: 'user_1', azp: 'https://liftinglogbook.com' });
+    await expect(new ClerkAuthProvider().verifyToken('t')).resolves.toEqual({
+      id: 'user_1',
+      email: '',
+      provider: 'clerk',
+      authorizedParty: 'https://liftinglogbook.com',
+    });
+    mockVerifyToken.mockResolvedValue({ sub: 'user_1' });
+    expect(await new ClerkAuthProvider().verifyToken('t')).not.toHaveProperty('authorizedParty');
+  });
+
   it('still rejects a token that fails verification with a 401', async () => {
     mockVerifyToken.mockRejectedValue(new Error('bad signature'));
     await expect(new ClerkAuthProvider().verifyToken('t')).rejects.toBeInstanceOf(UnauthorizedException);

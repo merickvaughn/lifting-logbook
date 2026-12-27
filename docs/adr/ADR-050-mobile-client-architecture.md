@@ -137,6 +137,36 @@ email templates; native Google sign-in, left for #3105; and clipboard autofill o
 still takes three or four taps. Clerk's view brings its own layout, wording and "Secured by Clerk"
 footer, which the app can theme but not rewrite.
 
+**Amendment (#2997, 2026-12-27): web pages the app opens are signed in.** The app still opens some
+web pages in the phone's browser (the measurement form, Physique settings, focus setup), and that
+browser has no session, so each started at the sign-in page. Before opening one, the app now asks
+the API for a Clerk sign-in token (`POST /web-sign-in-tokens`), which the API creates with its secret
+key through the Backend API for the user whose session token it has just verified, valid for 60
+seconds and redeemable once
+([Clerk: sign-in tokens](https://clerk.com/docs/reference/backend-api/tag/Sign-in-Tokens)). The app
+opens `/sign-in/from-app?to=<path>#ticket=<token>` on the web. That public page takes the token from
+the fragment, which the browser never sends to a server, so it stays out of Cloud Run's request logs;
+removes it from the address bar; redeems it with the `ticket` strategy; and goes on to `to`, which
+must be a path on the same site, checked after the URL is parsed. A refused or missing token, or a
+Clerk script that hasn't loaded in 10 seconds, opens the sign-in page, which returns to `to`. When the
+app can't get a token within 5 seconds, it opens the page as before. A sign-in token skips every
+sign-in factor, which is safe only because the route takes no user id (it signs in the caller, who
+already holds a session) and only the app may call it: a session token carrying an authorized party
+(`azp`), which is a browser's, is refused, so a leaked browser token, which lives about a minute,
+can't be turned into a new week-long web session.
+A browser already signed in goes straight on and keeps its account, even when it differs from the
+app's. That is deliberate: it means no link can switch a signed-in browser to another account (login
+cross-site request forgery). Its cost is that a lifter whose browser is signed in to a second
+account lands in that one. A browser that is signed out can still be signed in to whichever account
+a link's token is for. Someone with their own account could mint a token and send it within the
+minute it lives, and the victim would then be working in the sender's account. That risk is
+accepted: the web app shows which account is signed in on every page, nothing of the victim's is
+exposed, and ruling it out would need a step on every hand-off (binding the token to the phone that
+asked for it, or a "Continue as" confirmation).
+**Rejected:** native screens for each destination, which would rebuild a 1,268-line measurement
+tab, a 494-line settings form and about 2,000 lines of focus setup, and leave every later web link
+with the same problem; and an in-app web view, which has no session either.
+
 ### 3. Local storage: AsyncStorage, behind an async key-value port
 
 Non-secret local state (timer settings, the in-flight timer run, an unsubmitted workout draft) goes
@@ -272,6 +302,7 @@ screens, so they would make core change for every UI tweak.
 
 ## References
 
+- [Clerk Backend API — Sign-in Tokens](https://clerk.com/docs/reference/backend-api/tag/Sign-in-Tokens) — the one-time token the app's web pages are opened with (#2997 amendment).
 - [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) — file-based routing in `app/`, and every screen deep-linkable by default (decision 1).
 - [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) — the navigation library configured in code, the option rejected (decision 1).
 - [Expo — JavaScript tabs](https://docs.expo.dev/router/advanced/tabs/) — the `Tabs` layout, and a stack around a tabs group for screens opened over the tabs (decision 1, #3128 amendment).
