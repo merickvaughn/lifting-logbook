@@ -30,8 +30,10 @@ const EXPECTED: Record<string, string> = {
   '/non-cycle/1': 'Non-cycle workout 1 — Lifting Logbook',
 };
 
-// Pages that only redirect, so the title read is the page they land on.
-const REDIRECTS = new Set(['/macrocycle', '/settings/complexes']);
+// Pages that only redirect, so the title read is the page they land on. `/sign-in/from-app`
+// redirects only under the suite's dev auth, which needs no sign-in token (#2997); with Clerk it
+// shows "Signing in", which its page.test.tsx checks.
+const REDIRECTS = new Set(['/macrocycle', '/settings/complexes', '/sign-in/from-app']);
 
 test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);

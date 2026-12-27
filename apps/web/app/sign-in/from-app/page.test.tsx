@@ -10,7 +10,7 @@ jest.mock('./FromApp', () => ({
   },
 }));
 
-import Page from './page';
+import Page, { metadata } from './page';
 import { FromApp } from './FromApp';
 
 const params = (to?: string) => ({ searchParams: Promise.resolve(to === undefined ? {} : { to }) });
@@ -20,6 +20,11 @@ describe('/sign-in/from-app page (#2997)', () => {
   afterEach(() => {
     if (originalDevToken === undefined) delete process.env.DEV_AUTH_TOKEN;
     else process.env.DEV_AUTH_TOKEN = originalDevToken;
+  });
+
+  // The e2e title check can't read it: under the suite's dev auth the page redirects.
+  it('has a title of its own', () => {
+    expect(metadata.title).toBe('Signing in — Lifting Logbook');
   });
 
   it('hands the checked destination to the redeeming component', async () => {
