@@ -17,6 +17,7 @@ export const APP_REACT_NATIVE_IMPORTS = [
   'ActivityIndicator',
   'Alert',
   'AppState',
+  'Keyboard',
   'KeyboardAvoidingView',
   'Linking',
   'Pressable',

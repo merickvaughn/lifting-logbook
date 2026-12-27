@@ -1987,6 +1987,16 @@ returns, with no manual export.
 
 The mobile app's screens take their data from the same view-model functions as the web app.
 
+### requirement-281
+
+**Status:** accepted · **Authority:** owner decision, [#3128][i-3128] (2026-12-27); [ADR-050][adr-050] (#3128 amendment)
+
+Signed in, the mobile app shows five bottom tabs, in this order: Today, Workout, History, Physique
+and More. More lists the app's other places (Programs, Calendar, Supplements, Import, Settings and
+Glossary), each opening over the tabs with a header that goes back, and Sign out. Each screen has
+the web page's path. A place the app doesn't have yet says so, names the work that will build it,
+and opens the same page on the web.
+
 ## Operations
 
 ### requirement-204
@@ -2220,6 +2230,7 @@ rest of that proposal does.
 [i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
+[i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898

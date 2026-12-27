@@ -2,12 +2,19 @@ import { useAuth } from '@clerk/expo';
 import { Redirect, Stack } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 
+import { MORE_SECTIONS } from '../../lib/sections';
 import { useTheme } from '../../theme';
+
+// A screen opened straight from a link (`/settings`) still has the tabs under it to go back to.
+export const unstable_settings = { initialRouteName: '(tabs)' };
 
 /**
  * Signed-in screens, the same route group as apps/web/app/(authed)/ (ADR-050 decision 1). A
- * group adds nothing to the path, so `(authed)/index.tsx` is `/`. A signed-out visit to any
+ * group adds nothing to the path, so `(authed)/(tabs)/index.tsx` is `/`. A signed-out visit to any
  * screen here goes to the sign-in screen.
+ *
+ * A stack with the tab bar (`(tabs)/_layout.tsx`) at its bottom (#3128): a screen opened from a
+ * tab, such as one in the More list, is pushed over the tabs with a header that goes back.
  */
 export default function AuthedLayout() {
   const { isLoaded, isSignedIn } = useAuth();
@@ -24,26 +31,17 @@ export default function AuthedLayout() {
   }
   if (!isSignedIn) return <Redirect href="/sign-in" />;
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      {/* A long page opened from home: the header names it, goes back, and keeps it clear of the status bar. */}
-      <Stack.Screen
-        name="physique"
-        options={{
-          headerShown: true,
-          title: 'Physique',
-          headerStyle: { backgroundColor: theme.colorSurface },
-          headerTintColor: theme.colorTextHeading,
-        }}
-      />
-      <Stack.Screen
-        name="workout"
-        options={{
-          headerShown: true,
-          title: 'Workout',
-          headerStyle: { backgroundColor: theme.colorSurface },
-          headerTintColor: theme.colorTextHeading,
-        }}
-      />
+    <Stack
+      screenOptions={{
+        headerShown: true,
+        headerStyle: { backgroundColor: theme.colorSurface },
+        headerTintColor: theme.colorTextHeading,
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      {MORE_SECTIONS.map(({ path, title }) => (
+        <Stack.Screen key={path} name={path.slice(1)} options={{ title }} />
+      ))}
     </Stack>
   );
 }
