@@ -59,7 +59,7 @@ describe('StartTimedWorkout restart', () => {
     const user = userEvent.setup();
     render(
       <WorkoutTimerProvider lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
-        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+        <StartTimedWorkout />
       </WorkoutTimerProvider>,
     );
     await settleTimerStorage();
@@ -74,7 +74,7 @@ describe('StartTimedWorkout restart', () => {
     const user = userEvent.setup();
     render(
       <WorkoutTimerProvider lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
-        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+        <StartTimedWorkout />
       </WorkoutTimerProvider>,
     );
     await settleTimerStorage();
@@ -123,7 +123,7 @@ describe('StartTimedWorkout focus', () => {
     const user = userEvent.setup();
     render(
       <WorkoutTimerProvider lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
-        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+        <StartTimedWorkout />
       </WorkoutTimerProvider>,
     );
     await settleTimerStorage();

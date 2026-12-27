@@ -174,7 +174,7 @@ export default async function WorkoutDetailPage({
       {/* Above the plan, so starting is a few Tab presses in, not after every lift's and set's
           controls (#2553). */}
       <section className={`${styles.actions} ${styles.startActions}`}>
-        {timerAvailable && <StartTimedWorkout macrocycleNum={macrocycleNum} workoutNum={workoutNum} />}
+        {timerAvailable && <StartTimedWorkout />}
         <Link
           href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`}
           className={styles.btnSecondary}

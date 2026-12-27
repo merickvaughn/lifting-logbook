@@ -303,7 +303,7 @@ describe('CollapsibleLiftList with the timer', () => {
     const user = userEvent.setup();
     render(
       <WorkoutTimerProvider lifts={TIMER_LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
-        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+        <StartTimedWorkout />
         <CollapsibleLiftList liftDetails={LIFT_DETAILS} macrocycleNum={1} workoutNum={1} unit="lbs" />
       </WorkoutTimerProvider>,
     );
@@ -328,7 +328,7 @@ describe('CollapsibleLiftList with the timer', () => {
     const user = userEvent.setup();
     render(
       <WorkoutTimerProvider lifts={TIMER_LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
-        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+        <StartTimedWorkout />
       </WorkoutTimerProvider>,
     );
 

@@ -191,13 +191,16 @@ export function runningPhaseChange(
 }
 
 /**
- * Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). The timer page
- * has no Start Logging button to name, so it says the lead and links the label (#2146). Start
- * Logging opens the logger, where the timer runs beside each set's Log (#2709).
+ * Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). Start Logging
+ * opens the logger, where the timer runs beside each set's Log (#2709); on the logger itself the
+ * sets are on the screen (#3067).
  */
-export const TIMER_LOGS_NOTHING_LEAD = 'Timing a set doesn’t record it: log each set’s reps with';
-export const START_LOGGING_LABEL = 'Start Logging';
-export const TIMER_LOGS_NOTHING_HINT = `${TIMER_LOGS_NOTHING_LEAD} ${START_LOGGING_LABEL}`;
+export const TIMER_LOGS_NOTHING = 'Timing a set doesn’t record it';
+export const TIMER_LOGS_NOTHING_HINT = `${TIMER_LOGS_NOTHING}: log each set’s reps with Start Logging`;
+export const TIMER_LOGS_NOTHING_HERE = `${TIMER_LOGS_NOTHING}: log each set’s reps below`;
+
+/** The timer sheet's way back to the sets once every timed set is done (#3067). */
+export const LOG_YOUR_SETS_LABEL = 'Log your sets';
 
 /**
  * Drives a timed workout session.

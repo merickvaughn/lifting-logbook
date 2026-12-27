@@ -9,26 +9,12 @@ import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { toTimerLiftPlans } from '@/lib/timerPlan';
 import { setAuthTokenGetter } from '@/lib/client-api';
-import WorkoutTimerView from './WorkoutTimerView';
+import { useEffect, useRef } from 'react';
+import WorkoutTimerProvider, { useTimerRowState } from './WorkoutTimerProvider';
 import { seedSettingsWithoutLiftChange, settingsWithoutLiftChange } from '@/lib/__tests__/support/seedSettingsWithoutLiftChange';
 
-// The address names the tab (#2399), and Next's `useSearchParams` follows `replaceState`.
-jest.mock('next/navigation', () => {
-  const { useSyncExternalStore } = jest.requireActual<typeof import('react')>('react');
-  const listeners = new Set<() => void>();
-  const replaceState = window.history.replaceState.bind(window.history);
-  window.history.replaceState = (...args) => {
-    replaceState(...args);
-    listeners.forEach((listener) => listener());
-  };
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
-  return {
-    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
-  };
-});
+// The dock repeats the run's controls under the sheet; these tests read the sheet alone.
+jest.mock('./WorkoutTimerDock', () => ({ __esModule: true, default: () => null }));
 
 jest.mock('@/lib/timerAlerts', () => ({
   playSound: jest.fn(),
@@ -59,12 +45,46 @@ const LIFTS: TimerLiftPlan[] = [
   },
 ];
 
+/** Opens the sheet on its countdown, as the dock's Expand timer does. */
+function OpenCountdown() {
+  const timer = useTimerRowState();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !timer) return;
+    opened.current = true;
+    timer.openTimer();
+  }, [timer]);
+  return null;
+}
+
+/**
+ * The workout screen's timer with its sheet open (#3067): on the countdown, or on Settings when the
+ * address asks, as the old timer page's Settings links now do.
+ */
+function Sheet({ lifts = LIFTS }: { lifts?: TimerLiftPlan[] }) {
+  return (
+    <WorkoutTimerProvider lifts={lifts} program="531" macrocycleNum={1} workoutNum={2} title="Workout 2 · Week 3">
+      {!window.location.search.includes('timer=') && <OpenCountdown />}
+    </WorkoutTimerProvider>
+  );
+}
+
+/** The open sheet's `scrollTo`, which jsdom lacks, as a mock. */
+function sheetScrollTo(): jest.Mock {
+  const scrollTo = jest.fn();
+  Object.defineProperty(screen.getByRole('dialog'), 'scrollTo', { value: scrollTo, configurable: true });
+  return scrollTo;
+}
+
+/** Says the open sheet is scrolled `top` pixels down. */
+function sheetScrolledTo(top: number): void {
+  Object.defineProperty(screen.getByRole('dialog'), 'scrollTop', { value: top, configurable: true });
+}
+
 /** Renders, then settles the timer's async read of storage after mount, inside `act`. */
 async function renderView(lifts: TimerLiftPlan[] = LIFTS, query = '') {
-  window.history.replaceState(null, '', `/?${query}`);
-  const rendered = render(
-    <WorkoutTimerView lifts={lifts} program="531" macrocycleNum={1} workoutNum={2} week={3} />,
-  );
+  window.history.replaceState(null, '', `/?${query === 'tab=settings' ? 'timer=settings' : query}`);
+  const rendered = render(<Sheet lifts={lifts} />);
   await settleTimerStorage();
   return rendered;
 }
@@ -76,15 +96,13 @@ beforeEach(() => {
   // A signed-out session, registered as ClerkApiInitializer does, so timer-settings saves don't wait for it (#708).
   setAuthTokenGetter(async () => null);
   window.history.replaceState(null, '', '/');
-  // Switching tabs scrolls (#1882, #2496), which jsdom doesn't implement.
-  jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe('WorkoutTimerView', () => {
+describe('WorkoutTimerSheet', () => {
   it('opens on the Timer tab, ready but not running', async () => {
     await renderView();
 
@@ -93,7 +111,7 @@ describe('WorkoutTimerView', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
 
-  it('opens on the Settings tab when the address asks for it (#2399)', async () => {
+  it('opens on the Settings tab when the address asks for it (#2399, #3067)', async () => {
     await renderView(LIFTS, 'tab=settings');
 
     expect(screen.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
@@ -102,31 +120,54 @@ describe('WorkoutTimerView', () => {
 
   // The server renders default settings, so showing them before the saved ones load would be wrong.
   it('shows no durations until the saved ones have loaded (#2399)', async () => {
-    window.history.replaceState(null, '', '/?tab=settings');
-    render(<WorkoutTimerView lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={2} week={3} />);
+    window.history.replaceState(null, '', '/?timer=settings');
+    render(<Sheet />);
     expect(screen.queryByRole('textbox', { name: 'Between working sets' })).not.toBeInTheDocument();
     await settleTimerStorage();
     expect(screen.getByRole('textbox', { name: 'Between working sets' })).toBeInTheDocument();
   });
 
-  it('opens on the Timer tab for a tab it does not know', async () => {
-    await renderView(LIFTS, 'tab=other');
-    expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+  it('opens nothing for an ask it does not know, and takes it out of the address', async () => {
+    await renderView(LIFTS, 'timer=other');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.search).toBe('');
   });
 
-  it('follows the address when it changes while the page is open', async () => {
-    await renderView(LIFTS, 'tab=settings');
-    act(() => window.history.replaceState(null, '', '/'));
-    expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+  // The ask is read once: a reload or the in-progress bar's link back must not repeat it (#3067).
+  it('takes the ask out of the address, keeping the rest of it', async () => {
+    await renderView(LIFTS, 'lift=Squat&timer=settings');
+    expect(screen.getByRole('dialog', { name: 'Workout timer' })).toBeInTheDocument();
+    expect(window.location.search).toBe('?lift=Squat');
   });
 
-  it('gives the in-progress bar the countdown to return to, not the Settings tab (#2399)', async () => {
+  describe('a link that starts the timed workout (#3067)', () => {
+    it('starts the run from its first phase once the saved run is read', async () => {
+      await renderView(LIFTS, 'timer=start');
+      const stored = JSON.parse(window.localStorage.getItem(TIMER_STORAGE_KEY) ?? '{}');
+      expect(stored.run?.idx).toBe(0);
+      expect(window.location.search).toBe('');
+      // The in-progress bar's link back leaves the start out.
+      expect(readWorkoutInProgress()?.href).toBe('/');
+    });
+
+    it('keeps a run already under way rather than restarting it', async () => {
+      const user = userEvent.setup();
+      const { unmount } = await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
+      const before = JSON.parse(window.localStorage.getItem(TIMER_STORAGE_KEY) ?? '{}').run?.idx;
+      expect(before).toBeGreaterThan(0);
+      unmount();
+      await renderView(LIFTS, 'timer=start');
+      expect(JSON.parse(window.localStorage.getItem(TIMER_STORAGE_KEY) ?? '{}').run?.idx).toBe(before);
+    });
+  });
+
+  it('closes with Back to workout', async () => {
     const user = userEvent.setup();
-    const { unmount } = await renderView();
-    await user.click(screen.getByRole('button', { name: 'Start' }));
-    unmount();
-    await renderView(LIFTS, 'tab=settings');
-    expect(readWorkoutInProgress()?.href).toBe('/macrocycle/1/workout/2/timer');
+    await renderView();
+    await user.click(screen.getByRole('button', { name: '⌄ Back to workout' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   describe('the Settings tab during a run (#2496)', () => {
@@ -160,11 +201,10 @@ describe('WorkoutTimerView', () => {
       unmount();
       await renderView(LIFTS, 'tab=settings');
 
-      const scrollTo = jest.mocked(window.scrollTo);
-      scrollTo.mockClear();
-      Object.defineProperty(window, 'scrollY', { value: 900, configurable: true });
+      // The sheet is what scrolls (#3067).
+      const scrollTo = sheetScrollTo();
+      sheetScrolledTo(900);
       await user.click(screen.getByRole('button', { name: /^Back to the timer/ }));
-      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
       expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
       expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
     });
@@ -242,7 +282,7 @@ describe('WorkoutTimerView', () => {
     const { unmount } = await renderView();
     await user.click(screen.getByRole('button', { name: 'Start' }));
     unmount();
-    render(<WorkoutTimerView lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={2} week={3} />);
+    render(<Sheet />);
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     expect(screen.queryByText('Tap start to begin')).not.toBeInTheDocument();
     await settleTimerStorage();
@@ -253,14 +293,6 @@ describe('WorkoutTimerView', () => {
     await renderView();
     // 2 sets: prep 10 + warm-up 30 + rest 90 + prep 10 + work 60 = 200s.
     expect(screen.getByText(/2 timed sets · 3:20 estimated/)).toBeInTheDocument();
-  });
-
-  it('links back to the workout detail page', async () => {
-    await renderView();
-    expect(screen.getByRole('link', { name: /Workout 2 · Week 3/ })).toHaveAttribute(
-      'href',
-      '/macrocycle/1/workout/2/detail',
-    );
   });
 
   it('starts, pauses and resumes', async () => {
@@ -314,17 +346,16 @@ describe('WorkoutTimerView', () => {
 
     it('returns to where Settings was scrolled when coming back to it', async () => {
       const user = userEvent.setup();
-      const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
       await renderView();
+      const scrollTo = sheetScrollTo();
 
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
-      Object.defineProperty(window, 'scrollY', { value: 640, configurable: true });
+      sheetScrolledTo(640);
       await user.click(screen.getByRole('tab', { name: 'Timer' }));
-      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+      sheetScrolledTo(0);
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       expect(scrollTo).toHaveBeenLastCalledWith(0, 640);
-      scrollTo.mockRestore();
     });
 
     // #2030: a switch's state in words, a message on each save, and the duration format.
@@ -480,23 +511,31 @@ describe('WorkoutTimerView', () => {
       // No countdown or lift to come, since none is (#2146).
       expect(screen.getByRole('timer')).toHaveTextContent('0:00');
       expect(screen.queryByText('TM: 285 lbs')).not.toBeInTheDocument();
-      // It says the timer recorded nothing, and links to where the sets are logged (#1977, #2146).
-      const log = screen.getByRole('link', { name: 'Start Logging' });
-      expect(log).toHaveAttribute('href', '/macrocycle/1/workout/2');
-      expect(screen.getByText('Timing a set doesn’t record it: log each set’s reps with')).toBeInTheDocument();
+      // It says the timer recorded nothing, and goes back to the sets to log (#1977, #2146, #3067).
+      expect(screen.getByText('Timing a set doesn’t record it.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Log your sets' })).toBeInTheDocument();
 
       // Another tab starts the workout again: this one shows that run, not the finished screen.
       const finishedBlob = window.localStorage.getItem(TIMER_STORAGE_KEY);
       window.localStorage.setItem(TIMER_STORAGE_KEY, running ?? '');
       window.dispatchEvent(new StorageEvent('storage', { key: TIMER_STORAGE_KEY }));
       expect(await screen.findByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ })).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Log your sets' })).not.toBeInTheDocument();
       window.localStorage.setItem(TIMER_STORAGE_KEY, finishedBlob ?? '');
       window.dispatchEvent(new StorageEvent('storage', { key: TIMER_STORAGE_KEY }));
 
       await user.click(await screen.findByRole('button', { name: /^Start/ }));
-      expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Log your sets' })).not.toBeInTheDocument();
       expect(screen.queryByText('Done')).not.toBeInTheDocument();
+    });
+
+    it('closes on Log your sets, back to the sets', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^(Skip|End set)/ }));
+      await user.click(screen.getByRole('button', { name: 'Log your sets' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 

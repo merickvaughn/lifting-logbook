@@ -32,6 +32,7 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan, loadLiftModifications, withBodyweights, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { timerGrouping, timerPositions, toTimerLiftPlans } from '@/lib/timerPlan';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import { TIMER_PARAM, timerAskOf, withTimerAsk } from '@/lib/timerParam';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
 import { MOVED_WORKOUT_PARAM, movedWorkoutMessage } from '@/lib/movedWorkoutFlag';
@@ -75,12 +76,19 @@ export default async function WorkoutLoggingPage({
     lift?: string | string[];
     [SAVED_LIFT_PARAM]?: string | string[];
     [MOVED_WORKOUT_PARAM]?: string | string[];
+    [TIMER_PARAM]?: string | string[];
   }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
   // The lift to open on, coming back from its settings (#2293), and the lift whose settings were just
   // saved (#2416); one the workout lacks is ignored. `moved`: a logged workout was just moved in (#2790).
-  const { lift: openLift, [SAVED_LIFT_PARAM]: saved, [MOVED_WORKOUT_PARAM]: movedIn } = (await searchParams) ?? {};
+  // `timer`: a link's ask of the timer (#3067), which the timer itself reads; kept on a move.
+  const {
+    lift: openLift,
+    [SAVED_LIFT_PARAM]: saved,
+    [MOVED_WORKOUT_PARAM]: movedIn,
+    [TIMER_PARAM]: timerParam,
+  } = (await searchParams) ?? {};
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
 
@@ -152,7 +160,8 @@ export default async function WorkoutLoggingPage({
     macrocycleNum,
     workout.macrocycleNum,
   );
-  if (moved) redirect(moved);
+  const timerAsk = timerAskOf(timerParam);
+  if (moved) redirect(timerAsk ? withTimerAsk(moved, timerAsk) : moved);
 
   // Re-use the workout day's body weight so the gate doesn't re-fire mid-session.
   // If the day has none, pass null → gate fires again.
@@ -401,6 +410,8 @@ export default async function WorkoutLoggingPage({
           macrocycleId={workout.macrocycleId}
           workoutNum={workoutNum}
           title={`Workout ${workoutNum} · Week ${workout.week}`}
+          // Beside the sets on a wide screen: the logger's column is narrow enough (#3067).
+          column
         >
           {logger}
         </WorkoutTimerProvider>
