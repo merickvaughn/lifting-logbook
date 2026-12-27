@@ -8,7 +8,7 @@ import {
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, AppState, Linking, ScrollView } from 'react-native';
+import { Alert, AppState, Keyboard, Linking, ScrollView } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -201,8 +201,11 @@ describe('the Physique screen (#2277)', () => {
     expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Physique' }));
     fireEvent.changeText(await screen.findByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
     fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
     expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
+    // The keyboard closes, so the tab bar it hides is there to tap (#3128).
+    expect(dismiss).toHaveBeenCalled();
     fireEvent.press(screen.getByRole('button', { name: 'Today' }));
     expect(await screen.findByText(`181.4 lbs on ${localToday()}`)).toBeTruthy();
   });

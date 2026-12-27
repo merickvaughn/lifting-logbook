@@ -18,7 +18,7 @@ import SettingsScreen from './app/(authed)/settings';
 import SupplementsScreen from './app/(authed)/supplements';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
-import { HISTORY, MORE_SECTIONS } from './lib/sections';
+import { MORE_SECTIONS } from './lib/sections';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
@@ -55,12 +55,12 @@ describe('the tab bar (#3128)', () => {
     expect(screen.getByTestId('home-screen')).toBeTruthy();
   });
 
-  it('opens History as a placeholder that names its stream and opens the web page', async () => {
+  it('opens History as a placeholder that says it’s on the web and opens the web page', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/' });
     fireEvent.press(await screen.findByRole('button', { name: 'History' }));
     expect(await screen.findByRole('header', { name: 'History isn’t in the app yet' })).toBeTruthy();
     expect(router.getPathname()).toBe('/history');
-    expect(screen.getByText(new RegExp(HISTORY.stream))).toBeTruthy();
+    expect(screen.getByText('It’s coming to the app. Until then, it’s on the web.')).toBeTruthy();
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     fireEvent.press(screen.getByRole('link', { name: 'Open History on the web' }));
     expect(open).toHaveBeenCalledWith(`${WEB}/history`);
@@ -71,10 +71,11 @@ describe('the More tab (#3128)', () => {
   it.each(MORE_SECTIONS.map((s) => [s.title, s] as const))('opens %s over the tabs, with a header that goes back', async (title, section) => {
     const router = renderRouter(ROUTES, { initialUrl: '/' });
     fireEvent.press(await screen.findByRole('button', { name: 'More' }));
-    fireEvent.press(await screen.findByRole('button', { name: `${title}, ${section.detail}` }));
+    // The list says it's on the web before the tap, without naming internal work.
+    fireEvent.press(await screen.findByRole('button', { name: `${title}, ${section.detail} · on the web for now` }));
     expect(await screen.findByRole('header', { name: `${title} isn’t in the app yet` })).toBeTruthy();
     expect(router.getPathname()).toBe(section.path);
-    expect(screen.getByText(`It’s coming with the app’s ${section.stream} work. Until then, it’s on the web.`)).toBeTruthy();
+    expect(screen.getByText('It’s coming to the app. Until then, it’s on the web.')).toBeTruthy();
     // The stack's native header, a host element with its title as a prop; going back lands on More.
     const headers = screen.root.findAll(
       (n: { type: unknown; props: Record<string, unknown> }) => String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === title,

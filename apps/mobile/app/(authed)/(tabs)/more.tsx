@@ -34,8 +34,9 @@ export default function MoreScreen() {
     <Screen testID="more-screen">
       <View style={{ flex: 1, justifyContent: 'flex-start', gap: 24 }}>
         <View>
-          {MORE_SECTIONS.map(({ path, title, detail }) => (
-            <ListRow key={path} label={title} detail={detail} onPress={() => router.push(path)} />
+          {MORE_SECTIONS.map(({ path, title, detail, webOnly }) => (
+            // Said before the tap, so the lifter isn't led to a place that isn't here yet.
+            <ListRow key={path} label={title} detail={webOnly ? `${detail} · on the web for now` : detail} onPress={() => router.push(path)} />
           ))}
         </View>
         <View style={{ gap: 12 }}>
