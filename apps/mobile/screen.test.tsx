@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react-native';
 import { KeyboardAvoidingView, ScrollView, Text } from 'react-native';
 
-import HomeScreen from './app/(authed)/index';
-import WorkoutScreen from './app/(authed)/workout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import { Screen } from './components/Screen';
 import { ThemeProvider } from './theme';
 

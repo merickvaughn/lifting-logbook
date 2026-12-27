@@ -18,21 +18,18 @@ import {
   type PhysiqueView,
 } from '@lifting-logbook/view-models/physique';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
-import { useApiClient } from '../../api';
-import { Button } from '../../components/Button';
-import { PhysiqueBodyMap } from '../../components/PhysiqueBodyMap';
-import { Screen } from '../../components/Screen';
-import { WeighInForm } from '../../components/WeighInForm';
-import { resolveConfig } from '../../config';
-import { openInBrowser } from '../../open-in-browser';
-import { useTheme, type Theme } from '../../theme';
-
-const { webUrl } = resolveConfig();
-
-const openWeb = (path: string) => openInBrowser(`${webUrl}${path}`);
+import { useApiClient } from '../../../api';
+import { Button } from '../../../components/Button';
+import { PhysiqueBodyMap } from '../../../components/PhysiqueBodyMap';
+import { Screen } from '../../../components/Screen';
+import { WeighInForm } from '../../../components/WeighInForm';
+import { openWeb } from '../../../lib/openWeb';
+import { useLatestRequest } from '../../../lib/useLatestRequest';
+import { openInBrowser } from '../../../open-in-browser';
+import { useTheme, type Theme } from '../../../theme';
 
 /** `view` stays on screen while it is read again; `failed` is about the newest read. */
 type State = { view: PhysiqueView | null; unit: WeightUnit; loading: boolean; failed: boolean };
@@ -48,20 +45,20 @@ export default function PhysiqueScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
   const [{ view, unit, loading, failed }, setState] = useState<State>({ view: null, unit: DEFAULT_WEIGHT_UNIT, loading: true, failed: false });
-  // Only the newest request may set state, as on the home screen.
-  const request = useRef(0);
+  // Only the newest read may set state.
+  const requests = useLatestRequest();
 
   const load = useCallback(() => {
-    const id = ++request.current;
+    const id = requests.begin();
     setState((s) => ({ ...s, loading: true, failed: false }));
     Promise.all([client.fetchPhysique(localToday()), client.fetchUserSettings()])
       // In its own step, so an answer this version can't draw (a newer API's) is a failed read too.
       .then(([res, settings]) => ({ view: physiqueView(res, settings.lengthUnit), unit: settings.unit ?? DEFAULT_WEIGHT_UNIT }))
       .then(
-        (next) => id === request.current && setState({ ...next, loading: false, failed: false }),
-        () => id === request.current && setState((s) => ({ ...s, loading: false, failed: true })),
+        (next) => requests.isLatest(id) && setState({ ...next, loading: false, failed: false }),
+        () => requests.isLatest(id) && setState((s) => ({ ...s, loading: false, failed: true })),
       );
-  }, [client]);
+  }, [client, requests]);
 
   useEffect(() => {
     load();
@@ -76,9 +73,9 @@ export default function PhysiqueScreen() {
     });
     return () => {
       subscription.remove();
-      request.current++;
+      requests.invalidate();
     };
-  }, [load]);
+  }, [load, requests]);
 
   // A refresh's state stays in view above the findings: the lifter comes back to wherever they had
   // scrolled, and an old finding can offer a block they have just saved.

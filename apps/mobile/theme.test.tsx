@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react-native';
 import type { ComponentType } from 'react';
 import { StyleSheet, useColorScheme } from 'react-native';
 
-import HomeScreen from './app/(authed)/index';
-import WorkoutScreen from './app/(authed)/workout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import { ThemeProvider } from './theme';
 
 // expo-status-bar renders nothing under Jest; record its props instead.

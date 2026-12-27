@@ -5,8 +5,9 @@ import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Linking } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
-import HomeScreen from './app/(authed)/index';
-import WorkoutScreen from './app/(authed)/workout';
+import TabsLayout from './app/(authed)/(tabs)/_layout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
@@ -60,18 +61,22 @@ async function backAndForth() {
 }
 
 describe('the workout screen (#3054)', () => {
-  it('opens from home under its own header', async () => {
+  it('opens from its tab under its own header (#3128)', async () => {
     const router = renderRouter(
-      { _layout: RootLayout, '(authed)/_layout': AuthedLayout, '(authed)/index': HomeScreen, '(authed)/workout': WorkoutScreen },
+      {
+        _layout: RootLayout,
+        '(authed)/_layout': AuthedLayout,
+        '(authed)/(tabs)/_layout': TabsLayout,
+        '(authed)/(tabs)/index': HomeScreen,
+        '(authed)/(tabs)/workout': WorkoutScreen,
+      },
       { initialUrl: '/' },
     );
-    fireEvent.press(await screen.findByRole('button', { name: 'Current workout' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Workout' }));
     expect(await screen.findByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
     expect(router.getPathname()).toBe('/workout');
-    const headers = screen.root.findAll(
-      (n: { type: unknown; props: Record<string, unknown> }) => String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === 'Workout',
-    );
-    expect(headers.map((h: { props: { hidden?: boolean } }) => h.props.hidden ?? false)).toEqual([false]);
+    // The tab's own header.
+    expect(screen.getByRole('heading', { name: 'Workout' })).toBeTruthy();
   });
 
   it('lists the current workout’s lifts with their warm-ups and planned sets', async () => {

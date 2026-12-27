@@ -2,7 +2,7 @@ import { themes } from '@lifting-logbook/design-tokens';
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet, useColorScheme } from 'react-native';
 
-import HomeScreen from './app/(authed)/index';
+import HomeScreen from './app/(authed)/(tabs)/index';
 import RootLayout from './app/_layout';
 
 // The root layout's Stack stands in for every screen; render the home screen in its place, so the
@@ -10,7 +10,7 @@ import RootLayout from './app/_layout';
 // Expo Router would treat a test file as a route.
 jest.mock('expo-router', () => ({
   Stack: function MockStack() {
-    const Screen: typeof HomeScreen = jest.requireActual('./app/(authed)/index').default;
+    const Screen: typeof HomeScreen = jest.requireActual('./app/(authed)/(tabs)/index').default;
     return <Screen />;
   },
   usePathname: () => '/',
