@@ -1033,7 +1033,7 @@ describe('saying the phase aloud (#2712)', () => {
     expect(speak).not.toHaveBeenCalled();
   });
 
-  // The timer page and the workout page each run this hook on the same run, so leaving one must
+  // The logger and the details page each run this hook on the same run, so leaving one must
   // not cut off the words the other goes on with (review round 2).
   it('leaves the voice going when one of the timer’s surfaces unmounts', async () => {
     const { result, unmount } = await render();

@@ -10,7 +10,7 @@
  * A button tap is passed to the open pages with the tap's time, so the run is paused or skipped as
  * of the tap even if a page acts on it later. A page that applied it answers `true` on the
  * message's port. With no answer in time: the run's tab is focused, which wakes a frozen page to
- * handle the message already queued for it; with no such tab, the timer page is opened and the
+ * handle the message already queued for it; with no such tab, the run's workout is opened and the
  * action posted to it until it answers. The action never travels in an address, so no link can
  * act on a run.
  *

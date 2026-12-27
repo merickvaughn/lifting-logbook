@@ -117,7 +117,7 @@ describe('public/sw.js (#3081)', () => {
     expect(self.clients.openWindow).not.toHaveBeenCalled();
   });
 
-  it('opens the timer page when no page takes it, and posts the action to it until it applies it', async () => {
+  it('opens the run’s workout when no page takes it, and posts the action to it until it applies it', async () => {
     jest.useFakeTimers();
     const other = windowAt('/dashboard', false);
     const opened = windowAt('/macrocycle/1/workout/3/timer', null);

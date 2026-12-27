@@ -1,4 +1,4 @@
-import { test as base, expect, type BrowserContext, type Locator, type Request } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
 import { e2eTestRequestHeaders } from '../lib/e2e-mock-state';
 
 // Every spec imports `test` and `expect` from here, not from '@playwright/test', so a failing
@@ -74,6 +74,18 @@ export async function expectHydrated(element: Locator) {
       timeout: 20_000,
     })
     .toBe(true);
+}
+
+/**
+ * Opens the timer sheet over a workout's logger on its Timer tab (#3067): the sheet replaced the
+ * timer page, and the `?timer=settings` ask is how a link opens it.
+ */
+export async function openTimerSheet(page: Page, path = '/macrocycle/1/workout/1', options?: { timeout?: number }) {
+  await page.goto(`${path}?timer=settings`, options);
+  const sheet = page.getByRole('dialog', { name: 'Workout timer' });
+  await expect(sheet.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+  await sheet.getByRole('tab', { name: 'Timer' }).click();
+  return sheet;
 }
 
 export const test = base.extend({

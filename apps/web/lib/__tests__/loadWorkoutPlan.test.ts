@@ -132,7 +132,7 @@ describe('loadWorkoutPlan', () => {
     mockedSpec.mockResolvedValue([spec('Cable Curls')]);
     mockedMaxes.mockResolvedValue([{ lift: 'Cable Curls', weight: 60 }]);
 
-    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
 
     expect(plan.status).toBe('upcoming');
@@ -167,9 +167,9 @@ describe('loadWorkoutPlan', () => {
   });
 
   it('plans a week-2+ workout through the block week at its own day (issue #1014)', async () => {
-    // The detail and timer pages both plan through this loader. The spec
-    // endpoint serves only the stored block (every row week 1 here), so before
-    // #1014 a week-2 workout found no rows and both pages planned no sets. Squat
+    // The detail page plans through this loader. The spec endpoint serves only
+    // the stored block (every row week 1 here), so before #1014 a week-2
+    // workout found no rows and the page planned no sets. Squat
     // also trains on day 2 with five sets, so the plan must come from this
     // workout's own day (offset 0, three sets), not just any Squat row.
     mockedWorkout.mockResolvedValue({
@@ -185,7 +185,7 @@ describe('loadWorkoutPlan', () => {
     mockedSpec.mockResolvedValue([{ ...spec('Squat'), offset: 2, sets: 5 }, spec('Squat')]);
     mockedMaxes.mockResolvedValue([{ lift: 'Squat', weight: 200 }]);
 
-    const plan = await loadWorkoutPlan('leangains', 4, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('leangains', 4, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
 
     expect(plan.liftDetails.map((d) => [d.lift, d.warmUpCount, d.workCount])).toEqual([['Squat', 3, 3]]);
@@ -195,7 +195,7 @@ describe('loadWorkoutPlan', () => {
   it('narrows the activation column once, keeping a movement and dropping a legacy marker', async () => {
     seedWorkout(['Squat', 'Bench Press'], { Squat: 'Hip Airplane', 'Bench Press': 'compound' });
 
-    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
 
     expect(plan.liftDetails.map((d) => d.activationMovement)).toEqual(['Hip Airplane', undefined]);
@@ -206,7 +206,7 @@ describe('loadWorkoutPlan', () => {
     // spec: rule-328
     seedWorkout(['Squat', 'Bench Press'], { Squat: 'S. Pulldown', 'Bench Press': 'Band Flye' });
 
-    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
 
     expect(plan.liftDetails.map((d) => d.activationMovement)).toEqual(['Straight-Arm Pulldown', 'Band Flye']);
@@ -217,7 +217,7 @@ describe('loadWorkoutPlan', () => {
     seedWorkout(['Squat', 'Cable Curls', 'Sissy Squat']);
     mockedCustomLifts.mockResolvedValue([{ name: 'Sissy Squat', classification: 'accessory' }]);
 
-    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
 
     expect((await plan.timerLifts(null)).map((l) => [l.lift, l.classification])).toEqual([
@@ -232,7 +232,7 @@ describe('loadWorkoutPlan', () => {
     seedWorkout(['Squat', 'Cable Curls', 'Sissy Squat']);
     mockedCustomLifts.mockRejectedValue(new Error('API down'));
 
-    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
 
     // Paired with the success path above: a loader that stopped classifying
@@ -246,7 +246,7 @@ describe('loadWorkoutPlan', () => {
       ['Sissy Squat', undefined],
     ]);
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutTimerPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
+      '[WorkoutDetailPage] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id',
       expect.any(Error),
     );
     errSpy.mockRestore();
@@ -260,7 +260,7 @@ describe('loadWorkoutPlan', () => {
       seedWorkout(['Squat']);
       mockedCustomLifts.mockReturnValue(new Promise(() => undefined)); // never settles
 
-      const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+      const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
       if (!plan) throw new Error('expected a plan');
 
       const lifts = plan.timerLifts(null);
@@ -268,7 +268,7 @@ describe('loadWorkoutPlan', () => {
 
       expect((await lifts).map((l) => [l.lift, l.classification])).toEqual([['Squat', 'compound']]);
       expect(warnSpy).toHaveBeenCalledWith(
-        '[WorkoutTimerPage] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id',
+        '[WorkoutDetailPage] custom lifts fetch slow, classifying built-ins only and showing custom lifts by id',
       );
       expect(errSpy).not.toHaveBeenCalled();
     } finally {
@@ -288,7 +288,7 @@ describe('loadWorkoutPlan', () => {
       let settle: (lifts: { name: string; classification: 'accessory' }[]) => void = () => undefined;
       mockedCustomLifts.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
 
-      const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+      const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
       expect(plan).not.toBeNull();
       expect(mockedCustomLifts).toHaveBeenCalledTimes(1);
 
@@ -304,7 +304,7 @@ describe('loadWorkoutPlan', () => {
     seedWorkout(['Squat']);
     mockedCustomLifts.mockResolvedValue([]);
 
-    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     // Handed in flight, as the pages do, so it and the custom-lift budget run side by side.
     const lifts = await plan?.timerLifts(Promise.resolve(focusPlan()));
 
@@ -388,7 +388,7 @@ describe('loadWorkoutPlan — the plan follows the lift’s progression type (#1
       { lift: 'Hammer Curl', progression: 'linear', progressionIncrement: 2.5, repsLow: null, repsHigh: 10 },
     ]);
 
-    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
 
     expect(work(plan.liftDetails[0]?.plannedSets)).toEqual(['10@200', '10@200', '10@200']);
@@ -469,9 +469,9 @@ describe('loadFocusPlan (#1060)', () => {
     const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     mockedFocusPlan.mockRejectedValueOnce(new Error('API down'));
 
-    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutTimerPage', '2026-10-30')).resolves.toEqual({ plan: null, failed: true });
+    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutLoggingPage', '2026-10-30')).resolves.toEqual({ plan: null, failed: true });
     expect(errSpy).toHaveBeenCalledWith(
-      '[WorkoutTimerPage] focus plan fetch failed, showing planned lifts only',
+      '[WorkoutLoggingPage] focus plan fetch failed, showing planned lifts only',
       expect.any(Error),
     );
     errSpy.mockRestore();
@@ -496,11 +496,11 @@ describe('loadFocusPlan (#1060)', () => {
     try {
       mockedFocusPlan.mockReturnValueOnce(new Promise(() => undefined));
 
-      const loaded = loadFocusPlan('5-3-1', 1, 'WorkoutTimerPage', '2026-10-30');
+      const loaded = loadFocusPlan('5-3-1', 1, 'WorkoutLoggingPage', '2026-10-30');
       await jest.advanceTimersByTimeAsync(FOCUS_PLAN_TIMEOUT_MS);
 
       await expect(loaded).resolves.toEqual({ plan: null, failed: true });
-      expect(warnSpy).toHaveBeenCalledWith('[WorkoutTimerPage] focus plan fetch slow, showing planned lifts only');
+      expect(warnSpy).toHaveBeenCalledWith('[WorkoutLoggingPage] focus plan fetch slow, showing planned lifts only');
     } finally {
       warnSpy.mockRestore();
       jest.useRealTimers();
@@ -763,7 +763,7 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
     // Weigh-ins on other days, later ones included, are not this workout's.
     mockedBodyWeight.mockResolvedValue([]);
 
-    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
+    const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
     if (!plan) throw new Error('expected a plan');
 
     expect((await plan.timerLifts(null))[0]?.sets.find((s) => s.type === 'work')?.spec).toBe(

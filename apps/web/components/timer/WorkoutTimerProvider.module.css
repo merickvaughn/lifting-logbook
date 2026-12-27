@@ -1,0 +1,11 @@
+/* Why a link's timed start didn't start (#3067), above the page, in line with the logger's notices. */
+.refused {
+  max-width: 480px;
+  margin: var(--space-4) auto 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-md);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+  font-size: 0.875rem;
+}

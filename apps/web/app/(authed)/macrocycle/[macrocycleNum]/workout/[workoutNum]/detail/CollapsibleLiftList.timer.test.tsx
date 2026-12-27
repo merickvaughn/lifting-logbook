@@ -6,7 +6,7 @@ import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import CollapsibleLiftList from './CollapsibleLiftList';
-import StartTimedWorkout from './StartTimedWorkout';
+import StartTimedWorkout from '@/components/timer/StartTimedWorkout';
 import SetPlayHint, { SET_PLAY_HINT, SET_PLAY_SPOKEN, SET_PLAY_WHERE } from './SetPlayHint';
 import type { LiftDetail } from './CollapsibleLiftList';
 
@@ -303,7 +303,7 @@ describe('CollapsibleLiftList with the timer', () => {
     const user = userEvent.setup();
     render(
       <WorkoutTimerProvider lifts={TIMER_LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
-        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+        <StartTimedWorkout />
         <CollapsibleLiftList liftDetails={LIFT_DETAILS} macrocycleNum={1} workoutNum={1} unit="lbs" />
       </WorkoutTimerProvider>,
     );
@@ -328,7 +328,7 @@ describe('CollapsibleLiftList with the timer', () => {
     const user = userEvent.setup();
     render(
       <WorkoutTimerProvider lifts={TIMER_LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
-        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+        <StartTimedWorkout />
       </WorkoutTimerProvider>,
     );
 

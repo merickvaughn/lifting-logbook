@@ -86,6 +86,11 @@ export interface LiftData {
    * above the warm-up set list (e.g. "lat pulldown", "dips").
    */
   warmUpImplement?: string;
+  /**
+   * The activation movement the program gives the lift before its first set, such as "Banded
+   * walk": the timer counts it down, so the logger names it too (#3067). Absent for none.
+   */
+  activation?: string;
   warmUpSets: WarmUpSetData[];
   workingSets: WorkingSetData[];
   /**

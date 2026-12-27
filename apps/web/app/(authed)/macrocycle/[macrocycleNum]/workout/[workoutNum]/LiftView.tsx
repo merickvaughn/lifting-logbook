@@ -346,6 +346,14 @@ export default function LiftView({
       {/* Always rendered, so a screen reader announces the text when a toggle changes it. */}
       {!isReadOnly && <LiveStatus className={styles.modDescription}>{ownMaxNote}</LiveStatus>}
 
+      {/* Not a set to log, so no row of its own: the movement the timer counts down before the first
+          set, which a tester found only on the details page (#3067). */}
+      {lift.activation && (
+        <p className={styles.activationLine}>
+          Activation: <strong>{lift.activation}</strong>
+        </p>
+      )}
+
       {lift.warmUpSets.length > 0 && (
         <section className={styles.warmUpSection} aria-label={inGroup ? `${name} warm-up sets` : 'Warm-up sets'}>
           <SetsHeading className={styles.srOnly}>Warm-up sets</SetsHeading>
