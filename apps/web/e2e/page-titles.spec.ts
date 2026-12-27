@@ -28,6 +28,8 @@ const EXPECTED: Record<string, string> = {
   [`${W}/detail/manage-lifts/edit/Squat`]: 'Edit Lift: Squat — Workout 1 — Lifting Logbook',
   '/non-cycle/new': 'New non-cycle workout — Lifting Logbook',
   '/non-cycle/1': 'Non-cycle workout 1 — Lifting Logbook',
+  // Lands on `/` with no `to` (see REDIRECTS).
+  '/sign-in/from-app': 'Lifting Logbook — Track your lifts',
 };
 
 // Pages that only redirect, so the title read is the page they land on. `/sign-in/from-app`
