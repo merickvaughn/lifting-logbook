@@ -111,14 +111,14 @@ describe.each([
     await screen.findByText('Couldn’t log this set. Check your connection and try again.');
     api.logAnswer = 'ok';
     fireEvent.press(screen.getByRole('button', { name: 'Log set 2' }));
-    await screen.findByText('✓ Logged 300 lbs × 5');
+    await screen.findByText('✓ Logged 5 × 300 lbs');
 
     // A text shown more than once (each set's plan) is drawn alike, so the first stands for all.
     const color = (text: string) => StyleSheet.flatten(screen.getAllByText(text)[0]?.props.style).color;
     // On a lift card.
     for (const text of [
       'Planned: 5 × 300 lbs',
-      '✓ Logged 300 lbs × 5',
+      '✓ Logged 5 × 300 lbs',
       'Couldn’t log this set. Check your connection and try again.',
       '5 × 120 lbs',
       'Warm-up',
@@ -128,7 +128,7 @@ describe.each([
       expect([text, contrast(color(text), theme.colorSurface) >= 4.5]).toEqual([text, true]);
     }
     // On the screen.
-    expect(contrast(color('Focus work, timers and finishing the workout are on the web for now.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color('Finishing the workout, timers and extra lifts outside your program are on the web for now.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color(`Day 1 · Today · ${localToday()}`), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
     const field = StyleSheet.flatten(screen.getByLabelText('Set 3 weight (lbs)').props.style);
     expect(field.borderWidth).toBeGreaterThanOrEqual(1);

@@ -101,7 +101,7 @@ describe('the workout screen (#3054)', () => {
     await show();
     fireEvent.changeText(squatSet(1).getByLabelText('Set 1 reps'), '6');
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
-    expect(await squatSet(1).findByText('✓ Logged 300 lbs × 6')).toBeTruthy();
+    expect(await squatSet(1).findByText('✓ Logged 6 × 300 lbs')).toBeTruthy();
     expect(api.logs).toHaveLength(1);
     expect(api.logs[0]?.body).toEqual({
       program: PROGRAM,
@@ -119,6 +119,14 @@ describe('the workout screen (#3054)', () => {
     expect(squatSet(2).getByRole('button', { name: 'Log set 2' })).toBeTruthy();
   });
 
+  it('logs a set only from its Log button, not the keyboard’s done key', async () => {
+    await show();
+    fireEvent(squatSet(1).getByLabelText('Set 1 reps'), 'submitEditing');
+    fireEvent(squatSet(1).getByLabelText('Set 1 weight (lbs)'), 'submitEditing');
+    expect(api.logs).toHaveLength(0);
+    expect(squatSet(1).getByRole('button', { name: 'Log set 1' })).toBeTruthy();
+  });
+
   it('keeps a failed set with its error, and Retry sends it again under the same key', async () => {
     api.logAnswer = 'offline';
     await show();
@@ -128,7 +136,7 @@ describe('the workout screen (#3054)', () => {
     expect(squatSet(2).getByLabelText('Set 2 weight (lbs)').props.value).toBe('300');
     api.logAnswer = 'ok';
     fireEvent.press(squatSet(2).getByRole('button', { name: 'Retry set 2' }));
-    expect(await squatSet(2).findByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(await squatSet(2).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(api.logs).toHaveLength(2);
     expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
   });
@@ -142,7 +150,7 @@ describe('the workout screen (#3054)', () => {
     api.logAnswer = 'ok';
     fireEvent.changeText(squatSet(1).getByLabelText('Set 1 reps'), '5');
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
-    expect(await squatSet(1).findByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(api.logs[1]?.key).not.toBe(api.logs[0]?.key);
   });
 
@@ -157,14 +165,14 @@ describe('the workout screen (#3054)', () => {
   it('shows a set the workout already has as logged', async () => {
     api.squatSets = [{ id: 'r1', setNum: 1, weight: 295, reps: 7, amrap: false, notes: '' }];
     await show();
-    expect(squatSet(1).getByText('✓ Logged 295 lbs × 7')).toBeTruthy();
+    expect(squatSet(1).getByText('✓ Logged 7 × 295 lbs')).toBeTruthy();
     expect(squatSet(1).queryByRole('button', { name: 'Log set 1' })).toBeNull();
   });
 
   it('keeps the workout on screen when it reads again, with its logged and typed sets', async () => {
     await show();
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
-    await squatSet(1).findByText('✓ Logged 300 lbs × 5');
+    await squatSet(1).findByText('✓ Logged 5 × 300 lbs');
     fireEvent.changeText(squatSet(2).getByLabelText('Set 2 reps'), '4');
     // The dashboard now counts workout 1 done, but it isn't ended: it is under way.
     api.completed = [1];
@@ -172,7 +180,7 @@ describe('the workout screen (#3054)', () => {
     await backAndForth();
     expect(await screen.findByText(`Day 1 · Under way · ${localToday()}`)).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
-    expect(squatSet(1).getByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(squatSet(1).getByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(squatSet(2).getByLabelText('Set 2 reps').props.value).toBe('4');
   });
 
@@ -203,7 +211,7 @@ describe('the workout screen (#3054)', () => {
   it('shows a set as the API now has it when it reads again: one removed on the web can be logged again', async () => {
     await show();
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
-    await squatSet(1).findByText('✓ Logged 300 lbs × 5');
+    await squatSet(1).findByText('✓ Logged 5 × 300 lbs');
     // Removed on the web: the workout has no sets again.
     await backAndForth();
     expect(await squatSet(1).findByRole('button', { name: 'Log set 1' })).toBeTruthy();
@@ -228,7 +236,7 @@ describe('the workout screen (#3054)', () => {
     api.logAnswer = 'conflict';
     api.squatSets = [{ id: 'rec-0', setNum: 1, weight: 300, reps: 5, amrap: false, notes: '' }];
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
-    expect(await squatSet(1).findByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(screen.queryByText('This set is already logged.')).toBeNull();
   });
 
@@ -239,7 +247,7 @@ describe('the workout screen (#3054)', () => {
     expect(await squatSet(1).findByText('This set is still being logged. Try again in a moment.')).toBeTruthy();
     api.logAnswer = 'ok';
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry set 1' }));
-    expect(await squatSet(1).findByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
   });
 
@@ -264,9 +272,9 @@ describe('the workout screen (#3054)', () => {
     act(() => tell('background'));
     act(() => tell('active'));
     await act(async () => land());
-    expect(await squatSet(1).findByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     await waitFor(() => expect(jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).includes('/workouts/')).length).toBe(2));
-    expect(squatSet(1).getByText('✓ Logged 300 lbs × 5')).toBeTruthy();
+    expect(squatSet(1).getByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
   });
 
   it('drops the answer to a Log for a workout no longer on screen', async () => {

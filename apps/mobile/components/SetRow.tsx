@@ -67,7 +67,6 @@ export function SetRow({ label, planned, amrap, addsLoad, logged, weight, reps, 
                 keyboardType="number-pad"
                 editable={!sending}
                 onChangeText={(text) => onChange('reps', text)}
-                onSubmitEditing={onLog}
                 style={styles.input}
                 value={reps}
               />

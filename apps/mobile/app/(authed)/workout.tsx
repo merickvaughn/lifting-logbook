@@ -324,7 +324,7 @@ export default function WorkoutScreen() {
                   amrap={set.amrap}
                   addsLoad={lift.isBodyweightComponent}
                   {...(record && {
-                    logged: `${formatLoggedWeight(record, bodyWeight, lift.isBodyweightComponent, unit)} × ${record.reps}`,
+                    logged: `${record.reps} × ${formatLoggedWeight(record, bodyWeight, lift.isBodyweightComponent, unit)}`,
                   })}
                   weight={entry.weight}
                   reps={entry.reps}
@@ -349,7 +349,7 @@ export default function WorkoutScreen() {
       ) : null}
       <View style={styles.links}>
         <Text style={styles.muted}>
-          Focus work, timers and finishing the workout are on the web for now.
+          Finishing the workout, timers and extra lifts outside your program are on the web for now.
         </Text>
         <Button label="Open this workout on the web" variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
       </View>
