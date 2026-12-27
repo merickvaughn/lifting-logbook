@@ -368,15 +368,16 @@
     flex-wrap: wrap;
   }
 
-  .dockColumn .dockBtnPrimary {
-    flex: 1 0 100%;
-    order: -1;
-    min-height: 44px;
-  }
-
   .dockColumn .dockBtn {
     min-height: 44px;
     flex: 1;
+  }
+
+  /* After `.dockBtn`, which it overrides: the main button takes a row of its own, above End timer,
+     the stay-paused icon and Pause, so a pause never squeezes its label. */
+  .dockColumn .dockBtnPrimary {
+    flex: 1 0 100%;
+    order: -1;
   }
 
   .dockColumn .dockQueue {
@@ -390,6 +391,16 @@
     align-items: center;
     font-weight: var(--font-weight-semibold, 600);
     cursor: pointer;
+  }
+
+  /* `display: flex` drops the summary's own marker, so draw one: it says the queue opens. */
+  .dockColumn .dockQueue summary::before {
+    content: '▸';
+    margin-right: var(--space-2);
+  }
+
+  .dockColumn .dockQueue[open] > summary::before {
+    content: '▾';
   }
 }
 

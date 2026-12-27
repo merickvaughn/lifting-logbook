@@ -72,6 +72,16 @@ export default function WorkoutTimerSheet({ timer, title, tab, onTab, onClose, s
   // Focus goes back to the opener on close through `WorkoutTimerProvider`, since the sheet unmounts.
   useFocusTrap(sheetRef, { active: true, onEscape: onClose });
 
+  // The sheet scrolls on its own, so the page under it doesn't: one scrollbar, not two.
+  useEffect(() => {
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => {
+      root.style.overflow = before;
+    };
+  }, []);
+
   const {
     effectiveLifts,
     queue,

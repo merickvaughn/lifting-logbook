@@ -175,7 +175,9 @@ export default function WorkoutTimerProvider({
     if (!url.searchParams.has(TIMER_PARAM)) return;
     const ask = timerAskOf(url.searchParams.get(TIMER_PARAM));
     url.searchParams.delete(TIMER_PARAM);
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    // A null state, as Next's App Router documents, so the router takes the new address as its
+    // own rather than keeping the ask and writing it back on its next update.
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     if (ask === 'settings') setSheet('settings');
     else if (ask === 'start') setAsked('start');
   }, []);

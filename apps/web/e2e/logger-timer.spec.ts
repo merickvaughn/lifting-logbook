@@ -365,6 +365,16 @@ test('Start timed workout on the dashboard runs the timer in the logger, where a
   // Still the same screen, with the timer still going.
   await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
   await expect(dock).toBeVisible();
+
+  // The start was asked for once: after the set's save refreshes the page, the address still has no
+  // ask, so ending the timer and reloading doesn't start another run.
+  await dock.getByRole('button', { name: 'End timer' }).click();
+  await expect(dock).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Go to / }).first()).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(dock).toBeHidden();
 });
 
 // #3067: at 1200 px and wider the dock becomes a column beside the sets, with the dial, the progress
