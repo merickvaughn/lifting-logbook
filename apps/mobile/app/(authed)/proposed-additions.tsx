@@ -212,11 +212,10 @@ export default function ProposedAdditionsScreen() {
   ) : null;
 
   return (
-    <Screen testID="proposed-additions-screen">
+    <Screen testID="proposed-additions-screen" align="top">
       <View style={styles.page}>
         <Text style={styles.text}>
-          Lifts you might add to a custom program, kept beside it. Bringing one into a program is done in the program
-          editor on the web.
+          Lifts you might add to a program later. Bringing one into a program is done in the program editor on the web.
         </Text>
         <Text accessibilityLiveRegion="polite" style={styles.said}>
           {said}
@@ -248,6 +247,7 @@ export default function ProposedAdditionsScreen() {
                   disabled={busy || mode !== null || full}
                   onPress={() => {
                     setError(null);
+                    setSaid('');
                     setMode({ kind: 'add' });
                   }}
                 />
@@ -263,6 +263,9 @@ export default function ProposedAdditionsScreen() {
                 {group.entries.map((entry) =>
                   mode?.kind === 'edit' && mode.id === entry.id ? (
                     <View key={entry.id} style={styles.entry}>
+                      <Text accessibilityRole="header" style={styles.lift}>
+                        {`Edit ${entry.liftName}`}
+                      </Text>
                       {form(`Edit ${entry.liftName}`, draftOf(entry), 'Save change', (d) => save(entry, d))}
                       {errorLine}
                     </View>
@@ -280,6 +283,7 @@ export default function ProposedAdditionsScreen() {
                             disabled={busy || mode !== null}
                             onPress={() => {
                               setError(null);
+                              setSaid('');
                               setMode({ kind: 'edit', id: entry.id });
                             }}
                           />

@@ -100,7 +100,6 @@ export function ProposedAdditionForm({
         <>
           <TextInput
             accessibilityLabel={`${name} lift, search by name`}
-            autoFocus
             autoCorrect={false}
             onChangeText={setQuery}
             placeholder="Type part of its name"
@@ -124,6 +123,9 @@ export function ProposedAdditionForm({
       )}
 
       <Text style={styles.label}>Program</Text>
+      {programs.length === 0 ? (
+        <Text style={styles.text}>You have no custom programs yet. You can make one in the program editor on the web.</Text>
+      ) : null}
       <View accessibilityRole="radiogroup" accessibilityLabel={`${name} program`} style={styles.group}>
         {programChoices.map((c) => (
           <Option

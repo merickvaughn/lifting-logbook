@@ -36,6 +36,30 @@ describe('Screen', () => {
     expect(screen.getByText('Form')).toBeTruthy();
   });
 
+  it('centres its content unless asked to start it at the top (#2881)', () => {
+    const justify = () => {
+      const style = [screen.UNSAFE_getByType(ScrollView).props.contentContainerStyle].flat(Infinity);
+      return Object.assign({}, ...style.filter(Boolean)).justifyContent;
+    };
+    render(
+      <ThemeProvider>
+        <Screen>
+          <Text>Form</Text>
+        </Screen>
+      </ThemeProvider>,
+    );
+    expect(justify()).toBe('center');
+    screen.unmount();
+    render(
+      <ThemeProvider>
+        <Screen align="top">
+          <Text>List</Text>
+        </Screen>
+      </ThemeProvider>,
+    );
+    expect(justify()).toBe('flex-start');
+  });
+
   it.each([
     ['sign-in', SignInScreen, 'sign-in-screen'],
     ['home', HomeScreen, 'home-screen'],

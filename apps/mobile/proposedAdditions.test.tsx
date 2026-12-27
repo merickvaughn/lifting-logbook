@@ -231,6 +231,23 @@ describe('the Proposed additions screen (#2881)', () => {
     expect(screen.queryByLabelText('New note')).toBeNull();
     expect(lines()).toEqual(['Face Pull, Day 2', 'Reverse Lunge, Day 3', 'Belt Squat, Day 4', 'Spider Curl', 'Upright Row']);
     expect(screen.getByText('belt only')).toBeTruthy();
+    // Opening the next form clears the last message, and the edit form names what it edits.
+    fireEvent.press(screen.getByRole('button', { name: 'Edit Belt Squat' }));
+    expect(screen.queryByText('Added Belt Squat to proposed additions.')).toBeNull();
+    expect(screen.getByRole('header', { name: 'Edit Belt Squat' })).toBeTruthy();
+  });
+
+  it('says where to make a program when the lifter has none', async () => {
+    programs = [];
+    entries = [];
+    render(
+      <ThemeProvider>
+        <ProposedAdditionsScreen />
+      </ThemeProvider>,
+    );
+    fireEvent.press(await screen.findByRole('button', { name: 'Add a proposed addition' }));
+    expect(screen.getByText(/You have no custom programs yet/)).toBeTruthy();
+    expect(within(screen.getByLabelText('New program')).getAllByRole('radio')).toHaveLength(1);
   });
 
   it('edits an entry, opened at its own values: a new lift, no program and a cleared note', async () => {

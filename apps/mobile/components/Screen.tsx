@@ -8,6 +8,12 @@ type Props = {
   testID?: string;
   /** Drawn above the content and outside its scrolling, so it is seen however far down the page is. */
   top?: ReactNode;
+  /**
+   * `top` starts the content under the header instead of centring it. A screen whose content
+   * grows and shrinks (a list with forms that open in place) uses it, so what is on the page
+   * doesn't move under the lifter's thumb each time something opens or a message appears.
+   */
+  align?: 'center' | 'top';
 };
 
 /**
@@ -22,7 +28,7 @@ type Props = {
  * the window's own color under it after the keyboard closed. `keyboardShouldPersistTaps="handled"`
  * lets the first tap on a button press it rather than only close the keyboard.
  */
-export function Screen({ children, testID, top }: Props) {
+export function Screen({ children, testID, top, align = 'center' }: Props) {
   const { theme } = useTheme();
   return (
     <KeyboardAvoidingView
@@ -32,7 +38,7 @@ export function Screen({ children, testID, top }: Props) {
     >
       {top}
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, align === 'top' && styles.top]}
         keyboardShouldPersistTaps="handled"
       >
         {children}
@@ -44,4 +50,5 @@ export function Screen({ children, testID, top }: Props) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  top: { justifyContent: 'flex-start' },
 });
