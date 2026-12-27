@@ -44,6 +44,15 @@ export default function AuthedLayout() {
           headerTintColor: theme.colorTextHeading,
         }}
       />
+      <Stack.Screen
+        name="proposed-additions"
+        options={{
+          headerShown: true,
+          title: 'Proposed additions',
+          headerStyle: { backgroundColor: theme.colorSurface },
+          headerTintColor: theme.colorTextHeading,
+        }}
+      />
     </Stack>
   );
 }

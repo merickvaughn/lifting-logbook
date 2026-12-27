@@ -97,6 +97,7 @@ export default function HomeScreen() {
       <View style={styles.nav}>
         <Button label="Current workout" onPress={() => router.push('/workout')} />
         <Button label="Physique" variant="secondary" onPress={() => router.push('/physique')} />
+        <Button label="Proposed additions" variant="secondary" onPress={() => router.push('/proposed-additions')} />
       </View>
       {signOutFailed ? (
         <Text accessibilityRole="alert" style={[styles.error, styles.signOutError]}>

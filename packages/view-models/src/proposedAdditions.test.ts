@@ -1,4 +1,4 @@
-import { orderProposedAdditions, proposedAdditionsFor } from './proposedAdditions';
+import { orderProposedAdditions, proposedAdditionGroups, proposedAdditionsFor, proposedAdditionText } from './proposedAdditions';
 
 const e = (id: string, programId: string | null, day: number | null, createdAt: string) => ({ id, programId, day, createdAt });
 
@@ -44,5 +44,36 @@ describe('proposedAdditionsFor (#2854)', () => {
   it("keeps only the program's entries, by day", () => {
     expect(proposedAdditionsFor(entries, 'p1').map((x) => x.id)).toEqual(['mine-day1', 'mine-day3', 'mine-noday']);
     expect(proposedAdditionsFor(entries, 'p3')).toEqual([]);
+  });
+});
+
+describe('proposedAdditionGroups (#2881)', () => {
+  const programs = [
+    { id: 'p2', name: 'Second' },
+    { id: 'p1', name: 'First' },
+    { id: 'p3', name: 'Empty' },
+  ];
+
+  it('groups by program in the order given, skipping programs with none, then the entries naming no program', () => {
+    expect(
+      proposedAdditionGroups(entries, programs).map((g) => [g.program?.name ?? null, g.entries.map((x) => x.id)]),
+    ).toEqual([
+      ['Second', ['other-old']],
+      ['First', ['mine-day1', 'mine-day3', 'mine-noday']],
+      [null, ['none']],
+    ]);
+  });
+
+  it('has no group for the entries naming no program when there are none', () => {
+    const placed = entries.filter((x) => x.programId !== null);
+    expect(proposedAdditionGroups(placed, programs).map((g) => g.program?.id)).toEqual(['p2', 'p1']);
+    expect(proposedAdditionGroups([], programs)).toEqual([]);
+  });
+});
+
+describe('proposedAdditionText (#2881)', () => {
+  it('names the lift, and its day when it has one', () => {
+    expect(proposedAdditionText({ liftName: 'Face Pull', day: 2 })).toBe('Face Pull, Day 2');
+    expect(proposedAdditionText({ liftName: 'Upright Row', day: null })).toBe('Upright Row');
   });
 });
