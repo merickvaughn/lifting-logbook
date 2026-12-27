@@ -121,11 +121,14 @@ test('start a timed workout — dock appears, expands, pauses and ends', async (
   await expect(sheet).toBeHidden();
   await expect(dock).toBeVisible();
 
-  // Ending the session removes the dock entirely.
+  // Ending the session removes the dock. The sheet stays open, ready to start again, until the
+  // lifter goes back to the workout (#3067).
   await dock.click();
   await page.getByRole('dialog').getByRole('button', { name: 'End timer' }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(dock).toBeHidden();
+  await expect(sheet.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+  await sheet.getByRole('button', { name: 'Back to workout' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
 });
 
 // #1923: the dock is fixed over the bottom of the page, so the page's last action must scroll clear of it.

@@ -191,6 +191,8 @@ async function savedCountUp(page: Page): Promise<boolean | undefined> {
 // The bar's Auto next set flips When a rest ends for this workout only, and lasts through a reload
 // (#2886). The saved setting is left alone.
 test('Auto next set beside End timer holds for this workout, leaving Timer settings alone (#2886)', async ({ page }) => {
+  // The bar's layout: at 1200 px and wider the dock is a column beside the sets instead (#3067).
+  await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto('/macrocycle/1/workout/1');
   await page.getByRole('button', { name: 'Go to Squat' }).click();
   const sets = page.getByRole('region', { name: 'Working sets' });
