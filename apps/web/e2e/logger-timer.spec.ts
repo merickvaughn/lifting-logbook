@@ -317,7 +317,7 @@ test.describe('on a phone', () => {
     await dock.getByRole('button', { name: 'Pause' }).click();
     await dock.getByRole('button', { name: 'Expand timer' }).click();
     const sheet = page.getByRole('dialog', { name: 'Workout timer' });
-    await expect(sheet.getByRole('link', { name: 'Timer settings' })).toBeVisible();
+    await expect(sheet.getByRole('tab', { name: 'Settings' })).toBeVisible();
 
     const controls = sheet.locator('button, a');
     const sizes = await controls.evaluateAll((els) =>
@@ -332,4 +332,55 @@ test.describe('on a phone', () => {
       expect(size.height, `${size.name} height`).toBeGreaterThanOrEqual(24);
     }
   });
+});
+
+// #3067: the logger is the one workout screen. A timed workout starts from the dashboard, and the
+// lifter logs each set on the screen the timer runs on.
+test('Start timed workout on the dashboard runs the timer in the logger, where a set logs beside it (#3067)', async ({
+  page,
+}) => {
+  await page.goto('/macrocycle/1');
+  const timed = page.getByRole('region', { name: 'Up next' }).getByRole('link', { name: /^Start timed workout, up next, / });
+  const href = (await timed.getAttribute('href')) ?? '';
+  expect(href).toMatch(/^\/macrocycle\/1\/workout\/\d+\?timer=start$/);
+  await timed.click();
+
+  // The logger, with the timer running and the ask gone from the address.
+  await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await expect(dock.getByRole('button', { name: 'Pause' })).toBeEnabled();
+
+  await page.getByRole('button', { name: /^Go to / }).first().click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await expect(sets.getByLabel(/^Set 1 .*weight/)).not.toHaveValue('');
+  await sets.getByLabel('Set 1 reps').fill('4');
+  const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+  await sets.getByRole('button', { name: 'Log set 1' }).click();
+  const body = (await posted).postDataJSON();
+  expect(body).toMatchObject({ setNum: 1, reps: 4 });
+  expect(body.weight).toBeGreaterThan(0);
+  await expect(sets.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+  // Still the same screen, with the timer still going.
+  await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
+  await expect(dock).toBeVisible();
+});
+
+// #3067: at 1200 px and wider the dock becomes a column beside the sets, with the dial, the progress
+// and the session queue, and the page needs no room kept clear at its foot.
+test('at 1280 px the timer is a column beside the sets, not over them (#3067)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/macrocycle/1/workout/1?timer=start');
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await expect(dock.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await expect(sets).toBeVisible();
+
+  const [d, s] = [await dock.boundingBox(), await sets.boundingBox()];
+  if (d === null || s === null) throw new Error('not on screen');
+  expect(d.x).toBeGreaterThanOrEqual(s.x + s.width);
+  expect(d.height).toBeGreaterThan(300);
+  await expect(dock.getByText(/Before workout set \d+ of \d+/)).toBeVisible();
+  await expect(dock.getByText('Session queue')).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom)).toBe('0px');
 });

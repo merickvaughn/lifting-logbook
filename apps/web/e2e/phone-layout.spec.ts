@@ -56,9 +56,11 @@ test('a lift on the details page keeps its training max on one line (#2486)', as
 });
 
 for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
-  test(`the timer page centres its dial over the lift’s name at ${size.width} px (#2493)`, async ({ page }) => {
+  test(`the timer sheet centres its dial over the lift’s name at ${size.width} px (#2493)`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.goto('/macrocycle/1/workout/1/timer', { timeout: 90_000 });
+    // The sheet over the logger, on its Timer tab (#3067).
+    await page.goto('/macrocycle/1/workout/1?timer=settings', { timeout: 90_000 });
+    await page.getByRole('dialog', { name: 'Workout timer' }).getByRole('tab', { name: 'Timer' }).click();
     const live = page.getByRole('tabpanel', { name: 'Timer' });
     const name = live.locator('p', { hasText: /^Squat$/ });
     const dial = live.locator('div').filter({ has: page.locator(':scope > svg') });
@@ -73,18 +75,19 @@ for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) 
 }
 
 // 24px is the smallest target size (WCAG 2.2, 2.5.8).
-test('the workout and timer pages’ standalone links are at least 24px tall (#2143)', async ({ page }) => {
-  const height = async (name: string | RegExp) =>
-    (await page.getByRole('link', { name }).boundingBox())?.height;
+test('the workout page’s standalone controls and the timer sheet’s Back are at least 24px tall (#2143)', async ({ page }) => {
+  const height = async (role: 'link' | 'button', name: string | RegExp) =>
+    (await page.getByRole(role, { name }).boundingBox())?.height;
 
   await page.goto('/macrocycle/1/workout/1/detail');
-  await expect(page.getByRole('link', { name: 'Timer settings' })).toBeVisible();
-  expect(await height('Timer settings')).toBeGreaterThanOrEqual(24);
-  expect(await height(/Back to macrocycle/)).toBeGreaterThanOrEqual(24);
+  await expect(page.getByRole('button', { name: 'Timer settings' })).toBeVisible();
+  expect(await height('button', 'Timer settings')).toBeGreaterThanOrEqual(24);
+  expect(await height('link', /Back to macrocycle/)).toBeGreaterThanOrEqual(24);
 
-  await page.goto('/macrocycle/1/workout/1/timer');
-  await expect(page.getByRole('link', { name: /Workout \d+ · Week \d+/ })).toBeVisible();
-  expect(await height(/Workout \d+ · Week \d+/)).toBeGreaterThanOrEqual(24);
+  // The sheet replaced the timer page and its link back (#3067).
+  await page.goto('/macrocycle/1/workout/1?timer=settings');
+  await expect(page.getByRole('button', { name: /Back to workout/ })).toBeVisible();
+  expect(await height('button', /Back to workout/)).toBeGreaterThanOrEqual(24);
 });
 
 test('the header is one row while a long page scrolls, and Menu reaches every destination (#2191)', async ({

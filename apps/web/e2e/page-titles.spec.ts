@@ -21,7 +21,6 @@ const EXPECTED: Record<string, string> = {
   '/macrocycle/1/program': 'Program — Macrocycle 1 — Lifting Logbook',
   [W]: 'Log Workout 1 — Lifting Logbook',
   [`${W}/detail`]: 'Workout 1 — Lifting Logbook',
-  [`${W}/timer`]: 'Timer — Workout 1 — Lifting Logbook',
   [`${W}/detail/Squat`]: 'Squat — Workout 1 — Lifting Logbook',
   [`${W}/detail/manage-lifts`]: 'Manage Lifts — Workout 1 — Lifting Logbook',
   [`${W}/detail/manage-lifts/pick`]: 'Add Lift — Workout 1 — Lifting Logbook',
@@ -31,7 +30,8 @@ const EXPECTED: Record<string, string> = {
 };
 
 // Pages that only redirect, so the title read is the page they land on.
-const REDIRECTS = new Set(['/macrocycle', '/settings/complexes']);
+// The timer page opens the logger since #3067.
+const REDIRECTS = new Set(['/macrocycle', '/settings/complexes', `${W}/timer`]);
 
 test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
