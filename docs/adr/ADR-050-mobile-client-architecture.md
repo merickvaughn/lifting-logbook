@@ -52,6 +52,26 @@ which calls the generator `expo start` uses, so CI type-checks links without a d
 and React Native hoist to the repo root, so the root `package.json` pins `react` to the app's version;
 without that pin npm gives the hoisted packages a newer React and the bundle carries two.
 
+**Amendment (#3128, 2026-12-27): bottom tabs under a stack.** For feature parity with the web
+([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)), the signed-in app is five
+bottom tabs, the layout the owner chose: Today, Workout, History, Physique and More. More lists
+Programs, Calendar, Supplements, Import, Settings and Glossary, then Sign out. `(authed)/_layout.tsx`
+is a stack whose first screen is the `(tabs)` group ([Expo Router tabs](https://docs.expo.dev/router/advanced/tabs/));
+a screen opened from a tab, such as one in More's list, is pushed over the tabs with a header that
+goes back. The tab screens sit in `(authed)/(tabs)/`, and every screen keeps the web page's path
+(`/workout`, `/physique`, `/programs`), since groups add nothing to the path: App Links (#3117) and
+the placeholders' Open on the web both rely on that. A place not built yet is a placeholder naming
+its parity stream, listed in `apps/mobile/lib/sections.ts`.
+
+- **Rejected: four tabs** (History under More) and **Programs in place of Physique.** Both were put
+  to the owner with a mockup. Five is the most a bottom bar holds
+  ([Material 3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines)), so
+  promoting a place later means demoting one.
+- **Rejected: More's screens as hidden tabs** (`href: null`). They would keep the tab bar but get no
+  back header, and Android's Back would leave More's list.
+- **Rejected: a stack inside the More tab** (`/more/programs`). Its paths would differ from the web's,
+  which App Links and Open on the web need to match.
+
 ### 2. Auth: `@clerk/expo` feeding `getAuthHeaders`
 
 The app signs in with Clerk's Expo SDK, [`@clerk/expo`](https://clerk.com/docs/quickstarts/expo)
@@ -285,6 +305,8 @@ screens, so they would make core change for every UI tweak.
 - [Clerk Backend API — Sign-in Tokens](https://clerk.com/docs/reference/backend-api/tag/Sign-in-Tokens) — the one-time token the app's web pages are opened with (#2997 amendment).
 - [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) — file-based routing in `app/`, and every screen deep-linkable by default (decision 1).
 - [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) — the navigation library configured in code, the option rejected (decision 1).
+- [Expo — JavaScript tabs](https://docs.expo.dev/router/advanced/tabs/) — the `Tabs` layout, and a stack around a tabs group for screens opened over the tabs (decision 1, #3128 amendment).
+- [Material Design 3 — Navigation bar guidelines](https://m3.material.io/components/navigation-bar/guidelines) — three to five destinations in a bottom navigation bar (decision 1, #3128 amendment).
 - [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo) — installing `@clerk/expo`, `ClerkProvider` and the `tokenCache` from `@clerk/expo/token-cache` (decision 2).
 - [Clerk — Expo SDK reference](https://clerk.com/docs/references/expo/overview) — the SDK's hooks and components (decision 2).
 - [Clerk — Sign-up and sign-in options (Expo)](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options.md?sdk=expo) — email links on native work only through the native `AuthView`, not JavaScript custom flows (decision 2, #3104 amendment).

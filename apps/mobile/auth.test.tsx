@@ -2,8 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
-import HomeScreen from './app/(authed)/index';
-import PhysiqueScreen from './app/(authed)/physique';
+import TabsLayout from './app/(authed)/(tabs)/_layout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import MoreScreen from './app/(authed)/(tabs)/more';
+import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import RootLayout from './app/_layout';
 import SignInScreen from './app/sign-in';
 import { Linking } from 'react-native';
@@ -21,8 +23,9 @@ const TOKEN = 'test-session-token';
 const ROUTES = {
   _layout: RootLayout,
   '(authed)/_layout': AuthedLayout,
-  '(authed)/index': HomeScreen,
-  '(authed)/physique': PhysiqueScreen,
+  '(authed)/(tabs)/_layout': TabsLayout,
+  '(authed)/(tabs)/index': HomeScreen,
+  '(authed)/(tabs)/physique': PhysiqueScreen,
   'sign-in': SignInScreen,
 };
 
@@ -92,11 +95,14 @@ describe('the home screen', () => {
     expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
   });
 
+});
+
+// Sign out moved from home to the More tab (#3128).
+describe('the More tab', () => {
   it('signs out', async () => {
-    global.fetch = jest.fn(() => respond(200, null));
     render(
       <ThemeProvider>
-        <HomeScreen />
+        <MoreScreen />
       </ThemeProvider>,
     );
     fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
@@ -104,11 +110,10 @@ describe('the home screen', () => {
   });
 
   it('says so when signing out fails', async () => {
-    global.fetch = jest.fn(() => respond(200, null));
     clerk.signOut.mockRejectedValueOnce(new Error('offline'));
     render(
       <ThemeProvider>
-        <HomeScreen />
+        <MoreScreen />
       </ThemeProvider>,
     );
     fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));

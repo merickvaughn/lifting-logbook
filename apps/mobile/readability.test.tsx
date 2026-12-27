@@ -3,8 +3,8 @@ import { themes } from '@lifting-logbook/design-tokens';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text, useColorScheme } from 'react-native';
 
-import HomeScreen from './app/(authed)/index';
-import WorkoutScreen from './app/(authed)/workout';
+import WorkoutScreen from './app/(authed)/(tabs)/workout';
+import MoreScreen from './app/(authed)/(tabs)/more';
 import { clerkTheme } from './clerk-theme';
 import { Button } from './components/Button';
 import { ThemeProvider } from './theme';
@@ -13,7 +13,8 @@ import { install as installWorkoutApi } from './workoutApi.stub';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
-jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/' }));
+// The workout tab reads only while it is the tab shown.
+jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/workout' }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
@@ -141,13 +142,13 @@ describe.each([
 describe('the email address starts its own line', () => {
   const email = 'mobile-signin+clerk_test@example.com';
 
-  it('on the home screen', () => {
+  it('on the More tab', () => {
     const before = clerk.email;
     clerk.email = email;
     try {
       render(
         <ThemeProvider>
-          <HomeScreen />
+          <MoreScreen />
         </ThemeProvider>,
       );
       expect(screen.getByText(email)).toBeTruthy();
@@ -163,7 +164,7 @@ describe('the email address starts its own line', () => {
     try {
       render(
         <ThemeProvider>
-          <HomeScreen />
+          <MoreScreen />
         </ThemeProvider>,
       );
       expect(screen.getByText('Signed in as you')).toBeTruthy();

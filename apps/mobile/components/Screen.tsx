@@ -8,12 +8,18 @@ type Props = {
   testID?: string;
   /** Drawn above the content and outside its scrolling, so it is seen however far down the page is. */
   top?: ReactNode;
+  /**
+   * `center` (the default) puts short content in the middle, as an empty state or a placeholder
+   * reads; `start` puts it under the header, as a page of content such as Today's summary reads.
+   */
+  align?: 'center' | 'start';
 };
 
 /**
  * The frame every screen draws in: the theme's background, 24 dp padding, and content centred on
- * the screen. When the keyboard opens, the frame pads its content up by the keyboard's height and
- * the content scrolls, so a form's buttons stay where they can be seen and tapped (#2102).
+ * the screen or, with `align="start"`, under its header. When the keyboard opens, the frame pads
+ * its content up by the keyboard's height and the content scrolls, so a form's buttons stay where
+ * they can be seen and tapped (#2102).
  *
  * The app draws edge to edge (Expo SDK 55), so Android no longer resizes the window for the
  * keyboard and `softwareKeyboardLayoutMode` has nothing to resize; the padding has to come from
@@ -22,7 +28,7 @@ type Props = {
  * the window's own color under it after the keyboard closed. `keyboardShouldPersistTaps="handled"`
  * lets the first tap on a button press it rather than only close the keyboard.
  */
-export function Screen({ children, testID, top }: Props) {
+export function Screen({ children, testID, top, align = 'center' }: Props) {
   const { theme } = useTheme();
   return (
     <KeyboardAvoidingView
@@ -32,7 +38,7 @@ export function Screen({ children, testID, top }: Props) {
     >
       {top}
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, align === 'start' && styles.start]}
         keyboardShouldPersistTaps="handled"
       >
         {children}
@@ -44,4 +50,5 @@ export function Screen({ children, testID, top }: Props) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  start: { justifyContent: 'flex-start' },
 });

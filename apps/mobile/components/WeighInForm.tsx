@@ -2,7 +2,7 @@ import { localToday, weighInBounds } from '@lifting-logbook/core';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiClient } from '../api';
 import { useTheme, type Theme } from '../theme';
@@ -70,6 +70,8 @@ export function WeighInForm({ unit, onSaved }: Props) {
       setRecorded({ date: today, weight: value, unit });
       setWeight('');
       setDone(`Saved ${value} ${unit} for ${today}${replacing}.`);
+      // The keyboard hides the tab bar while it's open; once saved, nothing is left to type (#3128).
+      Keyboard.dismiss();
       onSaved();
     } catch (e) {
       // The API's own words for a weight it refuses; otherwise the connection.
