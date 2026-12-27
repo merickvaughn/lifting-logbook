@@ -19,6 +19,7 @@ import WorkoutTimerDock from './WorkoutTimerDock';
 import WorkoutTimerSheet from './WorkoutTimerSheet';
 import type { TimerSheetTab } from './WorkoutTimerSheet';
 import { TIMER_PARAM, timerAskOf } from '@/lib/timerParam';
+import styles from './WorkoutTimerProvider.module.css';
 
 /**
  * What the workout-detail page's set rows and start button need.
@@ -111,8 +112,17 @@ interface Props {
   column?: boolean;
   /** What the workout-in-progress bar calls this workout on other pages (#1785). */
   title?: string;
+  /**
+   * Whether a link's start ask may start a run: not on a workout whose sets are all logged, where
+   * the page offers no start either (#3067).
+   */
+  startable?: boolean;
   children: React.ReactNode;
 }
+
+/** Said when a link asked for a timed start the workout can't have (#3067). */
+export const START_REFUSED_LOGGED = 'This workout is all logged, so the timer didn’t start.';
+export const START_REFUSED_EMPTY = 'This workout has nothing to time, so the timer didn’t start.';
 
 /**
  * Owns the timed session for a workout page and renders the dock beneath its children, and the
@@ -130,6 +140,7 @@ export default function WorkoutTimerProvider({
   workoutNum,
   column = false,
   title,
+  startable = true,
   children,
 }: Props) {
   const workout = useMemo(
@@ -158,11 +169,16 @@ export default function WorkoutTimerProvider({
     setSheet(null);
     setClosed((n) => n + 1);
   }, []);
-  // After the close renders. An opener that has left the page, such as the dock's Expand timer once
-  // the run ended, gives way to the start button, which is on the page either way.
+  // After the close renders. An opener that has left the page gives way to the start button when
+  // the run has ended (the dock's Expand timer goes with it), or to Expand timer while a run goes
+  // on (the logger's start goes once a run starts, Timer settings with it).
   useEffect(() => {
     if (closed === 0) return;
-    const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('[data-timer-start]');
+    const back =
+      opener.current?.isConnected ? opener.current : (
+        (document.querySelector<HTMLElement>('[data-timer-start]') ??
+        document.querySelector<HTMLElement>('[data-timer-expand]'))
+      );
     opener.current = null;
     back?.focus();
   }, [closed]);
@@ -185,15 +201,20 @@ export default function WorkoutTimerProvider({
     }, 0);
     return () => window.clearTimeout(strip);
   }, []);
-  // Started once the saved run is read, so a run already going is kept rather than restarted.
+  // Started once the saved run is read, so a run already going is kept rather than restarted. A
+  // start the workout can't have says so, rather than leaving the lifter waiting for a timer.
+  const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
     if (asked !== 'start' || !hydrated) return;
     setAsked(null);
-    if (!running && queue.length > 0) {
+    if (running) return;
+    if (!startable) setRefused(START_REFUSED_LOGGED);
+    else if (queue.length === 0) setRefused(START_REFUSED_EMPTY);
+    else {
       playStartChime(settings);
       startAt(0);
     }
-  }, [asked, hydrated, running, queue.length, settings, startAt]);
+  }, [asked, hydrated, running, startable, queue.length, settings, startAt]);
 
   // While the sheet is open, announcements go to a region inside it: some screen readers don't
   // read a live region outside an open modal (#2310). Each region gets only what is said while it
@@ -256,6 +277,11 @@ export default function WorkoutTimerProvider({
 
   return (
     <TimerRowStateContext.Provider value={rowState}>
+      {refused !== null && (
+        <p role="status" className={styles.refused}>
+          {refused}
+        </p>
+      )}
       {children}
       <WorkoutTimerDock timer={timer} onOpen={openTimer} sheetOpen={inSheet} says={pageSays} column={column} />
       {sheet !== null && (

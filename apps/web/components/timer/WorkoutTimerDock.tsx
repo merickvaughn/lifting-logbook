@@ -162,6 +162,8 @@ export default function WorkoutTimerDock({ timer, onOpen, sheetOpen, says, colum
             className={`${styles.dockRing} focus-ring`}
             aria-label="Expand timer"
             aria-expanded={sheetOpen}
+            // Where focus goes when the sheet closes and its opener has gone (#3067).
+            data-timer-expand
             onClick={() => onOpen()}
           >
             <TimerDial size={160} stroke={10} progress={progress} kind={phase.kind} overrun={overrun} fluid />

@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { LiftRecordResponse } from '@lifting-logbook/types';
-import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import WorkoutTimerProvider, { START_REFUSED_EMPTY, START_REFUSED_LOGGED } from '@/components/timer/WorkoutTimerProvider';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { createLiftRecord, fetchLiftModificationsByLift, fetchMissingTrainingMaxes } from '@/lib/client-api';
 import WorkoutLogger from './WorkoutLogger';
@@ -385,6 +386,68 @@ describe('WorkoutLogger as the one workout screen (#3067)', () => {
   it('names each lift on its navigation button, not only in its accessible name', async () => {
     await renderLogger();
     expect(screen.getByRole('button', { name: 'Go to Back Squat' })).toHaveTextContent('Back Squat');
+  });
+
+  describe('a link’s ask in the address', () => {
+    afterEach(() => window.history.replaceState(null, '', '/'));
+    const nextTask = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+    it('starts the timer once, and leaves the address', async () => {
+      window.history.replaceState(null, '', '/macrocycle/1/workout/1?timer=start');
+      await renderLogger();
+      expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+      await nextTask();
+      expect(window.location.search).toBe('');
+    });
+
+    it('keeps a run already going rather than starting it again', async () => {
+      const user = userEvent.setup();
+      const first = await renderLogger();
+      await user.click(within(setRow(2)).getByRole('button', { name: 'Start timer at set 2' }));
+      const going = window.localStorage.getItem(TIMER_STORAGE_KEY);
+      expect(going).not.toBeNull();
+      first.unmount();
+
+      window.history.replaceState(null, '', '/macrocycle/1/workout/1?timer=start');
+      await renderLogger();
+      await nextTask();
+      expect(window.localStorage.getItem(TIMER_STORAGE_KEY)).toBe(going);
+    });
+
+    it('says why it didn’t start a workout whose sets are all logged', async () => {
+      window.history.replaceState(null, '', '/macrocycle/1/workout/1?timer=start');
+      render(
+        <WorkoutTimerProvider lifts={TIMER_LIFTS} program="5-3-1" macrocycleNum={1} workoutNum={1} startable={false}>
+          <p>logger</p>
+        </WorkoutTimerProvider>,
+      );
+      await settleTimerStorage();
+      expect(screen.getByRole('status')).toHaveTextContent(START_REFUSED_LOGGED);
+      expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();
+    });
+
+    it('says why it didn’t start a workout with nothing to time', async () => {
+      window.history.replaceState(null, '', '/macrocycle/1/workout/1?timer=start');
+      render(
+        <WorkoutTimerProvider lifts={[]} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+          <p>logger</p>
+        </WorkoutTimerProvider>,
+      );
+      await settleTimerStorage();
+      expect(screen.getByRole('status')).toHaveTextContent(START_REFUSED_EMPTY);
+    });
+  });
+
+  it('hands focus to Expand timer when the sheet closes on a run it started from Timer settings', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(screen.getByRole('button', { name: 'Timer settings' }));
+    const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    await user.click(within(sheet).getByRole('tab', { name: 'Timer' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Start' }));
+    await user.click(within(sheet).getByRole('button', { name: '⌄ Back to workout' }));
+    expect(screen.queryByRole('dialog', { name: 'Workout timer' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand timer' })).toHaveFocus();
   });
 
   it('names the activation the timer counts down before the first set', async () => {

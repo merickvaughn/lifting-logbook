@@ -417,6 +417,7 @@ export default async function WorkoutLoggingPage({
           title={`Workout ${workoutNum} · Week ${workout.week}`}
           // Beside the sets on a wide screen: the logger's column is narrow enough (#3067).
           column
+          startable={!isReadOnly}
         >
           {logger}
         </WorkoutTimerProvider>
