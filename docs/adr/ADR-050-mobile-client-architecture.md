@@ -117,6 +117,24 @@ email templates; native Google sign-in, left for #3105; and clipboard autofill o
 still takes three or four taps. Clerk's view brings its own layout, wording and "Secured by Clerk"
 footer, which the app can theme but not rewrite.
 
+**Amendment (#2997, 2026-12-27): web pages the app opens are signed in.** The app still opens some
+web pages in the phone's browser (the measurement form, Physique settings, focus setup), and that
+browser has no session, so each started at the sign-in page. Before opening one, the app now asks
+the API for a Clerk sign-in token (`POST /web-sign-in-tokens`), which the API creates with its secret
+key through the Backend API for the user whose session token it has just verified, valid for 60
+seconds and redeemable once
+([Clerk: sign-in tokens](https://clerk.com/docs/reference/backend-api/tag/Sign-in-Tokens)). The app
+opens `/sign-in/from-app?to=<path>#ticket=<token>` on the web. That public page takes the token from
+the fragment, which the browser never sends to a server, so it stays out of Cloud Run's request logs;
+removes it from the address bar; redeems it with the `ticket` strategy; and goes on to `to`, which
+must be a path on the same site. A browser already signed in goes straight on. A refused or missing
+token opens the sign-in page, which returns to `to`. When the app can't get a token, it opens the
+page as before. A sign-in token skips every sign-in factor, which is safe only because the route
+takes no user id: it signs in the caller, who already holds a session.
+**Rejected:** native screens for each destination, which would rebuild a 1,268-line measurement
+tab, a 494-line settings form and about 2,000 lines of focus setup, and leave every later web link
+with the same problem; and an in-app web view, which has no session either.
+
 ### 3. Local storage: AsyncStorage, behind an async key-value port
 
 Non-secret local state (timer settings, the in-flight timer run, an unsubmitted workout draft) goes
@@ -252,6 +270,7 @@ screens, so they would make core change for every UI tweak.
 
 ## References
 
+- [Clerk Backend API — Sign-in Tokens](https://clerk.com/docs/reference/backend-api/tag/Sign-in-Tokens) — the one-time token the app's web pages are opened with (#2997 amendment).
 - [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) — file-based routing in `app/`, and every screen deep-linkable by default (decision 1).
 - [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) — the navigation library configured in code, the option rejected (decision 1).
 - [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo) — installing `@clerk/expo`, `ClerkProvider` and the `tokenCache` from `@clerk/expo/token-cache` (decision 2).

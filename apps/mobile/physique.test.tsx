@@ -116,15 +116,24 @@ let res: PhysiqueResponse;
 let failing: 'physique' | 'settings' | null;
 /** How the weigh-in save answers: saved, refused with the API's words, or no connection. */
 let saving: 'ok' | 'refused' | 'offline';
+/** Whether the API gives a web sign-in token (#2997). */
+let tokens: 'ok' | 'offline';
 const realFetch = global.fetch;
+/** A web page as the app opens it: through the web's hand-off page, signed in (#2997). */
+const signedIn = (path: string) => `${WEB}/sign-in/from-app?to=${encodeURIComponent(path)}#ticket=ticket-1`;
 
 beforeEach(() => {
   resetClerk();
   res = physique();
   failing = null;
   saving = 'ok';
+  tokens = 'ok';
   let latest: object | null = null;
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+    if (String(input).endsWith('/web-sign-in-tokens')) {
+      if (tokens === 'offline') return Promise.reject(new TypeError('Network request failed'));
+      return Promise.resolve(new Response(JSON.stringify({ token: 'ticket-1' }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
+    }
     if (String(input).endsWith('/body-weight/latest')) {
       return Promise.resolve(latest === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(latest), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
@@ -291,28 +300,41 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.getByText(PHYSIQUE_NO_SIZE)).toBeTruthy();
   });
 
-  it('opens focus setup on the web for an area, pre-filled, and the block an area already has', async () => {
+  // spec: requirement-279
+  it('opens focus setup on the web for an area, pre-filled, and the block an area already has, signed in', async () => {
     await show();
     fireEvent.press(screen.getByRole('link', { name: 'Start a Forearms focus block' }));
-    expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/programs/focus?area=Forearms`);
+    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/programs/focus?area=Forearms')));
     expect(screen.getByRole('link', { name: 'Start a Forearms focus block' }).props.accessibilityHint).toBe('Opens in your browser');
 
     expect(screen.getByText('Biceps already has a focus block, running Dec 1 – Dec 31, 2026.')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Start a Biceps focus block' })).toBeNull();
     fireEvent.press(screen.getByRole('link', { name: 'Open the Biceps focus block' }));
-    expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/programs/focus?block=block-1`);
-    // Nothing on this screen writes: the only requests are the two reads.
-    for (const [, init] of jest.mocked(global.fetch).mock.calls) expect(init?.method ?? 'GET').toBe('GET');
+    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/programs/focus?block=block-1')));
+    // Nothing on this screen writes: the only requests are reads, and the sign-in token for each link.
+    for (const [url, init] of jest.mocked(global.fetch).mock.calls) {
+      expect(init?.method ?? 'GET').toBe(String(url).endsWith('/web-sign-in-tokens') ? 'POST' : 'GET');
+    }
   });
 
-  it('opens the measurement form, the settings and a source’s own page', async () => {
+  // spec: requirement-279
+  it('opens the measurement form and the settings signed in, and a source’s own page as it is', async () => {
     await show();
     fireEvent.press(screen.getByRole('link', { name: 'Record measurements' }));
-    expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/history?tab=measurements#measurements-heading`);
+    await waitFor(() =>
+      expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/history?tab=measurements#measurements-heading')),
+    );
     fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
-    expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/settings/physique`);
+    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/settings/physique')));
     fireEvent.press(screen.getAllByText('https://example.org/tape')[0]);
     expect(Linking.openURL).toHaveBeenLastCalledWith('https://example.org/tape');
+  });
+
+  it('opens the page anyway, to sign in there, when the app can’t get a sign-in token', async () => {
+    tokens = 'offline';
+    await show();
+    fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
+    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/settings/physique`));
   });
 
   // spec: requirement-268
@@ -426,12 +448,12 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.queryByText(/^Saved /)).toBeNull();
   });
 
-  it('gives the address when no browser opens', async () => {
+  it('gives the page’s own address, without the one-time token, when no browser opens', async () => {
     jest.mocked(Linking.openURL).mockRejectedValue(new Error('no browser'));
     await show();
     fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
     await waitFor(() =>
-      expect(Alert.alert).toHaveBeenCalledWith('Couldn’t open your browser', expect.stringContaining(`${WEB}/settings/physique`)),
+      expect(Alert.alert).toHaveBeenCalledWith('Couldn’t open your browser', `You can go to this page yourself: ${WEB}/settings/physique`),
     );
   });
 

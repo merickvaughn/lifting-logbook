@@ -23,7 +23,7 @@ function signedOut(hash: string) {
 
 const signInPage = `/sign-in?redirect_url=${encodeURIComponent('http://localhost/settings/physique')}`;
 
-// spec: requirement-300
+// spec: requirement-279
 describe('FromApp: the mobile app’s sign-in hand-off (#2997)', () => {
   beforeEach(() => jest.clearAllMocks());
 

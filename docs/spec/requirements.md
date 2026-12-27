@@ -1660,6 +1660,15 @@ The physique page always offers a weigh-in, whether or not one is missing. On th
 the weigh-in form, beside its link to the body measurement form. On mobile it records today's
 weigh-in in the app, with no second sign-in, in its first section, above the findings.
 
+### requirement-279
+
+**Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
+
+A web page the mobile app opens in the phone's browser for its signed-in user (the physique page's
+measurement form, Physique settings, and starting or opening a focus block) opens signed in as that
+user, with no second sign-in. When the app can't get a sign-in for the browser, it opens the page
+anyway, and the page asks the lifter to sign in.
+
 ### requirement-168
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
@@ -2220,6 +2229,7 @@ rest of that proposal does.
 [i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
+[i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898

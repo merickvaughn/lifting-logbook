@@ -26,13 +26,9 @@ import { Button } from '../../components/Button';
 import { PhysiqueBodyMap } from '../../components/PhysiqueBodyMap';
 import { Screen } from '../../components/Screen';
 import { WeighInForm } from '../../components/WeighInForm';
-import { resolveConfig } from '../../config';
 import { openInBrowser } from '../../open-in-browser';
+import { useOpenWeb } from '../../open-web';
 import { useTheme, type Theme } from '../../theme';
-
-const { webUrl } = resolveConfig();
-
-const openWeb = (path: string) => openInBrowser(`${webUrl}${path}`);
 
 /** `view` stays on screen while it is read again; `failed` is about the newest read. */
 type State = { view: PhysiqueView | null; unit: WeightUnit; loading: boolean; failed: boolean };
@@ -40,8 +36,9 @@ type State = { view: PhysiqueView | null; unit: WeightUnit; loading: boolean; fa
 /**
  * The physique explorer on the phone (#2277): the web page's findings, from the same response and
  * view-model, list first. It records today's weigh-in itself (#2882); it has no focus setup,
- * measurement form or Physique settings yet, so those buttons open the web pages. Coming back to the app reads the findings again, since the
- * browser may have changed what they say.
+ * measurement form or Physique settings yet, so those buttons open the web pages, signed in as the
+ * app's user (#2997). Coming back to the app reads the findings again, since the browser may have
+ * changed what they say.
  */
 export default function PhysiqueScreen() {
   const { theme, scheme } = useTheme();
@@ -134,6 +131,7 @@ function Section({ title, styles, children }: { title: string; styles: Styles; c
 }
 
 function Loaded({ view, unit, onSaved, styles }: { view: PhysiqueView; unit: WeightUnit; onSaved: () => void; styles: Styles }) {
+  const openWeb = useOpenWeb();
   return (
     <>
       {/* First, so a weigh-in doesn't wait behind five screens of findings (#2882). */}
@@ -219,6 +217,7 @@ function Finding({ finding, rank, styles }: { finding: PhysiqueFindingView; rank
 }
 
 function FocusOffer({ offer: { area, block }, styles }: { offer: PhysiqueFocusOffer; styles: Styles }) {
+  const openWeb = useOpenWeb();
   if (block === null) {
     return <Button label={`Start a ${area} focus block`} opensBrowser onPress={() => openWeb(startFocusPath(area))} />;
   }

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createTestApp } from '../testing/create-test-app';
 
-// spec: requirement-300
+// spec: requirement-279
 describe('Web sign-in tokens HTTP (e2e, in-memory adapters, #2997)', () => {
   let app: NestFastifyApplication;
 
