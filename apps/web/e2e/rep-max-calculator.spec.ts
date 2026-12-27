@@ -12,7 +12,6 @@ const VIEWS: ReadonlyArray<readonly [string, string, string?]> = [
   ['workout', WORKOUT],
   ['workout detail', `${WORKOUT}/detail`],
   ['lift detail', `${WORKOUT}/detail/Squat`],
-  ['rest timer', `${WORKOUT}/timer`],
   ['training maxes', '/settings/training-maxes'],
   // A non-cycle workout (#1184), with sets enough to scroll.
   ['non-cycle workout', '/non-cycle/1', '?withNonCycleWorkout=true'],

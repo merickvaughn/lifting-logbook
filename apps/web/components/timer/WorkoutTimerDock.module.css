@@ -38,6 +38,9 @@
 
 .dockRing {
   position: relative;
+  /* Larger than the old 44 px ring, so the phase colour reads across the room (#3067). */
+  width: 64px;
+  height: 64px;
   padding: 0;
   border: none;
   background: none;
@@ -89,7 +92,7 @@
 }
 
 .dockTime {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -248,10 +251,26 @@
 }
 
 /* The skip icons sit on the text's middle, beside the words they go with. */
-.dockBtn svg,
-.btnPrimary svg,
-.btnSecondary svg {
+.dockBtn svg {
   vertical-align: -0.125em;
+}
+
+/* How far through the session (#3067): a thin line along the bar's top edge. */
+.progressTrack {
+  height: 3px;
+  background: var(--color-surface-alt);
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--color-accent-mark);
+  transition: width var(--transition-base);
+}
+
+/* The same, in words, and the session queue: the column's only (#3067). */
+.dockProgress,
+.dockQueue {
+  display: none;
 }
 
 /* A phone's bar is too narrow for three buttons beside the phase and time, so they take a row of
@@ -283,181 +302,106 @@
   }
 }
 
-/* ------------------------------------------------------------------ sheet */
+/* On a wide screen the logger's dock is a column beside its sets, not a bar under them (#3067): the
+   sets are 480 px wide, so from 1200 px the 300 px column clears them. `--dock-column` tells the
+   dock's script it covers none of the page, so the page keeps no room for it. */
+@media (min-width: 1200px) {
+  .dockColumn {
+    --dock-column: 1;
+    left: auto;
+    right: var(--space-6);
+    top: 6rem;
+    bottom: auto;
+    width: 300px;
+    max-height: calc(100dvh - 7rem);
+    overflow-y: auto;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    animation: none;
+  }
 
-.sheet {
-  position: fixed;
-  inset: 0;
-  background: var(--color-bg);
-  z-index: 50;
-  overflow-y: auto;
-}
+  .dockColumn .dockInner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
 
-.sheetInner {
-  max-width: 600px;
-  margin: 0 auto;
-  padding: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
+  .dockColumn .dockProgress {
+    display: block;
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold, 600);
+    color: var(--color-text-muted);
+  }
 
-.sheetTop {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
+  .dockColumn .dockRing {
+    width: 160px;
+    height: 160px;
+    align-self: center;
+  }
 
-.sheetCollapse {
-  font: inherit;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  background: none;
-  border: none;
-  padding: var(--space-2) 0;
-  cursor: pointer;
-}
+  .dockColumn .dockMeta {
+    align-items: center;
+    text-align: center;
+  }
 
-.sheetCollapse:hover {
-  color: var(--color-text);
-}
+  .dockColumn .dockSub {
+    text-align: center;
+  }
 
-.sheetProgress {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold, 600);
-  color: var(--color-text-muted);
-}
+  .dockColumn .dockTime {
+    font-size: 3rem;
+  }
 
-/* An h2 (#2207); line-height undoes the global heading rule so the sheet looks as before. */
-.bigPhase {
-  line-height: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold, 600);
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--color-text-muted);
-}
+  .dockColumn .dockSwitch {
+    align-self: center;
+  }
 
-.bigTime {
-  font-size: 60px;
-  font-weight: var(--font-weight-bold);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-heading);
-  margin: var(--space-2) 0;
-}
+  .dockColumn .switchLabel {
+    max-width: none;
+  }
 
-.bigSub {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  max-width: 170px;
-  text-wrap: pretty;
-}
+  .dockColumn .dockBtns {
+    align-self: stretch;
+    flex-wrap: wrap;
+  }
 
-.sheetLift {
-  text-align: center;
-  margin: var(--space-4) 0 var(--space-5);
-}
+  .dockColumn .dockBtn {
+    min-height: 44px;
+    flex: 1;
+  }
 
-.sheetLiftName {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold, 600);
-  margin: 0;
-}
+  /* After `.dockBtn`, which it overrides: the main button takes a row of its own, above End timer,
+     the stay-paused icon and Pause, so a pause never squeezes its label. */
+  .dockColumn .dockBtnPrimary {
+    flex: 1 0 100%;
+    order: -1;
+  }
 
-.sheetLiftSpec {
-  color: var(--color-text-muted);
-  margin: 0;
-}
+  .dockColumn .dockQueue {
+    display: block;
+    font-size: var(--font-size-sm);
+  }
 
-/* An empty line during a rest keeps its height, so the controls below stay put (#1882). */
-.sheetLiftName,
-.sheetLiftSpec {
-  min-height: 1lh;
-}
+  .dockColumn .dockQueue summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font-weight: var(--font-weight-semibold, 600);
+    cursor: pointer;
+  }
 
-.sheetControls {
-  display: grid;
-  /* Two buttons, or three while paused (#2397), sharing the row equally. */
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: var(--space-3);
-  width: 100%;
-  margin-bottom: var(--space-3);
-}
+  /* `display: flex` drops the summary's own marker, so draw one: it says the queue opens. */
+  .dockColumn .dockQueue summary::before {
+    content: '▸';
+    margin-right: var(--space-2);
+  }
 
-.btnPrimary,
-.btnSecondary {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold, 600);
-  text-align: center;
-  cursor: pointer;
-  transition:
-    opacity var(--transition-fast),
-    background var(--transition-fast);
-}
-
-.btnPrimary {
-  background: var(--color-accent);
-  border: 1px solid var(--color-accent);
-  color: var(--color-on-accent);
-}
-
-.btnPrimary:hover {
-  opacity: 0.88;
-}
-
-.btnSecondary {
-  background: transparent;
-  border: 1px solid var(--color-border-strong);
-  color: var(--color-text);
-}
-
-.btnSecondary:hover {
-  background: var(--color-surface-alt);
-}
-
-.sheetMicro {
-  display: flex;
-  gap: var(--space-2);
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-bottom: var(--space-6);
-}
-
-.microBtn {
-  padding: var(--space-1) var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.microBtn:hover {
-  background: var(--color-surface-alt);
-  color: var(--color-text);
-}
-
-/* A full touch target tall: the bare link was 21 px, under WCAG 2.2's 24 px minimum (#2730). */
-.sheetLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-accent-text);
+  .dockColumn .dockQueue[open] > summary::before {
+    content: '▾';
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -466,9 +410,7 @@
   }
 
   .dockBtn,
-  .btnPrimary,
-  .btnSecondary,
-  .microBtn,
+  .progressFill,
   .switchTrack,
   .switchTrack::after {
     transition: none;

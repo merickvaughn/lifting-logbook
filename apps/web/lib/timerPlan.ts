@@ -22,7 +22,7 @@ export const CUSTOM_LIFTS_TIMEOUT_MS = 1500;
  * The slice of a workout lift the timer needs.
  *
  * Structurally satisfied by `WorkoutLiftDetail` (`./workoutPlan`), which
- * `loadWorkoutPlan` builds once for both the detail page and the timer page.
+ * `loadWorkoutPlan` builds for the detail page, and the logger builds the same way.
  */
 export interface TimerPlanInput {
   lift: string;

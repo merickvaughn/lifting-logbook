@@ -283,7 +283,7 @@ export default function ProposedAdditionsScreen() {
   ) : null;
 
   return (
-    <Screen testID="proposed-additions-screen" align="top">
+    <Screen testID="proposed-additions-screen" align="start">
       <View style={styles.page}>
         <Text style={styles.text}>
           Lifts you might add to a program later. Bringing one into a program is done in the program editor on the web.

@@ -7,7 +7,8 @@ const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 // The logger's bottom strip ("Squat / Next: Deadlift") is fixed over the page. A set control tabbed
 // to must not end up under it (WCAG 2.4.11 Focus Not Obscured, #2670), as the supplements page's
 // selection bar is checked (#2378). With the timer running in the logger (#2709), the strip sits on
-// the timer's dock, and a control must clear both.
+// the timer's dock, and a control must clear both; from 1200px the dock is a column beside the sets
+// instead (#3067), and the strip keeps to the bottom edge.
 
 test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
@@ -69,15 +70,29 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
     const strip = page.locator('footer', { hasText: 'Next:' });
     await expect(strip).toBeVisible();
 
-    // The strip rests on the dock, so neither hides the other.
-    await expect
-      .poll(async () => {
-        const stripBox = await strip.boundingBox();
-        const dockBox = await dock.boundingBox();
-        // Absolute, so a sub-pixel gap either way rounds to 0, not -0.
-        return stripBox && dockBox ? Math.abs(Math.round(dockBox.y - (stripBox.y + stripBox.height))) : NaN;
-      })
-      .toBe(0);
+    if (viewport.width >= 1200) {
+      // From 1200px the dock is a column beside the sets (#3067): the strip rests on the window's
+      // bottom edge, and the column stays clear of it to the side.
+      await expect
+        .poll(async () => {
+          const stripBox = await strip.boundingBox();
+          const dockBox = await dock.boundingBox();
+          if (!stripBox || !dockBox) return NaN;
+          const bottomGap = Math.abs(Math.round(viewport.height - (stripBox.y + stripBox.height)));
+          return bottomGap === 0 && stripBox.x + stripBox.width <= dockBox.x ? 0 : bottomGap || 1;
+        })
+        .toBe(0);
+    } else {
+      // The strip rests on the dock, so neither hides the other.
+      await expect
+        .poll(async () => {
+          const stripBox = await strip.boundingBox();
+          const dockBox = await dock.boundingBox();
+          // Absolute, so a sub-pixel gap either way rounds to 0, not -0.
+          return stripBox && dockBox ? Math.abs(Math.round(dockBox.y - (stripBox.y + stripBox.height))) : NaN;
+        })
+        .toBe(0);
+    }
 
     await checkControlsClearStrip(page, sets, strip);
   });

@@ -7,18 +7,26 @@ import {
   physiqueView,
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, AppState, Linking, ScrollView } from 'react-native';
+import { Alert, AppState, Keyboard, Linking, ScrollView } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
-import HomeScreen from './app/(authed)/index';
-import PhysiqueScreen from './app/(authed)/physique';
+import TabsLayout from './app/(authed)/(tabs)/_layout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+
+// Rendered on its own, outside a router, the screen is told its tab is shown; a test through the
+// router (`renderRouter`) sets this back so the router's own path is used.
+let mockPath: string | undefined;
+jest.mock('expo-router', () => {
+  const actual = jest.requireActual('expo-router');
+  return { ...actual, usePathname: () => mockPath ?? actual.usePathname() };
+});
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -119,6 +127,7 @@ let saving: 'ok' | 'refused' | 'offline';
 const realFetch = global.fetch;
 
 beforeEach(() => {
+  mockPath = '/physique';
   resetClerk();
   res = physique();
   failing = null;
@@ -168,30 +177,36 @@ const physiqueReads = () =>
   jest.mocked(global.fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/physique?'));
 
 describe('the Physique screen (#2277)', () => {
-  it('opens from home under its own header', async () => {
-    const router = renderRouter(
-      { _layout: RootLayout, '(authed)/_layout': AuthedLayout, '(authed)/index': HomeScreen, '(authed)/physique': PhysiqueScreen },
-      { initialUrl: '/' },
-    );
+  const TAB_ROUTES = {
+    _layout: RootLayout,
+    '(authed)/_layout': AuthedLayout,
+    '(authed)/(tabs)/_layout': TabsLayout,
+    '(authed)/(tabs)/index': HomeScreen,
+    '(authed)/(tabs)/physique': PhysiqueScreen,
+  };
+
+  it('opens from its tab under its own header (#3128)', async () => {
+    mockPath = undefined;
+    const router = renderRouter(TAB_ROUTES, { initialUrl: '/' });
     fireEvent.press(await screen.findByRole('button', { name: 'Physique' }));
     expect(await screen.findByTestId('physique-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/physique');
-    // The native header is a host element with its title as a prop, `hidden` when the layout turns it off.
-    const headers = screen.root.findAll((n: { type: unknown; props: Record<string, unknown> }) => String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === 'Physique');
-    expect(headers.map((h: { props: { hidden?: boolean } }) => h.props.hidden ?? false)).toEqual([false]);
+    // The tab's own header.
+    expect(screen.getByRole('heading', { name: 'Physique' })).toBeTruthy();
   });
 
-  it('shows a weigh-in saved on Physique on home after going back (#2882)', async () => {
-    renderRouter(
-      { _layout: RootLayout, '(authed)/_layout': AuthedLayout, '(authed)/index': HomeScreen, '(authed)/physique': PhysiqueScreen },
-      { initialUrl: '/' },
-    );
+  it('shows a weigh-in saved on Physique on the Today tab after going back to it (#2882)', async () => {
+    mockPath = undefined;
+    renderRouter(TAB_ROUTES, { initialUrl: '/' });
     expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Physique' }));
     fireEvent.changeText(await screen.findByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
     fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
     expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
-    act(() => appRouter.back());
+    // The keyboard closes, so the tab bar it hides is there to tap (#3128).
+    expect(dismiss).toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Today' }));
     expect(await screen.findByText(`181.4 lbs on ${localToday()}`)).toBeTruthy();
   });
 

@@ -298,11 +298,11 @@ A program's details on the Browse view list the proposed additions that name tha
 Each custom program in the program editor's list of the lifter's programs (My Programs → Edit
 Custom) lists, read-only, the proposed additions that name it.
 
-### requirement-278
+### requirement-282
 
 **Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
 
-The mobile app has a Proposed additions screen, opened from home, that lists the lifter's proposed
+The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
 additions under the custom program each names, then those naming no program, and adds, edits and
 removes entries, each kept at once. Promoting an entry and moving a row out of a program are done
 on the web until the mobile app has a program editor ([#3127][i-3127]).
@@ -712,7 +712,7 @@ matching workout.
 
 ### requirement-53
 
-**Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]
+**Status:** superseded by [requirement-278](#requirement-278) · **Authority:** [Workout rest timer][p-rest-timer]
 
 The lifter can start a timed workout from the workout detail page. The timer page has a dial and a
 settings tab, and the detail page shows a docked small timer.
@@ -766,6 +766,17 @@ name and the time left, says when it is paused, and links back to the workout.
 
 The workout-in-progress bar is hidden on a page that already shows the timer, and disappears when
 the run ends.
+
+### requirement-278
+
+**Status:** accepted · **Authority:** owner decisions on [#3067][i-3067] (2026-12-27)
+
+The timer runs on the same screen as the logger, so the lifter logs each set without leaving the
+timer. The lifter can start a timed workout from the dashboard's Up next card, the workout detail
+page or the logger. The logger shows a docked timer: a bar along the bottom on a phone, and a column
+beside the sets with the dial, progress and session queue on a wide screen. The dock expands to a
+sheet with the dial, the controls, the session queue, the progress and estimate, and a settings tab.
+The old timer page's address opens the logger.
 
 ## Training maxes
 
@@ -1996,6 +2007,16 @@ returns, with no manual export.
 
 The mobile app's screens take their data from the same view-model functions as the web app.
 
+### requirement-281
+
+**Status:** accepted · **Authority:** owner decision, [#3128][i-3128] (2026-12-27); [ADR-050][adr-050] (#3128 amendment)
+
+Signed in, the mobile app shows five bottom tabs, in this order: Today, Workout, History, Physique
+and More. More lists the app's other places (Programs, Calendar, Supplements, Import, Settings and
+Glossary), each opening over the tabs with a header that goes back, and Sign out. Each screen has
+the web page's path. A place the app doesn't have yet says so, names the work that will build it,
+and opens the same page on the web.
+
 ## Operations
 
 ### requirement-204
@@ -2229,6 +2250,7 @@ rest of that proposal does.
 [i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
+[i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
@@ -2255,3 +2277,4 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067

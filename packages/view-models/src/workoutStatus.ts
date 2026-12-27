@@ -1,10 +1,10 @@
 /**
  * Where a workout sits relative to today and what has been logged against it.
  *
- * Shared by the web's dashboard, detail and timer pages and the phone's current workout
+ * Shared by the web's dashboard and detail page and the phone's current workout
  * (`currentWorkoutCandidates`, #3054), so they cannot disagree: the detail page declines to mount
- * the timer for a completed or skipped workout, and the timer route has to make the same call or it
- * would happily hand out a full working timer for a session that is already done.
+ * the timer for a completed or skipped workout, and the dashboard's timed start has to make the
+ * same call or it would hand out a full working timer for a session that is already done.
  */
 export type WorkoutStatus = 'completed' | 'partial' | 'upcoming' | 'missed' | 'skipped';
 

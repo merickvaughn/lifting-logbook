@@ -12,17 +12,18 @@ import {
   type WorkingSetData,
 } from '@lifting-logbook/view-models/logger';
 import { randomUUID } from 'expo-crypto';
+import { usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
-import { useApiClient } from '../../api';
-import { Button } from '../../components/Button';
-import { Screen } from '../../components/Screen';
-import { SetRow, type SendState } from '../../components/SetRow';
-import { resolveConfig } from '../../config';
-import { openInBrowser } from '../../open-in-browser';
-import { useTheme, type Theme } from '../../theme';
+import { useApiClient } from '../../../api';
+import { Button } from '../../../components/Button';
+import { Screen } from '../../../components/Screen';
+import { SetRow, type SendState } from '../../../components/SetRow';
+import { openWeb } from '../../../lib/openWeb';
+import { useLatestRequest } from '../../../lib/useLatestRequest';
+import { useTheme, type Theme } from '../../../theme';
 import {
   loadCurrentWorkout,
   workoutWebPath,
@@ -30,11 +31,7 @@ import {
   type CurrentWorkoutView,
   type LoggableLift,
   type WebOnlyReason,
-} from '../../workout';
-
-const { webUrl } = resolveConfig();
-
-const openWeb = (path: string) => openInBrowser(`${webUrl}${path}`);
+} from '../../../workout';
 
 /** Why a lift's card sends the lifter to the web, in the card's words. */
 const WEB_ONLY: Record<WebOnlyReason, string> = {
@@ -90,21 +87,21 @@ export default function WorkoutScreen() {
   const [changed, setChanged] = useState(false);
   /**
    * Each set's idempotency key and the request it was made for, kept across retries of that request.
-   * Unlike the web's, which outlive the page (#1662), these last while the screen is open: an outbox
-   * that keeps a set through leaving the screen is #2809.
+   * Unlike the web's, which outlive the page (#1662), these last until the app closes (the tab
+   * stays mounted): an outbox that keeps a set through that is #2809.
    */
   const keys = useRef(new Map<string, { body: string; key: string }>());
-  // Only the newest request may set state, as on the home screen.
-  const request = useRef(0);
+  // Only the newest read may set state.
+  const requests = useLatestRequest();
   /** The workout on screen, by {@link identity}. */
   const shown = useRef<string | undefined>(undefined);
 
   const read = useCallback(() => {
-    const id = ++request.current;
+    const id = requests.begin();
     setLoad((l) => (l.status === 'loaded' ? l : { status: 'loading' }));
     loadCurrentWorkout(client).then(
       (result) => {
-        if (id !== request.current) return;
+        if (!requests.isLatest(id)) return;
         // The read holds every set stored before it was sent, so it wins over those logged here: one
         // edited or removed on the web shows as it now is. A set stored while it was on its way is
         // kept. Another workout starts clean.
@@ -119,11 +116,15 @@ export default function WorkoutScreen() {
         }
         setLoad({ status: 'loaded', result });
       },
-      () => id === request.current && setLoad((l) => (l.status === 'loaded' ? { ...l, stale: true } : { status: 'error' })),
+      () => requests.isLatest(id) && setLoad((l) => (l.status === 'loaded' ? { ...l, stale: true } : { status: 'error' })),
     );
-  }, [client]);
+  }, [client, requests]);
 
+  // Read again on coming back to this tab, which stays mounted under the others: Physique records
+  // the weigh-in a bodyweight lift needs. While another tab is shown, nothing reads.
+  const onScreen = usePathname() === '/workout';
   useEffect(() => {
+    if (!onScreen) return;
     read();
     // Back from the browser, where the lifter may have logged or finished the workout, read again.
     let left = false;
@@ -135,10 +136,10 @@ export default function WorkoutScreen() {
       }
     });
     return () => {
-      request.current++;
+      requests.invalidate();
       subscription.remove();
     };
-  }, [read]);
+  }, [onScreen, read, requests]);
 
   /** Logs a set as its fields show it (`entry`, the typed values or the plan they open at). */
   async function logSet(
@@ -187,7 +188,7 @@ export default function WorkoutScreen() {
       const record = await client.createLiftRecord(workout.program, body, workout.macrocycleId, idempotencyKey);
       if (shown.current !== showing) return;
       keys.current.delete(key);
-      setLogged((l) => ({ ...l, [key]: { record, read: request.current } }));
+      setLogged((l) => ({ ...l, [key]: { record, read: requests.latest() } }));
       setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
       setChanged(false);
     } catch (e) {

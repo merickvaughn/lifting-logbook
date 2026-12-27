@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react-native';
-import { KeyboardAvoidingView, ScrollView, Text } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
 
-import HomeScreen from './app/(authed)/index';
-import WorkoutScreen from './app/(authed)/workout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import { Screen } from './components/Screen';
 import { ThemeProvider } from './theme';
 
@@ -35,30 +35,6 @@ describe('Screen', () => {
     expect(screen.getByText('Form')).toBeTruthy();
   });
 
-  it('centres its content unless asked to start it at the top (#2881)', () => {
-    const justify = () => {
-      const style = [screen.UNSAFE_getByType(ScrollView).props.contentContainerStyle].flat(Infinity);
-      return Object.assign({}, ...style.filter(Boolean)).justifyContent;
-    };
-    render(
-      <ThemeProvider>
-        <Screen>
-          <Text>Form</Text>
-        </Screen>
-      </ThemeProvider>,
-    );
-    expect(justify()).toBe('center');
-    screen.unmount();
-    render(
-      <ThemeProvider>
-        <Screen align="top">
-          <Text>List</Text>
-        </Screen>
-      </ThemeProvider>,
-    );
-    expect(justify()).toBe('flex-start');
-  });
-
   // The sign-in screen isn't framed: Clerk's native view (#3104) fills it and lays out its own
   // form above the keyboard, and it can't sit in a ScrollView.
   it.each([
@@ -72,5 +48,27 @@ describe('Screen', () => {
       </ThemeProvider>,
     );
     expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.testID).toBe(testID);
+  });
+
+  // Today is a page of content under its tab's header, not an empty state: it starts at the top
+  // rather than floating in the middle of the screen (#3128).
+  it('starts Today under its header, and centres a screen that asks for nothing else', () => {
+    const justify = () => StyleSheet.flatten(screen.UNSAFE_getByType(ScrollView).props.contentContainerStyle).justifyContent;
+    clerk.isSignedIn = true;
+    const { unmount } = render(
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>,
+    );
+    expect(justify()).toBe('flex-start');
+    unmount();
+    render(
+      <ThemeProvider>
+        <Screen>
+          <Text>Empty</Text>
+        </Screen>
+      </ThemeProvider>,
+    );
+    expect(justify()).toBe('center');
   });
 });

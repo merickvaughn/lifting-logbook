@@ -95,8 +95,9 @@ export function AddModification({
 
   if (!open) {
     return (
+      // Says what it adds: "+ Add" read as ambiguous beside + Set, + Lift and + Group (#3067).
       <button className={styles.modAdd} type="button" aria-label="Add modification" onClick={() => setOpen(true)}>
-        + Add
+        + Modification
       </button>
     );
   }

@@ -4,8 +4,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Linking, type AlertButton } from 'react-native';
 
-import AuthedLayout from './app/(authed)/_layout';
-import HomeScreen from './app/(authed)/index';
+import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
+import TabsLayout from './app/(authed)/(tabs)/_layout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import MoreScreen from './app/(authed)/(tabs)/more';
 import ProposedAdditionsScreen from './app/(authed)/proposed-additions';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
@@ -164,19 +166,23 @@ function confirm(text: string) {
   act(() => buttons.find((b) => b.text === text)?.onPress?.());
 }
 
-// spec: requirement-278
+// spec: requirement-282
 describe('the Proposed additions screen (#2881)', () => {
-  it('opens from home under its own header', async () => {
+  it('opens from the More tab under its own header', async () => {
     const router = renderRouter(
       {
         _layout: RootLayout,
-        '(authed)/_layout': AuthedLayout,
-        '(authed)/index': HomeScreen,
+        '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+        '(authed)/(tabs)/_layout': TabsLayout,
+        '(authed)/(tabs)/index': HomeScreen,
+        '(authed)/(tabs)/more': MoreScreen,
         '(authed)/proposed-additions': ProposedAdditionsScreen,
       },
       { initialUrl: '/' },
     );
-    fireEvent.press(await screen.findByRole('button', { name: 'Proposed additions' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'More' }));
+    // Built in the app, so the list doesn't say it's on the web.
+    fireEvent.press(await screen.findByRole('button', { name: 'Proposed additions, Lifts you might add to a program later' }));
     expect(await screen.findByTestId('proposed-additions-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/proposed-additions');
     const headers = screen.root.findAll(

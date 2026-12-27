@@ -2865,7 +2865,7 @@ Code: `packages/core/src/timer/activation.ts` (`activationExercise`); `packages/
 
 **Status:** accepted · **Authority:** owner decisions on [#3065][i-3065] (2026-12-25)
 
-A Restart button, on the timer page and in the docked timer, restarts the set the timer is on from
+A Restart button, in the timer sheet, restarts the set the timer is on from
 its first timed phase (its prep, or the set): the set the progress line names, which on a rest is
 the set the rest just followed. It names that set by its label ("Restart Set 1", "Restart Warm-up
 2"), since during a rest the logger marks the next set as the timer's. It acts at once, with no
@@ -2875,8 +2875,7 @@ the timer moves: every logged set stays logged, and the sets the timer ticked be
 point stay ticked.
 
 Code: `packages/core/src/timer/machine.ts` (`restartSet`, `startAtSet`, `restartableSetIndex`),
-`labels.ts` (`restartSetLabel`); `apps/web/components/timer/WorkoutTimerDock.tsx`; the timer
-page's `WorkoutTimerView.tsx`
+`labels.ts` (`restartSetLabel`); `apps/web/components/timer/WorkoutTimerSheet.tsx`
 
 ### rule-330
 

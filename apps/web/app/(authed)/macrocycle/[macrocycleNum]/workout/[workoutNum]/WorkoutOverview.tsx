@@ -43,6 +43,8 @@ function OverviewRow({
           {logged === total ? 'Review' : logged > 0 ? 'Resume' : 'Go to'}
         </button>
       </div>
+      {/* The activation before the first set, as the lift's own view names it (#3067). */}
+      {lift.activation && <p className={styles.overviewWarmUp}>Activation: {lift.activation}</p>}
       {firstWarmUp && (
         <p className={styles.overviewWarmUp}>
           Warm-up:{' '}

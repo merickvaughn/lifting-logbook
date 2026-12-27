@@ -267,6 +267,25 @@ describe('useTimerNotification (#3081)', () => {
     await waitFor(() => expect(result.current.permission).toBe('granted'));
   });
 
+  it('keeps the once for a tapped start when a start comes with no tap, such as a link’s on load (#3067)', () => {
+    permission = 'default';
+    const activation = { isActive: false };
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => activation });
+    try {
+      const { result } = mount();
+      act(() => result.current.askPermission({ once: true }));
+      expect(requestPermission).not.toHaveBeenCalled();
+      expect(localStorage.getItem(NOTIFY_ASKED_KEY)).toBeNull();
+
+      activation.isActive = true;
+      act(() => result.current.askPermission({ once: true }));
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(NOTIFY_ASKED_KEY)).not.toBeNull();
+    } finally {
+      delete (navigator as unknown as { userActivation?: unknown }).userActivation;
+    }
+  });
+
   it('never throws from asking, so a Start goes ahead where storage is blocked', () => {
     permission = 'default';
     jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {

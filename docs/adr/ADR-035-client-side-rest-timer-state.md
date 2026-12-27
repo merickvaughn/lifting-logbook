@@ -943,6 +943,60 @@ read aloud. Even at volume 100, Amendment 6's sounds peaked at a gain of 0.5 or 
   - Pause and Reset.
 - `apps/web/e2e/timer.spec.ts` → "the timer says each phase aloud, and the voice settings persist".
 
+## Amendment 12 — one workout screen: the timer opens over the logger (2026-12-27, [#3067](https://github.com/merickvaughn/lifting-logbook/issues/3067))
+
+### Context
+
+The timer had its own page, `/macrocycle/N/workout/M/timer`, and a dock on the workout-detail page
+and the logger. A lifter who started a timed workout on the timer page had to leave it to log a
+set, so the timer and the set being logged were never on one screen. Option 3 above already noted
+that the surfaces were separate routes; this amendment removes one of them.
+
+### Decision
+
+- **The logger is the one workout screen.** The timer page is gone: its route only redirects to the
+  logger, and `?tab=settings` becomes `?timer=settings`. What the page showed (the dial, the
+  controls, the session queue, the progress and estimate, the settings) is now a modal sheet,
+  `components/timer/WorkoutTimerSheet.tsx`, that opens over the logger from the dock and closes
+  back onto it. The owner chose to keep all four of the page's parts (the session queue, the
+  progress and estimate, Timer settings, and the lock-screen note) on that screen.
+- **The dock is larger.** On a phone it stays a bar along the bottom, with a 64 px ring and a
+  progress track. At 1200 px and wider it becomes a column beside the sets with a 160 px dial, the
+  progress line and the session queue. The owner chose this over keeping the small dock.
+- **A URL can ask the logger to start the timer.** `?timer=start` starts the first timed set once
+  storage has loaded, unless a run is already under way; `?timer=settings` opens the sheet on
+  Settings. The logger strips the parameter with `history.replaceState`, so a reload doesn't
+  restart the timer. The names live in `apps/web/lib/timerParam.ts`, which a server component can
+  import. The dashboard's Up next card links "Start timed workout" there.
+- **Storage is unchanged.** The run and settings stay in `ll.timer.v1`. Only the views changed, so
+  a run started before this release carries on in the sheet.
+
+### Alternatives considered
+
+- **Keep the timer page and add a logging form to it.** Rejected because it would be a second
+  logger to keep in step with the first, with its own validation and saving.
+- **Put the timer in the logger page itself instead of a sheet.** Rejected because the dial and
+  queue would push Set 1 further below the first screen on a phone, which #3045 already tracks.
+  A sheet over the logger keeps the sets in place and gives the timer the whole screen when the
+  lifter wants it.
+
+### Consequences
+
+- The timer route stays as a redirect, so bookmarks and old links still work.
+- The sheet stays open when a run ends, and focus goes to its Start button, so the lifter decides
+  when to leave it.
+- The non-cycle workout gets the sheet's Settings tab too, since it no longer needs a page link.
+
+### Verification
+
+- `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/timer/page.test.tsx`:
+  the redirects.
+- `apps/web/components/timer/WorkoutTimerSheet.test.tsx`: the URL asks, the tabs, closing, and the
+  sheet staying open when the run ends.
+- `WorkoutLogger.timer.test.tsx` → "WorkoutLogger as the one workout screen (#3067)".
+- `apps/web/e2e/timer.spec.ts`: a timed start from the dashboard, logging a set on the same screen,
+  and the redirect.
+
 ## References
 
 - [Screen Wake Lock API](https://www.w3.org/TR/screen-wake-lock/) — W3C spec; §3.3 defines the

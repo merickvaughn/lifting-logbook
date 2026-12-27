@@ -11,7 +11,7 @@
   padding: 0 var(--space-4) 80px; /* bottom padding for fixed footer */
 }
 
-/* "‹ Workout details", as the details and timer pages' back links (#2514); 24px tall, the smallest
+/* "‹ Workout details", as the details page's back link (#2514); 24px tall, the smallest
    target size (WCAG 2.2, 2.5.8). */
 .backLink {
   align-self: flex-start;
@@ -26,6 +26,11 @@
 
 .backLink:hover {
   color: var(--color-text);
+}
+
+/* Start timed workout, under the heading until the timer runs (#3067). */
+.timedStart {
+  margin-bottom: var(--space-3);
 }
 
 /* Above the logger, on arriving from a lift's settings (#2416). In line with .container. */
@@ -197,42 +202,53 @@
 .navDots {
   display: flex;
   gap: var(--space-2);
-  justify-content: center;
+  /* One row that scrolls sideways when the day has many lifts, so it never pushes the sets down. */
+  justify-content: safe center;
+  overflow-x: auto;
   padding: var(--space-2) 0 var(--space-4);
 }
 
+/* A lift's name, as a chip (#3067): the dots it replaced had no visible label. A full touch target
+   tall, as they were. */
 .dot {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-full);
-  background: var(--color-border-strong);
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  min-width: 44px;
-  min-height: 44px;
-  display: flex;
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-.dot::after {
-  content: '';
-  position: absolute;
-  width: 10px;
-  height: 10px;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-full);
-  background: var(--color-border-strong);
-  transition: background var(--transition-fast);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
-.dotActive::after {
+.dot:hover {
+  background: var(--color-surface-alt);
+}
+
+.dotActive,
+.dotActive:hover {
   background: var(--color-text);
+  border-color: var(--color-text);
+  color: var(--color-bg);
 }
 
-.dotDone::after {
-  background: var(--color-accent-mark);
+/* Every set logged: a tick before the name, in the accent's mark colour. */
+.dotDone::before {
+  content: '✓';
+  color: var(--color-accent-mark);
+}
+
+.dotActive.dotDone::before {
+  color: inherit;
 }
 
 /* Marks a focus lift (#1060); sits under the lift name, or beside it in the overview. */

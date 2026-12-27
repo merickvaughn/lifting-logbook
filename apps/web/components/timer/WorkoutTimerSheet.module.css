@@ -1,3 +1,11 @@
+.sheet {
+  position: fixed;
+  inset: 0;
+  background: var(--color-bg);
+  z-index: 50;
+  overflow-y: auto;
+}
+
 .container {
   padding: var(--space-4);
   max-width: 600px;
@@ -31,10 +39,14 @@
   /* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2143). */
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
-  text-decoration: none;
+  cursor: pointer;
   transition: color var(--transition-fast);
 }
 
@@ -229,8 +241,8 @@
 }
 
 /* While the line is pinned, a field scrolled or tabbed into view stops above it, not under it
-   (WCAG 2.4.11, Focus Not Obscured). */
-:global(html):has(.settingsLive) {
+   (WCAG 2.4.11, Focus Not Obscured). The sheet is what scrolls. */
+.sheet:has(.settingsLive) {
   scroll-padding-bottom: 5rem;
 }
 
@@ -241,9 +253,9 @@
   }
 }
 
-/* Clears the sticky site header, two rows tall on a phone, when the intro's link jumps here. */
+/* A little air above the heading when the intro's link jumps here; the sheet has no site header. */
 .linkTarget {
-  scroll-margin-top: 12rem;
+  scroll-margin-top: var(--space-4);
 }
 
 /* An empty line during a rest keeps its height, so the controls below stay put (#1882). */
@@ -254,9 +266,15 @@
 
 /* --------------------------------------------------------------- controls */
 
-.liftLineName a {
+/* Back to the sets once every timed set is done (#3067), styled as the link it replaced. */
+.logSets {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
   color: var(--color-accent-text);
   text-decoration: underline;
+  cursor: pointer;
 }
 
 .controls {
@@ -411,7 +429,6 @@
 }
 
 .emptyQueue,
-.persistNote,
 .footNote {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
@@ -421,11 +438,6 @@
 /* A section after a footnote starts a new block, not the footnote's last line (#1886). */
 .footNote + .sectionTitle {
   margin-top: var(--space-5);
-}
-
-.persistNote {
-  text-align: center;
-  margin-bottom: var(--space-6);
 }
 
 /* --------------------------------------------------------------- settings */

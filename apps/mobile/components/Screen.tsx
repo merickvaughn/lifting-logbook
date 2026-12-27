@@ -9,17 +9,17 @@ type Props = {
   /** Drawn above the content and outside its scrolling, so it is seen however far down the page is. */
   top?: ReactNode;
   /**
-   * `top` starts the content under the header instead of centring it. A screen whose content
-   * grows and shrinks (a list with forms that open in place) uses it, so what is on the page
-   * doesn't move under the lifter's thumb each time something opens or a message appears.
+   * `center` (the default) puts short content in the middle, as an empty state or a placeholder
+   * reads; `start` puts it under the header, as a page of content such as Today's summary reads.
    */
-  align?: 'center' | 'top';
+  align?: 'center' | 'start';
 };
 
 /**
  * The frame every screen draws in: the theme's background, 24 dp padding, and content centred on
- * the screen. When the keyboard opens, the frame pads its content up by the keyboard's height and
- * the content scrolls, so a form's buttons stay where they can be seen and tapped (#2102).
+ * the screen or, with `align="start"`, under its header. When the keyboard opens, the frame pads
+ * its content up by the keyboard's height and the content scrolls, so a form's buttons stay where
+ * they can be seen and tapped (#2102).
  *
  * The app draws edge to edge (Expo SDK 55), so Android no longer resizes the window for the
  * keyboard and `softwareKeyboardLayoutMode` has nothing to resize; the padding has to come from
@@ -38,7 +38,7 @@ export function Screen({ children, testID, top, align = 'center' }: Props) {
     >
       {top}
       <ScrollView
-        contentContainerStyle={[styles.content, align === 'top' && styles.top]}
+        contentContainerStyle={[styles.content, align === 'start' && styles.start]}
         keyboardShouldPersistTaps="handled"
       >
         {children}
@@ -50,5 +50,5 @@ export function Screen({ children, testID, top, align = 'center' }: Props) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  top: { justifyContent: 'flex-start' },
+  start: { justifyContent: 'flex-start' },
 });

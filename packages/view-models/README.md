@@ -53,6 +53,29 @@ module that only one screen uses should get its own entry the same way.
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
 
+### Adding an export during the mobile parity work
+
+The mobile parity streams ([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127))
+move modules here in parallel, so they would all edit the same lines of
+[`package.json`](package.json)'s `exports` and [`src/index.ts`](src/index.ts). To keep their PRs
+apart ([#3128](https://github.com/merickvaughn/lifting-logbook/issues/3128)):
+
+1. **Each stream adds only its own subpath.** A module the mobile app needs goes behind a new
+   entry named for the stream's screen, such as `@lifting-logbook/view-models/timer` built from
+   `src/timer.ts`, with its one `exports` key in `package.json`, its row in the table above, and a
+   sentence in the paragraph under *Entry points*. Mobile imports it from that subpath.
+2. **Don't add to `src/index.ts`.** A web file that imported the moved module from `apps/web/lib`
+   imports it from the new subpath instead.
+3. **Don't edit another stream's entry.** A module two streams need moves once, under the stream that
+   needs it first; the other imports that subpath after it merges.
+4. **Keep the subpath building.** Add the new entry file to the package's build (it is a `src/*.ts`
+   file, so `tsc` emits it) and check `npm run build -w @lifting-logbook/view-models` writes
+   `dist/<entry>.js` and `.d.ts`.
+
+The mobile app's Jest config already maps every subpath to its source
+(`'^@lifting-logbook/view-models/(.*)$'` in `apps/mobile/jest.config.js`), so a new entry needs no
+test configuration.
+
 ## Still in `apps/web`
 
 These modules from #1633's list haven't moved yet:
