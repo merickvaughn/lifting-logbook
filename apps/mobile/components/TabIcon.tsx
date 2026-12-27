@@ -17,9 +17,9 @@ const PATHS: Record<TabIconName, string> = {
 };
 
 /** A tab's icon, drawn with react-native-svg in the tab's color; the tab's label names it. */
-export function TabIcon({ name, color, size = 24 }: { name: TabIconName; color: string; size?: number }) {
+export function TabIcon({ name, color }: { name: TabIconName; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Path d={PATHS[name]} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       {name === 'physique' ? <Circle cx={12} cy={5} r={2.5} stroke={color} strokeWidth={2} /> : null}
     </Svg>

@@ -19,6 +19,14 @@ import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+
+// Rendered on its own, outside a router, the screen is told its tab is shown; a test through the
+// router (`renderRouter`) sets this back so the router's own path is used.
+let mockPath: string | undefined;
+jest.mock('expo-router', () => {
+  const actual = jest.requireActual('expo-router');
+  return { ...actual, usePathname: () => mockPath ?? actual.usePathname() };
+});
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -119,6 +127,7 @@ let saving: 'ok' | 'refused' | 'offline';
 const realFetch = global.fetch;
 
 beforeEach(() => {
+  mockPath = '/physique';
   resetClerk();
   res = physique();
   failing = null;
@@ -177,6 +186,7 @@ describe('the Physique screen (#2277)', () => {
   };
 
   it('opens from its tab under its own header (#3128)', async () => {
+    mockPath = undefined;
     const router = renderRouter(TAB_ROUTES, { initialUrl: '/' });
     fireEvent.press(await screen.findByRole('button', { name: 'Physique' }));
     expect(await screen.findByTestId('physique-screen')).toBeTruthy();
@@ -186,6 +196,7 @@ describe('the Physique screen (#2277)', () => {
   });
 
   it('shows a weigh-in saved on Physique on the Today tab after going back to it (#2882)', async () => {
+    mockPath = undefined;
     renderRouter(TAB_ROUTES, { initialUrl: '/' });
     expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Physique' }));

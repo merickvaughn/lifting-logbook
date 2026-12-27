@@ -17,6 +17,14 @@ import { install, MACROCYCLE_CHANGES, PROGRAM, row, SPECS, type WorkoutApi } fro
 const DIP_DAY = [...SPECS, row('Dip', 0, { order: 3 })];
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+
+// Rendered on its own, outside a router, the screen is told its tab is shown; a test through the
+// router (`renderRouter`) sets this back so the router's own path is used.
+let mockPath: string | undefined;
+jest.mock('expo-router', () => {
+  const actual = jest.requireActual('expo-router');
+  return { ...actual, usePathname: () => mockPath ?? actual.usePathname() };
+});
 // jest-expo's mock of the native module makes no keys; Node's own random UUID stands in.
 jest.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
@@ -27,6 +35,7 @@ const realFetch = global.fetch;
 let api: WorkoutApi;
 
 beforeEach(() => {
+  mockPath = '/workout';
   resetClerk();
   api = install();
   jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
@@ -60,23 +69,35 @@ async function backAndForth() {
   await waitFor(() => expect(reads()).toBe(before + 1));
 }
 
+const TAB_ROUTES = {
+  _layout: RootLayout,
+  '(authed)/_layout': AuthedLayout,
+  '(authed)/(tabs)/_layout': TabsLayout,
+  '(authed)/(tabs)/index': HomeScreen,
+  '(authed)/(tabs)/workout': WorkoutScreen,
+};
+
 describe('the workout screen (#3054)', () => {
   it('opens from its tab under its own header (#3128)', async () => {
-    const router = renderRouter(
-      {
-        _layout: RootLayout,
-        '(authed)/_layout': AuthedLayout,
-        '(authed)/(tabs)/_layout': TabsLayout,
-        '(authed)/(tabs)/index': HomeScreen,
-        '(authed)/(tabs)/workout': WorkoutScreen,
-      },
-      { initialUrl: '/' },
-    );
+    mockPath = undefined;
+    const router = renderRouter(TAB_ROUTES, { initialUrl: '/' });
     fireEvent.press(await screen.findByRole('button', { name: 'Workout' }));
     expect(await screen.findByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
     expect(router.getPathname()).toBe('/workout');
     // The tab's own header.
     expect(screen.getByRole('heading', { name: 'Workout' })).toBeTruthy();
+  });
+
+  it('reads again on coming back to its tab, so a weigh-in recorded meanwhile lets a bodyweight lift log (#3128)', async () => {
+    mockPath = undefined;
+    api.specs = DIP_DAY;
+    api.extraLifts = [{ lift: 'Dip', sets: [], planned: true }];
+    renderRouter(TAB_ROUTES, { initialUrl: '/workout' });
+    expect(await screen.findByText('Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Today' }));
+    api.weighIn = 180;
+    fireEvent.press(screen.getByRole('button', { name: 'Workout' }));
+    expect(await screen.findByText('Body weight for the day: 180 lbs')).toBeTruthy();
   });
 
   it('lists the current workout’s lifts with their warm-ups and planned sets', async () => {

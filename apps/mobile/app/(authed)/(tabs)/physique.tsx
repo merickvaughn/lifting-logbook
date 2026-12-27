@@ -17,6 +17,7 @@ import {
   type PhysiqueTableRowView,
   type PhysiqueView,
 } from '@lifting-logbook/view-models/physique';
+import { usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
@@ -60,7 +61,11 @@ export default function PhysiqueScreen() {
       );
   }, [client, requests]);
 
+  // Read again on coming back to this tab, which stays mounted under the others. While another tab
+  // is shown, nothing reads.
+  const onScreen = usePathname() === '/physique';
   useEffect(() => {
+    if (!onScreen) return;
     load();
     // `inactive` (iOS's app switcher, a permission prompt) isn't leaving the app.
     let left = false;
@@ -75,7 +80,7 @@ export default function PhysiqueScreen() {
       subscription.remove();
       requests.invalidate();
     };
-  }, [load, requests]);
+  }, [load, onScreen, requests]);
 
   // A refresh's state stays in view above the findings: the lifter comes back to wherever they had
   // scrolled, and an old finding can offer a block they have just saved.

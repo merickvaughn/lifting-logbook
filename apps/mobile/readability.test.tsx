@@ -13,7 +13,8 @@ import { install as installWorkoutApi } from './workoutApi.stub';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
-jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/' }));
+// The workout tab reads only while it is the tab shown.
+jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/workout' }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());

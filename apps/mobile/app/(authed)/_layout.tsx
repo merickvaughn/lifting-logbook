@@ -5,6 +5,9 @@ import { ActivityIndicator, View } from 'react-native';
 import { MORE_SECTIONS } from '../../lib/sections';
 import { useTheme } from '../../theme';
 
+// A screen opened straight from a link (`/settings`) still has the tabs under it to go back to.
+export const unstable_settings = { initialRouteName: '(tabs)' };
+
 /**
  * Signed-in screens, the same route group as apps/web/app/(authed)/ (ADR-050 decision 1). A
  * group adds nothing to the path, so `(authed)/(tabs)/index.tsx` is `/`. A signed-out visit to any

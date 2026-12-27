@@ -12,6 +12,7 @@ import {
   type WorkingSetData,
 } from '@lifting-logbook/view-models/logger';
 import { randomUUID } from 'expo-crypto';
+import { usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
@@ -86,8 +87,8 @@ export default function WorkoutScreen() {
   const [changed, setChanged] = useState(false);
   /**
    * Each set's idempotency key and the request it was made for, kept across retries of that request.
-   * Unlike the web's, which outlive the page (#1662), these last while the screen is open: an outbox
-   * that keeps a set through leaving the screen is #2809.
+   * Unlike the web's, which outlive the page (#1662), these last until the app closes (the tab
+   * stays mounted): an outbox that keeps a set through that is #2809.
    */
   const keys = useRef(new Map<string, { body: string; key: string }>());
   // Only the newest read may set state.
@@ -119,7 +120,11 @@ export default function WorkoutScreen() {
     );
   }, [client, requests]);
 
+  // Read again on coming back to this tab, which stays mounted under the others: Physique records
+  // the weigh-in a bodyweight lift needs. While another tab is shown, nothing reads.
+  const onScreen = usePathname() === '/workout';
   useEffect(() => {
+    if (!onScreen) return;
     read();
     // Back from the browser, where the lifter may have logged or finished the workout, read again.
     let left = false;
@@ -134,7 +139,7 @@ export default function WorkoutScreen() {
       requests.invalidate();
       subscription.remove();
     };
-  }, [read, requests]);
+  }, [onScreen, read, requests]);
 
   /** Logs a set as its fields show it (`entry`, the typed values or the plan they open at). */
   async function logSet(

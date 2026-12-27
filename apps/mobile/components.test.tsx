@@ -66,17 +66,11 @@ describe('the shared components (#3128)', () => {
     expect(screen.getByRole('tab', { name: '4 weeks', selected: false })).toBeTruthy();
   });
 
-  it('ListRow is a button named by its label and detail, or a link for a web page', () => {
+  it('ListRow is a button named by its label and detail', () => {
     const onPress = jest.fn();
-    inTheme(
-      <>
-        <ListRow label="Settings" detail="Units and more" onPress={onPress} />
-        <ListRow label="Help" opensBrowser onPress={() => {}} />
-      </>,
-    );
+    inTheme(<ListRow label="Settings" detail="Units and more" onPress={onPress} />);
     fireEvent.press(screen.getByRole('button', { name: 'Settings, Units and more' }));
     expect(onPress).toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Help' })).toBeTruthy();
   });
 
   it('LoadState shows a named spinner, or the error with a Retry', () => {

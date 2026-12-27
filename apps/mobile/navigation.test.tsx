@@ -3,7 +3,7 @@ import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
 
-import AuthedLayout from './app/(authed)/_layout';
+import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HistoryScreen from './app/(authed)/(tabs)/history';
 import HomeScreen from './app/(authed)/(tabs)/index';
@@ -26,7 +26,8 @@ const WEB = ENVIRONMENTS.staging.webUrl;
 
 const ROUTES = {
   _layout: RootLayout,
-  '(authed)/_layout': AuthedLayout,
+  // The module's settings as well: its initial route puts the tabs under a linked screen.
+  '(authed)/_layout': { default: AuthedLayout, unstable_settings },
   '(authed)/(tabs)/_layout': TabsLayout,
   '(authed)/(tabs)/index': HomeScreen,
   '(authed)/(tabs)/workout': WorkoutScreen,
@@ -81,5 +82,14 @@ describe('the More tab (#3128)', () => {
     expect(headers.map((h: { props: { hidden?: boolean } }) => h.props.hidden ?? false)).toEqual([false]);
     act(() => appRouter.back());
     expect(router.getPathname()).toBe('/more');
+  });
+
+  it('opens a More screen from a link with the tabs under it to go back to', async () => {
+    const router = renderRouter(ROUTES, { initialUrl: '/settings' });
+    expect(await screen.findByRole('header', { name: 'Settings isn’t in the app yet' })).toBeTruthy();
+    expect(appRouter.canGoBack()).toBe(true);
+    act(() => appRouter.back());
+    expect(router.getPathname()).toBe('/');
+    expect(await screen.findByTestId('home-screen')).toBeTruthy();
   });
 });

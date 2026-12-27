@@ -1,8 +1,10 @@
 /**
- * The app's places that aren't built yet, each shown as a placeholder (`components/Placeholder.tsx`)
- * until its mobile parity stream replaces it (#3127). The path is the web page's too, so the
- * placeholder opens the same page on the web, and an App Link to it lands here (#3117).
- * A stream that builds one replaces its screen file and removes its entry here.
+ * The app's places outside the tab bar's own screens. `MORE_SECTIONS` is the More list and gives
+ * each pushed screen its header title (`app/(authed)/_layout.tsx`), so an entry stays when its
+ * place is built. Until then the place is a placeholder (`components/Placeholder.tsx`) naming the
+ * mobile parity stream that builds it (#3127). The path is the web page's too, so the placeholder
+ * opens the same page on the web, and an App Link to it lands here (#3117).
+ * A stream that builds one replaces its placeholder screen file and keeps its entry here.
  */
 export type Section = {
   /** The screen's path in the app, and the web page's. */
