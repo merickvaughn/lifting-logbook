@@ -87,6 +87,7 @@ beforeEach(() => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
+    if (url.endsWith('/web-sign-in-tokens')) return json({ token: 'ticket-1' }, 201);
     if (failing) return json({ code: 'internal-error', message: 'x' }, 500);
     if (method !== 'GET' && refuse !== null) return json({ code: 'validation-failed', message: refuse }, 400);
     if (method !== 'GET' && holdWrites) await new Promise<void>((resolve) => (release = resolve));
@@ -227,7 +228,7 @@ describe('the Proposed additions screen (#2881)', () => {
     expect(await screen.findByRole('header', { name: 'LG_Modified' })).toBeTruthy();
   });
 
-  it('opens the web program editor, and reads the list again on coming back', async () => {
+  it('opens the web program editor signed in, and reads the list again on coming back', async () => {
     let onChange: (state: string) => void = () => {};
     jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
       onChange = handler as (state: string) => void;
@@ -235,7 +236,10 @@ describe('the Proposed additions screen (#2881)', () => {
     });
     await show();
     fireEvent.press(screen.getByRole('link', { name: 'Program editor on the web' }));
-    expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/programs`);
+    // Signed in as the app's user (#2997): the web's hand-off page with a one-time token.
+    await waitFor(() =>
+      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms#ticket=ticket-1`),
+    );
     entries = [...entries, entry('e', 'Incline Bench Press', 'lg', 1, null, '2026-12-05')];
     act(() => onChange('background'));
     act(() => onChange('active'));

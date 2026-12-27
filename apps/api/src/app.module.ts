@@ -25,6 +25,7 @@ import { PhysiqueModule } from './physique/physique.module';
 import { ProgramsModule } from './programs/programs.module';
 import { ThrownErrorInterceptor, withThrownError } from './observability/thrown-error.interceptor';
 import { UserSettingsModule } from './user-settings/user-settings.module';
+import { WebSignInModule } from './web-sign-in/web-sign-in.module';
 
 // Exported (rather than inlined below) so otel-log-redaction.spec.ts and
 // log-header-allowlist.spec.ts can exercise the exact config this app runs with
@@ -164,6 +165,7 @@ export const pinoHttpOptions: PinoHttpOptions = {
     SnapshotsModule,
     SupplementsModule,
     UserSettingsModule,
+    WebSignInModule,
   ],
   // AppModule's enhancers are registered before its imports', so this one wraps RlsInterceptor.
   providers: [{ provide: APP_INTERCEPTOR, useClass: ThrownErrorInterceptor }],

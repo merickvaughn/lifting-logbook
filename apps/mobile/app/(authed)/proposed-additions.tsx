@@ -13,18 +13,17 @@ import {
 } from '@lifting-logbook/view-models/proposedAdditions';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
 import { ProposedAdditionForm, type ProgramDays, type ProposedDraft } from '../../components/ProposedAdditionForm';
 import { Screen } from '../../components/Screen';
-import { resolveConfig } from '../../config';
+import { useOpenWeb } from '../../open-web';
 import { useTheme, type Theme } from '../../theme';
 
-const { webUrl } = resolveConfig();
 /** Where the web app's program editor is reached (My Programs → Edit Custom). */
-const PROGRAMS_URL = `${webUrl}/programs`;
+const PROGRAMS_PATH = '/programs';
 const CATALOG_NAMES: readonly string[] = LIFT_CATALOG.map((l) => l.name as string);
 
 type Loaded = {
@@ -245,11 +244,8 @@ export default function ProposedAdditionsScreen() {
     );
   }
 
-  function openWeb() {
-    Linking.openURL(PROGRAMS_URL).catch(() =>
-      Alert.alert('Couldn’t open your browser', `You can go to this page yourself: ${PROGRAMS_URL}`),
-    );
-  }
+  // Signed in as the app's user (#2997), as every web page the app opens.
+  const openWeb = useOpenWeb();
 
   const form = (name: string, initial: ProposedDraft, submitLabel: string, onSubmit: (d: ProposedDraft) => void) =>
     state.status === 'loaded' ? (
@@ -376,7 +372,7 @@ export default function ProposedAdditionsScreen() {
             ))}
           </>
         )}
-        <Button label="Program editor on the web" variant="secondary" opensBrowser onPress={openWeb} />
+        <Button label="Program editor on the web" variant="secondary" opensBrowser onPress={() => openWeb(PROGRAMS_PATH)} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>

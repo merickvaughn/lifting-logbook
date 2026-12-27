@@ -1,0 +1,58 @@
+import { useCallback, useRef } from 'react';
+
+import { useApiClient } from './api';
+import { resolveConfig } from './config';
+import { openInBrowser } from './open-in-browser';
+
+const { webUrl } = resolveConfig();
+
+/**
+ * How long to wait for a sign-in token before opening the page without one. Before #2997 the
+ * browser opened at once; past this, the lifter is better off signing in there than waiting.
+ */
+export const WEB_SIGN_IN_WAIT_MS = 5_000;
+
+/**
+ * The web's hand-off page for `path`, carrying a one-time sign-in token (#2997). The token goes in
+ * the fragment, which the browser never sends to the server, so it stays out of request logs.
+ */
+export function signedInWebUrl(path: string, token: string): string {
+  return `${webUrl}/sign-in/from-app?to=${encodeURIComponent(path)}#ticket=${encodeURIComponent(token)}`;
+}
+
+/**
+ * Opens a web page in the phone's browser already signed in as the app's user: the browser has no
+ * session of its own, so without the token each page started at the sign-in page (#2997). When the
+ * token can't be had in time (no connection, Clerk down), it opens the page anyway, which asks the
+ * lifter to sign in as before. A second tap while a token is on its way does nothing, so one tap
+ * opens one tab.
+ */
+export function useOpenWeb(): (path: string) => void {
+  const client = useApiClient();
+  const busy = useRef(false);
+  return useCallback(
+    (path: string) => {
+      if (busy.current) return;
+      busy.current = true;
+      const page = `${webUrl}${path}`;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`no sign-in token after ${WEB_SIGN_IN_WAIT_MS} ms`)), WEB_SIGN_IN_WAIT_MS);
+      });
+      Promise.race([client.createWebSignInToken(), late])
+        .then(
+          ({ token }) => openInBrowser(signedInWebUrl(path, token), page),
+          (e: unknown) => {
+            // Greppable in the device log: the lifter still gets the page, signed out.
+            console.warn('[open-web] web sign-in token failed; opening the page signed out', e);
+            openInBrowser(page);
+          },
+        )
+        .finally(() => {
+          clearTimeout(timer);
+          busy.current = false;
+        });
+    },
+    [client],
+  );
+}
