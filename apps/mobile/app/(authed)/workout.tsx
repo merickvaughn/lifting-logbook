@@ -14,13 +14,14 @@ import {
 import { randomUUID } from 'expo-crypto';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
 import { Screen } from '../../components/Screen';
 import { SetRow, type SendState } from '../../components/SetRow';
 import { resolveConfig } from '../../config';
+import { openInBrowser } from '../../open-in-browser';
 import { useTheme, type Theme } from '../../theme';
 import {
   loadCurrentWorkout,
@@ -33,10 +34,7 @@ import {
 
 const { webUrl } = resolveConfig();
 
-function openWeb(path: string) {
-  const url = `${webUrl}${path}`;
-  Linking.openURL(url).catch(() => Alert.alert('Couldn’t open your browser', `You can go to this page yourself: ${url}`));
-}
+const openWeb = (path: string) => openInBrowser(`${webUrl}${path}`);
 
 /** Why a lift's card sends the lifter to the web, in the card's words. */
 const WEB_ONLY: Record<WebOnlyReason, string> = {

@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@clerk/expo": "4.18.6",
+    "@clerk/expo-native-components": "1.2.0",
     "@lifting-logbook/api-client": "*",
     "@lifting-logbook/core": "*",
     "@lifting-logbook/design-tokens": "*",

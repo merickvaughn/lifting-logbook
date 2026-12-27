@@ -13,6 +13,13 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "@clerk/expo",
+        {
+          "theme": "./clerk-theme.json",
+          "appleSignIn": false
+        }
+      ],
       "./plugins/with-release-signing",
       [
         "expo-splash-screen",
