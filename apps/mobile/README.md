@@ -23,7 +23,7 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 5 | [`theme.tsx`](theme.tsx) | The theme context: `ThemeProvider` and `useTheme()`, with colors from `@lifting-logbook/design-tokens` that follow the device's light or dark setting |
 | 6 | [`jest.config.js`](jest.config.js) | Jest on the `jest-expo` preset |
 | 7 | [`scripts/generate-route-types.mjs`](scripts/generate-route-types.mjs) | Writes Expo Router's typed-route declarations for `typecheck` |
-| 8 | [`app/sign-in.tsx`](app/sign-in.tsx) | Sign-in with a one-time code sent by email; no password is typed or stored |
+| 8 | [`app/sign-in.tsx`](app/sign-in.tsx) | Sign-in with a link sent by email, in Clerk's native view (`AuthView`, #3104), coloured from `clerk-theme.json`; no password is typed or stored |
 | 9 | [`config.ts`](config.ts) | Which environment a build talks to: its API URL, web app URL and Clerk publishable key, all public values, picked by `EXPO_PUBLIC_APP_ENV` (default `staging`) |
 | 10 | [`auth.ts`](auth.ts), [`api.ts`](api.ts) | The auth-header strategy (the Clerk session token as a bearer header) and `useApiClient()`, the one API client |
 | 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall. A disabled one is drawn in grey, not faded, so its label stays readable in both themes ([#2201](https://github.com/merickvaughn/lifting-logbook/issues/2201)). `accessibilityLabel` names the item a short label acts on, such as Edit beside a lift ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881)) |
@@ -56,13 +56,16 @@ PowerShell keeps that variable for the rest of the terminal session, so run
 `Remove-Item Env:EXPO_PUBLIC_APP_ENV` before going back to staging there. The same variable works with `npx expo run:android`. Expo inlines `EXPO_PUBLIC_*` variables into the
 bundle ([Expo environment variables](https://docs.expo.dev/guides/environment-variables/)), so the
 installed development build needs no rebuild to switch: restart Metro with the other value. A
+development build made before #3104 has no Clerk sign-in view and needs rebuilding, and so does any
+change to `clerk-theme.json` or the Clerk packages, which go into the native build. A
 production build signs in to the real accounts and reads and writes real data. Production's Clerk
-instance is a production instance with the Native API on; it sends a real email code, and a
+instance is a production instance with the Native API on; it sends a real email link, and a
 `+clerk_test` address doesn't work there.
 
-To sign in on an emulator against staging, use `mobile-signin+clerk_test@example.com` with the code
-`424242`. Staging's Clerk instance is a development instance, where a `+clerk_test` address takes
-that fixed code and no email is sent
+To sign in on an emulator against staging, type `mobile-signin+clerk_test@example.com`, tap
+**Use another method**, choose the email code and enter `424242`. No link is sent to a test address.
+Staging's Clerk instance is a development instance, where a `+clerk_test` address takes that fixed
+code and no email is sent
 ([Clerk test emails](https://clerk.com/docs/guides/development/testing/test-emails-and-phones)). That
 user has no password. The address and code are public on purpose: it is a test account in a Clerk
 development instance and holds nothing private. Anyone can sign in as it and change its data, so

@@ -1,0 +1,37 @@
+{
+  "colors": {
+    "primary": "#2471a3",
+    "primaryForeground": "#ffffff",
+    "background": "#fafaf8",
+    "foreground": "#1a1a1a",
+    "mutedForeground": "#5f6b6d",
+    "input": "#f8f9fa",
+    "inputForeground": "#1a1a1a",
+    "border": "#7b8a8b",
+    "ring": "#2471a3",
+    "danger": "#c0392b",
+    "muted": "#ecf0f1",
+    "neutral": "#dddddd",
+    "secondaryButtonBackground": "#ecf0f1",
+    "secondaryButtonForeground": "#1a1a1a"
+  },
+  "darkColors": {
+    "primary": "#4aa3e0",
+    "primaryForeground": "#0f1419",
+    "background": "#14181d",
+    "foreground": "#e8eaed",
+    "mutedForeground": "#9aa5b1",
+    "input": "#1b2027",
+    "inputForeground": "#e8eaed",
+    "border": "#6b7a8c",
+    "ring": "#4aa3e0",
+    "danger": "#f8877c",
+    "muted": "#252c35",
+    "neutral": "#3d4754",
+    "secondaryButtonBackground": "#252c35",
+    "secondaryButtonForeground": "#e8eaed"
+  },
+  "design": {
+    "borderRadius": 8
+  }
+}
