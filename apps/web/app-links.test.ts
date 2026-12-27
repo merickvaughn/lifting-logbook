@@ -33,6 +33,7 @@ describe('App Links: Digital Asset Links file', () => {
     ]);
   });
 
+  // spec: requirement-283
   it('is served without a sign-in, and nothing else under /.well-known is', () => {
     expect(isPublicRoute(req('/.well-known/assetlinks.json'))).toBe(true);
     expect(isPublicRoute(req('/.well-known/other.json'))).toBe(false);
