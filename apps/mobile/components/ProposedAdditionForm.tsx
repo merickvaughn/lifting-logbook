@@ -59,9 +59,12 @@ export function ProposedAdditionForm({
   const [draft, setDraft] = useState<ProposedDraft>(initial);
   const [query, setQuery] = useState('');
   const matches = useMemo(() => matchingLifts(liftChoices, query, MATCHES), [liftChoices, query]);
+  // An entry listed under "A deleted program" names a program that's gone: its days can't be read,
+  // and the form asks for another program or none.
+  const deleted = draft.programId !== null && !programs.some((p) => p.id === draft.programId);
   useEffect(() => {
-    if (draft.programId !== null) readDays(draft.programId);
-  }, [draft.programId, readDays]);
+    if (draft.programId !== null && !deleted) readDays(draft.programId);
+  }, [draft.programId, deleted, readDays]);
   const days = draft.programId === null ? null : (daysOf(draft.programId) ?? { status: 'loading' as const });
   // The entry's own day stays offered under its own program: while the days are read, if they
   // can't be, and if the program was saved without it since. An edit that keeps the place doesn't
@@ -131,6 +134,7 @@ export function ProposedAdditionForm({
       {programs.length === 0 ? (
         <Text style={styles.text}>You have no custom programs yet. You can make one in the program editor on the web.</Text>
       ) : null}
+      {deleted ? <Text style={styles.text}>Its program was deleted. Choose another program, or No program.</Text> : null}
       <View accessibilityRole="radiogroup" accessibilityLabel={`${name} program`} style={styles.group}>
         {programChoices.map((c) => (
           <Option
@@ -151,7 +155,7 @@ export function ProposedAdditionForm({
         ))}
       </View>
 
-      {draft.programId !== null ? (
+      {draft.programId !== null && !deleted ? (
         <>
           <Text style={styles.label}>Day</Text>
           {days?.status === 'loading' ? <Text style={styles.text}>Reading the program’s days…</Text> : null}

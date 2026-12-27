@@ -145,6 +145,19 @@ const sections = () => screen.getAllByRole('header').map((h) => h.props.children
 const lines = () =>
   screen.getAllByText(/^(Face Pull|Reverse Lunge|Spider Curl|Upright Row|Belt Squat|Back Squat|Incline Bench Press)/).map((t) => t.props.children);
 
+/** How many times the list has been read. */
+const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/proposed-additions')).length;
+
+/** Takes the screen's app-state handler; call it with 'background', then 'active', to come back. */
+function watchAppState() {
+  let onChange: (state: string) => void = () => {};
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+    onChange = handler as (state: string) => void;
+    return { remove: () => {} } as ReturnType<typeof AppState.addEventListener>;
+  });
+  return (state: string) => onChange(state);
+}
+
 /** Presses the confirm dialog's button called `text`. */
 function confirm(text: string) {
   const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] as AlertButton[];
@@ -290,7 +303,7 @@ describe('the Proposed additions screen (#2881)', () => {
   it('removes an entry only once the lifter confirms', async () => {
     await show();
     fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
-    expect(Alert.alert).toHaveBeenCalledWith('Remove Spider Curl?', 'This takes it off your proposed additions.', expect.any(Array));
+    expect(Alert.alert).toHaveBeenCalledWith('Remove Spider Curl?', 'This takes it off your proposed additions.', expect.any(Array), expect.anything());
     confirm('Cancel');
     expect(writes()).toEqual([]);
     fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
@@ -384,14 +397,61 @@ describe('the Proposed additions screen (#2881)', () => {
     expect(sections()).toEqual(['LG_Modified', 'No program']);
   });
 
-  it('doesn’t read the list again on coming back while a change is saving', async () => {
-    let onChange: (state: string) => void = () => {};
-    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
-      onChange = handler as (state: string) => void;
-      return { remove: () => {} } as ReturnType<typeof AppState.addEventListener>;
-    });
+  it('drops an entry already removed on another device as removed, with no error', async () => {
     await show();
-    const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/proposed-additions')).length;
+    entries = entries.filter((e) => e.id !== 'd');
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
+    confirm('Remove');
+    expect(await screen.findByText('Removed Spider Curl from proposed additions.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(sections()).toEqual(['LG_Modified', 'No program']);
+  });
+
+  it('asks for another program when editing an entry whose program was deleted', async () => {
+    entries = [...entries, entry('g', 'Hammer Curl', 'gone', 2, null, '2026-12-05')];
+    await show();
+    expect(sections()).toContain('A deleted program');
+    fireEvent.press(screen.getByRole('button', { name: 'Edit Hammer Curl' }));
+    expect(screen.getByText('Its program was deleted. Choose another program, or No program.')).toBeTruthy();
+    expect(screen.queryByLabelText('Edit Hammer Curl day')).toBeNull();
+    // Its days aren't read: the program is gone.
+    expect(jest.mocked(global.fetch).mock.calls.some(([url]) => String(url).endsWith('/programs/custom/gone'))).toBe(false);
+  });
+
+  it('reads the list once a form closes after coming back, and the open program’s days at once', async () => {
+    const onChange = watchAppState();
+    await show();
+    const before = reads();
+    fireEvent.press(screen.getByRole('button', { name: 'Add a proposed addition' }));
+    fireEvent.press(within(screen.getByLabelText('New program')).getByRole('radio', { name: 'Arms' }));
+    await within(screen.getByLabelText('New day')).findByRole('radio', { name: 'Day 4' });
+    // The lifter saves Arms with a sixth day on the web, then comes back.
+    offsets.other = [0, 3, 5];
+    act(() => onChange('background'));
+    act(() => onChange('active'));
+    expect(await within(screen.getByLabelText('New day')).findByRole('radio', { name: 'Day 6' })).toBeTruthy();
+    expect(reads()).toBe(before);
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(reads()).toBe(before + 1));
+  });
+
+  it('waits to read the list again while a removal is being confirmed', async () => {
+    const onChange = watchAppState();
+    await show();
+    const before = reads();
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
+    act(() => onChange('background'));
+    act(() => onChange('active'));
+    // A read would reach the API once the client has its token.
+    await act(async () => {});
+    expect(reads()).toBe(before);
+    confirm('Cancel');
+    await waitFor(() => expect(reads()).toBe(before + 1));
+  });
+
+  it('doesn’t read the list again on coming back while a change is saving, but once it’s saved', async () => {
+    const onChange = watchAppState();
+    await show();
     const before = reads();
     holdWrites = true;
     fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
@@ -402,7 +462,8 @@ describe('the Proposed additions screen (#2881)', () => {
     act(() => onChange('active'));
     expect(reads()).toBe(before);
     await act(async () => release());
-    expect(await screen.findByText('Removed Spider Curl from proposed additions.')).toBeTruthy();
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await screen.findByRole('header', { name: 'LG_Modified' });
     expect(sections()).toEqual(['LG_Modified', 'No program']);
   });
 

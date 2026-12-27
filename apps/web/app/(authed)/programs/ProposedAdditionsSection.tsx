@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
 import type { ProposedAdditionResponse } from '@lifting-logbook/types';
-import { PROPOSED_ADDITIONS_FULL, proposedAdditionError } from '@lifting-logbook/view-models';
+import { PROPOSED_ADDITIONS_FULL, proposedAdditionError, proposedAdditionGone } from '@lifting-logbook/view-models';
 import { createProposedAddition, deleteProposedAddition, updateProposedAddition } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './programs.module.css';
@@ -97,6 +97,12 @@ export default function ProposedAdditionsSection({
       await change();
     } catch (err) {
       logClientError(op, err, { program: programId, ...context });
+      // An entry removed on another device (404) leaves the list, as the message says.
+      const entryId = context.entry;
+      if (typeof entryId === 'string' && proposedAdditionGone(err)) {
+        onEntries((prev) => prev.filter((e) => e.id !== entryId));
+        setEditing(null);
+      }
       setError(proposedAdditionError(err, action));
     } finally {
       setWorking(false);

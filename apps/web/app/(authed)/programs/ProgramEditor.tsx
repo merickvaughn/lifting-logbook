@@ -42,6 +42,7 @@ import {
   catalogProgramFor,
   orderProposedAdditions,
   proposedAdditionError,
+  proposedAdditionGone,
   proposedLiftChoices,
   savedProgramDays,
   templateSeedSpecs,
@@ -1136,11 +1137,16 @@ export default function ProgramEditor({
       const list = fixes;
       const fixed = await Promise.allSettled(list.map((f) => updateProposedAddition(f.id, { day: f.day })));
       const updated = new Map(fixed.flatMap((r) => (r.status === 'fulfilled' ? [[r.value.id, r.value] as const] : [])));
+      // A fix for an entry removed on another device (404) is dropped, with the entry, so a retry
+      // doesn't repeat it. (A delete already treats a 404 as done.)
+      const missing = (r: PromiseSettledResult<unknown> | undefined) => r?.status === 'rejected' && proposedAdditionGone(r.reason);
+      const removed = new Set(list.filter((_, i) => missing(fixed[i])).map((f) => f.id));
       fixed.forEach((r, i) => {
-        if (r.status === 'rejected') fail('updateProposedAddition', r.reason, 'update the day of a lift whose day this save changed', { entry: list[i]?.id ?? '' });
+        if (r.status === 'rejected' && !missing(r)) fail('updateProposedAddition', r.reason, 'update the day of a lift whose day this save changed', { entry: list[i]?.id ?? '' });
       });
       if (updated.size > 0) setProposed((prev) => prev?.map((e) => updated.get(e.id) ?? e));
-      fixesLeft = list.filter((_, i) => fixed[i]?.status === 'rejected');
+      if (removed.size > 0) setProposed((prev) => prev?.filter((e) => !removed.has(e.id)));
+      fixesLeft = list.filter((_, i) => fixed[i]?.status === 'rejected' && !missing(fixed[i]));
     }
 
     if (failure === null) return null;

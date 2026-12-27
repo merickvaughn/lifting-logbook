@@ -70,10 +70,15 @@ export default function ProposedAdditionsScreen() {
   const asked = useRef(new Set<string>());
   // Only the newest request may set state, as on the home screen; a program's days too.
   const request = useRef(0);
-  // A read on coming back to the app is skipped while a form is open, so a draft isn't thrown away,
-  // and while a change is saving, so an older list can't come back over it.
+  // A read on coming back to the app waits while a form is open, so a draft isn't thrown away, and
+  // while a change is saving or a removal is being confirmed, so an older list can't come back over
+  // it. It runs once they're done; the open form's program days are read again at once.
+  const held = mode !== null || busy;
   const holdReload = useRef(false);
-  holdReload.current = mode !== null || busy;
+  holdReload.current = held;
+  const confirming = useRef(false);
+  const reloadPending = useRef(false);
+  const rereadDays = useRef(() => {});
 
   const load = useCallback(() => {
     const id = ++request.current;
@@ -105,7 +110,10 @@ export default function ProposedAdditionsScreen() {
       if (next === 'background') left = true;
       if (next === 'active' && left) {
         left = false;
-        if (!holdReload.current) load();
+        if (holdReload.current || confirming.current) {
+          reloadPending.current = true;
+          rereadDays.current();
+        } else load();
       }
     });
     return () => {
@@ -135,6 +143,22 @@ export default function ProposedAdditionsScreen() {
     [client],
   );
   const daysOf = useCallback((programId: string) => days[programId], [days]);
+  // The lifter may have saved a program on the web meanwhile, so the days already read are read again.
+  rereadDays.current = () => {
+    const read = [...asked.current];
+    asked.current.clear();
+    read.forEach(readDays);
+  };
+
+  const releaseReload = useCallback(() => {
+    if (reloadPending.current && !holdReload.current && !confirming.current) {
+      reloadPending.current = false;
+      load();
+    }
+  }, [load]);
+  useEffect(() => {
+    if (!held) releaseReload();
+  }, [held, releaseReload]);
 
   function setEntries(update: (prev: ProposedAdditionResponse[]) => ProposedAdditionResponse[]) {
     setState((s) => (s.status === 'loaded' ? { ...s, entries: update(s.entries) } : s));
@@ -171,8 +195,8 @@ export default function ProposedAdditionsScreen() {
   }
 
   function save(entry: ProposedAdditionResponse, d: ProposedDraft) {
-    // As on web, the place is sent only when it changed, so the API checks it only then: a note
-    // edit keeps a day the program has since been saved without.
+    // The place is sent only when it changed, so the API checks it only then: a note edit keeps a
+    // day the program has since been saved without. (Web holds back only a day it can't list.)
     const to = place(d);
     const moved = to.programId !== entry.programId || to.day !== entry.day;
     void run(
@@ -193,19 +217,32 @@ export default function ProposedAdditionsScreen() {
 
   function remove(entry: ProposedAdditionResponse) {
     // A tap on a phone lands on the wrong button more easily than a click, so removing asks first.
-    Alert.alert(`Remove ${entry.liftName}?`, 'This takes it off your proposed additions.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () =>
-          void run('remove the lift', async () => {
-            await client.deleteProposedAddition(entry.id);
-            setEntries((prev) => prev.filter((e) => e.id !== entry.id));
-            setSaid(`Removed ${entry.liftName} from proposed additions.`);
-          }, entry.id),
-      },
-    ]);
+    confirming.current = true;
+    const answered = () => {
+      confirming.current = false;
+      releaseReload();
+    };
+    Alert.alert(
+      `Remove ${entry.liftName}?`,
+      'This takes it off your proposed additions.',
+      [
+        { text: 'Cancel', style: 'cancel', onPress: answered },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            confirming.current = false;
+            // The client treats a 404 as done: an entry removed on another device is removed.
+            void run('remove the lift', async () => {
+              await client.deleteProposedAddition(entry.id);
+              setEntries((prev) => prev.filter((e) => e.id !== entry.id));
+              setSaid(`Removed ${entry.liftName} from proposed additions.`);
+            });
+          },
+        },
+      ],
+      { onDismiss: answered },
+    );
   }
 
   function openWeb() {
@@ -221,19 +258,19 @@ export default function ProposedAdditionsScreen() {
           <Text style={styles.text}>Couldn’t read your custom lifts, so only catalog lifts are listed.</Text>
         ) : null}
         <ProposedAdditionForm
-        name={name}
-        initial={initial}
-        liftChoices={state.liftChoices}
-        programs={state.programs}
-        daysOf={daysOf}
-        readDays={readDays}
-        submitLabel={submitLabel}
-        busy={busy}
-        onSubmit={onSubmit}
-        onCancel={() => {
-          setMode(null);
-          setError(null);
-        }}
+          name={name}
+          initial={initial}
+          liftChoices={state.liftChoices}
+          programs={state.programs}
+          daysOf={daysOf}
+          readDays={readDays}
+          submitLabel={submitLabel}
+          busy={busy}
+          onSubmit={onSubmit}
+          onCancel={() => {
+            setMode(null);
+            setError(null);
+          }}
         />
       </>
     ) : null;
