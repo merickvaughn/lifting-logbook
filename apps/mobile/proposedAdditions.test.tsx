@@ -1,7 +1,8 @@
-import type { CustomProgramSummaryResponse, ProposedAdditionResponse } from '@lifting-logbook/types';
+import type { CustomLiftResponse, CustomProgramSummaryResponse, ProposedAdditionResponse } from '@lifting-logbook/types';
+import { PROPOSED_ADDITIONS_FULL } from '@lifting-logbook/view-models/proposedAdditions';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, AppState, Linking } from 'react-native';
+import { Alert, AppState, Linking, type AlertButton } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
 import HomeScreen from './app/(authed)/index';
@@ -21,7 +22,8 @@ const entry = (
   day: number | null,
   note: string | null,
   createdAt: string,
-): ProposedAdditionResponse => ({ id, lift: liftName, liftName, programId, day, note, createdAt });
+  lift = liftName,
+): ProposedAdditionResponse => ({ id, lift, liftName, programId, day, note, createdAt });
 
 const program = (id: string, name: string): CustomProgramSummaryResponse => ({
   id,
@@ -31,12 +33,30 @@ const program = (id: string, name: string): CustomProgramSummaryResponse => ({
   createdAt: '2026-01-01',
 });
 
+const customLift = (id: string, name: string, archivedAt?: string): CustomLiftResponse =>
+  ({ id, name, isCustom: true, createdAt: '2026-01-01', ...(archivedAt && { archivedAt }) }) as CustomLiftResponse;
+
 let entries: ProposedAdditionResponse[];
 let programs: CustomProgramSummaryResponse[];
+/** Each program's saved day offsets, as its rows hold them. */
+let offsets: Record<string, number[]>;
 let failing: boolean;
+/** The API's answer to the next write: a refusal with this message, or none. */
+let refuse: string | null;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+
+/** The writes sent, as method, path and body. */
+const writes = () =>
+  jest
+    .mocked(global.fetch)
+    .mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET')
+    .map(([url, init]) => ({
+      method: init?.method,
+      path: String(url).replace(/^.*\/v1/, ''),
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    }));
 
 beforeEach(() => {
   resetClerk();
@@ -47,13 +67,42 @@ beforeEach(() => {
     entry('d', 'Spider Curl', 'other', null, null, '2026-12-04'),
   ];
   programs = [program('lg', 'LG_Modified'), program('empty', 'Empty One'), program('other', 'Arms')];
+  offsets = { lg: [0, 1, 2], other: [0, 3] };
   failing = false;
-  global.fetch = jest.fn((input: unknown) => {
+  refuse = null;
+  let next = 0;
+  global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
     const url = String(input);
+    const method = init?.method ?? 'GET';
     if (url.endsWith('/body-weight/latest')) return Promise.resolve(new Response(null, { status: 204 }));
     if (failing) return json({ code: 'internal-error', message: 'x' }, 500);
+    if (method !== 'GET' && refuse !== null) return json({ code: 'validation-failed', message: refuse }, 400);
+    const id = /\/proposed-additions\/([^/?]+)$/.exec(url)?.[1];
+    if (method === 'POST') {
+      const body = JSON.parse(String(init?.body));
+      const created = entry(`new-${++next}`, body.lift === 'c1' ? 'Belt Squat' : body.lift, body.programId ?? null, body.day ?? null, body.note ?? null, '2026-12-27', body.lift);
+      entries = [...entries, created];
+      return json(created, 201);
+    }
+    if (method === 'PATCH' && id) {
+      const body = JSON.parse(String(init?.body));
+      const old = entries.find((e) => e.id === id)!;
+      const updated = { ...old, ...body, ...(body.lift && { liftName: body.lift }) };
+      entries = entries.map((e) => (e.id === id ? updated : e));
+      return json(updated);
+    }
+    if (method === 'DELETE' && id) {
+      entries = entries.filter((e) => e.id !== id);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     if (url.endsWith('/proposed-additions')) return json(entries);
     if (url.endsWith('/programs/custom')) return json(programs);
+    if (url.endsWith('/lifts/custom')) return json([customLift('c1', 'Belt Squat'), customLift('c2', 'Old Squat', '2026-01-01')]);
+    const programId = /\/programs\/custom\/([^/?]+)$/.exec(url)?.[1];
+    if (programId && offsets[programId]) {
+      const p = programs.find((x) => x.id === programId)!;
+      return json({ ...p, lengthWeeks: null, specs: offsets[programId].map((offset) => ({ week: 1, offset, lift: 'Back Squat' })) });
+    }
     return json({ code: 'not-found', message: url }, 404);
   }) as typeof fetch;
   jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
@@ -74,8 +123,16 @@ async function show() {
 }
 
 /** Each section's heading, in screen order. */
-function sections() {
-  return screen.getAllByRole('header').map((h) => h.props.children as string);
+const sections = () => screen.getAllByRole('header').map((h) => h.props.children as string);
+
+/** The entries' lines, in screen order. */
+const lines = () =>
+  screen.getAllByText(/^(Face Pull|Reverse Lunge|Spider Curl|Upright Row|Belt Squat|Back Squat|Incline Bench Press)/).map((t) => t.props.children);
+
+/** Presses the confirm dialog's button called `text`. */
+function confirm(text: string) {
+  const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] as AlertButton[];
+  act(() => buttons.find((b) => b.text === text)?.onPress?.());
 }
 
 // spec: requirement-268
@@ -104,8 +161,7 @@ describe('the Proposed additions screen (#2881)', () => {
     await show();
     // Programs in the API's order, one with no entries left out, then "No program".
     expect(sections()).toEqual(['LG_Modified', 'Arms', 'No program']);
-    const lines = screen.getAllByText(/^(Face Pull|Reverse Lunge|Spider Curl|Upright Row)/).map((t) => t.props.children);
-    expect(lines).toEqual(['Face Pull, Day 2', 'Reverse Lunge, Day 3', 'Spider Curl', 'Upright Row']);
+    expect(lines()).toEqual(['Face Pull, Day 2', 'Reverse Lunge, Day 3', 'Spider Curl', 'Upright Row']);
     expect(screen.getByText('light only')).toBeTruthy();
     expect(screen.getByText('was an offset -1 row')).toBeTruthy();
     expect(screen.queryByText('Empty One')).toBeNull();
@@ -136,18 +192,104 @@ describe('the Proposed additions screen (#2881)', () => {
     expect(await screen.findByRole('header', { name: 'LG_Modified' })).toBeTruthy();
   });
 
-  it('opens the web programs page to make changes, and reads the list again on coming back', async () => {
+  it('opens the web program editor, and reads the list again on coming back', async () => {
     let onChange: (state: string) => void = () => {};
     jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
       onChange = handler as (state: string) => void;
       return { remove: () => {} } as ReturnType<typeof AppState.addEventListener>;
     });
     await show();
-    fireEvent.press(screen.getByRole('button', { name: 'Edit on the web' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Program editor on the web' }));
     expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/programs`);
     entries = [...entries, entry('e', 'Incline Bench Press', 'lg', 1, null, '2026-12-05')];
     act(() => onChange('background'));
     act(() => onChange('active'));
     expect(await screen.findByText('Incline Bench Press, Day 1')).toBeTruthy();
+  });
+
+  it('adds an entry with a searched lift, a program, one of its saved days and a note, kept at once', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Add a proposed addition' }));
+    // Nothing is listed until the lifter types; a deleted custom lift is never offered.
+    fireEvent.changeText(screen.getByLabelText('New lift, search by name'), 'squat');
+    expect(screen.getByRole('button', { name: 'Back Squat' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Old Squat' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Belt Squat' }));
+    expect(screen.getByText('Belt Squat')).toBeTruthy();
+    fireEvent.press(within(screen.getByLabelText('New program')).getByRole('radio', { name: 'Arms' }));
+    // Arms's rows sit at offsets 0 and 3, stored as days 1 and 4.
+    const day = await within(screen.getByLabelText('New day')).findByRole('radio', { name: 'Day 4' });
+    expect(within(screen.getByLabelText('New day')).queryByRole('radio', { name: 'Day 2' })).toBeNull();
+    fireEvent.press(day);
+    fireEvent.changeText(screen.getByLabelText('New note'), '  belt only  ');
+    fireEvent.press(screen.getByRole('button', { name: 'Add to proposed additions' }));
+    expect(await screen.findByText('Added Belt Squat to proposed additions.')).toBeTruthy();
+    expect(writes()).toEqual([
+      { method: 'POST', path: '/proposed-additions', body: { lift: 'c1', programId: 'other', day: 4, note: 'belt only' } },
+    ]);
+    // The form closes and the entry is listed under Arms, before the entry there with no day.
+    expect(screen.queryByLabelText('New note')).toBeNull();
+    expect(lines()).toEqual(['Face Pull, Day 2', 'Reverse Lunge, Day 3', 'Belt Squat, Day 4', 'Spider Curl', 'Upright Row']);
+    expect(screen.getByText('belt only')).toBeTruthy();
+  });
+
+  it('edits an entry, opened at its own values: a new lift, no program and a cleared note', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Edit Face Pull' }));
+    const program = screen.getByLabelText('Edit Face Pull program');
+    expect(within(program).getByRole('radio', { name: 'LG_Modified' }).props.accessibilityState).toEqual({ checked: true });
+    expect(within(await screen.findByLabelText('Edit Face Pull day')).getByRole('radio', { name: 'Day 2' }).props.accessibilityState).toEqual({ checked: true });
+    fireEvent.press(screen.getByRole('button', { name: 'Change lift' }));
+    fireEvent.changeText(screen.getByLabelText('Edit Face Pull lift, search by name'), 'front sq');
+    fireEvent.press(screen.getByRole('button', { name: 'Front Squat' }));
+    fireEvent.press(within(program).getByRole('radio', { name: 'No program' }));
+    expect(screen.queryByLabelText('Edit Face Pull day')).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('Edit Face Pull note'), '');
+    fireEvent.press(screen.getByRole('button', { name: 'Save change' }));
+    expect(await screen.findByText('Saved the change to Front Squat.')).toBeTruthy();
+    expect(writes()).toEqual([
+      { method: 'PATCH', path: '/proposed-additions/c', body: { lift: 'Front Squat', programId: null, day: null, note: null } },
+    ]);
+    expect(sections()).toEqual(['LG_Modified', 'Arms', 'No program']);
+    expect(lines()).toEqual(['Reverse Lunge, Day 3', 'Spider Curl', 'Upright Row']);
+  });
+
+  it('removes an entry only once the lifter confirms', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
+    expect(Alert.alert).toHaveBeenCalledWith('Remove Spider Curl?', 'It leaves your proposed additions.', expect.any(Array));
+    confirm('Cancel');
+    expect(writes()).toEqual([]);
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Spider Curl' }));
+    confirm('Remove');
+    expect(await screen.findByText('Removed Spider Curl from proposed additions.')).toBeTruthy();
+    expect(writes()).toEqual([{ method: 'DELETE', path: '/proposed-additions/d', body: undefined }]);
+    // Arms has no entries left, so its section goes.
+    expect(sections()).toEqual(['LG_Modified', 'No program']);
+  });
+
+  it("says the API's refusals in web's words, and keeps the form open to try again", async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Add a proposed addition' }));
+    fireEvent.changeText(screen.getByLabelText('New lift, search by name'), 'face');
+    fireEvent.press(screen.getByRole('button', { name: 'Face Pull' }));
+    refuse = 'You can keep up to 100 proposed additions';
+    fireEvent.press(screen.getByRole('button', { name: 'Add to proposed additions' }));
+    expect(await screen.findByText(PROPOSED_ADDITIONS_FULL)).toBeTruthy();
+    refuse = "'LG_Modified' has no day 2";
+    fireEvent.press(screen.getByRole('button', { name: 'Add to proposed additions' }));
+    expect(await screen.findByText('That program has no such day. Save the program first, or pick another day or none.')).toBeTruthy();
+    failing = true;
+    fireEvent.press(screen.getByRole('button', { name: 'Add to proposed additions' }));
+    expect(await screen.findByText('Couldn’t add the lift. Check your connection and try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add to proposed additions' })).toBeTruthy();
+  });
+
+  it('turns Add off when the list holds as many as it can', async () => {
+    entries = Array.from({ length: 100 }, (_, i) => entry(`n${i}`, `Upright Row ${i}`, null, null, null, `2026-12-${String((i % 28) + 1).padStart(2, '0')}`));
+    entries[0] = entry('first', 'Face Pull', 'lg', null, null, '2026-11-01');
+    await show();
+    expect(screen.getByText(PROPOSED_ADDITIONS_FULL)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add a proposed addition' }).props.accessibilityState).toEqual({ disabled: true });
   });
 });

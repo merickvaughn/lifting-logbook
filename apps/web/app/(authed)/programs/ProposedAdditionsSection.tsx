@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { ApiClientError } from '@lifting-logbook/api-client';
 import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
 import type { ProposedAdditionResponse } from '@lifting-logbook/types';
+import { PROPOSED_ADDITIONS_FULL, proposedAdditionError } from '@lifting-logbook/view-models';
 import { createProposedAddition, deleteProposedAddition, updateProposedAddition } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './programs.module.css';
@@ -48,21 +48,8 @@ type Props = {
   announcement: string;
 };
 
-/** What a failed change says, in words the lifter can act on (#2854). */
-export function proposedAdditionError(err: unknown, action: string): string {
-  if (err instanceof ApiClientError && err.status === 400) {
-    // Anchored to each message's fixed words, since the names they quote are the lifter's own.
-    if (/^You can keep up to \d+ proposed additions$/.test(err.message)) {
-      return `You can keep up to ${PROPOSED_ADDITION_LIMITS.MAX_ENTRIES} proposed additions. Remove one to add another.`;
-    }
-    if (/' has no day \d+$/.test(err.message)) {
-      return 'That program has no such day. Save the program first, or pick another day or none.';
-    }
-    if (/' is not one of your programs$/.test(err.message)) return 'That program no longer exists. Pick another, or none.';
-    if (/' is not a lift$/.test(err.message)) return 'That lift no longer exists. Pick another.';
-  }
-  return `Couldn’t ${action}. Check your connection and try again.`;
-}
+/** What a failed change says (#2854), shared with the mobile app (#2881). */
+export { proposedAdditionError };
 
 type Draft = { lift: string; programId: string; day: string; note: string };
 
@@ -132,7 +119,7 @@ export default function ProposedAdditionsSection({
   function add() {
     // The moves waiting for a save count, since each becomes an entry.
     if (listFull) {
-      setError(`You can keep up to ${PROPOSED_ADDITION_LIMITS.MAX_ENTRIES} proposed additions. Remove one to add another.`);
+      setError(PROPOSED_ADDITIONS_FULL);
       return;
     }
     void run('add the lift', 'createProposedAddition', async () => {

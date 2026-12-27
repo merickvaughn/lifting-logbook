@@ -1,4 +1,14 @@
-import { orderProposedAdditions, proposedAdditionGroups, proposedAdditionsFor, proposedAdditionText } from './proposedAdditions';
+import {
+  matchingLifts,
+  orderProposedAdditions,
+  PROPOSED_ADDITIONS_FULL,
+  proposedAdditionError,
+  proposedAdditionGroups,
+  proposedAdditionsFor,
+  proposedAdditionText,
+  proposedLiftChoices,
+  savedProgramDays,
+} from './proposedAdditions';
 
 const e = (id: string, programId: string | null, day: number | null, createdAt: string) => ({ id, programId, day, createdAt });
 
@@ -68,6 +78,64 @@ describe('proposedAdditionGroups (#2881)', () => {
     const placed = entries.filter((x) => x.programId !== null);
     expect(proposedAdditionGroups(placed, programs).map((g) => g.program?.id)).toEqual(['p2', 'p1']);
     expect(proposedAdditionGroups([], programs)).toEqual([]);
+  });
+});
+
+describe('proposedAdditionError (#2854, #2881)', () => {
+  const refused = (message: string) => Object.assign(new Error(message), { status: 400 });
+
+  it("says the API's refusals in words the lifter can act on", () => {
+    expect(proposedAdditionError(refused('You can keep up to 100 proposed additions'), 'add the lift')).toBe(
+      PROPOSED_ADDITIONS_FULL,
+    );
+    expect(proposedAdditionError(refused("'LG' has no day 4"), 'add the lift')).toBe(
+      'That program has no such day. Save the program first, or pick another day or none.',
+    );
+    expect(proposedAdditionError(refused("'x' is not one of your programs"), 'add the lift')).toBe(
+      'That program no longer exists. Pick another, or none.',
+    );
+    expect(proposedAdditionError(refused("'x' is not a lift"), 'add the lift')).toBe('That lift no longer exists. Pick another.');
+  });
+
+  it('reads anything else, and a refusal quoting a name, as a connection problem', () => {
+    const connection = 'Couldn’t save the change. Check your connection and try again.';
+    expect(proposedAdditionError(new Error('Network request failed'), 'save the change')).toBe(connection);
+    expect(proposedAdditionError(Object.assign(new Error("'LG' has no day 4"), { status: 500 }), 'save the change')).toBe(connection);
+    // A program named like the full-list message doesn't read as the full list.
+    expect(proposedAdditionError(refused("'You can keep up to 3 proposed additions' has no Day"), 'save the change')).toBe(connection);
+  });
+});
+
+describe('proposedLiftChoices and matchingLifts (#2881)', () => {
+  const choices = proposedLiftChoices(
+    ['Face Pull', 'Back Squat', 'Front Squat'],
+    [
+      { id: 'c1', name: 'Belt Squat' },
+      { id: 'c2', name: 'Old Squat', archivedAt: '2026-01-01' },
+    ],
+  );
+
+  it('offers every catalog lift by name, then live custom lifts by id', () => {
+    expect(choices).toEqual([
+      { value: 'Face Pull', label: 'Face Pull' },
+      { value: 'Back Squat', label: 'Back Squat' },
+      { value: 'Front Squat', label: 'Front Squat' },
+      { value: 'c1', label: 'Belt Squat' },
+    ]);
+  });
+
+  it('matches every word of the query in any order and case, up to the limit, and nothing for no query', () => {
+    expect(matchingLifts(choices, 'squat', 10).map((c) => c.label)).toEqual(['Back Squat', 'Front Squat', 'Belt Squat']);
+    expect(matchingLifts(choices, 'SQUAT back', 10).map((c) => c.label)).toEqual(['Back Squat']);
+    expect(matchingLifts(choices, 'squat', 2)).toHaveLength(2);
+    expect(matchingLifts(choices, '  ', 10)).toEqual([]);
+  });
+});
+
+describe('savedProgramDays (#2881)', () => {
+  it("lists each saved offset's stored day once, in order", () => {
+    expect(savedProgramDays([{ offset: 2 }, { offset: 0 }, { offset: 2 }, { offset: 4 }])).toEqual([1, 3, 5]);
+    expect(savedProgramDays([])).toEqual([]);
   });
 });
 

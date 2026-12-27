@@ -1,7 +1,31 @@
+import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
+
 /**
  * Proposed additions (#2846, #2854): the lifter's list of lifts they might add to a program. These
- * shape the list for a screen; the web editor and, later, the mobile app show it the same way.
+ * shape the list for a screen; the web editor and the mobile app (#2881) show it the same way.
  */
+
+/** What either app says when the list is full, before asking the API or after it refuses. */
+export const PROPOSED_ADDITIONS_FULL = `You can keep up to ${PROPOSED_ADDITION_LIMITS.MAX_ENTRIES} proposed additions. Remove one to add another.`;
+
+/**
+ * What a failed change says, in words the lifter can act on (#2854): the API's refusals by their
+ * fixed words, anything else as a connection problem. `err` is the API client's error, read by its
+ * `status` and `message` so this package needn't depend on the client.
+ */
+export function proposedAdditionError(err: unknown, action: string): string {
+  const refused = err instanceof Error && (err as Error & { status?: unknown }).status === 400;
+  if (refused) {
+    // Anchored to each message's fixed words, since the names they quote are the lifter's own.
+    if (/^You can keep up to \d+ proposed additions$/.test(err.message)) return PROPOSED_ADDITIONS_FULL;
+    if (/' has no day \d+$/.test(err.message)) {
+      return 'That program has no such day. Save the program first, or pick another day or none.';
+    }
+    if (/' is not one of your programs$/.test(err.message)) return 'That program no longer exists. Pick another, or none.';
+    if (/' is not a lift$/.test(err.message)) return 'That lift no longer exists. Pick another.';
+  }
+  return `Couldn’t ${action}. Check your connection and try again.`;
+}
 
 /** The fields of a proposed addition the ordering reads. */
 type Placed = { programId: string | null; day: number | null; createdAt: string };
@@ -49,6 +73,46 @@ export function proposedAdditionGroups<T extends Placed>(
     null,
   );
   return unplaced.length > 0 ? [...groups, { program: null, entries: unplaced }] : groups;
+}
+
+/** A lift an entry can name: what the API stores (a catalog name or a custom lift's id) and its name. */
+export type ProposedLiftChoice = { value: string; label: string };
+
+/**
+ * The lifts an entry can name, as web's program editor offers them: every catalog lift, then the
+ * lifter's custom lifts that aren't deleted, by id.
+ */
+export function proposedLiftChoices(
+  catalogNames: readonly string[],
+  customLifts: readonly { id: string; name: string; archivedAt?: string | null }[],
+): ProposedLiftChoice[] {
+  return [
+    ...catalogNames.map((name) => ({ value: name, label: name })),
+    ...customLifts.filter((l) => !l.archivedAt).map((l) => ({ value: l.id, label: l.name })),
+  ];
+}
+
+/**
+ * The choices whose name holds every word of `query`, in any order and case, at most `limit`: a
+ * lift picker's matches on a phone, where the whole catalog is too long to scroll. An empty query
+ * matches nothing, so the picker shows nothing until the lifter types.
+ */
+export function matchingLifts(
+  choices: readonly ProposedLiftChoice[],
+  query: string,
+  limit: number,
+): ProposedLiftChoice[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return choices.filter((c) => words.every((w) => c.label.toLowerCase().includes(w))).slice(0, limit);
+}
+
+/**
+ * The days an entry naming a saved custom program can take: each distinct day offset in its rows,
+ * stored as offset plus one (#2853) and named by that number, as the lists of entries name them.
+ */
+export function savedProgramDays(specs: readonly { offset: number }[]): number[] {
+  return [...new Set(specs.map((s) => s.offset + 1))].sort((a, b) => a - b);
 }
 
 /** An entry's line in a read-only list: its lift, then its day when it has one, as web shows it. */

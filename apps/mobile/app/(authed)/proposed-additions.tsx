@@ -1,8 +1,14 @@
-import type { ProposedAdditionResponse } from '@lifting-logbook/types';
+import { LIFT_CATALOG } from '@lifting-logbook/core';
+import type { CustomProgramSummaryResponse, ProposedAdditionResponse } from '@lifting-logbook/types';
+import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
 import {
+  PROPOSED_ADDITIONS_FULL,
+  proposedAdditionError,
   proposedAdditionGroups,
   proposedAdditionText,
-  type ProposedAdditionGroup,
+  proposedLiftChoices,
+  savedProgramDays,
+  type ProposedLiftChoice,
 } from '@lifting-logbook/view-models/proposedAdditions';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,37 +16,70 @@ import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, Text, View } f
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
+import { ProposedAdditionForm, type ProgramDays, type ProposedDraft } from '../../components/ProposedAdditionForm';
 import { Screen } from '../../components/Screen';
 import { resolveConfig } from '../../config';
 import { useTheme, type Theme } from '../../theme';
 
 const { webUrl } = resolveConfig();
-/** Where the web app lists custom programs and their proposed additions (My Programs → Edit Custom). */
+/** Where the web app's program editor is reached (My Programs → Edit Custom). */
 const PROGRAMS_URL = `${webUrl}/programs`;
+const CATALOG_NAMES: readonly string[] = LIFT_CATALOG.map((l) => l.name as string);
 
-type Groups = ProposedAdditionGroup<ProposedAdditionResponse>[];
-type State = { status: 'loading' } | { status: 'loaded'; groups: Groups } | { status: 'error' };
+type Loaded = {
+  entries: ProposedAdditionResponse[];
+  programs: CustomProgramSummaryResponse[];
+  liftChoices: ProposedLiftChoice[];
+};
+type State = { status: 'loading' } | ({ status: 'loaded' } & Loaded) | { status: 'error' };
+/** The form open, if any: adding, or editing the entry with this id. */
+type Mode = null | { kind: 'add' } | { kind: 'edit'; id: string };
+
+const BLANK: ProposedDraft = { lift: '', liftName: '', programId: null, day: null, note: '' };
+
+const draftOf = (e: ProposedAdditionResponse): ProposedDraft => ({
+  lift: e.lift,
+  liftName: e.liftName,
+  programId: e.programId,
+  day: e.day,
+  note: e.note ?? '',
+});
 
 /**
- * The lifter's proposed additions on the phone (#2881): read-only, each under the custom program it
- * names, as the web lists them under My Programs → Edit Custom (#2854), then those naming no
- * program. Adding, editing, promoting and moving happen in the web program editor, so the button
- * opens it, and coming back to the app reads the list again.
+ * The lifter's proposed additions on the phone (#2881): each under the custom program it names, as
+ * the web lists them under My Programs → Edit Custom (#2854), then those naming no program. Adding,
+ * editing and removing an entry is kept at once, as on web. Bringing one into a program, or moving
+ * a lift out of one, changes the program, so it waits for a program editor here (#3127) and is done
+ * on the web meanwhile; coming back to the app reads the list again.
  */
 export default function ProposedAdditionsScreen() {
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
   const [state, setState] = useState<State>({ status: 'loading' });
-  // Only the newest request may set state, as on the home screen.
+  const [mode, setMode] = useState<Mode>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The last change, said to a screen reader and shown under the list's heading.
+  const [said, setSaid] = useState('');
+  // Each program's saved days, read once per load of the list, when a form first names it.
+  const [days, setDays] = useState<Record<string, ProgramDays>>({});
+  const asked = useRef(new Set<string>());
+  // Only the newest request may set state, as on the home screen; a program's days too.
   const request = useRef(0);
+  // A read on coming back to the app waits while a form is open, so a draft isn't thrown away.
+  const formOpen = useRef(false);
+  formOpen.current = mode !== null;
 
   const load = useCallback(() => {
     const id = ++request.current;
     setState({ status: 'loading' });
-    Promise.all([client.fetchProposedAdditions(), client.fetchCustomPrograms()]).then(
-      ([entries, programs]) =>
-        id === request.current && setState({ status: 'loaded', groups: proposedAdditionGroups(entries, programs) }),
+    setDays({});
+    asked.current.clear();
+    Promise.all([client.fetchProposedAdditions(), client.fetchCustomPrograms(), client.fetchCustomLifts()]).then(
+      ([entries, programs, customLifts]) =>
+        id === request.current &&
+        setState({ status: 'loaded', entries, programs, liftChoices: proposedLiftChoices(CATALOG_NAMES, customLifts) }),
       () => id === request.current && setState({ status: 'error' }),
     );
   }, [client]);
@@ -53,7 +92,7 @@ export default function ProposedAdditionsScreen() {
       if (next === 'background') left = true;
       if (next === 'active' && left) {
         left = false;
-        load();
+        if (!formOpen.current) load();
       }
     });
     return () => {
@@ -62,18 +101,125 @@ export default function ProposedAdditionsScreen() {
     };
   }, [load]);
 
+  const readDays = useCallback(
+    (programId: string) => {
+      if (asked.current.has(programId)) return;
+      asked.current.add(programId);
+      const id = request.current;
+      setDays((d) => ({ ...d, [programId]: { status: 'loading' } }));
+      client.fetchCustomProgram(programId).then(
+        (program) =>
+          id === request.current &&
+          setDays((d) => ({ ...d, [programId]: { status: 'loaded', days: savedProgramDays(program.specs) } })),
+        () => id === request.current && setDays((d) => ({ ...d, [programId]: { status: 'error' } })),
+      );
+    },
+    [client],
+  );
+  const daysOf = useCallback((programId: string) => days[programId], [days]);
+
+  function setEntries(update: (prev: ProposedAdditionResponse[]) => ProposedAdditionResponse[]) {
+    setState((s) => (s.status === 'loaded' ? { ...s, entries: update(s.entries) } : s));
+  }
+
+  async function run(action: string, change: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    setSaid('');
+    try {
+      await change();
+    } catch (err) {
+      setError(proposedAdditionError(err, action));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fields = (d: ProposedDraft) => ({
+    programId: d.programId,
+    day: d.programId === null ? null : d.day,
+    note: d.note.trim() === '' ? null : d.note.trim(),
+  });
+
+  function add(d: ProposedDraft) {
+    void run('add the lift', async () => {
+      const created = await client.createProposedAddition({ lift: d.lift, ...fields(d) });
+      setEntries((prev) => [...prev, created]);
+      setMode(null);
+      setSaid(`Added ${created.liftName} to proposed additions.`);
+    });
+  }
+
+  function save(entry: ProposedAdditionResponse, d: ProposedDraft) {
+    void run('save the change', async () => {
+      const updated = await client.updateProposedAddition(entry.id, {
+        ...(d.lift !== entry.lift && { lift: d.lift }),
+        ...fields(d),
+      });
+      setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      setMode(null);
+      setSaid(`Saved the change to ${updated.liftName}.`);
+    });
+  }
+
+  function remove(entry: ProposedAdditionResponse) {
+    // A tap on a phone lands on the wrong button more easily than a click, so removing asks first.
+    Alert.alert(`Remove ${entry.liftName}?`, 'It leaves your proposed additions.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () =>
+          void run('remove the lift', async () => {
+            await client.deleteProposedAddition(entry.id);
+            setEntries((prev) => prev.filter((e) => e.id !== entry.id));
+            setSaid(`Removed ${entry.liftName} from proposed additions.`);
+          }),
+      },
+    ]);
+  }
+
   function openWeb() {
     Linking.openURL(PROGRAMS_URL).catch(() =>
       Alert.alert('Couldn’t open your browser', `You can go to this page yourself: ${PROGRAMS_URL}`),
     );
   }
 
+  const form = (name: string, initial: ProposedDraft, submitLabel: string, onSubmit: (d: ProposedDraft) => void) =>
+    state.status === 'loaded' ? (
+      <ProposedAdditionForm
+        name={name}
+        initial={initial}
+        liftChoices={state.liftChoices}
+        programs={state.programs}
+        daysOf={daysOf}
+        readDays={readDays}
+        submitLabel={submitLabel}
+        busy={busy}
+        onSubmit={onSubmit}
+        onCancel={() => {
+          setMode(null);
+          setError(null);
+        }}
+      />
+    ) : null;
+
+  const full = state.status === 'loaded' && state.entries.length >= PROPOSED_ADDITION_LIMITS.MAX_ENTRIES;
+  const errorLine = error ? (
+    <Text accessibilityRole="alert" style={styles.error}>
+      {error}
+    </Text>
+  ) : null;
+
   return (
     <Screen testID="proposed-additions-screen">
       <View style={styles.page}>
         <Text style={styles.text}>
-          Lifts you might add to a custom program, kept beside it. Add, change or bring them into a program in the
-          program editor on the web.
+          Lifts you might add to a custom program, kept beside it. Bringing one into a program is done in the program
+          editor on the web.
+        </Text>
+        <Text accessibilityLiveRegion="polite" style={styles.said}>
+          {said}
         </Text>
         {state.status === 'loading' ? (
           <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading your proposed additions" />
@@ -84,24 +230,78 @@ export default function ProposedAdditionsScreen() {
             </Text>
             <Button label="Retry" onPress={load} />
           </View>
-        ) : state.groups.length === 0 ? (
-          <Text style={styles.text}>No proposed additions yet.</Text>
         ) : (
-          state.groups.map((group) => (
-            <View key={group.program?.id ?? 'none'} style={styles.section}>
-              <Text accessibilityRole="header" style={styles.heading}>
-                {group.program?.name ?? 'No program'}
-              </Text>
-              {group.entries.map((entry) => (
-                <View key={entry.id} style={styles.entry}>
-                  <Text style={styles.lift}>{proposedAdditionText(entry)}</Text>
-                  {entry.note ? <Text style={styles.note}>{entry.note}</Text> : null}
-                </View>
-              ))}
-            </View>
-          ))
+          <>
+            {mode?.kind === 'add' ? (
+              <View style={styles.section}>
+                <Text accessibilityRole="header" style={styles.heading}>
+                  Add a proposed addition
+                </Text>
+                {form('New', BLANK, 'Add to proposed additions', add)}
+                {errorLine}
+              </View>
+            ) : (
+              <>
+                {full ? <Text style={styles.text}>{PROPOSED_ADDITIONS_FULL}</Text> : null}
+                <Button
+                  label="Add a proposed addition"
+                  disabled={busy || mode !== null || full}
+                  onPress={() => {
+                    setError(null);
+                    setMode({ kind: 'add' });
+                  }}
+                />
+                {mode === null ? errorLine : null}
+              </>
+            )}
+            {state.entries.length === 0 ? <Text style={styles.text}>No proposed additions yet.</Text> : null}
+            {proposedAdditionGroups(state.entries, state.programs).map((group) => (
+              <View key={group.program?.id ?? 'none'} style={styles.section}>
+                <Text accessibilityRole="header" style={styles.heading}>
+                  {group.program?.name ?? 'No program'}
+                </Text>
+                {group.entries.map((entry) =>
+                  mode?.kind === 'edit' && mode.id === entry.id ? (
+                    <View key={entry.id} style={styles.entry}>
+                      {form(`Edit ${entry.liftName}`, draftOf(entry), 'Save change', (d) => save(entry, d))}
+                      {errorLine}
+                    </View>
+                  ) : (
+                    <View key={entry.id} style={styles.entry}>
+                      <Text style={styles.lift}>{proposedAdditionText(entry)}</Text>
+                      {entry.note ? <Text style={styles.note}>{entry.note}</Text> : null}
+                      {/* An entry's actions, in one place: promote and move-out join them with a program editor (#3127). */}
+                      <View style={styles.actions}>
+                        <View style={styles.action}>
+                          <Button
+                            label="Edit"
+                            accessibilityLabel={`Edit ${entry.liftName}`}
+                            variant="secondary"
+                            disabled={busy || mode !== null}
+                            onPress={() => {
+                              setError(null);
+                              setMode({ kind: 'edit', id: entry.id });
+                            }}
+                          />
+                        </View>
+                        <View style={styles.action}>
+                          <Button
+                            label="Remove"
+                            accessibilityLabel={`Remove ${entry.liftName}`}
+                            variant="secondary"
+                            disabled={busy || mode !== null}
+                            onPress={() => remove(entry)}
+                          />
+                        </View>
+                      </View>
+                    </View>
+                  ),
+                )}
+              </View>
+            ))}
+          </>
         )}
-        <Button label="Edit on the web" variant="secondary" onPress={openWeb} />
+        <Button label="Program editor on the web" variant="secondary" opensBrowser onPress={openWeb} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>
@@ -112,6 +312,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     page: { gap: 16 },
     text: { fontSize: 16, color: theme.colorText },
+    said: { fontSize: 14, color: theme.colorText },
     notice: { gap: 12 },
     error: { fontSize: 14, color: theme.colorErrorText },
     section: {
@@ -120,11 +321,13 @@ function makeStyles(theme: Theme) {
       borderWidth: 1,
       borderRadius: 8,
       padding: 16,
-      gap: 12,
+      gap: 16,
     },
     heading: { fontSize: 18, fontWeight: 'bold', color: theme.colorTextHeading },
-    entry: { gap: 2 },
+    entry: { gap: 4 },
     lift: { fontSize: 16, fontWeight: '600', color: theme.colorText },
     note: { fontSize: 14, color: theme.colorTextMuted },
+    actions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+    action: { flex: 1 },
   });
 }
