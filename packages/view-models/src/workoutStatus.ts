@@ -1,11 +1,10 @@
 /**
  * Where a workout sits relative to today and what has been logged against it.
  *
- * Shared by the detail page and the timer page so the two cannot disagree about
- * whether a workout is still timeable: the detail page declines to mount the
- * timer for a completed or skipped workout, and the timer route has to make the
- * same call or it would happily hand out a full working timer for a session that
- * is already done.
+ * Shared by the web's dashboard, detail and timer pages and the phone's current workout
+ * (`currentWorkoutCandidates`, #3054), so they cannot disagree: the detail page declines to mount
+ * the timer for a completed or skipped workout, and the timer route has to make the same call or it
+ * would happily hand out a full working timer for a session that is already done.
  */
 export type WorkoutStatus = 'completed' | 'partial' | 'upcoming' | 'missed' | 'skipped';
 
@@ -18,8 +17,12 @@ export type WorkoutStatus = 'completed' | 'partial' | 'upcoming' | 'missed' | 's
  * be marked skipped, because the two are independent records. When both are true
  * the workout reads as completed or partly logged, and the detail page hides its SkipForm.
  *
- * `today` is the user's calendar day (`getUserToday`), not the server's UTC one.
+ * `today` is the lifter's calendar day, which the caller supplies (the web's `getUserToday`, the
+ * phone's `localToday`), not the server's UTC one. Without `ended` a workout is never partly logged,
+ * and the return type says so.
  */
+export function workoutStatus(date: string, hasLogs: boolean, skipped: boolean, today: string): Exclude<WorkoutStatus, 'partial'>;
+export function workoutStatus(date: string, hasLogs: boolean, skipped: boolean, today: string, ended: boolean | undefined): WorkoutStatus;
 export function workoutStatus(
   date: string,
   hasLogs: boolean,

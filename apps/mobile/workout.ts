@@ -82,8 +82,10 @@ export interface CurrentWorkoutView {
 
 export type CurrentWorkoutResult =
   | { kind: 'workout'; workout: CurrentWorkoutView }
-  /** Every workout in the macrocycle is logged or skipped, or there is no macrocycle. */
-  | { kind: 'none'; macrocycleNum: number | null };
+  /** No macrocycle under way: none started yet, or the last one deleted or switched away from. */
+  | { kind: 'none'; reason: 'no-macrocycle' }
+  /** Every workout in the macrocycle is logged or skipped. */
+  | { kind: 'none'; reason: 'all-done'; macrocycleNum: number };
 
 /**
  * Why a lift is web-only before it is planned: what the phone never plans (a complex, a group, a
@@ -112,21 +114,32 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
   const settings = await client.fetchUserSettings();
   const program = settings.activeProgram ?? DEFAULT_PROGRAM;
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
-  const [dashboard, specs] = await Promise.all([client.fetchMacrocycleDashboard(program), client.fetchProgramSpec(program)]);
-  if (!dashboard) return { kind: 'none', macrocycleNum: null };
+  // The reads that need only the program start with the dashboard. They're awaited once there is a
+  // workout to plan, so with no macrocycle their failure (a deleted program's spec, say) isn't this
+  // read's: the lifter is sent to start one, not told to check the connection.
+  const later = <T>(read: Promise<T>) => {
+    read.catch(() => undefined);
+    return read;
+  };
+  const specsRead = later(client.fetchProgramSpec(program));
+  const maxesRead = later(client.fetchTrainingMaxes(program));
+  // Deleted lifts too, so a planned or logged one keeps its name, as on the web (#1293).
+  const customLiftsRead = later(client.fetchCustomLifts({ includeArchived: true }));
+  const dashboard = await client.fetchMacrocycleDashboard(program);
+  if (!dashboard) return { kind: 'none', reason: 'no-macrocycle' };
+  const specs = await specsRead;
   const { lastLogged, upNext } = currentWorkoutCandidates(dashboard, specs, today);
 
   const [lastWorkout, nextWorkout, maxes, customLifts] = await Promise.all([
     lastLogged ? client.fetchWorkout(program, lastLogged.workoutNum) : null,
     upNext ? client.fetchWorkout(program, upNext.workoutNum) : null,
-    client.fetchTrainingMaxes(program),
-    // Deleted lifts too, so a planned or logged one keeps its name, as on the web (#1293).
-    client.fetchCustomLifts({ includeArchived: true }),
+    maxesRead,
+    customLiftsRead,
   ]);
   const underWay = lastLogged && lastWorkout?.ended === false && !lastWorkout.skipped;
   const current = underWay ? { ...lastLogged, status: 'partial' as const } : upNext;
   const workout = underWay ? lastWorkout : nextWorkout;
-  if (!current) return { kind: 'none', macrocycleNum: dashboard.macrocycleNum };
+  if (!current) return { kind: 'none', reason: 'all-done', macrocycleNum: dashboard.macrocycleNum };
   if (!workout) throw new Error(`Workout ${current.workoutNum} was not found.`);
 
   const liftSpecs = liftSpecsForWorkout(workout, specs);

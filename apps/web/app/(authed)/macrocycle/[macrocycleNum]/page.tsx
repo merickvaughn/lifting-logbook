@@ -157,9 +157,9 @@ export default async function MacrocycleDashboardPage({
         // Priority: logged day > user override date > API scheduled date > spec-computed date.
         const effectiveDate = dateOf(w);
         // The status rule the phone's current workout reads too (`macrocycleWorkouts`, #3054). The
-        // dashboard carries no ended mark (#2850), so a partly logged workout reads as completed.
-        const judged = workoutStatus(effectiveDate, logged, skipped, today);
-        const status: WorkoutCell['status'] = judged === 'partial' ? 'completed' : judged;
+        // dashboard carries no ended mark (#2850), so a partly logged workout reads as completed;
+        // without `ended` the shared rule's type has no 'partial' to map.
+        const status: WorkoutCell['status'] = workoutStatus(effectiveDate, logged, skipped, today);
         // Overrides apply to the rows as stored, once for the card and the counts. A planned complex
         // round is a set of each of its lifts (#1818, #2082); sets logged in a complex are already
         // stored per lift. A complex that didn't load is counted under its name, which no muscle

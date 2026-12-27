@@ -45,8 +45,11 @@ const WEB_ONLY: Record<WebOnlyReason, string> = {
   modifications: 'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
   stages: 'Its last set is a drop or rest-pause set. Log it on the web for now.',
   'body-weight': 'Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.',
-  extra: 'Not in this day’s program, such as focus work. Log it on the web for now.',
+  extra: 'An extra lift outside your program. Log it on the web for now.',
 };
+
+/** The refusals that mean the workout's macrocycle changed since it was read (`checkMacrocycleId`). */
+const MACROCYCLE_CHANGED = new Set(['macrocycle-id-required', 'macrocycle-not-found', 'macrocycle-moved', 'macrocycle-not-current']);
 
 type Load =
   | { status: 'loading' }
@@ -70,7 +73,7 @@ function identity(result: CurrentWorkoutResult): string {
  * A set logs online, as on the web; a failed Log stays on screen with its reason and a Retry, which
  * sends it under the same idempotency key, so a Log whose answer was lost isn't stored twice.
  * Typed values stay while the screen is open, through a read again. What the phone can't log yet
- * (complexes, groups, modifications, drop sets, focus work) opens the workout on the web.
+ * (complexes, groups, modifications, drop sets, extra lifts outside the program) opens the workout on the web.
  */
 export default function WorkoutScreen() {
   const { theme, scheme } = useTheme();
@@ -85,6 +88,8 @@ export default function WorkoutScreen() {
   /** Typed weight and reps, by `setKey`; a set with none shows its plan. */
   const [entries, setEntries] = useState<Record<string, { weight: string; reps: string }>>({});
   const [sends, setSends] = useState<Record<string, SendState>>({});
+  /** Set when a Log was refused because the workout's macrocycle changed elsewhere, until a set logs. */
+  const [changed, setChanged] = useState(false);
   /**
    * Each set's idempotency key and the request it was made for, kept across retries of that request.
    * Unlike the web's, which outlive the page (#1662), these last while the screen is open: an outbox
@@ -137,9 +142,15 @@ export default function WorkoutScreen() {
     };
   }, [read]);
 
-  async function logSet(workout: CurrentWorkoutView, lift: LoggableLift, set: WorkingSetData, plannedWeight: number) {
+  /** Logs a set as its fields show it (`entry`, the typed values or the plan they open at). */
+  async function logSet(
+    workout: CurrentWorkoutView,
+    lift: LoggableLift,
+    set: WorkingSetData,
+    plannedWeight: number,
+    entry: { weight: string; reps: string },
+  ) {
     const key = setKey(lift, set.setNum);
-    const entry = entries[key] ?? initialSetEntry(null, undefined, set, plannedWeight);
     const parsed = parseSetEntry(entry.weight.replace(',', '.'), entry.reps);
     if (!parsed) {
       setSends((s) => ({ ...s, [key]: { status: 'failed', message: 'Enter a weight of 0 or more and reps above 0.' } }));
@@ -180,6 +191,7 @@ export default function WorkoutScreen() {
       keys.current.delete(key);
       setLogged((l) => ({ ...l, [key]: { record, read: request.current } }));
       setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
+      setChanged(false);
     } catch (e) {
       if (shown.current !== showing) return;
       // The first request under this key is still running: keep the key, so Retry resends under it.
@@ -193,6 +205,16 @@ export default function WorkoutScreen() {
       if (e instanceof ApiClientError && e.status === 409 && e.body?.code === undefined) {
         keys.current.delete(key);
         setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
+        read();
+        return;
+      }
+      // The workout's macrocycle changed since this screen read it (deleted, renumbered, no longer
+      // current, or read with no id during an import, #1200): a resend carries the same stale ids and
+      // the API's text says to reload a page the phone doesn't have. Read again and say so.
+      if (e instanceof ApiClientError && typeof e.body?.code === 'string' && MACROCYCLE_CHANGED.has(e.body.code)) {
+        keys.current.delete(key);
+        setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
+        setChanged(true);
         read();
         return;
       }
@@ -229,24 +251,28 @@ export default function WorkoutScreen() {
   }
   const { result } = load;
   if (result.kind === 'none') {
-    const { macrocycleNum } = result;
+    // With no macrocycle, `/` sends a new lifter to onboarding and one with history to start the
+    // next macrocycle, so the words hold for both.
+    const none =
+      result.reason === 'no-macrocycle'
+        ? {
+            text: 'There’s no macrocycle under way. Start one on the web, then come back to log it here.',
+            label: 'Start a macrocycle on the web',
+            path: '/',
+          }
+        : {
+            text: 'Every workout in this macrocycle is logged or skipped.',
+            label: 'Open your macrocycle on the web',
+            path: `/macrocycle/${result.macrocycleNum}`,
+          };
     return (
       <Screen testID="workout-screen">
         <Text accessibilityRole="header" style={styles.title}>
           No workout to log
         </Text>
-        <Text style={styles.body}>
-          {macrocycleNum === null
-            ? 'You haven’t started a program yet. Start one on the web, then come back to log it here.'
-            : 'Every workout in this macrocycle is logged or skipped.'}
-        </Text>
+        <Text style={styles.body}>{none.text}</Text>
         <View style={styles.links}>
-          <Button
-            label={macrocycleNum === null ? 'Start a program on the web' : 'Open your macrocycle on the web'}
-            variant="secondary"
-            opensBrowser
-            onPress={() => openWeb(macrocycleNum === null ? '/' : `/macrocycle/${macrocycleNum}`)}
-          />
+          <Button label={none.label} variant="secondary" opensBrowser onPress={() => openWeb(none.path)} />
         </View>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       </Screen>
@@ -279,6 +305,11 @@ export default function WorkoutScreen() {
           </Text>
           <Button label="Retry" variant="secondary" onPress={read} />
         </View>
+      ) : null}
+      {changed ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          This workout changed since you opened it, so it’s shown again. Check your set and log it again.
+        </Text>
       ) : null}
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (
@@ -332,7 +363,7 @@ export default function WorkoutScreen() {
                     setEntries((e) => ({ ...e, [key]: { ...(e[key] ?? entry), [field]: value } }));
                     setSends((s) => (s[key]?.status === 'failed' ? { ...s, [key]: { status: 'idle' } } : s));
                   }}
-                  onLog={() => void logSet(workout, lift, set, offered.value)}
+                  onLog={() => void logSet(workout, lift, set, offered.value, entry)}
                   send={sends[key] ?? { status: 'idle' }}
                 />
               );

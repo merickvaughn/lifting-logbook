@@ -15,7 +15,7 @@ type Props = {
   amrap: boolean;
   /** Whether the weight is the load added to the body weight, as on a bodyweight lift (#1613). */
   addsLoad: boolean;
-  /** The logged set in words, e.g. "225 lbs × 5"; absent while the set is still to log. */
+  /** The logged set in words, e.g. "5 × 225 lbs"; absent while the set is still to log. */
   logged?: string;
   weight: string;
   reps: string;

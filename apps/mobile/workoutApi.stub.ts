@@ -34,19 +34,23 @@ export const SPECS: LiftingProgramSpecResponse[] = [
 ];
 
 export interface WorkoutApi {
-  /** Each Log's request, its body parsed, and the idempotency key it carried. */
-  logs: { body: Record<string, unknown>; key: string | null }[];
+  /** Each Log's request, its body parsed, and the idempotency key and macrocycle id it carried. */
+  logs: { body: Record<string, unknown>; key: string | null; macrocycleId: string | null }[];
   /**
    * How the next Logs answer: stored, a lost connection, refused with the API's words, a 409 for
    * the set already stored, a 409 for its key still in use, or a 409 for a busy macrocycle.
    */
-  logAnswer: 'ok' | 'offline' | 'refused' | 'conflict' | 'in-use' | 'busy';
+  logAnswer: 'ok' | 'offline' | 'refused' | 'conflict' | 'in-use' | 'busy' | MacrocycleChange;
   /** When set, each Log waits for it before answering, for a Log still on its way during a read. */
   logGate: Promise<void> | null;
   /** Makes the workout read fail, for the screen's read-again path. */
   readFails: boolean;
   /** Makes the dashboard read answer 404, as for a lifter who hasn't started a program. */
   noMacrocycle: boolean;
+  /** Makes the program spec read fail. */
+  specFails: boolean;
+  /** The id the workout read gives its macrocycle. */
+  macrocycleId: string | undefined;
   /** Which workouts are logged, as the dashboard lists them. */
   completed: number[];
   /** Which workouts the lifter ended (#2850); a logged one not listed is under way. */
@@ -78,6 +82,8 @@ export function install(): WorkoutApi {
     logGate: null,
     readFails: false,
     noMacrocycle: false,
+    specFails: false,
+    macrocycleId: 'mc-1',
     completed: [],
     ended: [],
     squatSets: [],
@@ -105,7 +111,9 @@ export function install(): WorkoutApi {
         completedWorkoutNums: api.completed,
       });
     }
-    if (url.endsWith(`/programs/${PROGRAM}/spec`)) return json(api.specs);
+    if (url.endsWith(`/programs/${PROGRAM}/spec`)) {
+      return api.specFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.specs);
+    }
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
       return json(['Squat', 'Pull-up', 'Deadlift'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
     }
@@ -115,7 +123,7 @@ export function install(): WorkoutApi {
       const workout: WorkoutResponse = {
         program: PROGRAM,
         macrocycleNum: 1,
-        macrocycleId: 'mc-1',
+        ...(api.macrocycleId !== undefined && { macrocycleId: api.macrocycleId }),
         workoutNum,
         week: 1,
         offset: workoutNum === 1 ? 0 : 2,
@@ -141,8 +149,8 @@ export function install(): WorkoutApi {
     }
     if (url.endsWith(`/programs/${PROGRAM}/lift-records`) && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
-      const key = new Headers(init.headers).get('Idempotency-Key');
-      api.logs.push({ body, key });
+      const headers = new Headers(init.headers);
+      api.logs.push({ body, key: headers.get('Idempotency-Key'), macrocycleId: headers.get('X-Macrocycle-Id') });
       const answer = api.logAnswer;
       if (api.logGate) return api.logGate.then(() => logResponse(answer, body, api.logs.length));
       return logResponse(answer, body, api.logs.length);
@@ -168,5 +176,14 @@ function logResponse(answer: WorkoutApi['logAnswer'], body: Record<string, unkno
       return json({ statusCode: 409, code: 'macrocycle-busy', message: 'This macrocycle is busy. Try again in a moment.' }, 409);
     case 'ok':
       return json({ id: `rec-${n}`, notes: '', ...body });
+    default: {
+      // `checkMacrocycleId`'s refusals, each asking for a reload.
+      const status = answer === 'macrocycle-id-required' ? 400 : answer === 'macrocycle-not-found' ? 404 : 409;
+      return json({ statusCode: status, code: answer, message: 'Reload the page.' }, status);
+    }
   }
 }
+
+/** The refusals that say a workout's macrocycle changed since it was read. */
+export const MACROCYCLE_CHANGES = ['macrocycle-id-required', 'macrocycle-not-found', 'macrocycle-moved', 'macrocycle-not-current'] as const;
+export type MacrocycleChange = (typeof MACROCYCLE_CHANGES)[number];

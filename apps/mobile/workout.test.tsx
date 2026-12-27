@@ -10,7 +10,7 @@ import WorkoutScreen from './app/(authed)/workout';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
-import { install, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
+import { install, MACROCYCLE_CHANGES, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
 
 /** Day 1 with a Dip, a bodyweight lift, after the stub's own lifts. */
 const DIP_DAY = [...SPECS, row('Dip', 0, { order: 3 })];
@@ -314,18 +314,40 @@ describe('the workout screen (#3054)', () => {
     expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/macrocycle/1`);
   });
 
-  it('sends a lifter with no program to the web to start one', async () => {
+  it.each([
+    ['with no macrocycle under way', () => undefined],
+    // A deleted custom program: its spec can't be read, which isn't a connection problem.
+    ['whose program’s spec can’t be read either', () => (api.specFails = true)],
+  ])('sends a lifter %s to the web to start a macrocycle', async (_, stage) => {
     api.noMacrocycle = true;
+    stage();
     render(
       <ThemeProvider>
         <WorkoutScreen />
       </ThemeProvider>,
     );
     expect(await screen.findByRole('header', { name: 'No workout to log' })).toBeTruthy();
-    expect(screen.getByText('You haven’t started a program yet. Start one on the web, then come back to log it here.')).toBeTruthy();
+    expect(screen.getByText('There’s no macrocycle under way. Start one on the web, then come back to log it here.')).toBeTruthy();
     expect(screen.queryByText('Every workout in this macrocycle is logged or skipped.')).toBeNull();
-    fireEvent.press(screen.getByRole('link', { name: 'Start a program on the web' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Start a macrocycle on the web' }));
     expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/`);
+  });
+
+  it.each(MACROCYCLE_CHANGES)('reads the workout again when a Log is refused with %s, and logs under the new macrocycle', async (code) => {
+    await show();
+    api.logAnswer = code;
+    api.macrocycleId = 'mc-2';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await screen.findByText('This workout changed since you opened it, so it’s shown again. Check your set and log it again.')).toBeTruthy();
+    // No "reload the page" on a phone, and no Retry that resends the stale ids.
+    expect(screen.queryByText('Reload the page.')).toBeNull();
+    expect(squatSet(1).queryByRole('button', { name: 'Retry set 1' })).toBeNull();
+    api.logAnswer = 'ok';
+    fireEvent.press(await squatSet(1).findByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(api.logs.map((l) => l.macrocycleId)).toEqual(['mc-1', 'mc-2']);
+    expect(api.logs[1]?.key).not.toBe(api.logs[0]?.key);
+    expect(screen.queryByText('This workout changed since you opened it, so it’s shown again. Check your set and log it again.')).toBeNull();
   });
 
   describe('a lift the phone sends to the web, in the card’s words', () => {
@@ -367,7 +389,7 @@ describe('the workout screen (#3054)', () => {
       [
         'a lift not in the day’s program, such as focus work',
         () => (api.extraLifts = [{ lift: 'Barbell Curl', planned: false, sets: [{ id: 'r8', setNum: 1, weight: 60, reps: 10, amrap: false, notes: '' }] }]),
-        'Not in this day’s program, such as focus work. Log it on the web for now.',
+        'An extra lift outside your program. Log it on the web for now.',
       ],
       [
         'a bodyweight lift with no weigh-in for the day',
