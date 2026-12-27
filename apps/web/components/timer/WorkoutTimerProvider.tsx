@@ -175,11 +175,15 @@ export default function WorkoutTimerProvider({
     if (!url.searchParams.has(TIMER_PARAM)) return;
     const ask = timerAskOf(url.searchParams.get(TIMER_PARAM));
     url.searchParams.delete(TIMER_PARAM);
-    // A null state, as Next's App Router documents, so the router takes the new address as its
-    // own rather than keeping the ask and writing it back on its next update.
-    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     if (ask === 'settings') setSheet('settings');
     else if (ask === 'start') setAsked('start');
+    // A null state, as Next's App Router documents, so the router takes the new address as its
+    // own. A task later: on a full load this effect runs before the router's own, which would
+    // otherwise write the address it loaded with, ask included, back over this one.
+    const strip = window.setTimeout(() => {
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }, 0);
+    return () => window.clearTimeout(strip);
   }, []);
   // Started once the saved run is read, so a run already going is kept rather than restarted.
   useEffect(() => {

@@ -356,12 +356,19 @@ test('Start timed workout on the dashboard runs the timer in the logger, where a
   const sets = page.getByRole('region', { name: 'Working sets' });
   await expect(sets.getByLabel(/^Set 1 .*weight/)).not.toHaveValue('');
   await sets.getByLabel('Set 1 reps').fill('4');
+  // The logger the set is logged on stays the same page: the refresh after the save must not
+  // remount it, as a page keyed by another address would.
+  await sets.evaluate((el) => {
+    (window as unknown as { loggedOn: Element }).loggedOn = el;
+  });
   const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
   await sets.getByRole('button', { name: 'Log set 1' }).click();
   const body = (await posted).postDataJSON();
   expect(body).toMatchObject({ setNum: 1, reps: 4 });
   expect(body.weight).toBeGreaterThan(0);
   await expect(sets.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+  await page.waitForTimeout(1_500);
+  expect(await page.evaluate(() => (window as unknown as { loggedOn: Element }).loggedOn.isConnected)).toBe(true);
   // Still the same screen, with the timer still going.
   await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
   await expect(dock).toBeVisible();
@@ -371,6 +378,33 @@ test('Start timed workout on the dashboard runs the timer in the logger, where a
   await dock.getByRole('button', { name: 'End timer' }).click();
   await expect(dock).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`${href.replace(/\?.*$/, '')}$`));
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Go to / }).first()).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(dock).toBeHidden();
+});
+
+// #3067: opened straight from the address (a bookmark, a typed link), the ask leaves it for good. On
+// a full load Next's router used to write the address it loaded with back over the stripped one,
+// so a set's refresh brought `?timer=start` back and a reload after End timer started a new run.
+test('a loaded ?timer=start leaves the address for good, so a reload starts no second run (#3067)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1?timer=start');
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await expect(dock.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1$/);
+
+  await page.getByRole('button', { name: /^Go to / }).first().click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await expect(sets.getByLabel(/^Set 1 .*weight/)).not.toHaveValue('');
+  const saved = page.waitForResponse((res) => res.request().method() === 'POST' && res.url().endsWith('/lift-records'));
+  await sets.getByRole('button', { name: 'Log set 1' }).click();
+  await saved;
+  await expect(sets.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1$/);
+
+  await dock.getByRole('button', { name: 'End timer' }).click();
+  await expect(dock).toBeHidden();
   await page.reload();
   await expect(page.getByRole('button', { name: /^Go to / }).first()).toBeVisible();
   await page.waitForTimeout(2_000);
