@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import {
+  activationExercise,
   complexIdOf,
   convertWeight,
   currentMaxLookup,
@@ -267,6 +268,9 @@ export default async function WorkoutLoggingPage({
       unit,
       ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
     });
+    // The activation before the first set, which the timer counts down (#3067); none for a lift with
+    // no sets to time, as on the details page.
+    const activation = warmUpSets.length + workingSets.length > 0 ? activationExercise(spec?.activation) : undefined;
     // A work/rest round ends on the clock (#2150): no last-set plan, and every round aims at the top set.
     const workRest = wl.groupTiming?.kind === 'workrest';
 
@@ -308,6 +312,7 @@ export default async function WorkoutLoggingPage({
       ...withOccurrence(wl.occurrence),
       isBodyweightComponent: bodyweight !== undefined,
       warmUpImplement: bodyweight?.implement,
+      ...(activation !== undefined && { activation }),
       warmUpSets,
       workingSets,
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),

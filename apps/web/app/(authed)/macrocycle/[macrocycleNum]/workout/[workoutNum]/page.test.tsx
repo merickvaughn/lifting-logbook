@@ -468,6 +468,14 @@ describe('WorkoutLoggingPage — working sets come from the plan (issue #1080)',
     expect(readOnly).toBe(false);
   });
 
+  it('hands the logger the activation the timer counts down, and none for a placeholder (#3067)', async () => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], { specOverrides: { ...THREE_SETS, activation: 'Banded walk' } });
+    expect((await renderPage()).lifts[0]?.activation).toBe('Banded walk');
+
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], { specOverrides: { ...THREE_SETS, activation: 'none' } });
+    expect((await renderPage()).lifts[0]).not.toHaveProperty('activation');
+  });
+
   it('marks the top set of a descending lift as its AMRAP set, not the last (issue #1086)', async () => {
     seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], {
       specOverrides: { ...THREE_SETS, wtDecrementPct: 0.1 },

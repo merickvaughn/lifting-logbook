@@ -352,3 +352,49 @@ describe('WorkoutLogger with the timer (#2709)', () => {
     expect(screen.getByText('Every timed set is done')).toBeInTheDocument();
   });
 });
+
+// The logger and the timer page are one workout screen (#3067).
+describe('WorkoutLogger as the one workout screen (#3067)', () => {
+  it('offers Start timed workout until the timer runs, then leaves the sets the room', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    const start = screen.getByRole('button', { name: /^▶ Start timed workout$/ });
+    expect(screen.getByText(/Timed plan: 2 sets/)).toBeInTheDocument();
+    expect(screen.getByText(/lock your phone mid-rest and it keeps counting/)).toBeInTheDocument();
+
+    await user.click(start);
+    expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Start timed workout$/ })).not.toBeInTheDocument();
+    // The set the timer is on can be logged without leaving the screen.
+    expect(within(setRow(1)).getByRole('button', { name: /^Log set 1$/ })).toBeInTheDocument();
+  });
+
+  it('opens the timer settings over the logger', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(screen.getByRole('button', { name: 'Timer settings' }));
+    const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    expect(within(sheet).getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('offers no timed start without the timer', async () => {
+    await renderLogger({ withTimer: false });
+    expect(screen.queryByRole('button', { name: /Start timed workout$/ })).not.toBeInTheDocument();
+  });
+
+  it('names each lift on its navigation button, not only in its accessible name', async () => {
+    await renderLogger();
+    expect(screen.getByRole('button', { name: 'Go to Back Squat' })).toHaveTextContent('Back Squat');
+  });
+
+  it('names the activation the timer counts down before the first set', async () => {
+    const lifts = [{ ...SQUAT, activation: 'Banded walk' }];
+    render(
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+        <WorkoutLogger {...props({ lifts })} />
+      </WorkoutTimerProvider>,
+    );
+    await settleTimerStorage();
+    expect(screen.getByText('Banded walk').closest('p')).toHaveTextContent('Activation: Banded walk');
+  });
+});
