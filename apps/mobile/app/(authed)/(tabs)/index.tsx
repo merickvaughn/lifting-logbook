@@ -55,7 +55,7 @@ export default function HomeScreen() {
   }, [load, shown, requests]);
 
   return (
-    <Screen testID="home-screen">
+    <Screen testID="home-screen" align="start">
       <Card testID="weigh-in-card" style={styles.card}>
         <Text style={styles.label}>Latest weigh-in</Text>
         <View testID="weigh-in-body" style={styles.cardBody}>
