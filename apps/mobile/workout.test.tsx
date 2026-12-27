@@ -1,0 +1,476 @@
+import { localToday } from '@lifting-logbook/core';
+import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { renderRouter } from 'expo-router/testing-library';
+import { Alert, AppState, Linking } from 'react-native';
+
+import AuthedLayout from './app/(authed)/_layout';
+import HomeScreen from './app/(authed)/index';
+import WorkoutScreen from './app/(authed)/workout';
+import RootLayout from './app/_layout';
+import { ENVIRONMENTS } from './config';
+import { ThemeProvider } from './theme';
+import { install, MACROCYCLE_CHANGES, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
+
+/** Day 1 with a Dip, a bodyweight lift, after the stub's own lifts. */
+const DIP_DAY = [...SPECS, row('Dip', 0, { order: 3 })];
+
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+// jest-expo's mock of the native module makes no keys; Node's own random UUID stands in.
+jest.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
+const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
+
+const WEB = ENVIRONMENTS.staging.webUrl;
+const realFetch = global.fetch;
+let api: WorkoutApi;
+
+beforeEach(() => {
+  resetClerk();
+  api = install();
+  jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.spyOn(AppState, 'addEventListener');
+});
+afterEach(() => {
+  global.fetch = realFetch;
+  jest.restoreAllMocks();
+});
+
+async function show() {
+  render(
+    <ThemeProvider>
+      <WorkoutScreen />
+    </ThemeProvider>,
+  );
+  await screen.findByRole('header', { name: 'Workout 1 · Week 1' });
+}
+
+const squatSet = (n: number) => within(screen.getByTestId(`set-row-Set ${n}`));
+
+/** Leaves the app and comes back, which reads the workout again; waits for that read. */
+async function backAndForth() {
+  const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/users/me/settings')).length;
+  const before = reads();
+  const tell = (state: string) =>
+    jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+  act(() => tell('background'));
+  act(() => tell('active'));
+  await waitFor(() => expect(reads()).toBe(before + 1));
+}
+
+describe('the workout screen (#3054)', () => {
+  it('opens from home under its own header', async () => {
+    const router = renderRouter(
+      { _layout: RootLayout, '(authed)/_layout': AuthedLayout, '(authed)/index': HomeScreen, '(authed)/workout': WorkoutScreen },
+      { initialUrl: '/' },
+    );
+    fireEvent.press(await screen.findByRole('button', { name: 'Current workout' }));
+    expect(await screen.findByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
+    expect(router.getPathname()).toBe('/workout');
+    const headers = screen.root.findAll(
+      (n: { type: unknown; props: Record<string, unknown> }) => String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === 'Workout',
+    );
+    expect(headers.map((h: { props: { hidden?: boolean } }) => h.props.hidden ?? false)).toEqual([false]);
+  });
+
+  it('lists the current workout’s lifts with their warm-ups and planned sets', async () => {
+    await show();
+    expect(screen.getByText(`Day 1 · Today · ${localToday()}`)).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Squat' })).toBeTruthy();
+    expect(screen.getByText('5 × 120 lbs')).toBeTruthy();
+    expect(screen.getByText('4 × 150 lbs')).toBeTruthy();
+    expect(squatSet(1).getByText('Planned: 5 × 300 lbs')).toBeTruthy();
+    // The top set is AMRAP, as on the web (#1086).
+    expect(squatSet(3).getByText('Planned: 5+ × 300 lbs')).toBeTruthy();
+    expect(squatSet(3).getByText(/AMRAP/)).toBeTruthy();
+    // The form opens at the plan.
+    expect(squatSet(1).getByLabelText('Set 1 weight (lbs)').props.value).toBe('300');
+    expect(squatSet(1).getByLabelText('Set 1 reps').props.value).toBe('5');
+  });
+
+  it('sends a lift the phone can’t log yet to the workout on the web', async () => {
+    await show();
+    expect(screen.getByRole('header', { name: 'Pull-up' })).toBeTruthy();
+    expect(screen.getByText('Part of a superset or circuit. Log it on the web for now.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('link', { name: 'Log Pull-up on the web' }));
+    expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/macrocycle/1/workout/1`);
+  });
+
+  it('logs a set and shows it logged', async () => {
+    await show();
+    fireEvent.changeText(squatSet(1).getByLabelText('Set 1 reps'), '6');
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 6 × 300 lbs')).toBeTruthy();
+    expect(api.logs).toHaveLength(1);
+    expect(api.logs[0]?.body).toEqual({
+      program: PROGRAM,
+      macrocycleNum: 1,
+      workoutNum: 1,
+      date: localToday(),
+      lift: 'Squat',
+      setNum: 1,
+      weight: 300,
+      reps: 6,
+      plannedWeight: 300,
+    });
+    expect(api.logs[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
+    // The other sets are still to log.
+    expect(squatSet(2).getByRole('button', { name: 'Log set 2' })).toBeTruthy();
+  });
+
+  it('logs a set only from its Log button, not the keyboard’s done key', async () => {
+    await show();
+    fireEvent(squatSet(1).getByLabelText('Set 1 reps'), 'submitEditing');
+    fireEvent(squatSet(1).getByLabelText('Set 1 weight (lbs)'), 'submitEditing');
+    expect(api.logs).toHaveLength(0);
+    expect(squatSet(1).getByRole('button', { name: 'Log set 1' })).toBeTruthy();
+  });
+
+  it('keeps a failed set with its error, and Retry sends it again under the same key', async () => {
+    api.logAnswer = 'offline';
+    await show();
+    fireEvent.press(squatSet(2).getByRole('button', { name: 'Log set 2' }));
+    expect(await squatSet(2).findByText('Couldn’t log this set. Check your connection and try again.')).toBeTruthy();
+    // The typed values stay.
+    expect(squatSet(2).getByLabelText('Set 2 weight (lbs)').props.value).toBe('300');
+    api.logAnswer = 'ok';
+    fireEvent.press(squatSet(2).getByRole('button', { name: 'Retry set 2' }));
+    expect(await squatSet(2).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(api.logs).toHaveLength(2);
+    expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
+  });
+
+  it('shows the API’s words for a set it refuses, and a changed set gets a new key', async () => {
+    api.logAnswer = 'refused';
+    await show();
+    fireEvent.changeText(squatSet(1).getByLabelText('Set 1 reps'), '500');
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('Reps must be at most 100.')).toBeTruthy();
+    api.logAnswer = 'ok';
+    fireEvent.changeText(squatSet(1).getByLabelText('Set 1 reps'), '5');
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(api.logs[1]?.key).not.toBe(api.logs[0]?.key);
+  });
+
+  it('says what to type when a set can’t be logged as typed, and sends nothing', async () => {
+    await show();
+    fireEvent.changeText(squatSet(1).getByLabelText('Set 1 reps'), '');
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('Enter a weight of 0 or more and reps above 0.')).toBeTruthy();
+    expect(api.logs).toHaveLength(0);
+  });
+
+  it('shows a set the workout already has as logged', async () => {
+    api.squatSets = [{ id: 'r1', setNum: 1, weight: 295, reps: 7, amrap: false, notes: '' }];
+    await show();
+    expect(squatSet(1).getByText('✓ Logged 7 × 295 lbs')).toBeTruthy();
+    expect(squatSet(1).queryByRole('button', { name: 'Log set 1' })).toBeNull();
+  });
+
+  it('keeps the workout on screen when it reads again, with its logged and typed sets', async () => {
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    await squatSet(1).findByText('✓ Logged 5 × 300 lbs');
+    fireEvent.changeText(squatSet(2).getByLabelText('Set 2 reps'), '4');
+    // The dashboard now counts workout 1 done, but it isn't ended: it is under way.
+    api.completed = [1];
+    api.squatSets = [{ id: 'rec-1', setNum: 1, weight: 300, reps: 5, amrap: false, notes: '' }];
+    await backAndForth();
+    expect(await screen.findByText(`Day 1 · Under way · ${localToday()}`)).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
+    expect(squatSet(1).getByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(squatSet(2).getByLabelText('Set 2 reps').props.value).toBe('4');
+  });
+
+  it('opens a workout under way, whatever day it was logged on (#2850)', async () => {
+    // Workout 2 was logged early and not ended; workout 1 is still to do.
+    api.completed = [2];
+    render(
+      <ThemeProvider>
+        <WorkoutScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('header', { name: 'Workout 2 · Week 1' })).toBeTruthy();
+    expect(screen.getByText(/Under way/)).toBeTruthy();
+  });
+
+  it('opens the next workout once the last one is ended', async () => {
+    api.completed = [1];
+    api.ended = [1];
+    render(
+      <ThemeProvider>
+        <WorkoutScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('header', { name: 'Workout 2 · Week 1' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Deadlift' })).toBeTruthy();
+  });
+
+  it('shows a set as the API now has it when it reads again: one removed on the web can be logged again', async () => {
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    await squatSet(1).findByText('✓ Logged 5 × 300 lbs');
+    // Removed on the web: the workout has no sets again.
+    await backAndForth();
+    expect(await squatSet(1).findByRole('button', { name: 'Log set 1' })).toBeTruthy();
+    expect(squatSet(1).queryByText(/Logged/)).toBeNull();
+  });
+
+  it('keeps the workout when a read again fails, with a note and a Retry', async () => {
+    await show();
+    fireEvent.changeText(squatSet(1).getByLabelText('Set 1 reps'), '6');
+    api.readFails = true;
+    await backAndForth();
+    expect(await screen.findByText('Couldn’t check this workout for changes. Check your connection and try again.')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
+    expect(squatSet(1).getByLabelText('Set 1 reps').props.value).toBe('6');
+    api.readFails = false;
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/Couldn’t check this workout/)).toBeNull());
+  });
+
+  it('reads again when the API already has the set, and shows it logged', async () => {
+    await show();
+    api.logAnswer = 'conflict';
+    api.squatSets = [{ id: 'rec-0', setNum: 1, weight: 300, reps: 5, amrap: false, notes: '' }];
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(screen.queryByText('This set is already logged.')).toBeNull();
+  });
+
+  it('keeps a set’s key while its first request is still running, and Retry resends under it', async () => {
+    await show();
+    api.logAnswer = 'in-use';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('This set is still being logged. Try again in a moment.')).toBeTruthy();
+    api.logAnswer = 'ok';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
+  });
+
+  it('shows the API’s words for a 409 that stored nothing, and doesn’t read again', async () => {
+    await show();
+    const reads = jest.mocked(global.fetch).mock.calls.length;
+    api.logAnswer = 'busy';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('This macrocycle is busy. Try again in a moment.')).toBeTruthy();
+    // Only the Log itself went out.
+    expect(jest.mocked(global.fetch).mock.calls.length).toBe(reads + 1);
+  });
+
+  it('keeps a set logged while a read already on its way comes back without it', async () => {
+    await show();
+    let land = () => {};
+    api.logGate = new Promise((resolve) => (land = resolve));
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    // A read goes out first and answers without the set; the Log lands after it was sent.
+    const tell = (state: string) =>
+      jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+    act(() => tell('background'));
+    act(() => tell('active'));
+    await act(async () => land());
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    await waitFor(() => expect(jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).includes('/workouts/')).length).toBe(2));
+    expect(squatSet(1).getByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+  });
+
+  it('drops the answer to a Log for a workout no longer on screen', async () => {
+    await show();
+    let land = () => {};
+    api.logGate = new Promise((resolve) => (land = resolve));
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    // Workout 1 is ended on the web meanwhile, so the read moves to workout 2, which has a Squat
+    // set 1 of its own: the set the Log's answer would otherwise land on.
+    api.specs = [...SPECS, row('Squat', 2, { order: 2 })];
+    api.nextLifts = [{ lift: 'Deadlift', sets: [], planned: true }, { lift: 'Squat', sets: [], planned: true }];
+    api.completed = [1];
+    api.ended = [1];
+    await backAndForth();
+    expect(await screen.findByRole('header', { name: 'Workout 2 · Week 1' })).toBeTruthy();
+    await act(async () => land());
+    expect(screen.queryByText(/Logged/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Log set 1' })).toHaveLength(2);
+  });
+
+  it('says what is left for the web when every set the app can log is logged', async () => {
+    api.squatSets = [1, 2, 3].map((setNum) => ({ id: `s${setNum}`, setNum, weight: 300, reps: 5, amrap: false, notes: '' }));
+    await show();
+    expect(screen.getByText('Every set the app can log is logged. Log the lifts above on the web, then finish the workout there.')).toBeTruthy();
+  });
+
+  it('says so when no workout is left, and links the macrocycle on the web', async () => {
+    api.completed = [1, 2];
+    api.ended = [1, 2];
+    render(
+      <ThemeProvider>
+        <WorkoutScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('header', { name: 'No workout to log' })).toBeTruthy();
+    fireEvent.press(screen.getByRole('link', { name: 'Open your macrocycle on the web' }));
+    expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/macrocycle/1`);
+  });
+
+  it.each([
+    ['with no macrocycle under way', () => undefined],
+    // A deleted custom program: its spec can't be read, which isn't a connection problem.
+    ['whose program’s spec can’t be read either', () => (api.specFails = true)],
+  ])('sends a lifter %s to the web to start a macrocycle', async (_, stage) => {
+    api.noMacrocycle = true;
+    stage();
+    render(
+      <ThemeProvider>
+        <WorkoutScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('header', { name: 'No workout to log' })).toBeTruthy();
+    expect(screen.getByText('There’s no macrocycle under way. Start one on the web, then come back to log it here.')).toBeTruthy();
+    expect(screen.queryByText('Every workout in this macrocycle is logged or skipped.')).toBeNull();
+    fireEvent.press(screen.getByRole('link', { name: 'Start a macrocycle on the web' }));
+    expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/`);
+  });
+
+  it.each(MACROCYCLE_CHANGES)('reads the workout again when a Log is refused with %s, and logs under the new macrocycle', async (code) => {
+    await show();
+    api.logAnswer = code;
+    api.macrocycleId = 'mc-2';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log set 1' }));
+    expect(await screen.findByText('This workout changed since you opened it, so it’s shown again. Check your set and log it again.')).toBeTruthy();
+    // No "reload the page" on a phone, and no Retry that resends the stale ids.
+    expect(screen.queryByText('Reload the page.')).toBeNull();
+    expect(squatSet(1).queryByRole('button', { name: 'Retry set 1' })).toBeNull();
+    api.logAnswer = 'ok';
+    fireEvent.press(await squatSet(1).findByRole('button', { name: 'Log set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(api.logs.map((l) => l.macrocycleId)).toEqual(['mc-1', 'mc-2']);
+    expect(api.logs[1]?.key).not.toBe(api.logs[0]?.key);
+    expect(screen.queryByText('This workout changed since you opened it, so it’s shown again. Check your set and log it again.')).toBeNull();
+  });
+
+  describe('a lift the phone sends to the web, in the card’s words', () => {
+    const benchRow = (extra: Partial<LiftingProgramSpecResponse> = {}) => [...SPECS, row('Bench Press', 0, { order: 3, ...extra })];
+    it.each([
+      ['a complex', () => (api.extraLifts = [{ lift: 'complex:c1', sets: [], planned: true }]), 'A complex. Log it on the web for now.'],
+      [
+        'a row with modifications on',
+        () => {
+          api.specs = benchRow({ modifications: ['m1'] });
+          api.extraLifts = [{ lift: 'Bench Press', sets: [], planned: true }];
+        },
+        'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
+      ],
+      [
+        'a set logged with modifications on',
+        () => {
+          api.specs = benchRow();
+          api.extraLifts = [
+            {
+              lift: 'Bench Press',
+              planned: false,
+              sets: [{ id: 'r9', setNum: 1, weight: 200, reps: 5, amrap: false, notes: '', modifications: [{ id: 'm1', name: 'Paused' }] }],
+            },
+          ];
+        },
+        'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
+      ],
+      [
+        'a drop set',
+        () => {
+          api.specs = benchRow();
+          api.extraLifts = [
+            { lift: 'Bench Press', sets: [], planned: true, lastSet: { style: 'drop', stages: 1, reps: null, dropPct: 20, rule: 'first' } },
+          ];
+        },
+        'Its last set is a drop or rest-pause set. Log it on the web for now.',
+      ],
+      [
+        'a lift not in the day’s program, such as focus work',
+        () => (api.extraLifts = [{ lift: 'Barbell Curl', planned: false, sets: [{ id: 'r8', setNum: 1, weight: 60, reps: 10, amrap: false, notes: '' }] }]),
+        'An extra lift outside your program. Log it on the web for now.',
+      ],
+      [
+        'a bodyweight lift with no weigh-in for the day',
+        () => {
+          api.specs = DIP_DAY;
+          api.extraLifts = [{ lift: 'Dip', sets: [], planned: true }];
+        },
+        'Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.',
+      ],
+      [
+        'a bodyweight lift whose weigh-in read failed',
+        () => {
+          api.specs = DIP_DAY;
+          api.extraLifts = [{ lift: 'Dip', sets: [], planned: true }];
+          api.weighIn = 'fails';
+        },
+        'Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.',
+      ],
+    ])('%s', async (_, stage, words) => {
+      stage();
+      await show();
+      expect(screen.getByText(words)).toBeTruthy();
+    });
+  });
+
+  describe('what a Log sends besides the set', () => {
+    const squatDone = [1, 2, 3].map((setNum) => ({ id: `s${setNum}`, setNum, weight: 300, reps: 5, amrap: false, notes: '' }));
+
+    it('an added lift’s set holds the max, with no planned weight (#1579)', async () => {
+      api.squatSets = squatDone;
+      api.extraLifts = [{ lift: 'Deadlift', sets: [], planned: true, added: true }];
+      await show();
+      fireEvent.press(screen.getByRole('button', { name: 'Log set 1' }));
+      await waitFor(() => expect(api.logs).toHaveLength(1));
+      expect(api.logs[0]?.body).toMatchObject({ lift: 'Deadlift', holdsMax: true });
+      expect(api.logs[0]?.body).not.toHaveProperty('plannedWeight');
+    });
+
+    it('a bodyweight lift’s set carries the day’s body weight (#1613)', async () => {
+      api.squatSets = squatDone;
+      api.specs = DIP_DAY;
+      api.extraLifts = [{ lift: 'Dip', sets: [], planned: true }];
+      api.weighIn = 180;
+      await show();
+      expect(screen.getByText('Body weight for the day: 180 lbs')).toBeTruthy();
+      fireEvent.press(screen.getByRole('button', { name: 'Log set 1' }));
+      await waitFor(() => expect(api.logs).toHaveLength(1));
+      expect(api.logs[0]?.body).toMatchObject({ lift: 'Dip', loggedBodyWeight: 180 });
+    });
+
+    it('a swapped lift’s set names the slot it stands in (#2533)', async () => {
+      api.squatSets = squatDone;
+      api.specs = [...SPECS, row('Bench Press', 0, { order: 3 })];
+      api.extraLifts = [{ lift: 'Deadlift', sets: [], planned: true, replaces: 'Bench Press' }];
+      await show();
+      fireEvent.press(screen.getByRole('button', { name: 'Log set 1' }));
+      await waitFor(() => expect(api.logs).toHaveLength(1));
+      expect(api.logs[0]?.body).toMatchObject({ lift: 'Deadlift', replaces: 'Bench Press', plannedWeight: 300 });
+    });
+
+    it('plans by the row and the catalog when the lift settings can’t be read', async () => {
+      api.squatSets = squatDone;
+      api.extraLifts = [{ lift: 'Deadlift', sets: [], planned: true, added: true }];
+      api.metadataFails = true;
+      await show();
+      expect(jest.mocked(global.fetch).mock.calls.some(([url]) => String(url).endsWith('/lifts/metadata'))).toBe(true);
+      expect(screen.getByRole('header', { name: 'Deadlift' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Log set 1' })).toBeTruthy();
+    });
+  });
+
+  it('says a read failed and reads again on Retry', async () => {
+    api.readFails = true;
+    render(
+      <ThemeProvider>
+        <WorkoutScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText('Couldn’t load your workout. Check your connection and try again.')).toBeTruthy();
+    api.readFails = false;
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy());
+  });
+});

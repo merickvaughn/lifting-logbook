@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react-native';
 import { KeyboardAvoidingView, ScrollView, Text } from 'react-native';
 
 import HomeScreen from './app/(authed)/index';
+import WorkoutScreen from './app/(authed)/workout';
 import SignInScreen from './app/sign-in';
 import { Screen } from './components/Screen';
 import { ThemeProvider } from './theme';
@@ -38,8 +39,9 @@ describe('Screen', () => {
   it.each([
     ['sign-in', SignInScreen, 'sign-in-screen'],
     ['home', HomeScreen, 'home-screen'],
+    ['workout', WorkoutScreen, 'workout-screen'],
   ])('frames the %s screen', (name, Component, testID) => {
-    clerk.isSignedIn = name === 'home';
+    clerk.isSignedIn = name !== 'sign-in';
     render(
       <ThemeProvider>
         <Component />

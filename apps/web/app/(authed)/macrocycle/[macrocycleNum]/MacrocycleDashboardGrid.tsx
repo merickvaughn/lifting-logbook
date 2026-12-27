@@ -7,8 +7,7 @@ import type { WeightUnit } from '@lifting-logbook/types';
 import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
-import { isTimeable } from '@/lib/workoutStatus';
-import { BODY_WEIGHT_ONLY, computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
+import { BODY_WEIGHT_ONLY, computeMacrocycleProgress, isTimeable, pickUpNext, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
 import styles from './MacrocycleDashboardGrid.module.css';
 
 /**
@@ -62,8 +61,7 @@ function findCurrentWeek(weeks: WeekRow[]): number | undefined {
  * first missed one, which can still be logged (the rule that picks the open week, #2926).
  */
 export function findUpNext(weeks: WeekRow[]): WorkoutCell | undefined {
-  const cells = weeks.flatMap((row) => row.workouts);
-  return cells.find((w) => w.status === 'upcoming') ?? cells.find((w) => w.status === 'missed');
+  return pickUpNext(weeks.flatMap((row) => row.workouts));
 }
 
 const STATUS_LABELS: Record<WorkoutCell['status'], string> = {

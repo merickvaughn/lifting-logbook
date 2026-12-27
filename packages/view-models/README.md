@@ -11,10 +11,12 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Four entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
-rows 1 to 7, 14, 16 and 18 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
+Five entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
-Physique page uses. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
+Physique page uses. `@lifting-logbook/view-models/logger`, built from [`src/logger.ts`](src/logger.ts),
+re-exports what the mobile Workout screen uses: rows 7 and 21 to 24, and `liftSpecsForWorkout` from
+row 1 ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)). `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
 re-exports the import wizard's modules, rows 8 to 13. They're kept apart because the package builds
 to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
 every page that imports anything from the package, including the workout pages (#991). A new
@@ -28,7 +30,7 @@ module that only one screen uses should get its own entry the same way.
 | 4 | [`glossary.ts`](src/glossary.ts) | The in-app glossary at `/glossary`; mirrors [`docs/glossary.md`](../../docs/glossary.md) |
 | 5 | [`tmAtTime.ts`](src/tmAtTime.ts) | The training max that was in effect at a given time (`buildTmAtTimeIndex`) |
 | 6 | [`progression.ts`](src/progression.ts) | Progression-type labels and the progression form's draft parsing (`PROGRESSION_LABELS`) |
-| 7 | [`workoutLogger/`](src/workoutLogger/index.ts) | The workout logger's data and rules, moved out of `WorkoutLogger.tsx` ([#1666](https://github.com/merickvaughn/lifting-logbook/issues/1666)): set keys and weight display (`sets.ts`), the day's added and dropped sets (`dayEdits.ts`), modification toggles and the `own`-max re-plan (`modifications.ts`), Finish workout's max resets (`finish.ts`), the day's supersets and circuits (`groups.ts`) and what **+ Group** can pick (`groupPicking.ts`) |
+| 7 | [`workoutLogger/`](src/workoutLogger/index.ts) | The workout logger's data and rules, moved out of `WorkoutLogger.tsx` ([#1666](https://github.com/merickvaughn/lifting-logbook/issues/1666)): set keys and weight display (`sets.ts`), the day's added and dropped sets (`dayEdits.ts`), modification toggles and the `own`-max re-plan (`modifications.ts`), Finish workout's max resets (`finish.ts`), the day's supersets and circuits (`groups.ts`), what **+ Group** can pick (`groupPicking.ts`), and a lift's warm-ups and working sets matched with the sets already logged, the AMRAP top set included ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054): `loggerLift.ts`, `planLoggerLift`, `toLoggedSet`, `bodyweightLift`) |
 | 8 | [`importSteps.ts`](src/importSteps.ts) | The import wizard's steps, their labels, and the destinations a program can take (`ImportStep`, `visibleImportSteps`, `kindsForTarget`) |
 | 9 | [`importWizardState.ts`](src/importWizardState.ts), [`importWizardActions.ts`](src/importWizardActions.ts), [`importWizardReducer.ts`](src/importWizardReducer.ts) | The import wizard's state, every change to it, and the reducer that applies them ([#991](https://github.com/merickvaughn/lifting-logbook/issues/991)) |
 | 10 | [`importReview.ts`](src/importReview.ts), [`importReviewEdits.ts`](src/importReviewEdits.ts) | The import Review step: filters and counts, lift-name resolution, mapping unknown names, and the edits to its rows |
@@ -42,6 +44,10 @@ module that only one screen uses should get its own entry the same way.
 | 18 | [`phaseFocus.ts`](src/phaseFocus.ts) | The focus block a training phase suggests ([#2478](https://github.com/merickvaughn/lifting-logbook/issues/2478)): the strength quality each phase works on, the block to offer, the phases the Focus page suggests one for, and the blocks a changed phase leaves planned (`phaseQuality`, `phaseFocusBlock`, `phaseFocusSuggestions`, `leftoverFocusBlocks`) |
 | 19 | [`focusLifts.ts`](src/focusLifts.ts) | The lifts a focus block can take ([#2702](https://github.com/merickvaughn/lifting-logbook/issues/2702)): every catalog lift, those that suit the block's area or quality first, then the lifter's own lifts; what to say when a chosen lift doesn't suit the block or isn't in its pool; and dropping a stand-in no substitute uses any more (`focusLiftOptions`, `offTargetText`, `liftOffTarget`, `outsidePoolText`, `dropUnusedStandIns`) |
 | 20 | [`proposedAdditions.ts`](src/proposedAdditions.ts) | The lifter's proposed additions ([#2854](https://github.com/merickvaughn/lifting-logbook/issues/2854)): the order the program editor lists them in, the open program's entries first by day, and the entries naming one program (`orderProposedAdditions`, `proposedAdditionsFor`) |
+| 21 | [`workoutStatus.ts`](src/workoutStatus.ts) | A workout's status on the dashboard (completed, partial, upcoming, missed, skipped), its session date, and the Up next pick: the first upcoming workout, else the first missed (`workoutStatus`, `statusOf`, `sessionDateOf`, `pickUpNext`); moved from `apps/web/lib` for [#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054) |
+| 22 | [`currentWorkout.ts`](src/currentWorkout.ts) | The two workouts that could be the one to log now, from the dashboard response: the last one logged and Up next (`macrocycleWorkouts`, `currentWorkoutCandidates`). The caller reads the last one's `ended` mark: a logged workout not ended is under way (#2850) ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
+| 23 | [`progressionPlans.ts`](src/progressionPlans.ts) | Each lift's progression plan for a workout, from its row, its lift settings or the lifter's defaults, and which reads that needs (`liftsToPlan`, `liftsToPlanReadToday`, `needsProgressionSettings`, `progressionPlans`); web's `loadProgressionPlans` makes the reads ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
+| 24 | [`liftNames.ts`](src/liftNames.ts) | How a lift's name is shown next to the lifter's custom lifts (`liftListing`, `plannedLiftName`, `toCustomLiftName`); `apps/web/lib/liftNames.ts` re-exports it ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.

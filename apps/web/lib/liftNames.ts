@@ -1,4 +1,14 @@
-import { builtInLiftFor, liftSpellings, storedIdListing } from '@lifting-logbook/core';
+import { builtInLiftFor, liftSpellings } from '@lifting-logbook/core';
+
+// How a page names a stored lift moved to packages/view-models, which the mobile app names lifts
+// with too (#3054); re-exported here for web's importers.
+export {
+  liftListing,
+  NO_CUSTOM_LIFTS,
+  plannedLiftName,
+  toCustomLiftName,
+  type CustomLiftName,
+} from '@lifting-logbook/view-models';
 
 /**
  * Whether a lift picker's option `name` matches what the lifter typed: any spelling of the lift
@@ -63,38 +73,4 @@ function oneEditApart(a: string, b: string): boolean {
     return rest(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && rest(i + 2));
   }
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
-}
-
-/** `archived`: a deleted lift (#1137), named where its sets are shown but never offered to pick (#1293). */
-export type CustomLiftName = { id: string; name: string; archived?: true };
-
-/** A custom lift as a page names it: its id and name, and whether it was deleted (#1293). */
-export function toCustomLiftName(lift: { id: string; name: string; archivedAt?: string | null }): CustomLiftName {
-  return { id: lift.id, name: lift.name, ...(lift.archivedAt && { archived: true as const }) };
-}
-
-/**
- * What to list and show each stored `lift` as: a custom lift's name for its id, which import
- * stores its sets under (#1290, #1503), otherwise `storedIdListing`'s name.
- */
-export function liftListing(names: Iterable<string>, customLifts: readonly CustomLiftName[]): (name: string) => string {
-  const custom = new Map(customLifts.map((lift) => [lift.id, lift.name]));
-  const listing = storedIdListing(names);
-  return (name) => custom.get(name) ?? listing(name);
-}
-
-export const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
-
-/**
- * What a workout's pages show each stored `lift` as, listed against its planned lifts (#1780), so
- * every list on one page names a lift the same way.
- */
-export function plannedLiftName(
-  planned: readonly { lift: string }[],
-  customLifts: readonly CustomLiftName[] = NO_CUSTOM_LIFTS,
-): (name: string) => string {
-  return liftListing(
-    planned.map((d) => d.lift),
-    customLifts,
-  );
 }

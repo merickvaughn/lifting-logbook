@@ -24,6 +24,7 @@
     "@lifting-logbook/view-models": "*",
     "expo": "~55.0.27",
     "expo-constants": "~55.0.17",
+    "expo-crypto": "~55.0.19",
     "expo-dev-client": "~55.0.41",
     "expo-linking": "~55.0.17",
     "expo-router": "~55.0.18",

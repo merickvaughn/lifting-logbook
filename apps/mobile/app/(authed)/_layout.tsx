@@ -35,6 +35,15 @@ export default function AuthedLayout() {
           headerTintColor: theme.colorTextHeading,
         }}
       />
+      <Stack.Screen
+        name="workout"
+        options={{
+          headerShown: true,
+          title: 'Workout',
+          headerStyle: { backgroundColor: theme.colorSurface },
+          headerTintColor: theme.colorTextHeading,
+        }}
+      />
     </Stack>
   );
 }
