@@ -15,4 +15,5 @@ export const IMPORT_SUGGESTION_USAGE = Symbol('IImportSuggestionUsage');
 export const SUPPLEMENT_SUGGESTION_USAGE = Symbol('ISupplementSuggestionUsage');
 export const SUPPLEMENT_LABEL_LOOKUP = Symbol('ISupplementLabelLookup');
 export const AUTH_PROVIDER = Symbol('IAuthProvider');
+export const WEB_SIGN_IN_TOKEN_ISSUER = Symbol('IWebSignInTokenIssuer');
 export const REPOSITORY_FACTORY = Symbol('IRepositoryFactory');

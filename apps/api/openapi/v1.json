@@ -7192,6 +7192,35 @@
           }
         }
       }
+    },
+    "/v1/web-sign-in-tokens": {
+      "post": {
+        "operationId": "WebSignInController_create",
+        "tags": [
+          "WebSignIn"
+        ],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSignInTokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17960,6 +17989,17 @@
         },
         "required": [
           "type"
+        ]
+      },
+      "WebSignInTokenResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "WeightUnit": {

@@ -1,0 +1,20 @@
+/**
+ * Where `/sign-in/from-app` goes once the browser is signed in: the `to` it was given when that is
+ * a path on this site, else home. Anything else (another site, `//host`, `/\host`) could send a
+ * freshly signed-in browser somewhere a link's author chose.
+ */
+export function appDestination(to: string | string[] | undefined): string {
+  if (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//') || to.startsWith('/\\')) return '/';
+  try {
+    const base = 'https://app.invalid';
+    const url = new URL(to, base);
+    return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : '/';
+  } catch {
+    return '/';
+  }
+}
+
+/** The one-time token, from the URL's fragment: a fragment never reaches the server or its logs. */
+export function ticketFromHash(hash: string): string | null {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('ticket') || null;
+}

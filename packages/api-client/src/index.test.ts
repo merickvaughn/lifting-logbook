@@ -573,6 +573,14 @@ describe('createApiClient', () => {
       expect(JSON.parse(String(init.body))).toEqual({ equipment: null });
     });
 
+    it('POSTs for a web sign-in token and returns it (#2997)', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ token: 'ticket-1' }), { status: 201 }));
+      await expect(makeClient().createWebSignInToken()).resolves.toEqual({ token: 'ticket-1' });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/web-sign-in-tokens');
+      expect(init.method).toBe('POST');
+    });
+
     it('reads the latest weigh-in, null when there is none', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().fetchLatestBodyWeight()).resolves.toBeNull();

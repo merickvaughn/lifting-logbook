@@ -11,6 +11,7 @@ import type {
   BodyMeasurementValue,
   BodyWeightNoteCandidate,
   BodyWeightResponse,
+  WebSignInTokenResponse,
   CreateBarbellComplexRequest,
   CreateCustomLiftRequest,
   CreateFocusBlockRequest,
@@ -1347,6 +1348,12 @@ export function createApiClient(config: ApiClientConfig) {
     /** Brings a removed item back with its doses and status. `today` is the lifter's local date. */
     restoreSupplementItem(id: string, today: string): Promise<SupplementStackResponse> {
       return request(`/supplements/items/${enc(id)}/restore?today=${enc(today)}`, { method: 'POST', cache: 'no-store' });
+    },
+
+    // -- Web sign-in -------------------------------------------------------
+    /** A one-time token that signs the web app in as this user, for a page opened in the browser (#2997). */
+    createWebSignInToken(): Promise<WebSignInTokenResponse> {
+      return request('/web-sign-in-tokens', { method: 'POST', cache: 'no-store' });
     },
 
     // -- Body weight -------------------------------------------------------
