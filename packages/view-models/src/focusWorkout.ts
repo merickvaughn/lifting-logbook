@@ -5,8 +5,9 @@
  * order, `fwPlannedSec`), so the component stays about rendering and each rule is tested
  * on its own. See docs/proposals/2026-10-24-focus-work-accessory-blocks.md.
  */
-import { FOCUS_STYLE_SPECS, formatWeight, STANDARD_DURATIONS, WAVE_RAISE_WEEK } from '@lifting-logbook/core';
+import { FOCUS_STYLE_SPECS, formatWeight, liftIdFor, STANDARD_DURATIONS, WAVE_RAISE_WEEK } from '@lifting-logbook/core';
 import type {
+  FocusDayPlanResponse,
   FocusDayState,
   FocusOverlap,
   FocusPlanGroupResponse,
@@ -547,4 +548,30 @@ export function moveRow(
   const next = [...order];
   next.splice(to, 0, ...next.splice(from, 1));
   return next;
+}
+
+/**
+ * Whether a workout lift is a focus lift's logged sets: focus sets are logged as ordinary
+ * lift records against the workout, which the API returns as an extra lift not in the plan.
+ */
+export function isLoggedFocusLift(
+  lift: { lift: string },
+  plan: FocusDayPlanResponse,
+  lifts: readonly { lift: string }[],
+): boolean {
+  return (
+    !plan.plannedLifts.includes(lift.lift) &&
+    plan.groups.some((group) =>
+      group.items.some((item) => item.lift === lift.lift || isStoredIdOf(lift.lift, item.lift, lifts)),
+    )
+  );
+}
+
+/**
+ * Whether `stored` holds a focus lift's sets by its catalog id (#1135). Not when the workout
+ * lists the focus lift under its own name: those sets belong to that entry, and this one has
+ * to stay listed so its sets can be read.
+ */
+function isStoredIdOf(stored: string, focusLift: string, lifts: readonly { lift: string }[]): boolean {
+  return liftIdFor(focusLift) === stored && !lifts.some((lift) => lift.lift === focusLift);
 }

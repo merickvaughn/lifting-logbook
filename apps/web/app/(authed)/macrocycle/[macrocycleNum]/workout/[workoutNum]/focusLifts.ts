@@ -1,7 +1,10 @@
 import { liftIdFor } from '@lifting-logbook/core';
 import type { FocusDayPlanResponse, FocusPlanGroupResponse, FocusPlanItemResponse, WeightUnit } from '@lifting-logbook/types';
-import { describePrescription, prescribedSet, workoutOrder } from '@lifting-logbook/view-models/focusWorkout';
+import { describePrescription, isLoggedFocusLift, prescribedSet, workoutOrder } from '@lifting-logbook/view-models/focusWorkout';
 import type { LiftData, WorkingSetData } from './types';
+
+// Moved to packages/view-models for the mobile timer (#3110); re-exported for this page's importers.
+export { isLoggedFocusLift };
 
 /** Every set of one focus lift: its prescription, plus any already logged beyond it. */
 function focusLift(
@@ -28,32 +31,6 @@ function focusLift(
     workingSets,
     focus: { area: group.block.area, summary: describePrescription(item.prescription, unit).summary },
   };
-}
-
-/**
- * Whether a workout lift is a focus lift's logged sets: focus sets are logged as ordinary
- * lift records against the workout, which the API returns as an extra lift not in the plan.
- */
-export function isLoggedFocusLift(
-  lift: Pick<LiftData, 'lift'>,
-  plan: FocusDayPlanResponse,
-  lifts: readonly Pick<LiftData, 'lift'>[],
-): boolean {
-  return (
-    !plan.plannedLifts.includes(lift.lift) &&
-    plan.groups.some((group) =>
-      group.items.some((item) => item.lift === lift.lift || isStoredIdOf(lift.lift, item.lift, lifts)),
-    )
-  );
-}
-
-/**
- * Whether `stored` holds a focus lift's sets by its catalog id (#1135). Not when the workout
- * lists the focus lift under its own name: those sets belong to that entry, and this one has
- * to stay listed so its sets can be read.
- */
-function isStoredIdOf(stored: string, focusLift: string, lifts: readonly Pick<LiftData, 'lift'>[]): boolean {
-  return liftIdFor(focusLift) === stored && !lifts.some((lift) => lift.lift === focusLift);
 }
 
 /**
