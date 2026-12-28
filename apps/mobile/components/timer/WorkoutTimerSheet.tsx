@@ -20,6 +20,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMemo } from 'react';
 
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
+import type { SetLogState } from './WorkoutTimerEntry';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { TimerDial } from './TimerDial';
@@ -35,6 +36,8 @@ interface Props {
    * begin at the top. A lifter who opens the timer mid-workout carries on from there.
    */
   startSet?: number | null;
+  /** The work set on now, while it is still to log: its Log, and where that stands. */
+  logSet?: { label: string; state: SetLogState; onPress: () => void } | null;
   onClose: () => void;
   /** Opens the timer's settings on the web, which has them for now. */
   onOpenSettings: () => void;
@@ -42,10 +45,11 @@ interface Props {
 
 /**
  * The workout timer (#3110): the web's timer sheet on the phone, with its dial, its controls and
- * its words, which come from core and view-models so the two say the same. The timer logs nothing:
- * the sets are logged on the Workout tab behind it, which moves the timer on to the set's rest.
+ * its words, which come from core and view-models so the two say the same. A work set logs from here
+ * as from the Workout tab behind it, with the weight and reps that tab shows, and either moves the
+ * timer on to the set's rest.
  */
-export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, onClose, onOpenSettings }: Props) {
+export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, logSet = null, onClose, onOpenSettings }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { phase, running, paused, overrun, remaining, queue, finished } = timer;
@@ -127,6 +131,23 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
                   onPress={!running && !finished && startSet !== null ? () => timer.startAtSet(startSet) : timer.next}
                   disabled={!timer.hydrated || queue.length === 0}
                 />
+                {logSet ? (
+                  <>
+                    <Button
+                      label={logSet.state.status === 'sending' ? 'Logging…' : logSet.label}
+                      variant="secondary"
+                      onPress={logSet.onPress}
+                      disabled={logSet.state.status === 'sending'}
+                    />
+                    {logSet.state.status === 'failed' ? (
+                      <Text accessibilityRole="alert" style={styles.error}>
+                        {logSet.state.message}
+                      </Text>
+                    ) : (
+                      <Text style={styles.muted}>Logs the weight and reps the Workout tab shows for it.</Text>
+                    )}
+                  </>
+                ) : null}
                 <Button label={paused ? 'Resume' : 'Pause'} variant="secondary" onPress={timer.togglePause} disabled={!running} />
                 {/* While paused, skipping can keep the pause too (#2397). */}
                 {paused && phase ? (

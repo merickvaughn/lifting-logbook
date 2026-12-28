@@ -3,9 +3,10 @@ import type { TimerLiftPlan, TimerWorkoutKey } from '@lifting-logbook/core';
 import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import type { ComponentProps } from 'react';
 import { Vibration } from 'react-native';
 
-import { WorkoutTimerEntry, type LoggedSetRef } from './components/timer/WorkoutTimerEntry';
+import { WorkoutTimerEntry, type LoggedSetRef, type SetLogState } from './components/timer/WorkoutTimerEntry';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
 import { loadTimerPlan, type TimerWorkoutRef } from './lib/timerPlan';
 import { useWorkoutTimer } from './lib/useWorkoutTimer';
@@ -221,10 +222,10 @@ describe('WorkoutTimerEntry (#3110)', () => {
     fetchAllLiftMetadata: jest.fn(() => Promise.resolve([])),
   } as unknown as ApiClient;
 
-  function show(loggedSets: LoggedSetRef[]) {
+  function show(loggedSets: LoggedSetRef[], log: Partial<Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf'>> = {}) {
     return (
       <ThemeProvider>
-        <WorkoutTimerEntry client={planClient} workout={REF} webPath="/macrocycle/1/workout/1" loggedSets={loggedSets} />
+        <WorkoutTimerEntry client={planClient} workout={REF} webPath="/macrocycle/1/workout/1" loggedSets={loggedSets} {...log} />
       </ThemeProvider>
     );
   }
@@ -241,6 +242,30 @@ describe('WorkoutTimerEntry (#3110)', () => {
 
     view.rerender(show([{ lift: 'Bench Press', setNum: 1 }]));
     expect(screen.getByRole('header', { name: 'Rest' })).toBeTruthy();
+  });
+
+  it('logs the work set it is on, as the Workout tab would, and shows why a Log failed', async () => {
+    const onLogSet = jest.fn();
+    let state: SetLogState = { status: 'idle' };
+    const view = render(show([], { onLogSet, logStateOf: () => state }));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    // No Log before the set itself.
+    expect(screen.queryByRole('button', { name: /^Log Set/ })).toBeNull();
+    for (let i = 0; i < 5 && !screen.queryByRole('header', { name: 'Working set' }); i += 1) {
+      fireEvent.press(screen.getByRole('button', { name: /^Skip [a-z ]+$/ }));
+    }
+    fireEvent.press(screen.getByRole('button', { name: 'Log Set 1' }));
+    expect(onLogSet).toHaveBeenCalledWith({ lift: 'Bench Press', setNum: 1 });
+
+    state = { status: 'failed', message: 'Couldn’t log this set. Check your connection and try again.' };
+    view.rerender(show([], { onLogSet, logStateOf: () => state }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn’t log this set/);
+
+    // Once logged, the timer moves on to the rest and offers no Log.
+    view.rerender(show([{ lift: 'Bench Press', setNum: 1 }], { onLogSet, logStateOf: () => state }));
+    expect(screen.getByRole('header', { name: 'Rest' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Log Set/ })).toBeNull();
   });
 
   it('starts at the first set not yet logged, for a lifter who opens the timer mid-workout', async () => {
