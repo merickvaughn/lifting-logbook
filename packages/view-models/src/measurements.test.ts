@@ -2,15 +2,23 @@ import { getMeasurementKind } from '@lifting-logbook/core';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
 import {
   aroundToFlat,
+  bodyFatCalculatedFrom,
+  bodyFatMethodChoiceLabel,
+  collectMeasurements,
   convertMeasurement,
   displayUnitFor,
   flatToAround,
   MEASUREMENT_GROUP_LABELS,
+  measurementFieldKey,
+  measurementFormSections,
   measurementHint,
+  measurementsSavedText,
   latestMeasurements,
   measurementSeries,
   RECORDABLE_MEASUREMENT_KINDS,
   recordedBodyFatMethods,
+  withoutValueIndex,
+  type MeasurementFormInput,
 } from './measurements';
 
 const m = (date: string, kind: string, value: number, side: BodyMeasurementResponse['side'] = 'none', unit: BodyMeasurementResponse['unit'] = 'in'): BodyMeasurementResponse => ({
@@ -164,5 +172,105 @@ describe('body fat by method (#2072)', () => {
   it('lists the methods recorded', () => {
     expect(recordedBodyFatMethods(entries)).toEqual(['calipers', 'dexa', 'not_recorded']);
     expect(recordedBodyFatMethods([m('2026-01-01', 'neck', 15)])).toEqual([]);
+  });
+});
+
+// The Record measurements form's rules, shared by the web and the app (#3210).
+describe('measurementFormSections', () => {
+  it('puts the kinds already recorded first, then every other kind in its catalog group', () => {
+    const sections = measurementFormSections(new Set(['neck', 'body_fat']));
+    expect(sections[0]).toMatchObject({ key: 'yours', legend: 'Measurements you record' });
+    expect(sections[0]?.kinds.map((k) => k.id)).toEqual(['neck', 'body_fat']);
+    expect(sections.map((s) => s.key)).toEqual(['yours', 'static', 'circumference', 'skinfold', 'clothing']);
+    const rest = sections.slice(1).flatMap((s) => s.kinds.map((k) => k.id));
+    expect(rest).not.toContain('neck');
+    // Composition held only body fat, which is now the lifter's own, so its group is gone.
+    expect(rest).not.toContain('body_fat');
+    expect(rest).toHaveLength(RECORDABLE_MEASUREMENT_KINDS.length - 2);
+  });
+
+  it('has no group of the lifter’s own before anything is recorded', () => {
+    const sections = measurementFormSections(new Set());
+    expect(sections.map((s) => s.legend)).toEqual(Object.values(MEASUREMENT_GROUP_LABELS));
+  });
+});
+
+describe('collectMeasurements', () => {
+  const input = (over: Partial<MeasurementFormInput>): MeasurementFormInput => ({
+    fields: {},
+    split: new Set(),
+    flat: new Set(),
+    fatMethod: '',
+    lengthUnit: 'in',
+    ...over,
+  });
+
+  it('sends a value per field typed, limbs by side, flat spans as around, body fat with its method', () => {
+    const values = collectMeasurements(
+      input({
+        fields: {
+          [measurementFieldKey('neck', 'none')]: '15.5',
+          [measurementFieldKey('upper_arm', 'left')]: '14',
+          [measurementFieldKey('upper_arm', 'right')]: '14,2',
+          [measurementFieldKey('chest', 'none')]: '20',
+          [measurementFieldKey('skinfold_chest', 'none')]: '9',
+          [measurementFieldKey('body_fat', 'none')]: '18',
+        },
+        split: new Set(['upper_arm']),
+        flat: new Set(['chest']),
+        fatMethod: 'dexa',
+        lengthUnit: 'cm',
+      }),
+    );
+    expect(values).toEqual([
+      { kind: 'neck', side: 'none', value: 15.5, unit: 'cm' },
+      { kind: 'chest', side: 'none', value: 40, unit: 'cm' },
+      { kind: 'upper_arm', side: 'left', value: 14, unit: 'cm' },
+      { kind: 'upper_arm', side: 'right', value: 14.2, unit: 'cm' },
+      { kind: 'skinfold_chest', side: 'none', value: 9, unit: 'mm' },
+      { kind: 'body_fat', side: 'none', value: 18, unit: '%', method: 'dexa' },
+    ]);
+  });
+
+  it('names the first field that isn’t a number above 0', () => {
+    expect(collectMeasurements(input({ fields: { [measurementFieldKey('neck', 'none')]: '0' } }))).toBe('Neck (collar) needs a number above 0.');
+    expect(collectMeasurements(input({ fields: { [measurementFieldKey('calf', 'left')]: 'x' }, split: new Set(['calf']) }))).toBe(
+      'Calf, left needs a number above 0.',
+    );
+  });
+
+  it('asks how body fat was measured, and saves no value for a calculated method', () => {
+    const fat = { [measurementFieldKey('body_fat', 'none')]: '18' };
+    expect(collectMeasurements(input({ fields: fat }))).toBe('Choose how body fat was measured.');
+    expect(collectMeasurements(input({ fields: fat, fatMethod: 'us_navy' }))).toBe('Enter at least one measurement.');
+  });
+
+  it('refuses an empty form', () => {
+    expect(collectMeasurements(input({ fields: { [measurementFieldKey('neck', 'none')]: '  ' } }))).toBe('Enter at least one measurement.');
+  });
+});
+
+describe('the form’s words', () => {
+  it('names each value saved as the Latest table does', () => {
+    expect(
+      measurementsSavedText('2026-12-28', [
+        { kind: 'upper_arm', side: 'left', value: 14, unit: 'in' },
+        { kind: 'body_fat', side: 'none', value: 18, unit: '%', method: 'dexa' },
+      ]),
+    ).toBe('2 measurements for 2026-12-28: Upper arm (left) 14 in; Body fat: DEXA (dual-energy X-ray absorptiometry) 18 %.');
+  });
+
+  it('says which methods the app calculates, and from what', () => {
+    expect(bodyFatMethodChoiceLabel('dexa')).toBe('DEXA (dual-energy X-ray absorptiometry)');
+    expect(bodyFatMethodChoiceLabel('us_navy')).toBe('US Navy tape method (calculated from tape)');
+    expect(bodyFatMethodChoiceLabel('jackson_pollock_7')).toBe('Jackson-Pollock seven-site (skinfolds) (calculated)');
+    expect(bodyFatCalculatedFrom('us_navy', 'female')).toBe('your height, neck, natural waist and hips');
+    expect(bodyFatCalculatedFrom('us_navy', null)).toMatch(/hips too with the female formula$/);
+  });
+
+  it('drops the API’s index into the values from a refusal', () => {
+    expect(withoutValueIndex('values[2]: Neck must be at most 40 in.')).toBe('Neck must be at most 40 in.');
+    expect(withoutValueIndex('values[0].kind must be a catalog kind')).toBe('kind must be a catalog kind');
+    expect(withoutValueIndex('Something else')).toBe('Something else');
   });
 });
