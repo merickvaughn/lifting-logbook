@@ -1,7 +1,7 @@
 import { localToday, weighInBounds } from '@lifting-logbook/core';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiClient } from '../api';
@@ -33,6 +33,8 @@ export function WeighInForm({ unit, onSaved }: Props) {
   /** Today's weigh-in, so the lifter sees that a save replaces it. */
   const [recorded, setRecorded] = useState<BodyWeightResponse | null>(null);
   const today = localToday();
+  // Home and Physique each have a form, and both stay mounted under the tabs (#2998).
+  const labelId = `weigh-in-label${useId()}`;
 
   useEffect(() => {
     let current = true;
@@ -85,14 +87,14 @@ export function WeighInForm({ unit, onSaved }: Props) {
   const label = `Weight today, ${today} (${unit})`;
   return (
     <View style={styles.form}>
-      <Text style={styles.label} nativeID="weigh-in-label">
+      <Text style={styles.label} nativeID={labelId}>
         {label}
       </Text>
       {recorded === null ? null : (
         <Text style={styles.text}>Recorded today: {show(recorded)}. Saving again replaces it.</Text>
       )}
       <TextInput
-        accessibilityLabelledBy="weigh-in-label"
+        accessibilityLabelledBy={labelId}
         accessibilityLabel={label}
         inputMode="decimal"
         keyboardType="decimal-pad"

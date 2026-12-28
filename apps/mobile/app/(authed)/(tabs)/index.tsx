@@ -9,8 +9,10 @@ import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { LoadState } from '../../../components/LoadState';
 import { Screen } from '../../../components/Screen';
+import { WeighInForm } from '../../../components/WeighInForm';
 import { openWeb } from '../../../lib/openWeb';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
+import { useUserSettings } from '../../../lib/useUserSettings';
 import { useTheme, type Theme } from '../../../theme';
 
 type Latest =
@@ -28,6 +30,7 @@ const WEIGH_IN_BODY_MIN_HEIGHT = 112;
  * The Today tab, the signed-in home screen. Its one read, the latest weigh-in, proves the app
  * reaches the API as the signed-in user (#2049); the dashboard comes with the Dashboard and
  * macrocycle work (#3127). The workout and Physique are tabs, and Sign out is under More (#3128).
+ * The weigh-in card records today's weigh-in itself, where a lifter first looks for it (#2998).
  */
 export default function HomeScreen() {
   const { theme, scheme } = useTheme();
@@ -35,6 +38,8 @@ export default function HomeScreen() {
   const client = useApiClient();
   const [latest, setLatest] = useState<Latest>({ status: 'loading' });
   const requests = useLatestRequest();
+  // The form saves in the lifter's unit, so it waits for it rather than guess.
+  const settings = useUserSettings();
 
   const load = useCallback(() => {
     const id = requests.begin();
@@ -74,6 +79,16 @@ export default function HomeScreen() {
             <Text style={styles.body}>No weigh-ins yet.</Text>
           )}
         </View>
+        {settings.status === 'loaded' ? (
+          <WeighInForm unit={settings.unit} onSaved={load} />
+        ) : (
+          <LoadState
+            status={settings.status}
+            loadingLabel="Loading your weight unit"
+            errorMessage="Couldn’t load your weight unit, so you can’t record a weigh-in yet. Check your connection and try again."
+            onRetry={settings.reload}
+          />
+        )}
       </Card>
       <Text style={styles.muted}>Your dashboard is coming to the app. Until then, it’s on the web.</Text>
       <View style={styles.nav}>

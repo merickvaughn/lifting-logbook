@@ -211,9 +211,11 @@ describe('the Physique screen (#2277)', () => {
     renderRouter(TAB_ROUTES, { initialUrl: '/' });
     expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Physique' }));
-    fireEvent.changeText(await screen.findByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
+    // Today stays mounted under the tab, with its own form (#2998): this one is Physique's.
+    const physiqueTab = within(await screen.findByTestId('physique-screen'));
+    fireEvent.changeText(await physiqueTab.findByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
     const dismiss = jest.spyOn(Keyboard, 'dismiss');
-    fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    fireEvent.press(physiqueTab.getByRole('button', { name: 'Save weigh-in' }));
     expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
     // The keyboard closes, so the tab bar it hides is there to tap (#3128).
     expect(dismiss).toHaveBeenCalled();
