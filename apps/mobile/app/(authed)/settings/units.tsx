@@ -60,8 +60,12 @@ function UnitsForms({ initial }: { initial: UserSettingsResponse }) {
   const [units, setUnits] = useState({ saving: false, saved: false, error: null as string | null });
 
   // An API from before #2272 sends no distance; fall back to the default, as the web does.
-  const [distanceCm, setDistanceCm] = useState(resolveMidThighDistanceCm(initial.midThighDistanceCm, initial.lengthUnit));
-  const [distance, setDistance] = useState(String(midThighShown(distanceCm, saved.lengthUnit)));
+  // The stored distance, or null when the lifter hasn't set one: then each length unit has its
+  // own default, so a unit change shows that unit's default, not the old one converted.
+  const [storedCm, setStoredCm] = useState(initial.midThighDistanceCm ?? null);
+  const shownIn = (cm: number | null, lengthUnit: LengthUnit) =>
+    String(midThighShown(resolveMidThighDistanceCm(cm, lengthUnit), lengthUnit));
+  const [distance, setDistance] = useState(shownIn(storedCm, saved.lengthUnit));
   const [mid, setMid] = useState({ saving: false, saved: false, error: null as string | null });
   const { min, max } = midThighBounds(saved.lengthUnit);
 
@@ -75,7 +79,7 @@ function UnitsForms({ initial }: { initial: UserSettingsResponse }) {
       setLengthUnit(next.lengthUnit);
       setLengthPicked(false);
       // The distance below is shown in the length unit, so it's shown again in the new one.
-      setDistance(String(midThighShown(distanceCm, next.lengthUnit)));
+      setDistance(shownIn(storedCm, next.lengthUnit));
       setUnits({ saving: false, saved: true, error: null });
     } catch (e) {
       console.warn('[settings] units save failed', e);
@@ -92,8 +96,8 @@ function UnitsForms({ initial }: { initial: UserSettingsResponse }) {
     setMid({ saving: true, saved: false, error: null });
     try {
       const result = await client.updateUserSettings({ midThighDistanceCm: parsed.cm });
-      setDistanceCm(result.midThighDistanceCm);
-      setDistance(String(midThighShown(result.midThighDistanceCm, saved.lengthUnit)));
+      setStoredCm(result.midThighDistanceCm);
+      setDistance(shownIn(result.midThighDistanceCm, saved.lengthUnit));
       setMid({ saving: false, saved: true, error: null });
     } catch (e) {
       // A body-measurement setting: the log names the operation only.

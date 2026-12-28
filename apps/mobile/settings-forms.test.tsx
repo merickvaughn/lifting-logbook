@@ -72,6 +72,16 @@ describe('Settings → Units (#3179)', () => {
     expect(screen.getByLabelText('Distance above the kneecap (cm), 5 to 30').props.value).toBe('15.2');
   });
 
+  it('shows the new unit’s default distance after a unit change when the lifter has none set, as a reopen does', async () => {
+    settings = { ...settings, midThighDistanceCm: null } as unknown as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/units' });
+    expect((await screen.findByLabelText('Distance above the kneecap (in), 2 to 11.8')).props.value).toBe('6');
+    fireEvent.press(tab('kg'));
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    expect(screen.getByLabelText('Distance above the kneecap (cm), 5 to 30').props.value).toBe('15');
+  });
+
   it('keeps a length unit the lifter picked when the weight unit changes', async () => {
     renderRouter(ROUTES, { initialUrl: '/settings/units' });
     fireEvent.press(await screen.findByRole('tab', { name: 'cm' }));

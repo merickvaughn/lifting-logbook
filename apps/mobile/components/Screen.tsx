@@ -1,7 +1,13 @@
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StatusBar, StyleSheet, TextInput } from 'react-native';
 
 import { useTheme } from '../theme';
+
+/** Room (dp) kept between a focused field and the keyboard: a 48 dp button and the gap above it. */
+const FIELD_ROOM_BELOW = 72;
+const CONTENT_PADDING = 24;
+/** How long after the keyboard opens the room under the content has been laid out. */
+const SETTLE_MS = 150;
 
 type Props = {
   children: ReactNode;
@@ -30,6 +36,46 @@ type Props = {
  */
 export function Screen({ children, testID, top, align = 'center' }: Props) {
   const { theme } = useTheme();
+  const scroll = useRef<ScrollView>(null);
+  const offset = useRef(0);
+  // The frame's padding doesn't move the content, and drawn edge to edge it is less than the
+  // keyboard's height, so a field low on the page stayed under the keyboard with no room to scroll
+  // it out (#3179). While the keyboard is open the content gets the keyboard's height as room at
+  // its end, and the field being typed in is scrolled into view, with room under it for the button
+  // that usually follows. It scrolls again once that room is laid out, as a scroll before is clamped.
+  const keyboardTop = useRef<number | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const reveal = useCallback(() => {
+    const input = TextInput.State.currentlyFocusedInput();
+    const top = keyboardTop.current;
+    if (!input || top === null) return;
+    input.measureInWindow((_x, y, _w, height) => {
+      // On Android the window's coordinates start under the status bar and the keyboard's at the
+      // top of the screen; `currentHeight` is undefined on iOS, where both start at the top.
+      const overlap = y + height + FIELD_ROOM_BELOW - (top - (StatusBar.currentHeight ?? 0));
+      // Not animated: a second call mid-animation would measure against a stale offset.
+      if (overlap > 0) scroll.current?.scrollTo({ y: offset.current + overlap, animated: false });
+    });
+  }, []);
+  useEffect(() => {
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const shown = Keyboard.addListener('keyboardDidShow', (e) => {
+      keyboardTop.current = e.endCoordinates.screenY;
+      setKeyboardHeight(e.endCoordinates.height);
+      reveal();
+      // The room is laid out natively after React's own layout callbacks, so once more after that.
+      settle = setTimeout(reveal, SETTLE_MS);
+    });
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardTop.current = null;
+      setKeyboardHeight(0);
+    });
+    return () => {
+      clearTimeout(settle);
+      shown.remove();
+      hidden.remove();
+    };
+  }, [reveal]);
   return (
     <KeyboardAvoidingView
       testID={testID}
@@ -38,7 +84,17 @@ export function Screen({ children, testID, top, align = 'center' }: Props) {
     >
       {top}
       <ScrollView
-        contentContainerStyle={[styles.content, align === 'start' && styles.start]}
+        ref={scroll}
+        onScroll={(e) => {
+          offset.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={64}
+        onContentSizeChange={reveal}
+        contentContainerStyle={[
+          styles.content,
+          align === 'start' && styles.start,
+          keyboardHeight > 0 && { paddingBottom: CONTENT_PADDING + keyboardHeight },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         {children}
@@ -49,6 +105,6 @@ export function Screen({ children, testID, top, align = 'center' }: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  content: { flexGrow: 1, justifyContent: 'center', padding: CONTENT_PADDING },
   start: { justifyContent: 'flex-start' },
 });

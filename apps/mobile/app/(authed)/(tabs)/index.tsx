@@ -1,7 +1,7 @@
 import type { BodyWeightResponse } from '@lifting-logbook/types';
 import { usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
@@ -58,6 +58,16 @@ export default function HomeScreen() {
     load();
     return requests.invalidate;
   }, [load, shown, requests]);
+
+  // The unit too, since Settings → Units can change it (#3179). The hook reads it on mount, so
+  // only a return reads it again.
+  const { reload: reloadSettings } = settings;
+  const returned = useRef(false);
+  useEffect(() => {
+    if (!shown) return;
+    if (returned.current) reloadSettings();
+    returned.current = true;
+  }, [shown, reloadSettings]);
 
   return (
     <Screen testID="home-screen" align="start">

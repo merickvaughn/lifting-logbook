@@ -5,8 +5,9 @@ import { StyleSheet } from 'react-native';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import { ThemeProvider } from './theme';
 
-// Home reads only while its path is shown; outside a router, say it is.
-jest.mock('expo-router', () => ({ usePathname: () => '/' }));
+// Home reads only while its path is shown; outside a router, say it is, unless a test leaves.
+let mockPath = '/';
+jest.mock('expo-router', () => ({ usePathname: () => mockPath }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 const respond = (status: number, body: unknown) =>
@@ -16,6 +17,7 @@ const isSettings = (input: unknown) => String(input).endsWith('/users/me/setting
 const realFetch = global.fetch;
 afterEach(() => {
   global.fetch = realFetch;
+  mockPath = '/';
 });
 
 function renderHome() {
@@ -101,5 +103,35 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
     settingsFail = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByLabelText(`Weight today, ${localToday()} (kg)`)).toBeTruthy();
+  });
+});
+
+// spec: requirement-290
+describe('the Today tab after Settings → Units (#3179)', () => {
+  it('reads the weight unit again on coming back, so the weigh-in form uses the one just saved', async () => {
+    let unit = 'lbs';
+    global.fetch = jest.fn((input: unknown) =>
+      isSettings(input) ? respond(200, { unit })
+      : String(input).includes('/body-weight?') ? respond(200, [])
+      : Promise.resolve(new Response(null, { status: 204 })),
+    ) as typeof fetch;
+    const settingsReads = () => jest.mocked(global.fetch).mock.calls.filter(([input]) => isSettings(input)).length;
+    // A new element each time: React skips re-rendering the same one.
+    const home = () => (
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>
+    );
+    const { rerender } = render(home());
+    expect(await screen.findByLabelText(`Weight today, ${localToday()} (lbs)`)).toBeTruthy();
+    // Mounting reads the unit once.
+    expect(settingsReads()).toBe(1);
+    unit = 'kg';
+    mockPath = '/settings/units';
+    rerender(home());
+    mockPath = '/';
+    rerender(home());
+    expect(await screen.findByLabelText(`Weight today, ${localToday()} (kg)`)).toBeTruthy();
+    expect(settingsReads()).toBe(2);
   });
 });
