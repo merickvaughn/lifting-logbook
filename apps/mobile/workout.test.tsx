@@ -25,6 +25,14 @@ jest.mock('expo-router', () => {
   const actual = jest.requireActual('expo-router');
   return { ...actual, usePathname: () => mockPath ?? actual.usePathname() };
 });
+// The timer has its own tests (timer.test.tsx); here only what the screen hands it is checked.
+let mockTimerSets: unknown;
+jest.mock('./components/timer/WorkoutTimerEntry', () => ({
+  WorkoutTimerEntry: ({ loggedSets }: { loggedSets: unknown }) => {
+    mockTimerSets = loggedSets;
+    return null;
+  },
+}));
 // jest-expo's mock of the native module makes no keys; Node's own random UUID stands in.
 jest.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
@@ -193,6 +201,12 @@ describe('the workout screen (#3054)', () => {
     await show();
     expect(squatSet(1).getByText('✓ Logged 7 × 295 lbs')).toBeTruthy();
     expect(squatSet(1).queryByRole('button', { name: 'Log set 1' })).toBeNull();
+  });
+
+  it('hands the timer the sets logged before, so its Start begins after them (#3110)', async () => {
+    api.squatSets = [{ id: 'r1', setNum: 1, weight: 295, reps: 7, amrap: false, notes: '' }];
+    await show();
+    expect(mockTimerSets).toEqual([{ lift: 'Squat', setNum: 1 }]);
   });
 
   it('keeps the workout on screen when it reads again, with its logged and typed sets', async () => {

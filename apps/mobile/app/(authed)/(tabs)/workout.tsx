@@ -288,10 +288,11 @@ export default function WorkoutScreen() {
   const allLogged =
     loggable.length > 0 &&
     loggable.every((l) => l.workingSets.every((s) => s.existing !== undefined || logged[setKey(l, s.setNum)] !== undefined));
-  // The sets logged on this screen, which move the timer on to their rest (#3110).
+  // The sets logged, before or on this screen: one logged here moves the timer on to its rest, and
+  // Start begins at the first set not logged (#3110).
   const loggedSets: LoggedSetRef[] = loggable.flatMap((l) =>
     l.workingSets
-      .filter((s) => logged[setKey(l, s.setNum)] !== undefined)
+      .filter((s) => s.existing !== undefined || logged[setKey(l, s.setNum)] !== undefined)
       .map((s) => ({ lift: l.lift, ...(l.occurrence !== undefined && { occurrence: l.occurrence }), setNum: s.setNum })),
   );
 
