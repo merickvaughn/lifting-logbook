@@ -2031,7 +2031,8 @@ and opens the same page on the web.
 **Status:** accepted · **Authority:** owner decisions, [#3117][i-3117] (2026-12-26 and 2026-12-27); [ADR-050][adr-050] (#3117 amendment)
 
 On an Android phone with a production build of the mobile app installed, a
-`https://liftinglogbook.com/physique` link opens the app's Physique page instead of the browser. No
+`https://liftinglogbook.com/physique` link opens the app's Physique page instead of the browser; a
+lifter who is signed out signs in first and then lands on that page. No
 other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
 browser, and a staging build claims no link.
 

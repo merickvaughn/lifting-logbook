@@ -1,12 +1,13 @@
 import { useAuth } from '@clerk/expo';
 import { AuthView } from '@clerk/expo/native-components';
-import { Redirect } from 'expo-router';
+import { Redirect, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { resolveConfig } from '../config';
+import { returnPath } from '../lib/return-path';
 import { openInBrowser } from '../open-in-browser';
 import { useTheme, type Theme } from '../theme';
 
@@ -26,10 +27,12 @@ const signUpUrl = `${resolveConfig().webUrl}/sign-in`;
  */
 export default function SignInScreen() {
   const { isSignedIn } = useAuth();
+  const { to } = useLocalSearchParams<{ to?: string }>();
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
-  if (isSignedIn) return <Redirect href="/" />;
+  // returnPath only lets through a path inside the app; typed routes can't check a runtime string.
+  if (isSignedIn) return <Redirect href={returnPath(to) as Href} />;
 
   return (
     <SafeAreaView testID="sign-in-screen" style={styles.fill}>

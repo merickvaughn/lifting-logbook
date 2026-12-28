@@ -174,7 +174,10 @@ for `https://liftinglogbook.com/physique` only, through the `plugins/with-app-li
 plugin, and the web app serves the matching Digital Asset Links file at
 `/.well-known/assetlinks.json`, public in its middleware, naming the package and the release key's
 SHA-256 fingerprint ([Google: Digital Asset Links](https://developers.google.com/digital-asset-links/v1/getting-started)).
-Expo Router routes the incoming path to the screen of the same name. The app claims only paths it
+Expo Router routes the incoming path to the screen of the same name. A signed-out visit to a
+signed-in screen now goes to sign-in with the page in `to`, and sign-in returns there, following
+only a path inside the app (`lib/return-path.ts`); before, it always landed on Today, which lost the
+link's page (found in the #3117 emulator check). The app claims only paths it
 shows and never opens in the browser itself: it sends lifters to the web home page to set up a
 program and to the web workout page for lifts it can't log, so claiming `/` or the workout pages
 would loop those buttons back into the app (owner decision). A path joins the list when its screen
