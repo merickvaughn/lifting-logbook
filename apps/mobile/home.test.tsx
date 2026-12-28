@@ -59,6 +59,7 @@ describe('the Today tab (#3122)', () => {
   });
 });
 
+// spec: requirement-284
 describe('recording a weigh-in from the Today tab (#2998)', () => {
   it('saves today’s weigh-in from the Latest weigh-in card, in the lifter’s unit, and shows it as the latest', async () => {
     let latest: object | null = null;
