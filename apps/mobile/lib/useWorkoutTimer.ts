@@ -129,9 +129,14 @@ export function useWorkoutTimer(
   }, []);
 
   // The saved settings and this workout's run, read once per workout. A run the lifter started
-  // while the read was in flight is theirs, and is kept over what the read found.
+  // while the read was in flight is theirs, and is kept over what the read found. Another workout
+  // starts from nothing: the last one's run and Done aren't its own.
   useEffect(() => {
     let cancelled = false;
+    runRef.current = null;
+    setRun(null);
+    setFinished(false);
+    setHydrated(false);
     const commits = runCommitsRef.current;
     void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(([loaded, stored]) => {
       if (cancelled) return;
@@ -280,12 +285,14 @@ export function useWorkoutTimer(
     };
   }, [queue, dispatch]);
 
+  // The run keeps settling and alerting while the app is in the background, but the screen only
+  // redraws while it can be seen.
   const active = run !== null && run.pausedAt === null && lifts !== null;
   useEffect(() => {
     if (!active) return;
     const id = setInterval(() => {
       advanceRef.current();
-      setTick((n) => n + 1);
+      if (AppState.currentState === 'active') setTick((n) => n + 1);
     }, TICK_MS);
     return () => clearInterval(id);
   }, [active]);

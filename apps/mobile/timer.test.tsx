@@ -126,6 +126,18 @@ describe('useWorkoutTimer (#3110)', () => {
     expect(deactivateKeepAwake).toHaveBeenCalledWith('workout-timer');
   });
 
+  it('starts another workout from nothing, not on the last one’s Done', async () => {
+    const hook = renderHook(({ key }: { key: TimerWorkoutKey }) => useWorkoutTimer(client, LIFTS, key), { initialProps: { key: WORKOUT } });
+    await waitFor(() => expect(hook.result.current.hydrated).toBe(true));
+    act(() => hook.result.current.next());
+    for (let i = 0; i < 20 && hook.result.current.running; i += 1) act(() => hook.result.current.skipStayPaused());
+    expect(hook.result.current.finished).toBe(true);
+
+    hook.rerender({ key: { ...WORKOUT, workoutNum: 2 } });
+    expect(hook.result.current.finished).toBe(false);
+    expect(hook.result.current.run).toBeNull();
+  });
+
   it('pauses and resumes', async () => {
     const { result } = await hydrated();
     act(() => result.current.next());
@@ -224,6 +236,44 @@ describe('WorkoutTimerSheet (#3110)', () => {
     expect(screen.queryByText('Bench Press')).toBeNull();
   });
 
+  it('previews, before Start, the set Start begins at, not the lead-in Start skips', async () => {
+    const lifts = toTimerLiftPlans(
+      [
+        { lift: 'Bench Press', tm: 200, activationMovement: undefined, plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 150, reps: 5 }] },
+        { lift: 'Squat', tm: 300, activationMovement: 'Hip Airplane', plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 225, reps: 5 }] },
+      ],
+      'lbs',
+      [],
+      null,
+    );
+    let queue: readonly { kind: string; setIndex: number }[] = [];
+    function Later() {
+      const timer = useWorkoutTimer(client, lifts, WORKOUT);
+      queue = timer.queue;
+      return (
+        <WorkoutTimerSheet
+          visible
+          timer={timer}
+          plan="ready"
+          startSet={timer.setIndexOf(1, 'Set 1')}
+          onRetry={() => {}}
+          onClose={() => {}}
+          onOpenSettings={() => {}}
+        />
+      );
+    }
+    render(
+      <ThemeProvider>
+        <Later />
+      </ThemeProvider>,
+    );
+    await screen.findByText('Ready');
+    // The plan has Squat's activation before its set, which Start at that set skips.
+    expect(queue.some((p) => p.kind === 'activation')).toBe(true);
+    expect(screen.getByText('Squat')).toBeTruthy();
+    expect(screen.queryByText(/Hip Airplane/)).toBeNull();
+  });
+
   it('says why the plan is missing, with a retry', () => {
     const onRetry = jest.fn();
     function Failed() {
@@ -256,7 +306,8 @@ describe('WorkoutTimerEntry (#3110)', () => {
     fetchAllLiftMetadata: jest.fn(() => Promise.resolve([])),
   } as unknown as ApiClient;
 
-  function show(loggedSets: LoggedSetRef[], log: Partial<Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf'>> = {}) {
+  type Extra = Partial<Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf' | 'canLog' | 'client' | 'workout'>>;
+  function show(loggedSets: LoggedSetRef[], log: Extra = {}) {
     return (
       <ThemeProvider>
         <WorkoutTimerEntry client={planClient} workout={REF} webPath="/macrocycle/1/workout/1" loggedSets={loggedSets} {...log} />
@@ -336,6 +387,81 @@ describe('WorkoutTimerEntry (#3110)', () => {
     expect(screen.getByText(/^Get ready: Set 2/)).toBeTruthy();
   });
 
+
+  it('offers no Log for a set the Workout tab sends to the web', async () => {
+    render(show([], { onLogSet: jest.fn(), entryOf: () => '5 × 150 lbs', canLog: () => false }));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    for (let i = 0; i < 5 && !screen.queryByRole('header', { name: 'Working set' }); i += 1) {
+      fireEvent.press(screen.getByRole('button', { name: /^Skip [a-z ]+$/ }));
+    }
+    expect(screen.getByRole('header', { name: 'Working set' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Log Set/ })).toBeNull();
+  });
+
+  it('starts past a lift the Workout tab can’t log, at the first set it can', async () => {
+    const twoLifts = {
+      ...planClient,
+      fetchWorkout: jest.fn(() =>
+        Promise.resolve({
+          week: 1,
+          macrocycleNum: 1,
+          lifts: [
+            { lift: 'Bench Press', planned: true, sets: [] },
+            { lift: 'Squat', planned: true, sets: [] },
+          ],
+        }),
+      ),
+      fetchTrainingMaxes: jest.fn(() =>
+        Promise.resolve([
+          { lift: 'Bench Press', weight: 200, dateUpdated: '2026-12-01' },
+          { lift: 'Squat', weight: 300, dateUpdated: '2026-12-01' },
+        ]),
+      ),
+    } as unknown as ApiClient;
+    render(show([{ lift: 'Squat', setNum: 1 }], { client: twoLifts, canLog: (set) => set.lift === 'Squat' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    expect(screen.getByText(/^Get ready: Set 2/)).toBeTruthy();
+    expect(screen.getByText('Squat')).toBeTruthy();
+  });
+
+  it('moves on for a set logged while the plan is read again', async () => {
+    let release: () => void = () => {};
+    const fetchWorkout = jest.fn(() => Promise.resolve({ week: 1, macrocycleNum: 1, lifts: [{ lift: 'Bench Press', planned: true, sets: [] }] }));
+    const slow = { ...planClient, fetchWorkout } as unknown as ApiClient;
+    const view = render(show([], { client: slow }));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    for (let i = 0; i < 5 && !screen.queryByRole('header', { name: 'Working set' }); i += 1) {
+      fireEvent.press(screen.getByRole('button', { name: /^Skip [a-z ]+$/ }));
+    }
+    // A weigh-in recorded: the plan is read again, and this read waits.
+    fetchWorkout.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ week: 1, macrocycleNum: 1, lifts: [{ lift: 'Bench Press', planned: true, sets: [] }] });
+        }),
+    );
+    view.rerender(show([], { client: slow, workout: { ...REF, bodyWeight: 180 } }));
+    view.rerender(show([{ lift: 'Bench Press', setNum: 1 }], { client: slow, workout: { ...REF, bodyWeight: 180 } }));
+    await act(async () => release());
+    expect(await screen.findByRole('header', { name: 'Rest' })).toBeTruthy();
+  });
+
+  it('plans the workout when the complexes can’t be read, and says so', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const withComplex = {
+      ...planClient,
+      fetchWorkout: jest.fn(() =>
+        Promise.resolve({ week: 1, macrocycleNum: 1, lifts: [{ lift: 'Bench Press', planned: true, sets: [] }, { lift: 'complex:c1', planned: true, sets: [] }] }),
+      ),
+      fetchBarbellComplexes: jest.fn(() => Promise.reject(new Error('offline'))),
+    } as unknown as ApiClient;
+    const plan = await loadTimerPlan(withComplex, REF);
+    expect(plan.lifts.map((l) => l.lift)).toContain('Bench Press');
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[timer\] complexes read failed/), expect.any(Error));
+  });
 
   it('plans the workout when the focus work can’t be read', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});

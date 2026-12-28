@@ -2,6 +2,7 @@ import {
   END_SESSION_LABEL,
   formatDuration,
   groupPlaceLabel,
+  isLeadIn,
   isRoundRest,
   phaseSubject,
   phaseSubLabel,
@@ -56,8 +57,9 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { phase, running, paused, overrun, remaining, queue, finished } = timer;
 
-  // Before a run, the phase Start begins at: the first set not logged, with its lead-in.
-  const startPhase = startSet === null ? undefined : queue.find((p) => p.setIndex === startSet);
+  // Before a run, the phase Start begins at: the first set not logged. Starting at a set skips its
+  // activation and lift change, as core's `startAtSet` does, so the preview does too.
+  const startPhase = startSet === null ? undefined : queue.find((p) => p.setIndex === startSet && !isLeadIn(p));
   const firstPhase = finished ? null : (startPhase ?? queue[0] ?? null);
   const timeLabel = running ? signedTime(remaining, overrun) : formatDuration(firstPhase?.dur ?? 0);
   const heading =

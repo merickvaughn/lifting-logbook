@@ -31,6 +31,12 @@ interface Props {
   logStateOf?: (set: LoggedSetRef) => SetLogState;
   /** What a set's Log sends, as its fields on the Workout tab show it: "13 × 135 lbs". */
   entryOf?: (set: LoggedSetRef) => string | undefined;
+  /**
+   * Whether the Workout tab logs this set. The timer times every lift, including those the tab sends
+   * to the web; those get no Log here and don't decide where Start begins, since the tab can't say
+   * which of their sets are logged.
+   */
+  canLog?: (set: LoggedSetRef) => boolean;
 }
 
 /** Where a set's Log stands: not sent, on its way, or refused or lost with the reason. */
@@ -45,13 +51,13 @@ const loggedKey = ({ lift, occurrence, setNum }: LoggedSetRef) => `${liftOccurre
  * plan is read when the lifter opens the timer, or at once when a run they left going is saved for
  * this workout. A set logged on the tab moves the timer on to that set's rest, as on the web.
  */
-export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf }: Props) {
+export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf, canLog }: Props) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<Plan>({ status: 'idle' });
   const { program, macrocycleNum, macrocycleId, workoutNum } = workout;
   const key = useMemo(
-    () => timerWorkoutKey({ program, macrocycleNum, workoutNum, ...(macrocycleId !== undefined && { macrocycleId }) }),
+    () => timerWorkoutKey({ program, macrocycleNum, workoutNum, macrocycleId }),
     [program, macrocycleNum, macrocycleId, workoutNum],
   );
   const timer = useWorkoutTimer(client, plan.status === 'ready' ? plan.plan.lifts : null, key);
@@ -86,6 +92,8 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
   useEffect(() => {
     const keys = new Set(loggedSets.map(loggedKey));
     const before = seen.current;
+    // Until the plan is ready a newly logged set stays unseen, so it moves the timer once it is.
+    if (before !== null && positions === null) return;
     seen.current = keys;
     if (before === null || positions === null) return;
     for (const set of loggedSets) {
@@ -96,43 +104,60 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
     }
   }, [loggedSets, positions, setIndexOf, finishSet]);
 
-  // Where Start begins: the first lift with a set left to log, from its first phase if none of its
-  // sets are logged yet (its warm-ups and lead-in), else from its first set not logged.
+  // The lift and occurrence each plan lift is, from its key in `positions` ("occurrence:lift").
+  const refOf = useMemo(() => {
+    const refs = new Map<number, { lift: string; occurrence?: number }>();
+    if (positions === null) return refs;
+    for (const [key, index] of Object.entries(positions)) {
+      const colon = key.indexOf(':');
+      const occurrence = Number(key.slice(0, colon));
+      refs.set(index, { lift: key.slice(colon + 1), ...(occurrence > 0 && { occurrence }) });
+    }
+    return refs;
+  }, [positions]);
+
+  // Where Start begins, among the lifts the tab logs: at the top while none of their sets is logged;
+  // else at the first such lift with a set left, from its first set (its warm-ups) if none of its
+  // sets is logged yet, else from its first set not logged.
   const lifts = plan.status === 'ready' ? plan.plan.lifts : null;
   const startSet = useMemo(() => {
-    if (lifts === null || positions === null) return null;
+    if (lifts === null || loggedSets.length === 0) return null;
     const logged = new Set(loggedSets.map(loggedKey));
-    const keyOf = new Map(Object.entries(positions).map(([key, index]) => [index, key]));
+    const setNumOf = (label: string) => Number(label.replace(/^Set /, ''));
+    // Whether a lift before this one has sets to time, so Start at this lift skips something.
+    let earlier = false;
     for (const [liftIndex, lift] of lifts.entries()) {
-      const key = keyOf.get(liftIndex);
-      if (key === undefined) continue;
+      const ref = refOf.get(liftIndex);
       const work = lift.sets.filter((set) => set.type === 'work');
-      const isLogged = (label: string) => logged.has(`${key}#${label.replace(/^Set /, '')}`);
-      const open = work.find((set) => !isLogged(set.setLabel));
-      if (!open) continue;
+      const firstWork = work[0];
+      const tracked = ref !== undefined && firstWork !== undefined && (!canLog || canLog({ ...ref, setNum: setNumOf(firstWork.setLabel) }));
+      const isLogged = (label: string) => ref !== undefined && logged.has(loggedKey({ ...ref, setNum: setNumOf(label) }));
+      const open = tracked ? work.find((set) => !isLogged(set.setLabel)) : undefined;
+      if (open === undefined) {
+        earlier ||= lift.sets.length > 0;
+        continue;
+      }
       if (work.some((set) => isLogged(set.setLabel))) return setIndexOf(liftIndex, open.setLabel);
-      // Nothing logged before this lift either: Start begins at the top, activation and all.
-      if (liftIndex === 0) return null;
+      // Nothing to time before this lift: Start begins at the top, the workout's activation and all.
+      if (!earlier) return null;
       // A warm-up skipped by the settings has no index, so fall back to the open set.
       const first = lift.sets[0]?.setLabel;
       return (first === undefined ? null : setIndexOf(liftIndex, first)) ?? setIndexOf(liftIndex, open.setLabel);
     }
     return null;
-  }, [lifts, positions, loggedSets, setIndexOf]);
+  }, [lifts, refOf, loggedSets, setIndexOf, canLog]);
 
   // The work set the timer is on, as the Workout tab names it, while it is still to log.
   const { phase: current, running: isRunning } = timer;
   const toLog = useMemo((): LoggedSetRef | null => {
     if (!isRunning || current === null || current.kind !== 'set' || current.set.type !== 'work' || positions === null) return null;
     const setNum = Number(current.set.setLabel.replace(/^Set /, ''));
-    if (!Number.isInteger(setNum)) return null;
-    const key = Object.keys(positions).find((k) => positions[k] === current.liftIndex);
-    if (key === undefined) return null;
-    const colon = key.indexOf(':');
-    const occurrence = Number(key.slice(0, colon));
-    const ref: LoggedSetRef = { lift: key.slice(colon + 1), setNum, ...(occurrence > 0 && { occurrence }) };
+    const lift = refOf.get(current.liftIndex);
+    if (!Number.isInteger(setNum) || lift === undefined) return null;
+    const ref: LoggedSetRef = { ...lift, setNum };
+    if (canLog && !canLog(ref)) return null;
     return loggedSets.some((set) => loggedKey(set) === loggedKey(ref)) ? null : ref;
-  }, [isRunning, current, positions, loggedSets]);
+  }, [isRunning, current, positions, refOf, loggedSets, canLog]);
   // The set last logged from here, said once it shows logged, until the next set starts.
   const [asked, setAsked] = useState<{ ref: LoggedSetRef; text: string } | null>(null);
   const [confirmed, setConfirmed] = useState<string | null>(null);

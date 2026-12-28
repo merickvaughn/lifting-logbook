@@ -45,9 +45,9 @@ export function timerWorkoutKey(ref: Pick<TimerWorkoutRef, 'program' | 'macrocyc
  * The day's focus work, or null: none, a failed read, or a placement or progression this build
  * doesn't know, which would otherwise throw while planning. The timer then runs the planned lifts.
  */
-async function readFocus(client: ApiClient, ref: TimerWorkoutRef, date: string): Promise<FocusDayPlanResponse | null> {
+async function readFocus(client: ApiClient, ref: TimerWorkoutRef, today: string, date: string): Promise<FocusDayPlanResponse | null> {
   try {
-    const plan = await client.fetchFocusPlan(ref.program, ref.workoutNum, localToday(), date);
+    const plan = await client.fetchFocusPlan(ref.program, ref.workoutNum, today, date);
     return plan.groups.length > 0 && isKnownFocusShape(plan) ? plan : null;
   } catch (err) {
     console.warn('[timer] focus plan read failed, timing the planned lifts only', err);
@@ -69,13 +69,22 @@ export async function loadTimerPlan(client: ApiClient, ref: TimerWorkoutRef): Pr
   const liftSpecs = liftSpecsForWorkout(workout, specs);
   const toPlan = liftsToPlan(workout, liftSpecs, today);
   const [focus, complexes, progressionSettings] = await Promise.all([
-    readFocus(client, ref, sessionDateOf(workout)),
+    readFocus(client, ref, today, sessionDateOf(workout)),
     // A failed read leaves each complex slot unplanned, as on the web.
-    workout.lifts.some((l) => complexIdOf(l.lift) !== undefined) ? client.fetchBarbellComplexes().catch(() => []) : [],
+    workout.lifts.some((l) => complexIdOf(l.lift) !== undefined)
+      ? client.fetchBarbellComplexes().catch((err: unknown) => {
+          console.warn('[timer] complexes read failed, leaving complex slots unplanned', err);
+          return [];
+        })
+      : [],
     needsProgressionSettings(toPlan, liftSpecs)
       ? Promise.all([client.fetchUserSettings(), client.fetchAllLiftMetadata()]).then(
           ([user, liftMetadata]) => ({ user, customLifts, liftMetadata }),
-          () => null,
+          // A failed read plans without the lifter's progression settings rather than no timer.
+          (err: unknown) => {
+            console.warn('[timer] progression settings read failed, planning without them', err);
+            return null;
+          },
         )
       : null,
   ]);

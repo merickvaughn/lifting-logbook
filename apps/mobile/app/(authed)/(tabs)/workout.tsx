@@ -162,6 +162,18 @@ export default function WorkoutScreen() {
   /** The sets as they stand, counted as the web logger counts them (`packages/view-models`). */
   const shownLifts = load.status === 'loaded' && load.result.kind === 'workout' ? load.result.workout.lifts : NO_LIFTS;
   const day = useMemo(() => loggedState(shownLifts, logger.recordOf), [shownLifts, logger.recordOf]);
+  // The sets as they stand, logged before or on this screen: one logged moves the timer on to its
+  // rest, and Start begins at the first set not logged (#3110). Kept across renders, so typing in a
+  // field doesn't hand the timer a new list.
+  const loggedSets = useMemo(
+    (): LoggedSetRef[] =>
+      day.lifts.flatMap((l) =>
+        l.workingSets
+          .filter((s) => day.state.loggedSets.has(setKey(l, s.setNum)))
+          .map((s) => ({ lift: l.lift, ...(l.occurrence !== undefined && { occurrence: l.occurrence }), setNum: s.setNum })),
+      ),
+    [day],
+  );
 
   // Read again on coming back to this tab, which stays mounted under the others: Physique records
   // the weigh-in a bodyweight lift needs. While another tab is shown, nothing reads.
@@ -314,25 +326,27 @@ export default function WorkoutScreen() {
   const webLifts = workout.lifts.filter((l) => l.kind === 'web' && l.reason !== 'extra').length;
   const { lifts: liftData, state, next } = day;
 
-  // The sets as they stand, logged before or on this screen: one logged moves the timer on to its
-  // rest, and Start begins at the first set not logged (#3110).
-  const loggedSets: LoggedSetRef[] = liftData.flatMap((l) =>
-    l.workingSets
-      .filter((s) => state.loggedSets.has(setKey(l, s.setNum)))
-      .map((s) => ({ lift: l.lift, ...(l.occurrence !== undefined && { occurrence: l.occurrence }), setNum: s.setNum })),
-  );
+  // A set's offered weight, its record and what its fields hold: what its row shows and its Log
+  // sends, for the row and the timer alike.
+  const setEntryOf = (lift: LoggableLift, set: LoggableLift['workingSets'][number]) => {
+    const key = setKey(lift, set.setNum);
+    const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
+    const record = logger.recordOf(key, set.existing);
+    const edit = record ? editing[record.id] : undefined;
+    return { key, offered, record, edit, entry: edit ?? entries[key] ?? initialSetEntry(null, undefined, set, offered.value) };
+  };
   // The timer's Log, for a set still to log: as the set's own Log sends it, with the values its
-  // fields show (#3110).
+  // fields show (#3110). A lift the tab sends to the web has none.
   const loggableLift = (ref: LoggedSetRef) =>
     workout.lifts.find((l): l is LoggableLift => l.kind === 'sets' && l.lift === ref.lift && (l.occurrence ?? 0) === (ref.occurrence ?? 0));
   const timerSet = (ref: LoggedSetRef) => {
     const lift = loggableLift(ref);
     const set = lift?.workingSets.find((s) => s.setNum === ref.setNum);
     if (!lift || !set) return undefined;
-    const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
-    const entry = entries[setKey(lift, set.setNum)] ?? initialSetEntry(null, undefined, set, offered.value);
+    const { offered, entry } = setEntryOf(lift, set);
     return { lift, set, offered, entry };
   };
+  const canLogFromTimer = (ref: LoggedSetRef) => timerSet(ref) !== undefined;
   const logFromTimer = (ref: LoggedSetRef) => {
     const found = timerSet(ref);
     if (found) void logger.logSet(workout, found.lift, found.set, found.offered.value, found.entry);
@@ -409,6 +423,7 @@ export default function WorkoutScreen() {
         onLogSet={logFromTimer}
         logStateOf={timerLogState}
         entryOf={timerEntry}
+        canLog={canLogFromTimer}
       />
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (
@@ -451,12 +466,8 @@ export default function WorkoutScreen() {
             ) : null}
             {lift.workingSets.length === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
             {shownSets(lift, logger.recordOf).map((set) => {
-              const key = setKey(lift, set.setNum);
+              const { key, offered, record, edit, entry } = setEntryOf(lift, set);
               const label = `Set ${set.setNum}`;
-              const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
-              const record = logger.recordOf(key, set.existing);
-              const edit = record ? editing[record.id] : undefined;
-              const entry = edit ?? entries[key] ?? initialSetEntry(null, undefined, set, offered.value);
               // A bodyweight lift with no weigh-in for the day shows here only once fully logged; one
               // removed would log again with no body weight, so changing it is the web's (#1613).
               const changeable = !(lift.isBodyweightComponent && bodyWeight === null);
