@@ -73,14 +73,22 @@ export interface WorkoutApi {
   weighIn: number | null | 'fails';
   /** Each workout ended (`PUT …/end`), by number, with the macrocycle id it carried (#3108). */
   ends: { workoutNum: number; macrocycleId: string | null }[];
-  /** How the next end answers: stored (the workout then reads ended and logged) or a lost connection. */
-  endAnswer: 'ok' | 'offline';
+  /**
+   * How the next end answers: stored (the workout then reads ended and logged), a lost connection,
+   * refused with the API's words, or refused because the macrocycle changed.
+   */
+  endAnswer: 'ok' | 'offline' | 'refused' | MacrocycleChange;
   /** Each edit (`PATCH …/lift-records/:id`), its id and parsed body (#3109). */
   edits: { id: string; body: Record<string, unknown> }[];
   /** Each removal (`DELETE …/lift-records/:id`), by id (#3109). */
   deletes: string[];
-  /** How the next edits and removals answer: stored, a lost connection, or refused with the API's words. */
-  changeAnswer: 'ok' | 'offline' | 'refused';
+  /**
+   * How the next edits and removals answer: stored, a lost connection, refused with the API's words,
+   * the set already removed (a 404 with no code), or refused because the macrocycle changed.
+   */
+  changeAnswer: 'ok' | 'offline' | 'refused' | 'gone' | MacrocycleChange;
+  /** When set, each edit and removal waits for it before answering, for one still on its way during a read. */
+  changeGate: Promise<void> | null;
 }
 
 const json = (body: unknown, status = 200) =>
@@ -111,6 +119,7 @@ export function install(): WorkoutApi {
     edits: [],
     deletes: [],
     changeAnswer: 'ok',
+    changeGate: null,
   };
   const today = localToday();
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
@@ -139,6 +148,8 @@ export function install(): WorkoutApi {
       const workoutNum = Number(url.split('/').slice(-2)[0]);
       api.ends.push({ workoutNum, macrocycleId: new Headers(init.headers).get('X-Macrocycle-Id') });
       if (api.endAnswer === 'offline') return Promise.reject(new TypeError('Network request failed'));
+      if (api.endAnswer === 'refused') return json({ statusCode: 400, code: 'invalid-input', message: 'This workout can’t be ended yet.' }, 400);
+      if (api.endAnswer !== 'ok') return macrocycleRefusal(api.endAnswer);
       api.ended = [...api.ended, workoutNum];
       api.completed = [...api.completed, workoutNum];
       return Promise.resolve(new Response(null, { status: 204 }));
@@ -147,12 +158,11 @@ export function install(): WorkoutApi {
       const id = decodeURIComponent(url.split('/').pop() ?? '');
       if (init.method === 'PATCH') api.edits.push({ id, body: JSON.parse(String(init.body)) as Record<string, unknown> });
       else api.deletes.push(id);
-      if (api.changeAnswer === 'offline') return Promise.reject(new TypeError('Network request failed'));
-      if (api.changeAnswer === 'refused') {
-        return json({ statusCode: 400, error: 'Bad Request', code: 'invalid-input', message: 'Reps must be at most 100.' }, 400);
+      if (api.changeGate) {
+        const method = init.method;
+        return api.changeGate.then(() => changeResponse(api, id, method));
       }
-      if (init.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
-      return json({ id, notes: '', lift: 'Squat', setNum: 1, ...api.edits[api.edits.length - 1]?.body });
+      return changeResponse(api, id, init.method);
     }
     if (url.includes(`/programs/${PROGRAM}/workouts/`)) {
       if (api.readFails) return json({ code: 'internal-error', message: 'x' }, 500);
@@ -197,6 +207,18 @@ export function install(): WorkoutApi {
   return api;
 }
 
+/** The answer to an edit (`PATCH`) or removal (`DELETE`) of the record `id`, as `changeAnswer` says. */
+function changeResponse(api: WorkoutApi, id: string, method: string): Promise<Response> {
+  if (api.changeAnswer === 'offline') return Promise.reject(new TypeError('Network request failed'));
+  if (api.changeAnswer === 'refused') {
+    return json({ statusCode: 400, error: 'Bad Request', code: 'invalid-input', message: 'Reps must be at most 100.' }, 400);
+  }
+  if (api.changeAnswer === 'gone') return json({ statusCode: 404, error: 'Not Found', message: 'Lift record not found.' }, 404);
+  if (api.changeAnswer !== 'ok') return macrocycleRefusal(api.changeAnswer);
+  if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
+  return json({ id, notes: '', lift: 'Squat', setNum: 1, ...api.edits[api.edits.length - 1]?.body });
+}
+
 /** The answer to the `n`th Log, as the API gives it. */
 function logResponse(answer: WorkoutApi['logAnswer'], body: Record<string, unknown>, n: number): Promise<Response> {
   switch (answer) {
@@ -213,12 +235,15 @@ function logResponse(answer: WorkoutApi['logAnswer'], body: Record<string, unkno
       return json({ statusCode: 409, code: 'macrocycle-busy', message: 'This macrocycle is busy. Try again in a moment.' }, 409);
     case 'ok':
       return json({ id: `rec-${n}`, notes: '', ...body });
-    default: {
-      // `checkMacrocycleId`'s refusals, each asking for a reload.
-      const status = answer === 'macrocycle-id-required' ? 400 : answer === 'macrocycle-not-found' ? 404 : 409;
-      return json({ statusCode: status, code: answer, message: 'Reload the page.' }, status);
-    }
+    default:
+      return macrocycleRefusal(answer);
   }
+}
+
+/** `checkMacrocycleId`'s refusals, each asking for a reload. */
+function macrocycleRefusal(code: MacrocycleChange): Promise<Response> {
+  const status = code === 'macrocycle-id-required' ? 400 : code === 'macrocycle-not-found' ? 404 : 409;
+  return json({ statusCode: status, code, message: 'Reload the page.' }, status);
 }
 
 /** The refusals that say a workout's macrocycle changed since it was read. */

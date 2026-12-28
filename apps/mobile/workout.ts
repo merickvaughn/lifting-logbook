@@ -51,6 +51,11 @@ export interface LoggableLift {
   warmUpImplement?: string;
   warmUpSets: WarmUpSetData[];
   workingSets: WorkingSetData[];
+  /**
+   * How many of `workingSets` the plan has; those after them are sets logged past the plan (on the
+   * web, #1579), which show only while logged: the phone can't add one, so one removed goes.
+   */
+  plannedSets: number;
   /** Added for the day (#1578): its sets log with `holdsMax`, so they move no max (#1579). */
   added: boolean;
   /** The planned slot a swapped lift stands in, which its first set records (#2288, #2533). */
@@ -198,6 +203,7 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
       ...(bodyweight?.implement !== undefined && { warmUpImplement: bodyweight.implement }),
       warmUpSets: planned.warmUpSets,
       workingSets: planned.workingSets,
+      plannedSets: planned.workSets.length,
       added: wl.added === true,
     };
   });
@@ -221,37 +227,51 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
   };
 }
 
+/** How a set stands on screen: its stored record, from a write here or else the read (`useSetLogger`). */
+export type RecordOf = (key: string, existing: LoggedSet | undefined) => LoggedSet | undefined;
+
+/** A lift's sets the screen shows: the planned ones, and those past the plan while still logged. */
+export function shownSets(lift: LoggableLift, recordOf: RecordOf): WorkingSetData[] {
+  return lift.workingSets.filter((s, i) => i < lift.plannedSets || recordOf(setKey(lift, s.setNum), s.existing) !== undefined);
+}
+
+/** The keys of the sets a read shows stored, whose held idempotency keys are spent (`useSetLogger`). */
+export function storedKeys(result: CurrentWorkoutResult): string[] {
+  if (result.kind !== 'workout') return [];
+  return result.workout.lifts.flatMap((l) => (l.kind === 'sets' ? l.workingSets.filter((s) => s.existing).map((s) => setKey(l, s.setNum)) : []));
+}
+
 /**
  * The lifts the phone logs as the web logger's rules read them (`LiftData`), with each set as it
- * stands on screen (`recordOf`), so finishing counts sets as the web does (#3108).
+ * stands on screen (`recordOf`), so finishing counts sets as the web does (#3108), and the first set
+ * still to log, by its lift's place in `lifts`, which the screen opens at (#3121).
  */
 export function loggedState(
   lifts: readonly WorkoutLift[],
-  recordOf: (key: string, existing: LoggedSet | undefined) => LoggedSet | undefined,
-): { lifts: LiftData[]; state: DayState } {
-  const data = lifts.flatMap((l): LiftData[] =>
-    l.kind === 'sets'
-      ? [
-          {
-            lift: l.lift,
-            ...(l.occurrence !== undefined && { occurrence: l.occurrence }),
-            isBodyweightComponent: l.isBodyweightComponent,
-            warmUpSets: l.warmUpSets,
-            workingSets: l.workingSets,
-            ...(l.added && { added: true as const }),
-          },
-        ]
-      : [],
-  );
+  recordOf: RecordOf,
+): { lifts: LiftData[]; state: DayState; next?: { index: number; key: string } } {
+  const data: LiftData[] = [];
   const loggedSets = new Map<string, LoggedSet>();
-  for (const l of data) {
-    for (const s of l.workingSets) {
+  let next: { index: number; key: string } | undefined;
+  for (const [index, l] of lifts.entries()) {
+    if (l.kind !== 'sets') continue;
+    const workingSets = shownSets(l, recordOf);
+    data.push({
+      lift: l.lift,
+      ...(l.occurrence !== undefined && { occurrence: l.occurrence }),
+      isBodyweightComponent: l.isBodyweightComponent,
+      warmUpSets: l.warmUpSets,
+      workingSets,
+      ...(l.added && { added: true as const }),
+    });
+    for (const s of workingSets) {
       const key = setKey(l, s.setNum);
       const record = recordOf(key, s.existing);
       if (record) loggedSets.set(key, record);
+      else next ??= { index, key };
     }
   }
-  return { lifts: data, state: { loggedSets, dayEdits: NO_DAY_EDITS } };
+  return { lifts: data, state: { loggedSets, dayEdits: NO_DAY_EDITS }, ...(next && { next }) };
 }
 
 /**

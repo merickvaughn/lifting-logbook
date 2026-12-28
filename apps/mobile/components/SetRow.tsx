@@ -5,8 +5,6 @@ import type { SendState } from '../lib/useSetLogger';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
 
-export type { SendState } from '../lib/useSetLogger';
-
 type Props = {
   /** "Set 1". */
   label: string;
@@ -70,6 +68,9 @@ export function SetRow({
   // "Squat set 1": the lift named first, as a screen reader reads a button's name.
   const named = `${liftName} ${label.toLowerCase()}`;
   const showFields = logged === undefined || editing;
+  // Which write a Retry sends again: a failed save saves, a failed remove removes.
+  const failedOp = send.status === 'failed' ? send.op : undefined;
+  const sendingOp = send.status === 'sending' ? send.op : undefined;
   return (
     <View style={styles.row} testID={`set-row-${liftName}-${label}`} onLayout={onLayout}>
       <Text style={styles.heading}>
@@ -122,13 +123,21 @@ export function SetRow({
           {editing ? (
             <View style={styles.actions}>
               <Button
-                label={sending ? 'Saving…' : send.status === 'failed' ? 'Retry saving' : 'Save'}
-                accessibilityLabel={sending ? `Saving ${named}…` : send.status === 'failed' ? `Retry saving ${named}` : `Save ${named}`}
+                label={sendingOp === 'save' ? 'Saving…' : failedOp === 'save' ? 'Retry saving' : 'Save'}
+                accessibilityLabel={sendingOp === 'save' ? `Saving ${named}…` : failedOp === 'save' ? `Retry saving ${named}` : `Save ${named}`}
                 disabled={sending}
                 onPress={() => onSave?.()}
               />
               <Button label="Cancel" accessibilityLabel={`Cancel editing ${named}`} variant="secondary" disabled={sending} onPress={() => onCancel?.()} />
-              <Button label="Remove set" accessibilityLabel={`Remove ${named}`} variant="secondary" disabled={sending} onPress={() => onRemove?.()} />
+              <Button
+                label={sendingOp === 'remove' ? 'Removing…' : failedOp === 'remove' ? 'Retry removing' : 'Remove set'}
+                accessibilityLabel={
+                  sendingOp === 'remove' ? `Removing ${named}…` : failedOp === 'remove' ? `Retry removing ${named}` : `Remove ${named}`
+                }
+                variant="secondary"
+                disabled={sending}
+                onPress={() => onRemove?.()}
+              />
             </View>
           ) : send.status === 'failed' ? (
             <Button label={`Retry ${label.toLowerCase()}`} accessibilityLabel={`Retry ${named}`} onPress={onLog} />

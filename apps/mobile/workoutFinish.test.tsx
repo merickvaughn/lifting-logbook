@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert, type AlertButton, ScrollView } from 'react-native';
+import { Alert, type AlertButton, AppState, ScrollView } from 'react-native';
 
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import { ThemeProvider } from './theme';
-import { install, row, type WorkoutApi } from './workoutApi.stub';
+import { install, row, SPECS, type WorkoutApi } from './workoutApi.stub';
 
 // The workout screen's finish (#3108), edit and remove (#3109), and where it opens (#3121).
 // spec: requirement-285
@@ -18,7 +18,24 @@ let api: WorkoutApi;
 beforeEach(() => {
   api = install();
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  // Cleared too: the spy keeps earlier tests' listeners, whose screens would read again as well.
+  jest.spyOn(AppState, 'addEventListener').mockClear();
 });
+
+/** How many times the screen has read the workout (each read starts with the settings). */
+const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/users/me/settings')).length;
+
+/** Leaves the app and comes back, which reads the workout again; waits for that read. */
+async function backAndForth() {
+  const before = reads();
+  const tell = (state: string) =>
+    jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+  act(() => tell('background'));
+  act(() => tell('active'));
+  await waitFor(() => expect(reads()).toBe(before + 1));
+}
+
+const CHANGED_SET = 'This workout changed since you opened it, so it’s shown again. Check your set and log it again.';
 afterEach(() => {
   global.fetch = realFetch;
   jest.restoreAllMocks();
@@ -96,7 +113,7 @@ describe('finishing a workout (#3108)', () => {
     expect(screen.getByText('1 of 3 sets logged.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Finish workout' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'End workout' }));
-    expect(lastAlert().message).toBe('End the workout with 2 sets unlogged? They stay unlogged, and you can still log them later.');
+    expect(lastAlert().message).toBe('End the workout with 2 sets unlogged? Anything unlogged stays unlogged, and you can still log it later.');
     // Cancel sends nothing.
     confirm('Cancel');
     expect(api.ends).toHaveLength(0);
@@ -112,7 +129,7 @@ describe('finishing a workout (#3108)', () => {
     await show();
     expect(screen.getByText('3 of 3 sets logged, 1 lift for the web.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'End workout' }));
-    expect(lastAlert().message).toBe('End the workout with 1 lift not logged on the web? They stay unlogged, and you can still log them later.');
+    expect(lastAlert().message).toBe('End the workout with 1 lift only the web logs? Anything unlogged stays unlogged, and you can still log it later.');
   });
 
   it('keeps the workout with the reason when the end can’t be sent, and Finish tries again', async () => {
@@ -207,7 +224,14 @@ describe('editing or removing a logged set (#3109)', () => {
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Remove Squat set 1' }));
     confirm('Remove');
     expect(await squatSet(1).findByText('Couldn’t remove this set. Check your connection and try again.')).toBeTruthy();
-    expect(squatSet(1).getByRole('button', { name: 'Remove Squat set 1' })).toBeTruthy();
+    // Retry removes, not saves: a failed remove's Retry sends the DELETE again.
+    expect(squatSet(1).getByRole('button', { name: 'Save Squat set 1' })).toBeTruthy();
+    api.changeAnswer = 'ok';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry removing Squat set 1' }));
+    confirm('Remove');
+    expect(await squatSet(1).findByRole('button', { name: 'Log Squat set 1' })).toBeTruthy();
+    expect(api.deletes).toEqual(['s1', 's1']);
+    expect(api.edits).toHaveLength(0);
   });
 
   it('edits a set logged on the phone a moment ago, by the id the Log returned', async () => {
@@ -227,6 +251,7 @@ describe('opening at the next set and naming its lift (#3121)', () => {
 
   it('scrolls to the first set still to log once its row is laid out', async () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    scrollTo.mockClear();
     api.squatSets = [1, 2].map((n) => done(n));
     await show();
     // The card's place in the page, then the row's in the card.
@@ -257,5 +282,198 @@ describe('opening at the next set and naming its lift (#3121)', () => {
     expect(rdl.getByRole('button', { name: 'Log Romanian Deadlift set 1' })).toBeTruthy();
     expect(squatSet(1).getByText(' · Squat')).toBeTruthy();
     expect(squatSet(1).getByRole('button', { name: 'Log Squat set 1' })).toBeTruthy();
+  });
+
+  it('goes back to the top when it shows another workout', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    scrollTo.mockClear();
+    api.pullUp = false;
+    api.squatSets = [1, 2, 3].map((n) => done(n));
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await screen.findByRole('header', { name: 'Workout 2 · Week 1' });
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+  });
+});
+
+describe('finishing, when the answer isn’t the one hoped for (#3108)', () => {
+  beforeEach(() => {
+    api.pullUp = false;
+    api.squatSets = [1, 2, 3].map((n) => done(n));
+  });
+
+  it('shows the API’s words when it refuses to end the workout', async () => {
+    api.endAnswer = 'refused';
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    expect(await screen.findByText('This workout can’t be ended yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toBeTruthy();
+  });
+
+  it('offers Finish again when the workout is ended but the next can’t be read', async () => {
+    await show();
+    api.readFails = true;
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    expect(await screen.findByText('Couldn’t check this workout for changes. Check your connection and try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Finishing…' })).toBeNull();
+  });
+
+  it('keeps saying the workout changed through the read that shows it changed', async () => {
+    api.endAnswer = 'macrocycle-moved';
+    await show();
+    const before = reads();
+    api.macrocycleId = 'mc-2';
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect(
+      await screen.findByText('This workout changed since you opened it, so it’s shown again. Check it and finish again.'),
+    ).toBeTruthy();
+  });
+
+  it('drops the finished banner once a later workout shows', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    expect(await screen.findByText('Workout 1 finished. Here’s your next one.')).toBeTruthy();
+    // Workout 2 ended on the web: the next read shows the macrocycle done, with no banner for workout 1.
+    api.ended = [1, 2];
+    api.completed = [1, 2];
+    await backAndForth();
+    expect(await screen.findByRole('header', { name: 'No workout to log' })).toBeTruthy();
+    expect(screen.queryByText(/Workout 1 finished/)).toBeNull();
+  });
+
+  it('doesn’t wait on an extra lift outside the program, which the web logger doesn’t count either', async () => {
+    api.extraLifts = [{ lift: 'Cable Curl', sets: [], planned: true }];
+    await show();
+    expect(screen.getByLabelText('Log Cable Curl on the web')).toBeTruthy();
+    expect(screen.getByText('3 of 3 sets logged.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toBeTruthy();
+  });
+});
+
+describe('editing or removing, when the answer isn’t the one hoped for (#3109)', () => {
+  beforeEach(() => {
+    api.squatSets = [done(1)];
+  });
+
+  it('keeps the typed values to log again when the set was removed elsewhere', async () => {
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
+    fireEvent.changeText(squatSet(1).getByLabelText('Squat set 1 reps'), '3');
+    api.changeAnswer = 'gone';
+    api.squatSets = [];
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Save Squat set 1' }));
+    expect(await squatSet(1).findByText('This set was removed elsewhere. Log it again to keep these values.')).toBeTruthy();
+    await waitFor(() => expect(squatSet(1).queryByText(/Logged/)).toBeNull());
+    expect(squatSet(1).getByLabelText('Squat set 1 reps').props.value).toBe('3');
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry Squat set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 3 × 300 lbs')).toBeTruthy();
+    expect(api.logs[0]?.body).toMatchObject({ setNum: 1, reps: 3 });
+  });
+
+  it('says the workout changed when an edit is refused for its macrocycle', async () => {
+    api.changeAnswer = 'macrocycle-moved';
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Save Squat set 1' }));
+    expect(await screen.findByText(CHANGED_SET)).toBeTruthy();
+  });
+
+  it('says the workout changed when a removal is refused for its macrocycle', async () => {
+    api.changeAnswer = 'macrocycle-not-current';
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Remove Squat set 1' }));
+    confirm('Remove');
+    expect(await screen.findByText(CHANGED_SET)).toBeTruthy();
+  });
+
+  it('drops an edit’s answer that arrives after the workout on screen changed', async () => {
+    await show();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    api.changeGate = gate;
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
+    fireEvent.changeText(squatSet(1).getByLabelText('Squat set 1 reps'), '3');
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Save Squat set 1' }));
+    // Another macrocycle under the same number: another workout, whose sets start clean.
+    api.macrocycleId = 'mc-2';
+    await backAndForth();
+    await act(async () => {
+      release();
+      await gate;
+    });
+    expect(squatSet(1).getByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(squatSet(1).queryByLabelText('Squat set 1 reps')).toBeNull();
+  });
+
+  it('doesn’t bring back an old edit on a set removed and logged again', async () => {
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
+    fireEvent.changeText(squatSet(1).getByLabelText('Squat set 1 reps'), '9');
+    // Removed on the web, then logged again here.
+    api.squatSets = [];
+    await backAndForth();
+    fireEvent.press(await squatSet(1).findByRole('button', { name: 'Log Squat set 1' }));
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(squatSet(1).queryByLabelText('Squat set 1 reps')).toBeNull();
+  });
+
+  it('sends a new key for a set logged again after a read showed it stored and it was removed', async () => {
+    api.squatSets = [];
+    api.logAnswer = 'offline';
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
+    await squatSet(1).findByRole('button', { name: 'Retry Squat set 1' });
+    // The Log was stored after all, its answer lost; then the set was removed on the web.
+    api.squatSets = [done(1)];
+    await backAndForth();
+    api.squatSets = [];
+    await backAndForth();
+    api.logAnswer = 'ok';
+    fireEvent.press(await squatSet(1).findByRole('button', { name: /^(Log|Retry) Squat set 1$/ }));
+    await squatSet(1).findByText('✓ Logged 5 × 300 lbs');
+    expect(api.logs).toHaveLength(2);
+    expect(api.logs[1]?.key).not.toBe(api.logs[0]?.key);
+  });
+});
+
+describe('sets the phone can’t change safely', () => {
+  it('drops a set logged past the plan once removed, and still offers Finish', async () => {
+    api.pullUp = false;
+    api.squatSets = [1, 2, 3, 4].map((n) => done(n));
+    await show();
+    expect(screen.getByText('4 of 4 sets logged.')).toBeTruthy();
+    fireEvent.press(squatSet(4).getByRole('button', { name: 'Edit Squat set 4' }));
+    fireEvent.press(squatSet(4).getByRole('button', { name: 'Remove Squat set 4' }));
+    confirm('Remove');
+    expect(await screen.findByText('3 of 3 sets logged.')).toBeTruthy();
+    expect(screen.queryByTestId('set-row-Squat-Set 4')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toBeTruthy();
+  });
+
+  it('offers no Edit on a bodyweight lift with no weigh-in for the day', async () => {
+    api.pullUp = false;
+    api.specs = [...SPECS, row('Dip', 0, { order: 3 })];
+    api.extraLifts = [{ lift: 'Dip', sets: [1, 2, 3].map((n) => done(n)), planned: false }];
+    await show();
+    const dip = within(screen.getByTestId('set-row-Dip-Set 1'));
+    expect(dip.getByText(/✓ Logged/)).toBeTruthy();
+    expect(dip.queryByRole('button', { name: 'Edit Dip set 1' })).toBeNull();
+  });
+
+  it('edits a bodyweight set stored as the total as the total', async () => {
+    api.pullUp = false;
+    api.weighIn = 180;
+    api.specs = [...SPECS, row('Dip', 0, { order: 3 })];
+    api.extraLifts = [{ lift: 'Dip', sets: [done(1, { weight: 200 })], planned: false }];
+    await show();
+    const dip = within(screen.getByTestId('set-row-Dip-Set 1'));
+    fireEvent.press(dip.getByRole('button', { name: 'Edit Dip set 1' }));
+    expect(dip.getByLabelText('Dip set 1 weight (lbs)').props.value).toBe('200');
+    expect(dip.queryByLabelText('Dip set 1 added weight (lbs)')).toBeNull();
   });
 });
