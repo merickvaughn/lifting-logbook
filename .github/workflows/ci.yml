@@ -300,6 +300,12 @@ jobs:
       - name: Check image builds read Docker Hub through a mirror
         run: python scripts/test_docker_hub_mirror.py -v
 
+      # staging.yml's Preflight checks out one commit, with a short step timeout and one retry, so
+      # a stalled fetch can't use the job's whole budget and drop a merge-queue entry (#3193).
+      # Needs PyYAML.
+      - name: Check staging Preflight's checkout is bounded and retried
+        run: python scripts/test_staging_preflight_checkout.py -v
+
       # staging.yml's pre-test check: passes on this run's image by tag or digest, fails naming both
       # images when another run's deploy replaced it.
       - name: Unit test the staging deployed-image check (scripts/check-staging-deployed-image.py)
