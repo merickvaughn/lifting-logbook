@@ -2044,6 +2044,16 @@ lifter who is signed out signs in first and then lands on that page. No
 other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
 browser, and a staging build claims no link.
 
+### requirement-288
+
+**Status:** accepted · **Authority:** [#3163][i-3163] (2026-12-27); [#3127][i-3127]
+
+The mobile app has Settings → Training Maxes, at `/settings/training-maxes`, with what the web page
+has, read and saved the same way: the lifts without a training max (set up, hide from prompts, ask
+again), the active program's maxes saved in each max's stored unit, unrounded, the training-max
+imports with an Undo asked before it runs, the max history with its filters and PR and goal-met
+marks, and the rep-max calculator, which saves nothing.
+
 ## Operations
 
 ### requirement-204
@@ -2307,4 +2317,5 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067

@@ -29,6 +29,10 @@
       "types": "./dist/proposedAdditions.d.ts",
       "default": "./dist/proposedAdditions.js"
     },
+    "./trainingMaxes": {
+      "types": "./dist/trainingMaxes.d.ts",
+      "default": "./dist/trainingMaxes.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -47,6 +51,9 @@
       ],
       "proposedAdditions": [
         "dist/proposedAdditions.d.ts"
+      ],
+      "trainingMaxes": [
+        "dist/trainingMaxes.d.ts"
       ]
     }
   },

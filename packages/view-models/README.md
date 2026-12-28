@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Six entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Seven entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -22,6 +22,9 @@ re-exports the import wizard's modules, rows 8 to 13. They're kept apart because
 to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
 every page that imports anything from the package, including the workout pages (#991). A new
 module that only one screen uses should get its own entry the same way.
+`@lifting-logbook/view-models/trainingMaxes`, built from [`src/trainingMaxes.ts`](src/trainingMaxes.ts),
+re-exports row 25 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
+mobile ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)).
 
 | # | Module | What it holds |
 |---|---|---|
@@ -49,6 +52,7 @@ module that only one screen uses should get its own entry the same way.
 | 22 | [`currentWorkout.ts`](src/currentWorkout.ts) | The two workouts that could be the one to log now, from the dashboard response: the last one logged and Up next (`macrocycleWorkouts`, `currentWorkoutCandidates`). The caller reads the last one's `ended` mark: a logged workout not ended is under way (#2850) ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
 | 23 | [`progressionPlans.ts`](src/progressionPlans.ts) | Each lift's progression plan for a workout, from its row, its lift settings or the lifter's defaults, and which reads that needs (`liftsToPlan`, `liftsToPlanReadToday`, `needsProgressionSettings`, `progressionPlans`); web's `loadProgressionPlans` makes the reads ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
 | 24 | [`liftNames.ts`](src/liftNames.ts) | How a lift's name is shown next to the lifter's custom lifts (`liftListing`, `plannedLiftName`, `toCustomLiftName`); `apps/web/lib/liftNames.ts` re-exports it ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
+| 25 | [`trainingMaxForm.ts`](src/trainingMaxForm.ts), [`missingMax.ts`](src/missingMax.ts), [`maxHistory.ts`](src/maxHistory.ts), [`repMax.ts`](src/repMax.ts), [`importUndo.ts`](src/importUndo.ts) | Settings → Training Maxes ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)): the maxes table's rows, names, checks and save body, and each lift's spinner step (`initialMaxRows`, `maxRowNames`, `checkMaxRows`, `maxesToSave`, `applySavedMaxes`, `trainingMaxLiftName`, `resolveStepIncrements`); the offer to set up a max for a lift with none, also used by the workout and the import (`initialValue`, `rowUnit`, `parseWeight`, `estimateLine`, `loggedLine`, `shortDate`, `missingMaxNotice`); the max history's filters and months (`filterMaxHistory`, `maxHistoryByMonth`, `maxHistoryLifts`, `maxHistoryMarkError`); the rep-max calculator (`repMaxResult`); and an undone import's summary (`undoSummary`, `flaggedReasons`), moved from `apps/web` |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.

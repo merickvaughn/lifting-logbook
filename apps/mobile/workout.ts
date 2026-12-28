@@ -24,7 +24,7 @@ import {
  * (`apps/web/lib/active-program.ts`) falls back to the same, unless its server sets
  * `DEFAULT_PROGRAM`, which a phone build can't read; change both together.
  */
-const DEFAULT_PROGRAM = '5-3-1';
+export const DEFAULT_PROGRAM = '5-3-1';
 
 /**
  * Why the phone can't log a lift yet (#3054, "core sets first"): its card links to the workout on
