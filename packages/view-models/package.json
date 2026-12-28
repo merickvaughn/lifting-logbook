@@ -65,6 +65,10 @@
       "types": "./dist/writeFailure.d.ts",
       "default": "./dist/writeFailure.js"
     },
+    "./dashboard": {
+      "types": "./dist/dashboard.d.ts",
+      "default": "./dist/dashboard.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -110,6 +114,9 @@
       ],
       "writeFailure": [
         "dist/writeFailure.d.ts"
+      ],
+      "dashboard": [
+        "dist/dashboard.d.ts"
       ]
     }
   },
