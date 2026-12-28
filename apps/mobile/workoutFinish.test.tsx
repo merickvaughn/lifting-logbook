@@ -6,7 +6,7 @@ import { ThemeProvider } from './theme';
 import { install, row, SPECS, type WorkoutApi } from './workoutApi.stub';
 
 // The workout screen's finish (#3108), edit and remove (#3109), and where it opens (#3121).
-// spec: requirement-285
+// spec: requirement-288
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), usePathname: () => '/workout' }));
