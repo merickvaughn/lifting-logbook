@@ -231,7 +231,7 @@ describe('WorkoutTimerEntry (#3110)', () => {
 
   it('reads the plan when opened, and goes on to the rest when the set it is on is logged', async () => {
     const view = render(show([]));
-    fireEvent.press(screen.getByRole('button', { name: 'Start the timer' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
     // Through the lead-in to the first set.
     for (let i = 0; i < 5 && !screen.queryByRole('header', { name: 'Working set' }); i += 1) {
@@ -241,6 +241,13 @@ describe('WorkoutTimerEntry (#3110)', () => {
 
     view.rerender(show([{ lift: 'Bench Press', setNum: 1 }]));
     expect(screen.getByRole('header', { name: 'Rest' })).toBeTruthy();
+  });
+
+  it('starts at the first set not yet logged, for a lifter who opens the timer mid-workout', async () => {
+    render(show([{ lift: 'Bench Press', setNum: 1 }]));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    expect(screen.getByText(/^Get ready: Set 2/)).toBeTruthy();
   });
 
   it('plans the workout when the focus work can’t be read', async () => {

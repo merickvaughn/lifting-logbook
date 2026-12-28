@@ -172,6 +172,7 @@ describe.each([
     finished: false,
     setIndexOf: () => null,
     next: noop,
+    startAtSet: noop,
     skipStayPaused: noop,
     previous: noop,
     restartSet: noop,
@@ -195,7 +196,7 @@ describe.each([
       'Working set',
       '0:42',
       'Bench Press',
-      'Sounds, the spoken phase and the timer’s settings are on the web for now.',
+      'Sounds, voice cues and the timer’s settings are on the web for now.',
       /^Workout set/,
     ]) {
       expect([String(text), contrast(color(text), theme.colorBg) >= 4.5]).toEqual([String(text), true]);

@@ -87,6 +87,30 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets }: Prop
     }
   }, [loggedSets, positions, setIndexOf, finishSet]);
 
+  // Where Start begins: the first lift with a set left to log, from its first phase if none of its
+  // sets are logged yet (its warm-ups and lead-in), else from its first set not logged.
+  const lifts = plan.status === 'ready' ? plan.plan.lifts : null;
+  const startSet = useMemo(() => {
+    if (lifts === null || positions === null) return null;
+    const logged = new Set(loggedSets.map(loggedKey));
+    const keyOf = new Map(Object.entries(positions).map(([key, index]) => [index, key]));
+    for (const [liftIndex, lift] of lifts.entries()) {
+      const key = keyOf.get(liftIndex);
+      if (key === undefined) continue;
+      const work = lift.sets.filter((set) => set.type === 'work');
+      const isLogged = (label: string) => logged.has(`${key}#${label.replace(/^Set /, '')}`);
+      const open = work.find((set) => !isLogged(set.setLabel));
+      if (!open) continue;
+      if (work.some((set) => isLogged(set.setLabel))) return setIndexOf(liftIndex, open.setLabel);
+      // Nothing logged before this lift either: Start begins at the top, activation and all.
+      if (liftIndex === 0) return null;
+      // A warm-up skipped by the settings has no index, so fall back to the open set.
+      const first = lift.sets[0]?.setLabel;
+      return (first === undefined ? null : setIndexOf(liftIndex, first)) ?? setIndexOf(liftIndex, open.setLabel);
+    }
+    return null;
+  }, [lifts, positions, loggedSets, setIndexOf]);
+
   function openTimer() {
     setOpen(true);
     if (plan.status === 'idle' || plan.status === 'error') read();
@@ -98,16 +122,17 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets }: Prop
   return (
     <View style={styles.entry}>
       {status ? (
-        <Text accessibilityLiveRegion="none" style={[styles.status, { color: theme.colorTextMuted }]}>
+        <Text accessibilityLiveRegion="none" style={[styles.status, { color: theme.colorText }]}>
           {status}
         </Text>
       ) : null}
-      <Button label={running ? 'Open the timer' : 'Start the timer'} variant="secondary" onPress={openTimer} />
+      <Button label="Open the timer" variant="secondary" onPress={openTimer} />
       <WorkoutTimerSheet
         visible={open}
         timer={timer}
         plan={plan.status === 'ready' ? 'ready' : plan.status === 'error' ? 'error' : 'loading'}
         onRetry={read}
+        startSet={startSet}
         onClose={() => setOpen(false)}
         onOpenSettings={() => openWeb(`${webPath}?timer=settings`)}
       />
@@ -117,5 +142,5 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets }: Prop
 
 const styles = StyleSheet.create({
   entry: { gap: 8, marginTop: 16 },
-  status: { fontSize: 14 },
+  status: { fontSize: 16, fontWeight: '600' },
 });

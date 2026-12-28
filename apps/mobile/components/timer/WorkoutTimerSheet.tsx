@@ -16,6 +16,7 @@ import {
 } from '@lifting-logbook/core';
 import { LOG_YOUR_SETS_LABEL, TIMER_LOGS_NOTHING, WORKOUT_FINISHED_LABEL } from '@lifting-logbook/view-models/timer';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMemo } from 'react';
 
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
@@ -29,6 +30,11 @@ interface Props {
   /** The plan's read: under way, failed (with a retry), or done. */
   plan: 'loading' | 'error' | 'ready';
   onRetry: () => void;
+  /**
+   * Where Start begins: the first set not yet logged, by its index from `setIndexOf`, or null to
+   * begin at the top. A lifter who opens the timer mid-workout carries on from there.
+   */
+  startSet?: number | null;
   onClose: () => void;
   /** Opens the timer's settings on the web, which has them for now. */
   onOpenSettings: () => void;
@@ -39,7 +45,7 @@ interface Props {
  * its words, which come from core and view-models so the two say the same. The timer logs nothing:
  * the sets are logged on the Workout tab behind it, which moves the timer on to the set's rest.
  */
-export function WorkoutTimerSheet({ visible, timer, plan, onRetry, onClose, onOpenSettings }: Props) {
+export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, onClose, onOpenSettings }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { phase, running, paused, overrun, remaining, queue, finished } = timer;
@@ -64,102 +70,106 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, onClose, onOp
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ScrollView style={styles.sheet} contentContainerStyle={styles.content} testID="workout-timer-sheet">
-        <Button label="Back to workout" variant="secondary" onPress={onClose} />
-        {plan === 'loading' ? (
-          <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading the timer" style={styles.loading} />
-        ) : plan === 'error' ? (
-          <View style={styles.block}>
-            <Text accessibilityRole="alert" style={styles.error}>
-              Couldn’t load the timer’s plan. Check your connection and try again.
-            </Text>
-            <Button label="Retry" onPress={onRetry} />
-          </View>
-        ) : (
-          <>
-            {running ? <Text style={styles.muted}>{workoutProgressLabel(phase, timer.setOrdinal)}</Text> : null}
-            <View style={styles.dialRow}>
-              <TimerDial size={260} stroke={10} progress={running ? timer.progress : 0} kind={phase?.kind ?? null} overrun={overrun}>
-                <Text accessibilityRole="header" style={styles.phaseLabel}>
-                  {heading}
-                </Text>
-                <Text
-                  testID="timer-time"
-                  accessibilityLabel={running ? `${timeLabel} ${overrun ? 'over' : 'left'}` : timeLabel}
-                  style={[styles.time, counting && { color: theme.colorAccent }]}
-                >
-                  {timeLabel}
-                </Text>
-                <Text style={styles.sub}>{subLabel}</Text>
-              </TimerDial>
-            </View>
-
+      {/* Clear of the status bar and the gesture bar, which the app draws under (edge to edge). */}
+      <SafeAreaView style={styles.sheet}>
+        <ScrollView style={styles.sheet} contentContainerStyle={styles.content} testID="workout-timer-sheet">
+          <Button label="Back to workout" variant="secondary" onPress={onClose} />
+          {plan === 'loading' ? (
+            <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading the timer" style={styles.loading} />
+          ) : plan === 'error' ? (
             <View style={styles.block}>
-              {finished ? (
-                <>
-                  <Text style={styles.muted}>{TIMER_LOGS_NOTHING}.</Text>
-                  <Button label={LOG_YOUR_SETS_LABEL} variant="secondary" onPress={onClose} />
-                </>
-              ) : (
-                <>
-                  <Text style={styles.lift}>{shown ? (phase && restNamesNextLift(phase) ? '' : phaseSubject(shown)) : '—'}</Text>
-                  {place ? <Text style={styles.muted}>{place}</Text> : null}
-                  {shown && !(phase && (isRoundRest(phase) || restNamesNextLift(phase))) && shown.tm ? (
-                    <Text style={styles.muted}>{shown.tm}</Text>
-                  ) : null}
-                </>
-              )}
+              <Text accessibilityRole="alert" style={styles.error}>
+                Couldn’t load the timer’s plan. Check your connection and try again.
+              </Text>
+              <Button label="Retry" onPress={onRetry} />
             </View>
+          ) : (
+            <>
+              {running ? <Text style={styles.muted}>{workoutProgressLabel(phase, timer.setOrdinal)}</Text> : null}
+              <View style={styles.dialRow}>
+                <TimerDial size={260} stroke={10} progress={running ? timer.progress : 0} kind={phase?.kind ?? null} overrun={overrun}>
+                  <Text accessibilityRole="header" style={styles.phaseLabel}>
+                    {heading}
+                  </Text>
+                  <Text
+                    testID="timer-time"
+                    accessibilityLabel={running ? `${timeLabel} ${overrun ? 'over' : 'left'}` : timeLabel}
+                    style={[styles.time, counting && { color: theme.colorAccent }]}
+                  >
+                    {timeLabel}
+                  </Text>
+                  <Text style={styles.sub}>{subLabel}</Text>
+                </TimerDial>
+              </View>
 
-            <View style={styles.block}>
-              <Button
-                label={primaryLabel}
-                onPress={timer.next}
-                disabled={!timer.hydrated || queue.length === 0}
-              />
-              <Button label={paused ? 'Resume' : 'Pause'} variant="secondary" onPress={timer.togglePause} disabled={!running} />
-              {/* While paused, skipping can keep the pause too (#2397). */}
-              {paused && phase ? (
+              <View style={styles.block}>
+                {finished ? (
+                  <>
+                    <Text style={styles.muted}>{TIMER_LOGS_NOTHING}.</Text>
+                    <Button label={LOG_YOUR_SETS_LABEL} variant="secondary" onPress={onClose} />
+                  </>
+                ) : (
+                  <>
+                    {/* A rest before the next lift names it below the time, so no lift line here. */}
+                    {shown && !(phase && restNamesNextLift(phase)) ? <Text style={styles.lift}>{phaseSubject(shown)}</Text> : null}
+                    {place ? <Text style={styles.muted}>{place}</Text> : null}
+                    {shown && !(phase && (isRoundRest(phase) || restNamesNextLift(phase))) && shown.tm ? (
+                      <Text style={styles.muted}>{shown.tm}</Text>
+                    ) : null}
+                  </>
+                )}
+              </View>
+
+              <View style={styles.block}>
                 <Button
-                  label={`${primaryActionLabel(true, phase, false)}, stay paused`}
-                  variant="secondary"
-                  onPress={timer.skipStayPaused}
+                  label={primaryLabel}
+                  onPress={!running && !finished && startSet !== null ? () => timer.startAtSet(startSet) : timer.next}
+                  disabled={!timer.hydrated || queue.length === 0}
                 />
-              ) : null}
-            </View>
-
-            <View style={styles.grid}>
-              {[
-                { label: '+30s', onPress: () => timer.nudge(30), disabled: !running, a11y: 'Add 30 seconds' },
-                { label: '−30s', onPress: () => timer.nudge(-30), disabled: !running, a11y: 'Take off 30 seconds' },
-                { label: 'Previous', onPress: timer.previous, disabled: !running },
-                { label: RESET_PHASE_LABEL, onPress: timer.reset, disabled: !running },
-                {
-                  label: running ? restartSetLabel(phase) : RESTART_SET_LABEL,
-                  onPress: timer.restartSet,
-                  disabled: !running || restartableSetIndex(phase) === null,
-                },
-                { label: END_SESSION_LABEL, onPress: timer.end, disabled: !running },
-              ].map((control) => (
-                <View key={control.label} style={styles.cell}>
+                <Button label={paused ? 'Resume' : 'Pause'} variant="secondary" onPress={timer.togglePause} disabled={!running} />
+                {/* While paused, skipping can keep the pause too (#2397). */}
+                {paused && phase ? (
                   <Button
-                    label={control.label}
+                    label={`${primaryActionLabel(true, phase, false)}, stay paused`}
                     variant="secondary"
-                    onPress={control.onPress}
-                    disabled={control.disabled}
-                    {...(control.a11y !== undefined && { accessibilityLabel: control.a11y })}
+                    onPress={timer.skipStayPaused}
                   />
-                </View>
-              ))}
-            </View>
+                ) : null}
+              </View>
 
-            <View style={styles.block}>
-              <Text style={styles.muted}>Sounds, the spoken phase and the timer’s settings are on the web for now.</Text>
-              <Button label="Timer settings on the web" variant="secondary" opensBrowser onPress={onOpenSettings} />
-            </View>
-          </>
-        )}
-      </ScrollView>
+              <View style={styles.grid}>
+                {[
+                  { label: '+30s', onPress: () => timer.nudge(30), disabled: !running, a11y: 'Add 30 seconds' },
+                  { label: '−30s', onPress: () => timer.nudge(-30), disabled: !running, a11y: 'Take off 30 seconds' },
+                  { label: 'Previous', onPress: timer.previous, disabled: !running },
+                  { label: RESET_PHASE_LABEL, onPress: timer.reset, disabled: !running },
+                  {
+                    label: running ? restartSetLabel(phase) : RESTART_SET_LABEL,
+                    onPress: timer.restartSet,
+                    disabled: !running || restartableSetIndex(phase) === null,
+                  },
+                  { label: END_SESSION_LABEL, onPress: timer.end, disabled: !running },
+                ].map((control) => (
+                  <View key={control.label} style={styles.cell}>
+                    <Button
+                      label={control.label}
+                      variant="secondary"
+                      onPress={control.onPress}
+                      disabled={control.disabled}
+                      {...(control.a11y !== undefined && { accessibilityLabel: control.a11y })}
+                    />
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.block}>
+                <Text style={styles.muted}>Sounds, voice cues and the timer’s settings are on the web for now.</Text>
+                <Button label="Timer settings on the web" variant="secondary" opensBrowser onPress={onOpenSettings} />
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
     </Modal>
   );
 }

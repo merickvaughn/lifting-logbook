@@ -67,6 +67,8 @@ export interface WorkoutTimer {
   /** A set's index, as `finishSet` takes it, by lift index and set label. */
   setIndexOf: (liftIndex: number, setLabel: string) => number | null;
   next: () => void;
+  /** Starts the run at a set, by its index from `setIndexOf`, with the phases that lead into it. */
+  startAtSet: (setIndex: number) => void;
   skipStayPaused: () => void;
   previous: () => void;
   restartSet: () => void;
@@ -226,6 +228,7 @@ export function useWorkoutTimer(
   }, [phase]);
 
   const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
+  const startAtSet = useCallback((setIndex: number) => dispatch({ type: 'startAtSet', setIndex }), [dispatch]);
   const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
   const restartSet = useCallback(() => dispatch({ type: 'restartSet' }), [dispatch]);
@@ -327,6 +330,7 @@ export function useWorkoutTimer(
     finished,
     setIndexOf,
     next,
+    startAtSet,
     skipStayPaused,
     previous,
     restartSet,
