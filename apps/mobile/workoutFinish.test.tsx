@@ -18,21 +18,53 @@ let api: WorkoutApi;
 beforeEach(() => {
   api = install();
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  // Cleared too: the spy keeps earlier tests' listeners, whose screens would read again as well.
-  jest.spyOn(AppState, 'addEventListener').mockClear();
+  // The React Native mock's `addEventListener` is one shared `jest.fn` whose `remove` does nothing:
+  // keep only the listeners still subscribed, so an unmounted screen (this test's or an earlier
+  // one's) never hears the app come back.
+  listeners.clear();
+  jest.mocked(AppState.addEventListener).mockImplementation((event, listener) => {
+    if (event !== 'change') return { remove: () => {} };
+    const heard = listener as (state: string) => void;
+    listeners.add(heard);
+    return { remove: () => listeners.delete(heard) };
+  });
+  // Requests still on their way, so a test can wait until the screen's read, or a write, has answered.
+  const stubbed = global.fetch;
+  inFlight.reads = 0;
+  inFlight.writes = 0;
+  global.fetch = jest.fn((...args: Parameters<typeof fetch>) => {
+    const kind = (args[1]?.method ?? 'GET') === 'GET' ? 'reads' : 'writes';
+    inFlight[kind]++;
+    return stubbed(...args).finally(() => inFlight[kind]--);
+  }) as typeof fetch;
 });
+
+/** The app-state listeners still subscribed. */
+const listeners = new Set<(state: string) => void>();
+const inFlight = { reads: 0, writes: 0 };
 
 /** How many times the screen has read the workout (each read starts with the settings). */
 const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/users/me/settings')).length;
 
-/** Leaves the app and comes back, which reads the workout again; waits for that read. */
+/** Waits until a read has started since `before` and every request has answered, then lets the screen take it. */
+async function readDone(before: number) {
+  await waitFor(() => {
+    expect(reads()).toBeGreaterThan(before);
+    expect(inFlight.reads).toBe(0);
+  });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+/** Tells the subscribed screens the app went to `state`. */
+const tell = (state: string) => [...listeners].forEach((listener) => listener(state));
+
+/** Leaves the app and comes back, which reads the workout again; waits for that read to finish. */
 async function backAndForth() {
   const before = reads();
-  const tell = (state: string) =>
-    jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
   act(() => tell('background'));
   act(() => tell('active'));
-  await waitFor(() => expect(reads()).toBe(before + 1));
+  await readDone(before);
+  expect(reads()).toBe(before + 1);
 }
 
 const CHANGED_SET = 'This workout changed since you opened it, so it’s shown again. Check your set and log it again.';
@@ -323,12 +355,38 @@ describe('finishing, when the answer isn’t the one hoped for (#3108)', () => {
     api.endAnswer = 'macrocycle-moved';
     await show();
     const before = reads();
+    // The read the refusal starts shows another macrocycle, with a set no longer logged.
     api.macrocycleId = 'mc-2';
+    api.squatSets = [1, 2].map((n) => done(n));
     fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
-    await waitFor(() => expect(reads()).toBe(before + 1));
-    expect(
-      await screen.findByText('This workout changed since you opened it, so it’s shown again. Check it and finish again.'),
-    ).toBeTruthy();
+    await readDone(before);
+    // Only that read shows this: the message has outlived it.
+    expect(screen.getByText('2 of 3 sets logged.')).toBeTruthy();
+    expect(screen.getByText('This workout changed since you opened it, so it’s shown again. Check it and finish again.')).toBeTruthy();
+  });
+
+  it('keeps saying the workout changed when a newer read overtakes the one the refusal started', async () => {
+    api.endAnswer = 'macrocycle-moved';
+    await show();
+    api.macrocycleId = 'mc-2';
+    // The moment the refusal's read starts, the lifter leaves and comes back: a newer read starts,
+    // and the refusal's own is dropped as stale.
+    const stubbed = global.fetch;
+    let overtaken = false;
+    global.fetch = jest.fn((...args: Parameters<typeof fetch>) => {
+      if (!overtaken && String(args[0]).endsWith('/users/me/settings')) {
+        overtaken = true;
+        tell('background');
+        tell('active');
+      }
+      return stubbed(...args);
+    }) as typeof fetch;
+    const before = reads();
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await waitFor(() => expect(reads()).toBe(before + 2));
+    await readDone(before);
+    expect(overtaken).toBe(true);
+    expect(screen.getByText('This workout changed since you opened it, so it’s shown again. Check it and finish again.')).toBeTruthy();
   });
 
   it('drops the finished banner once a later workout shows', async () => {
@@ -372,6 +430,54 @@ describe('editing or removing, when the answer isn’t the one hoped for (#3109)
     expect(api.logs[0]?.body).toMatchObject({ setNum: 1, reps: 3 });
   });
 
+  it('shows no stale failure on a set the read shows still stored', async () => {
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
+    fireEvent.changeText(squatSet(1).getByLabelText('Squat set 1 reps'), '3');
+    // The PATCH says it's gone, but the read it starts still shows the set.
+    api.changeAnswer = 'gone';
+    const before = reads();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Save Squat set 1' }));
+    await readDone(before);
+    expect(squatSet(1).getByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
+    expect(squatSet(1).queryByText('This set was removed elsewhere. Log it again to keep these values.')).toBeNull();
+    expect(squatSet(1).getByRole('button', { name: 'Save Squat set 1' })).toBeTruthy();
+  });
+
+  it('logs a bodyweight set edited as the total, then removed elsewhere, as the load added to the weigh-in', async () => {
+    api.pullUp = false;
+    api.weighIn = 180;
+    api.specs = [...SPECS, row('Dip', 0, { order: 3 })];
+    api.extraLifts = [{ lift: 'Dip', sets: [done(1, { weight: 200 })], planned: false }];
+    await show();
+    const dip = () => within(screen.getByTestId('set-row-Dip-Set 1'));
+    fireEvent.press(dip().getByRole('button', { name: 'Edit Dip set 1' }));
+    fireEvent.changeText(dip().getByLabelText('Dip set 1 weight (lbs)'), '210');
+    api.changeAnswer = 'gone';
+    api.extraLifts = [{ lift: 'Dip', sets: [], planned: false }];
+    fireEvent.press(dip().getByRole('button', { name: 'Save Dip set 1' }));
+    expect(await dip().findByText('This set was removed elsewhere. Log it again to keep these values.')).toBeTruthy();
+    await waitFor(() => expect(dip().getByLabelText('Dip set 1 added weight (lbs)').props.value).toBe('30'));
+    fireEvent.press(dip().getByRole('button', { name: 'Retry Dip set 1' }));
+    await waitFor(() => expect(api.logs).toHaveLength(1));
+    expect(api.logs[0]?.body).toMatchObject({ weight: 30, loggedBodyWeight: 180 });
+  });
+
+  it('says a set past the plan was removed elsewhere, since only the web adds one', async () => {
+    api.pullUp = false;
+    api.squatSets = [1, 2, 3, 4].map((n) => done(n));
+    await show();
+    fireEvent.press(squatSet(4).getByRole('button', { name: 'Edit Squat set 4' }));
+    api.changeAnswer = 'gone';
+    api.squatSets = [1, 2, 3].map((n) => done(n));
+    fireEvent.press(squatSet(4).getByRole('button', { name: 'Save Squat set 4' }));
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith('Set removed', expect.stringContaining('Squat set 4 was removed elsewhere')),
+    );
+    expect(await screen.findByText('3 of 3 sets logged.')).toBeTruthy();
+  });
+
   it('says the workout changed when an edit is refused for its macrocycle', async () => {
     api.changeAnswer = 'macrocycle-moved';
     await show();
@@ -402,10 +508,12 @@ describe('editing or removing, when the answer isn’t the one hoped for (#3109)
     // Another macrocycle under the same number: another workout, whose sets start clean.
     api.macrocycleId = 'mc-2';
     await backAndForth();
-    await act(async () => {
-      release();
-      await gate;
-    });
+    // Let the late answer arrive and be taken, through the client's parsing, before looking.
+    expect(inFlight.writes).toBe(1);
+    release();
+    await waitFor(() => expect(inFlight.writes).toBe(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(api.edits).toHaveLength(1);
     expect(squatSet(1).getByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(squatSet(1).queryByLabelText('Squat set 1 reps')).toBeNull();
   });

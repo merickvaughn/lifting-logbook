@@ -25,6 +25,7 @@ import { useTheme, type Theme } from '../../../theme';
 import {
   loadCurrentWorkout,
   loggedState,
+  pastPlan,
   shownSets,
   storedKeys,
   workoutWebPath,
@@ -57,13 +58,13 @@ type Load =
   | { status: 'loaded'; result: CurrentWorkoutResult; stale?: true };
 
 /**
- * Where marking the workout ended stands. A failure that read the workout again keeps that read's
- * number, so the read showing the changed workout doesn't clear what it says.
+ * Where marking the workout ended stands. A refusal because the workout changed keeps the workout
+ * it was refused for (`from`), so whichever read first shows the changed workout doesn't clear it.
  */
-type Finish = { status: 'idle' } | { status: 'sending' } | { status: 'failed'; message: string; read?: number };
+type Finish = { status: 'idle' } | { status: 'sending' } | { status: 'failed'; message: string; from?: string };
 
-/** The workout just finished here, and the workout shown next, which says so (#3108). */
-type Finished = { num: number; on?: string };
+/** The workout just finished here, and whether the workout after it is shown, which says so (#3108). */
+type Finished = { num: number; shownNext?: true };
 
 /** Which workout a result shows, so state typed against one workout isn't shown on another. */
 function identity(result: CurrentWorkoutResult): string {
@@ -72,6 +73,19 @@ function identity(result: CurrentWorkoutResult): string {
   // whose keys the API would refuse as reused (#1697).
   const { program, macrocycleNum, macrocycleId, workoutNum } = result.workout;
   return `${program}:${macrocycleNum}:${macrocycleId ?? ''}:${workoutNum}`;
+}
+
+/**
+ * An edit's typed values as the Log fields take them. A bodyweight set stored as the total (no body
+ * weight beside it) is edited as the total; its Log field is the added load, so the day's body
+ * weight comes off, never below 0. Anything else, or a weight that doesn't parse, stays as typed.
+ */
+function asLogEntry(entry: SetEntryText, bodyweightLift: boolean, record: LoggedSet, bodyWeight: number | null): SetEntryText {
+  const total = Number(entry.weight.replace(',', '.'));
+  if (!bodyweightLift || record.loggedBodyWeight !== undefined || bodyWeight === null || entry.weight.trim() === '' || !Number.isFinite(total)) {
+    return entry;
+  }
+  return { ...entry, weight: String(Math.max(0, Math.round((total - bodyWeight) * 100) / 100)) };
 }
 
 const setsText = (n: number) => (n === 1 ? '1 set' : `${n} sets`);
@@ -125,9 +139,9 @@ export default function WorkoutScreen() {
           // Another workout: what was typed, opened or said for the last one goes.
           setEntries({});
           setEditing({});
-          setFinish((f) => (f.status === 'failed' && f.read === id ? f : { status: 'idle' }));
+          setFinish((f) => (f.status === 'failed' && f.from !== undefined && f.from === before ? f : { status: 'idle' }));
           // The finished workout's banner shows on the workout after it, and goes with it.
-          setFinished((f) => (f && f.on === undefined ? { ...f, on: now } : null));
+          setFinished((f) => (f && !f.shownNext ? { ...f, shownNext: true } : null));
           cardY.current = {};
           rowY.current = {};
           if (before !== undefined) scroll.current?.scrollTo({ y: 0, animated: false });
@@ -182,13 +196,13 @@ export default function WorkoutScreen() {
     } catch (e) {
       if (logger.showingNow() !== at) return;
       if (macrocycleChanged(e)) {
-        read();
-        // Kept through the read just started, which shows the workout as it now is.
+        // Kept through the first read that shows the workout as it now is.
         setFinish({
           status: 'failed',
           message: 'This workout changed since you opened it, so it’s shown again. Check it and finish again.',
-          read: requests.latest(),
+          ...(at !== undefined && { from: at }),
         });
+        read();
         return;
       }
       setFinish({ status: 'failed', message: refusal(e) ?? 'Couldn’t finish the workout. Check your connection and try again.' });
@@ -423,8 +437,19 @@ export default function WorkoutScreen() {
                       void logger.editSet(workout, key, record, entry).then((outcome) => {
                         if (outcome === 'failed') return;
                         setEditing(({ [record.id]: _closed, ...rest }) => rest);
-                        // Removed elsewhere: the values typed stay, to log the set again with them.
-                        if (outcome === 'removed') setEntries((e) => ({ ...e, [key]: entry }));
+                        // Removed elsewhere: the values typed stay, to log the set again with them, as
+                        // the Log field takes them: a total edited for a set stored as the total becomes
+                        // the load added to the day's body weight, which Log sends beside it (#1613).
+                        if (outcome !== 'removed') return;
+                        // A set past the plan goes with its record, and only the web logger adds one.
+                        if (pastPlan(lift, set)) {
+                          Alert.alert(
+                            'Set removed',
+                            `${lift.lift} set ${set.setNum} was removed elsewhere. Only the web logger adds a set past the plan, so log it there to keep these values.`,
+                          );
+                          return;
+                        }
+                        setEntries((e) => ({ ...e, [key]: asLogEntry(entry, lift.isBodyweightComponent, record, bodyWeight) }));
                       }),
                     onCancel: () => {
                       setEditing(({ [record.id]: _closed, ...rest }) => rest);

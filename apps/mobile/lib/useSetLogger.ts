@@ -8,7 +8,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CurrentWorkoutView, LoggableLift } from '../workout';
 
 /** Which write failed, so its Retry sends the same write again. */
-export type WriteOp = 'log' | 'save' | 'remove';
+type WriteOp ='log' | 'save' | 'remove';
 
 /** Where a set's write stands: not sent, on its way, or refused or lost with the reason. */
 export type SendState = { status: 'idle' } | { status: 'sending'; op: WriteOp } | { status: 'failed'; op: WriteOp; message: string };
@@ -17,7 +17,7 @@ export type SendState = { status: 'idle' } | { status: 'sending'; op: WriteOp } 
 export type SetEntryText = { weight: string; reps: string };
 
 /** What a save of a logged set came to: saved, failed with a reason, or found removed elsewhere. */
-export type EditOutcome = 'saved' | 'failed' | 'removed';
+type EditOutcome ='saved' | 'failed' | 'removed';
 
 /** The refusals that mean the workout's macrocycle changed since it was read (`checkMacrocycleId`). */
 const MACROCYCLE_CHANGED = new Set(['macrocycle-id-required', 'macrocycle-not-found', 'macrocycle-moved', 'macrocycle-not-current']);
@@ -61,11 +61,11 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
   const [written, setWritten] = useState<Record<string, { record: LoggedSet | null; read: number }>>({});
   const [sends, setSends] = useState<Record<string, SendState>>({});
   /**
-   * The read started when a write was refused because the workout's macrocycle changed elsewhere,
-   * until a write succeeds or a later read shows another workout. That read itself usually shows
-   * another workout, which the message is about, so it doesn't clear it.
+   * The workout on screen when a write was refused because its macrocycle changed elsewhere, until
+   * a write succeeds or a second workout follows the one shown after it. Whichever read first
+   * shows another workout (the refusal's own, or a newer one) shows the change the message is about.
    */
-  const [changedAt, setChangedAt] = useState<number | null>(null);
+  const [changedFrom, setChangedFrom] = useState<string | null>(null);
   /**
    * Each set's idempotency key and the request it was made for, kept across retries of that request.
    * Unlike the web's, which outlive the page (#1662), these last until the app closes (the tab
@@ -82,7 +82,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
     (key: string, record: LoggedSet | null) => {
       setWritten((w) => ({ ...w, [key]: { record, read: latestRead() } }));
       send(key, { status: 'idle' });
-      setChangedAt(null);
+      setChangedFrom(null);
     },
     [send, latestRead],
   );
@@ -104,9 +104,8 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
   const failed = useCallback(
     (key: string, op: WriteOp, e: unknown, fallback: string) => {
       if (macrocycleChanged(e)) {
+        setChangedFrom(showing.current ?? null);
         reread(key);
-        // `readAgain` has just started the read that shows the workout as it now is.
-        setChangedAt(latestRead());
         return;
       }
       // A refused request stored nothing, so its key goes: a retry is a new request (one replayed
@@ -115,7 +114,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
       if (refused !== undefined) keys.current.delete(key);
       send(key, { status: 'failed', op, message: refused ?? fallback });
     },
-    [send, reread, latestRead],
+    [send, reread],
   );
 
   /**
@@ -211,7 +210,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         // Removed elsewhere since this screen read it: read again, which shows it still to log, and
         // say so beside the values the lifter typed.
         if (e instanceof ApiClientError && e.status === 404 && e.body?.code !== 'macrocycle-not-found') {
-          reread(key);
+          readAgain();
           send(key, { status: 'failed', op: 'log', message: 'This set was removed elsewhere. Log it again to keep these values.' });
           return 'removed';
         }
@@ -219,7 +218,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         return 'failed';
       }
     },
-    [client, failed, reread, send, stored],
+    [client, failed, readAgain, send, stored],
   );
 
   /** Removes a logged set (#3109), through the web logger's DELETE: it shows again as still to log. */
@@ -253,17 +252,26 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
    * and logged again with the same values, would otherwise replay the removed record. Another
    * workout starts clean.
    */
-  const shown = useCallback((identity: string, read: number, storedKeys: Iterable<string>): boolean => {
+  const shown = useCallback((identity: string, read: number, storedKeys: readonly string[]): boolean => {
     for (const key of storedKeys) keys.current.delete(key);
-    if (identity === showing.current) {
+    const before = showing.current;
+    if (identity === before) {
       setWritten((w) => Object.fromEntries(Object.entries(w).filter(([, set]) => set.read >= read)));
+      // A set shown stored has no failed Log to retry: its answer was lost, or it wasn't removed.
+      setSends((s) => {
+        const stale = storedKeys.filter((key) => {
+          const state = s[key];
+          return state?.status === 'failed' && state.op === 'log';
+        });
+        return stale.length === 0 ? s : { ...s, ...Object.fromEntries(stale.map((key) => [key, { status: 'idle' } as const])) };
+      });
       return false;
     }
     showing.current = identity;
     setWritten({});
     setSends({});
     keys.current.clear();
-    setChangedAt((at) => (at !== null && read > at ? null : at));
+    setChangedFrom((from) => (from !== null && from === before ? from : null));
     return true;
   }, []);
 
@@ -285,8 +293,8 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
   const sendOf = useCallback((key: string): SendState => sends[key] ?? { status: 'idle' }, [sends]);
 
   return useMemo(
-    () => ({ changed: changedAt !== null, logSet, editSet, removeSet, shown, showingNow, recordOf, clearFailure, sendOf }),
-    [changedAt, logSet, editSet, removeSet, shown, showingNow, recordOf, clearFailure, sendOf],
+    () => ({ changed: changedFrom !== null, logSet, editSet, removeSet, shown, showingNow, recordOf, clearFailure, sendOf }),
+    [changedFrom, logSet, editSet, removeSet, shown, showingNow, recordOf, clearFailure, sendOf],
   );
 }
 

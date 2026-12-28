@@ -230,6 +230,11 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
 /** How a set stands on screen: its stored record, from a write here or else the read (`useSetLogger`). */
 export type RecordOf = (key: string, existing: LoggedSet | undefined) => LoggedSet | undefined;
 
+/** Whether `set` was logged past the lift's plan, which only the web logger adds (#1579). */
+export function pastPlan(lift: Pick<LoggableLift, 'workingSets' | 'plannedSets'>, set: Pick<WorkingSetData, 'setNum'>): boolean {
+  return lift.workingSets.findIndex((s) => s.setNum === set.setNum) >= lift.plannedSets;
+}
+
 /** A lift's sets the screen shows: the planned ones, and those past the plan while still logged. */
 export function shownSets(lift: LoggableLift, recordOf: RecordOf): WorkingSetData[] {
   return lift.workingSets.filter((s, i) => i < lift.plannedSets || recordOf(setKey(lift, s.setNum), s.existing) !== undefined);
