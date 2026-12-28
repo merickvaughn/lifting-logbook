@@ -25,6 +25,10 @@
       "types": "./dist/logger.d.ts",
       "default": "./dist/logger.js"
     },
+    "./manageLifts": {
+      "types": "./dist/manageLifts.d.ts",
+      "default": "./dist/manageLifts.js"
+    },
     "./measurements": {
       "types": "./dist/measurements.d.ts",
       "default": "./dist/measurements.js"
@@ -57,6 +61,10 @@
       "types": "./dist/timer.d.ts",
       "default": "./dist/timer.js"
     },
+    "./writeFailure": {
+      "types": "./dist/writeFailure.d.ts",
+      "default": "./dist/writeFailure.js"
+    },
     "./settingsSections": {
       "types": "./dist/settingsSections.d.ts",
       "default": "./dist/settingsSections.js"
@@ -76,6 +84,9 @@
       ],
       "logger": [
         "dist/logger.d.ts"
+      ],
+      "manageLifts": [
+        "dist/manageLifts.d.ts"
       ],
       "measurements": [
         "dist/measurements.d.ts"
@@ -100,6 +111,9 @@
       ],
       "timer": [
         "dist/timer.d.ts"
+      ],
+      "writeFailure": [
+        "dist/writeFailure.d.ts"
       ],
       "settingsSections": [
         "dist/settingsSections.d.ts"

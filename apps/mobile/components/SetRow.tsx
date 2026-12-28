@@ -1,15 +1,19 @@
 import { useMemo } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
+import type { SendState } from '../lib/useSetLogger';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
 
-/** Where a set's Log stands: not sent, on its way, or refused or lost with the reason. */
-export type SendState = { status: 'idle' } | { status: 'sending' } | { status: 'failed'; message: string };
-
 type Props = {
-  /** "Set 1", which names the row's fields and button to a screen reader. */
+  /** "Set 1". */
   label: string;
+  /**
+   * The lift the set belongs to, e.g. "Squat", shown beside the label and naming the row's fields
+   * and buttons to a screen reader, so a set can't be taken for another lift's once the lift's
+   * name has scrolled away (#3121).
+   */
+  liftName: string;
   /** What the plan asks for, e.g. "5 × 225 lbs", or "5+ × 225 lbs" on an AMRAP set. */
   planned: string;
   amrap: boolean;
@@ -17,40 +21,79 @@ type Props = {
   addsLoad: boolean;
   /** The logged set in words, e.g. "5 × 225 lbs"; absent while the set is still to log. */
   logged?: string;
+  /** A logged set's fields are open to change it (#3109). */
+  editing?: boolean;
   weight: string;
   reps: string;
   onChange: (field: 'weight' | 'reps', value: string) => void;
   onLog: () => void;
+  /** Opens a logged set's fields to change it; absent where a logged set can't be changed. */
+  onEdit?: () => void;
+  onSave?: () => void;
+  onCancel?: () => void;
+  /** Asks to remove the logged set (the screen confirms first). */
+  onRemove?: () => void;
   send: SendState;
+  onLayout?: (e: LayoutChangeEvent) => void;
 };
 
 /**
- * One working set (#3054): its plan, then its weight and reps to log, or what was logged. A failed
- * Log keeps the typed values on screen with the reason and a Retry, which sends the same set again.
+ * One working set (#3054): its plan, then its weight and reps to log, or what was logged with Edit,
+ * which opens its fields again to save or remove it (#3109). A failed write keeps the typed values
+ * on screen with the reason and a Retry, which sends the same set again.
  */
-export function SetRow({ label, planned, amrap, addsLoad, logged, weight, reps, onChange, onLog, send }: Props) {
+export function SetRow({
+  label,
+  liftName,
+  planned,
+  amrap,
+  addsLoad,
+  logged,
+  editing = false,
+  weight,
+  reps,
+  onChange,
+  onLog,
+  onEdit,
+  onSave,
+  onCancel,
+  onRemove,
+  send,
+  onLayout,
+}: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const sending = send.status === 'sending';
   const weightName = addsLoad ? 'Added weight (lbs)' : 'Weight (lbs)';
+  // "Squat set 1": the lift named first, as a screen reader reads a button's name.
+  const named = `${liftName} ${label.toLowerCase()}`;
+  const showFields = logged === undefined || editing;
+  // Which write a Retry sends again: a failed save saves, a failed remove removes.
+  const failedOp = send.status === 'failed' ? send.op : undefined;
+  const sendingOp = send.status === 'sending' ? send.op : undefined;
   return (
-    <View style={styles.row} testID={`set-row-${label}`}>
+    <View style={styles.row} testID={`set-row-${liftName}-${label}`} onLayout={onLayout}>
       <Text style={styles.heading}>
         {label}
+        <Text style={styles.lift}> · {liftName}</Text>
         {amrap ? <Text style={styles.amrap}> · AMRAP, as many reps as possible</Text> : null}
       </Text>
       <Text style={styles.planned}>Planned: {planned}</Text>
-      {logged !== undefined ? (
-        <Text style={styles.logged} accessibilityLiveRegion="polite">
-          ✓ Logged {logged}
-        </Text>
-      ) : (
+      {logged !== undefined && !editing ? (
+        <>
+          <Text style={styles.logged} accessibilityLiveRegion="polite">
+            ✓ Logged {logged}
+          </Text>
+          {onEdit ? <Button label="Edit" accessibilityLabel={`Edit ${named}`} variant="secondary" onPress={onEdit} /> : null}
+        </>
+      ) : null}
+      {showFields ? (
         <>
           <View style={styles.fields}>
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>{weightName}</Text>
               <TextInput
-                accessibilityLabel={`${label} ${weightName.toLowerCase()}`}
+                accessibilityLabel={`${named} ${weightName.toLowerCase()}`}
                 inputMode="decimal"
                 keyboardType="decimal-pad"
                 editable={!sending}
@@ -62,7 +105,7 @@ export function SetRow({ label, planned, amrap, addsLoad, logged, weight, reps, 
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>Reps</Text>
               <TextInput
-                accessibilityLabel={`${label} reps`}
+                accessibilityLabel={`${named} reps`}
                 inputMode="numeric"
                 keyboardType="number-pad"
                 editable={!sending}
@@ -73,17 +116,41 @@ export function SetRow({ label, planned, amrap, addsLoad, logged, weight, reps, 
             </View>
           </View>
           {send.status === 'failed' ? (
-            <>
-              <Text accessibilityRole="alert" style={styles.error}>
-                {send.message}
-              </Text>
-              <Button label={`Retry ${label.toLowerCase()}`} onPress={onLog} />
-            </>
+            <Text accessibilityRole="alert" style={styles.error}>
+              {send.message}
+            </Text>
+          ) : null}
+          {editing ? (
+            <View style={styles.actions}>
+              <Button
+                label={sendingOp === 'save' ? 'Saving…' : failedOp === 'save' ? 'Retry saving' : 'Save'}
+                accessibilityLabel={sendingOp === 'save' ? `Saving ${named}…` : failedOp === 'save' ? `Retry saving ${named}` : `Save ${named}`}
+                disabled={sending}
+                onPress={() => onSave?.()}
+              />
+              <Button label="Cancel" accessibilityLabel={`Cancel editing ${named}`} variant="secondary" disabled={sending} onPress={() => onCancel?.()} />
+              <Button
+                label={sendingOp === 'remove' ? 'Removing…' : failedOp === 'remove' ? 'Retry removing' : 'Remove set'}
+                accessibilityLabel={
+                  sendingOp === 'remove' ? `Removing ${named}…` : failedOp === 'remove' ? `Retry removing ${named}` : `Remove ${named}`
+                }
+                variant="secondary"
+                disabled={sending}
+                onPress={() => onRemove?.()}
+              />
+            </View>
+          ) : send.status === 'failed' ? (
+            <Button label={`Retry ${label.toLowerCase()}`} accessibilityLabel={`Retry ${named}`} onPress={onLog} />
           ) : (
-            <Button label={sending ? `Logging ${label.toLowerCase()}…` : `Log ${label.toLowerCase()}`} disabled={sending} onPress={onLog} />
+            <Button
+              label={sending ? `Logging ${label.toLowerCase()}…` : `Log ${label.toLowerCase()}`}
+              accessibilityLabel={sending ? `Logging ${named}…` : `Log ${named}`}
+              disabled={sending}
+              onPress={onLog}
+            />
           )}
         </>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -92,6 +159,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     row: { gap: 8, paddingVertical: 12, borderTopWidth: 1, borderTopColor: theme.colorBorder },
     heading: { fontSize: 16, fontWeight: '600', color: theme.colorText },
+    lift: { fontWeight: '400', color: theme.colorTextMuted },
     amrap: { fontWeight: '400', color: theme.colorText },
     planned: { fontSize: 14, color: theme.colorTextMuted },
     logged: { fontSize: 16, fontWeight: '600', color: theme.colorSuccessText },
@@ -109,6 +177,7 @@ function makeStyles(theme: Theme) {
       color: theme.colorText,
       backgroundColor: theme.colorSurface,
     },
+    actions: { gap: 8 },
     error: { fontSize: 14, color: theme.colorErrorText },
   });
 }

@@ -1688,6 +1688,16 @@ The mobile app's Today tab records today's weigh-in from its Latest weigh-in car
 weight unit, and then shows the saved weigh-in as the latest. Until the app knows the lifter's unit,
 the card offers no weigh-in field, and says so with a Retry when that read fails.
 
+### requirement-287
+
+**Status:** accepted · **Authority:** [#3001][i-3001] (2026-12-27)
+
+The mobile app's weigh-in form records a weigh-in for today or for an earlier day, which the lifter
+reaches by stepping back a day at a time, with no second sign-in. It never records a day after
+today. For the day shown it says what is already recorded, which a save replaces, or, for an
+earlier day, that nothing is. A weight typed but not saved is cleared when the day changes, so it is
+never saved to another day.
+
 ### requirement-279
 
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
@@ -2065,6 +2075,16 @@ and Macrocycles views, with the same values: each set's weight × reps, training
 each lift's training maxes newest first; and the program's macrocycles newest first. With more
 than one program, the lifter chooses which to show.
 
+### requirement-288
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3108][i-3108], [#3109][i-3109], [#3121][i-3121]
+
+The mobile Workout tab opens at the first set still to log, and names its lift on every set row. A
+logged set can be edited or removed, removal after a confirmation. Once every set is logged the
+lifter can finish the workout; with some sets logged and others not, they can end it after a
+confirmation that says how many are left. Either marks the workout ended, as the web's Finish and
+End workout do, and the tab then shows the next workout.
+
 ### requirement-289
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
@@ -2309,6 +2329,7 @@ rest of that proposal does.
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
 [i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
+[i-3001]: https://github.com/merickvaughn/lifting-logbook/issues/3001
 [i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
 [i-3117]: https://github.com/merickvaughn/lifting-logbook/issues/3117
 [i-3148]: https://github.com/merickvaughn/lifting-logbook/issues/3148
@@ -2338,5 +2359,8 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
+[i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
+[i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067

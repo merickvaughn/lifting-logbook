@@ -3,11 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { EquipmentItem } from '@lifting-logbook/types';
-import { missingEquipmentText } from '@lifting-logbook/view-models';
+import { liftPickerOptions, pickBody } from '@lifting-logbook/view-models/manageLifts';
 import { upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
-import { liftMatchesQuery } from '@/lib/liftNames';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { ADDED_LIFT_PARAM, SWAPPED_LIFT_PARAM, savedLiftHref } from '@/lib/savedLiftFlag';
 import styles from './LiftPicker.module.css';
@@ -43,25 +42,17 @@ export default function LiftPicker(props: Props) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Any spelling matches, so an alias finds its lift (#2117).
-  const matched = catalog.filter((lift) => liftMatchesQuery(lift, query));
-  // What each lift needs that the lifter lacks, '' when they can do it; doable lifts go first.
-  const needs = (lift: string) => (owned === undefined ? '' : missingEquipmentText(lift, owned));
-  const filtered = [...matched.filter((lift) => needs(lift) === ''), ...matched.filter((lift) => needs(lift) !== '')];
+  // Any spelling matches, so an alias finds its lift (#2117); doable lifts go first (#2289).
+  const filtered = liftPickerOptions(catalog, query, owned);
 
   async function handleSelect(lift: string) {
     setPending(lift);
     setError(null);
     try {
-      const body =
-        action === 'replace' && replacing
-          ? {
-              action: 'replace' as const,
-              lift: replacing,
-              replacedBy: lift,
-              ...(replacingOccurrence ? { occurrence: replacingOccurrence } : {}),
-            }
-          : { action: 'add' as const, lift };
+      const body = pickBody(
+        lift,
+        action === 'replace' && replacing ? { lift: replacing, occurrence: replacingOccurrence } : undefined,
+      );
       // Picking the same lift again after a failed save retries that save (#1662). The macrocycle's
       // id stands for it where the page has one, so the retry matches after a renumber.
       await sendWithIdempotencyKey([program, macrocycleId ?? macrocycleNum, workoutNum, body], (key) =>
@@ -109,8 +100,7 @@ export default function LiftPicker(props: Props) {
         {filtered.length === 0 && (
           <li className={styles.noResults}>No lifts match "{query}"</li>
         )}
-        {filtered.map((lift) => {
-          const missing = needs(lift);
+        {filtered.map(({ lift, needs: missing }) => {
           return (
             <li key={lift} className={styles.liftItem}>
               <button
