@@ -8,7 +8,7 @@ import {
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, AppState, Keyboard, Linking, ScrollView } from 'react-native';
+import { Alert, AppState, Keyboard, Linking, ScrollView, Text, View } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -17,6 +17,7 @@ import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { WEB_SIGN_IN_WAIT_MS } from './open-web';
+import { physique } from './physique.stub';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -32,94 +33,6 @@ jest.mock('expo-router', () => {
 const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
 const WEB = ENVIRONMENTS.staging.webUrl;
-const BICEPS_BLOCK = { id: 'block-1', status: 'active' as const, rangeStart: '2026-12-01', rangeEnd: '2026-12-31' };
-
-/** An arm 6.5% apart and a forearm 11.5% apart (or none), a ratio past its band, and two things missing. */
-function physique({ largeGap = true, empty = false } = {}): PhysiqueResponse {
-  const gap = (
-    kind: string,
-    leftCm: number,
-    rightCm: number,
-    focus: PhysiqueResponse['checks']['leftRight']['findings'][number]['focus'],
-  ): PhysiqueResponse['checks']['leftRight']['findings'][number] => ({
-    kind,
-    date: '2026-12-01',
-    leftCm,
-    rightCm,
-    smallerSide: 'left',
-    differencePercent: ((rightCm - leftCm) / rightCm) * 100,
-    thresholdPercent: 3,
-    focus,
-    reference: 'Left and right within 3% of the larger side',
-    source: 'Tape study, https://example.org/tape.',
-  });
-  const on = { status: 'on' as const, unavailableReason: null, findings: [], missing: [] };
-  return {
-    formula: 'male',
-    // The screen never reads the settings back; the checks already apply them.
-    settings: {} as PhysiqueResponse['settings'],
-    checks: {
-      leftRight: {
-        ...on,
-        findings: empty
-          ? []
-          : [
-              gap('upper_arm', 36, 38.5, [
-                { area: 'Biceps', block: BICEPS_BLOCK },
-                { area: 'Triceps', block: null },
-              ]),
-              ...(largeGap ? [gap('forearm', 27, 30.5, [{ area: 'Forearms', block: null }])] : []),
-            ],
-        missing: [{ kind: 'mid_thigh', side: 'left', reason: 'not_recorded' }],
-      },
-      frame: { ...on, missing: [{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }] },
-      ratio: {
-        ...on,
-        findings: empty
-          ? []
-          : [
-              {
-                ratio: 'shoulders_to_waist',
-                numeratorKind: 'shoulders',
-                denominatorKind: 'natural_waist',
-                numeratorCm: 110,
-                denominatorCm: 88,
-                date: '2026-12-01',
-                value: 1.25,
-                outside: 'above',
-                bandEnd: 1.2,
-                focus: [],
-                reference: 'Your band',
-                source: 'Your settings.',
-              } as unknown as PhysiqueResponse['checks']['ratio']['findings'][number],
-            ],
-      },
-      change: { status: 'off', unavailableReason: null, findings: [], missing: [] },
-    },
-    areas: [
-      {
-        kind: 'upper_arm',
-        focusAreas: [],
-        newest: { date: '2026-12-01', cm: 37.25 },
-        left: empty ? null : { date: '2026-12-01', cm: 36 },
-        right: null,
-        frame: null,
-        ratios: [],
-      },
-      {
-        kind: 'back_width',
-        focusAreas: [],
-        newest: { date: '2026-12-01', cm: 45 },
-        left: null,
-        right: null,
-        frame: null,
-        ratios: [],
-      },
-      { kind: 'neck', focusAreas: [], newest: null, left: null, right: null, frame: null, ratios: [] },
-    ],
-  };
-}
-
 let res: PhysiqueResponse;
 /** Makes the physique read, or the settings read, fail while it names it. */
 let failing: 'physique' | 'settings' | null;
@@ -202,8 +115,28 @@ describe('the Physique screen (#2277)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Physique' }));
     expect(await screen.findByTestId('physique-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/physique');
-    // The tab's own header.
-    expect(screen.getByRole('heading', { name: 'Physique' })).toBeTruthy();
+    // The tab's own header, its title growing with the system font size (#2544).
+    expect(screen.getByRole('heading', { name: 'Physique' }).props.allowFontScaling).toBe(true);
+  });
+
+  it('says what it compares in plain words, and where its links and pointers go (#3074)', async () => {
+    res = physique({ empty: true });
+    await show();
+    const words = screen
+      .UNSAFE_getAllByType(Text)
+      .map((t) => [t.props.children].flat().filter((c: unknown) => typeof c === 'string').join(''))
+      .join('\n');
+    for (const jargon of ['against your frame', 'that lags', 'past your thresholds', 'proportion conventions', 'see What’s missing below']) {
+      expect([jargon, words.includes(jargon)]).toEqual([jargon, false]);
+    }
+    expect(screen.getByText(/^Compares your body measurements four ways: your left side with your right, /)).toBeTruthy();
+    expect(screen.getByText(/they’re listed under What’s missing, at the end of this page\.$/)).toBeTruthy();
+    // The pointed-to section is the last one.
+    expect(screen.getAllByRole('header').at(-1)?.props.children).toBe('What’s missing');
+    // Each link to the web app says so in words, not only by its arrow.
+    for (const name of ['Record measurements on the web', 'Physique settings on the web']) {
+      expect(within(screen.getByRole('link', { name })).getByText(`${name} ↗`)).toBeTruthy();
+    }
   });
 
   it('shows a weigh-in saved on Physique on the Today tab after going back to it (#2882)', async () => {
@@ -286,34 +219,52 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.queryByText(PHYSIQUE_PROFESSIONAL_NOTE)).toBeNull();
   });
 
-  it('gives a screen reader every area’s findings as a labelled button, and hides the figures from it', async () => {
+  it('gives every area the map draws a labelled button saying its state, and hides the figures from a screen reader (#2529)', async () => {
     await show();
     const { regions } = physiqueView(res, 'in');
-    const withFindings = regions.filter((r) => r.findingIds.length > 0);
-    expect(withFindings.map((r) => r.id)).toEqual(['waist', 'upper_arm_left', 'forearm_left']);
-    for (const region of withFindings) {
+    expect(regions).toHaveLength(14);
+    for (const region of regions) {
       const button = screen.getByRole('button', { name: region.text });
       expect(button.props.accessibilityState.expanded).toBe(false);
       fireEvent.press(button);
       expect(screen.getByRole('button', { name: region.text }).props.accessibilityState.expanded).toBe(true);
     }
-    // The fixture measured a back width too, and nothing else without a finding.
-    expect(screen.getByText('No findings: Back.')).toBeTruthy();
-    expect(screen.getByText(/^Not measured yet: Neck; Shoulders; Chest; .*Calf, right\.$/)).toBeTruthy();
+    // In words, so the state isn't the figure's tint alone.
+    expect(screen.getByRole('button', { name: 'Back: no findings' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Neck: not measured yet' })).toBeTruthy();
+    // The summary lines the buttons replace are gone.
+    expect(screen.queryByText(/^No findings: /)).toBeNull();
+    expect(screen.queryByText(/^Not measured yet: /)).toBeNull();
 
     const figures = screen.getByTestId('body-map-figures', { includeHiddenElements: true });
     expect(figures.props.importantForAccessibility).toBe('no-hide-descendants');
     expect(figures.props.accessibilityElementsHidden).toBe(true);
   });
 
-  it('opens an area from the figure, and says so when it has no findings', async () => {
+  it('chooses Neck by its button and reads its size (#2529)', async () => {
+    res.areas = res.areas.map((a) => (a.kind === 'neck' ? { ...a, newest: { date: '2026-12-01', cm: 38 } } : a));
+    await show();
+    const neck = physiqueView(res, 'in').regions.find((r) => r.id === 'neck');
+    expect(neck?.sizes).toHaveLength(1);
+    const size = neck?.sizes[0] ?? '';
+    expect(screen.queryByText(size)).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: neck?.text }));
+    expect(within(screen.getByTestId('area-neck')).getByText(size)).toBeTruthy();
+  });
+
+  it('opens an area from the figure under its own button, and closes it again', async () => {
     await show();
     const tap = (id: string) => fireEvent.press(screen.getByTestId(id, { includeHiddenElements: true }));
     tap('map-front-forearm_left');
     const finding = physiqueView(res, 'in').findings.find((f) => f.title === 'Forearm, left');
-    expect(screen.getByText(`${finding?.title}, ${finding?.checkLabel}: ${finding?.summary}`)).toBeTruthy();
+    const answer = `${finding?.title}, ${finding?.checkLabel}: ${finding?.summary}`;
+    expect(within(screen.getByTestId('area-forearm_left')).getByText(answer)).toBeTruthy();
     tap('map-back-calf_left');
-    expect(screen.getByText('Calf, left: not measured yet')).toBeTruthy();
+    expect(screen.queryByText(answer)).toBeNull();
+    const calf = () => screen.getByRole('button', { name: 'Calf, left: not measured yet' });
+    expect(calf().props.accessibilityState.expanded).toBe(true);
+    tap('map-back-calf_left');
+    expect(calf().props.accessibilityState.expanded).toBe(false);
     const count = within(screen.getByTestId('map-front-waist', { includeHiddenElements: true }));
     expect(count.getByText('1', { includeHiddenElements: true })).toBeTruthy();
   });
@@ -327,27 +278,60 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.getByText('Upper arm: 14.2 in on 2026-12-01')).toBeTruthy();
     // Measured, without a finding.
     tap('map-back-back');
-    expect(screen.getByText('Back: no findings')).toBeTruthy();
-    expect(screen.getByText('Back width: 17.7 in on 2026-12-01')).toBeTruthy();
+    expect(within(screen.getByTestId('area-back')).getByText('Back width: 17.7 in on 2026-12-01')).toBeTruthy();
     // Never measured.
     tap('map-front-neck');
-    expect(screen.getByText('Neck: not measured yet')).toBeTruthy();
+    expect(within(screen.getByTestId('area-neck')).getByText(PHYSIQUE_NO_SIZE)).toBeTruthy();
     expect(screen.queryByText(/ in on 2026-12-01$/)).toBeNull();
     // A finding whose area has no size of its own: here the ratio's waist, which the table has no row for.
     tap('map-front-waist');
-    expect(screen.getByText(PHYSIQUE_NO_SIZE)).toBeTruthy();
+    expect(within(screen.getByTestId('area-waist')).getByText(PHYSIQUE_NO_SIZE)).toBeTruthy();
+  });
+
+  describe('scrolls a chosen area’s answer into view (#2528)', () => {
+    /** Where the opened area sits in the scrolled content: 600 dp down, 160 dp tall. */
+    const AREA = { top: 600, height: 160 };
+    let scrollTo: jest.SpyInstance;
+    beforeEach(() => {
+      scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+      jest
+        .spyOn(View.prototype, 'measureLayout')
+        .mockImplementation((_relative, onSuccess) => onSuccess(0, AREA.top, 320, AREA.height));
+    });
+
+    async function choose(viewport: number) {
+      await show();
+      const scroll = screen.UNSAFE_getByType(ScrollView);
+      // Jest's ScrollView doesn't render the content view the real one hands its `innerViewRef`.
+      scroll.props.innerViewRef.current = {};
+      fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: viewport } } });
+      fireEvent.press(screen.getByRole('button', { name: 'Calf, left: not measured yet' }));
+      // The opened area is laid out again with its answer, which is when the screen measures it.
+      fireEvent(screen.getByTestId('area-calf_left'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height: AREA.height } } });
+    }
+
+    it('scrolls just enough when the answer would be below the bottom edge, clear of the navigation bar', async () => {
+      await choose(500);
+      // 600 + 160 - (500 - 48): the answer's bottom 48 dp above the edge.
+      expect(scrollTo).toHaveBeenCalledWith({ y: 308, animated: true });
+    });
+
+    it('doesn’t move when the answer is already in view', async () => {
+      await choose(900);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
   });
 
   // spec: requirement-279
   it('opens focus setup on the web for an area, pre-filled, and the block an area already has, signed in', async () => {
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Start a Forearms focus block' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Start a Forearms focus block on the web' }));
     await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/programs/focus?area=Forearms')));
-    expect(screen.getByRole('link', { name: 'Start a Forearms focus block' }).props.accessibilityHint).toBe('Opens in your browser');
+    expect(screen.getByRole('link', { name: 'Start a Forearms focus block on the web' }).props.accessibilityHint).toBe('Opens in your browser');
 
     expect(screen.getByText('Biceps already has a focus block, running Dec 1 – Dec 31, 2026.')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Start a Biceps focus block' })).toBeNull();
-    fireEvent.press(screen.getByRole('link', { name: 'Open the Biceps focus block' }));
+    expect(screen.queryByRole('link', { name: 'Start a Biceps focus block on the web' })).toBeNull();
+    fireEvent.press(screen.getByRole('link', { name: 'Open the Biceps focus block on the web' }));
     await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/programs/focus?block=block-1')));
     // Nothing on this screen writes: the only requests are reads, and the sign-in token for each link.
     for (const [url, init] of jest.mocked(global.fetch).mock.calls) {
@@ -358,11 +342,11 @@ describe('the Physique screen (#2277)', () => {
   // spec: requirement-279
   it('opens the measurement form and the settings signed in, and a source’s own page as it is', async () => {
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Record measurements' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Record measurements on the web' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/history?tab=measurements#measurements-heading')),
     );
-    fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Physique settings on the web' }));
     await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/settings/physique')));
     fireEvent.press(screen.getAllByText('https://example.org/tape')[0]);
     expect(Linking.openURL).toHaveBeenLastCalledWith('https://example.org/tape');
@@ -372,7 +356,7 @@ describe('the Physique screen (#2277)', () => {
     tokens = 'offline';
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Physique settings on the web' }));
     await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/settings/physique`));
     expect(warn).toHaveBeenCalledWith('[open-web] web sign-in token failed; opening the page signed out', expect.any(TypeError));
   });
@@ -383,7 +367,7 @@ describe('the Physique screen (#2277)', () => {
     await show();
     jest.useFakeTimers();
     try {
-      fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
+      fireEvent.press(screen.getByRole('link', { name: 'Physique settings on the web' }));
       await act(async () => jest.advanceTimersByTime(WEB_SIGN_IN_WAIT_MS - 1));
       expect(Linking.openURL).not.toHaveBeenCalled();
       await act(async () => jest.advanceTimersByTime(1));
@@ -395,7 +379,7 @@ describe('the Physique screen (#2277)', () => {
 
   it('opens one tab for taps made while the token is on its way', async () => {
     await show();
-    const link = screen.getByRole('link', { name: 'Physique settings' });
+    const link = screen.getByRole('link', { name: 'Physique settings on the web' });
     fireEvent.press(link);
     fireEvent.press(link);
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/physique')));
@@ -520,7 +504,7 @@ describe('the Physique screen (#2277)', () => {
   it('gives the page’s own address, without the one-time token, when no browser opens', async () => {
     jest.mocked(Linking.openURL).mockRejectedValue(new Error('no browser'));
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Physique settings' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Physique settings on the web' }));
     await waitFor(() =>
       expect(Alert.alert).toHaveBeenCalledWith('Couldn’t open your browser', `You can go to this page yourself: ${WEB}/settings/physique`),
     );

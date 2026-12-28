@@ -1,6 +1,7 @@
-import type { ReactNode, Ref } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import { createContext, useCallback, useContext, useRef, type ReactNode, type Ref, type RefObject } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, type View } from 'react-native';
 
+import { offsetToShow } from '../lib/showInScroll';
 import { useTheme } from '../theme';
 
 type Props = {
@@ -17,6 +18,15 @@ type Props = {
   scrollRef?: Ref<ScrollView>;
 };
 
+/** Scrolls the screen just enough to show a view inside it; does nothing outside a `Screen`. */
+const ShowViewContext = createContext<(view: View) => void>(() => {});
+
+/**
+ * Asks the screen a view is drawn in to scroll it into sight, clear of the bottom edge (#2528).
+ * Nothing moves when it is already in sight, or when it can't be measured.
+ */
+export const useShowView = () => useContext(ShowViewContext);
+
 /**
  * The frame every screen draws in: the theme's background, 24 dp padding, and content centred on
  * the screen or, with `align="start"`, under its header. When the keyboard opens, the frame pads
@@ -29,9 +39,39 @@ type Props = {
  * inside the themed frame; `height` shrank the frame instead and, on the emulator, left a strip of
  * the window's own color under it after the keyboard closed. `keyboardShouldPersistTaps="handled"`
  * lets the first tap on a button press it rather than only close the keyboard.
+ *
+ * A view inside can ask, through {@link useShowView}, to be scrolled into sight (#2528).
  */
 export function Screen({ children, testID, top, align = 'center', scrollRef }: Props) {
   const { theme } = useTheme();
+  const scroll = useRef<ScrollView | null>(null);
+  const offset = useRef(0);
+  const viewport = useRef(0);
+  /** The scroll view's content, which a shown view is measured against. */
+  const content = useRef<View>(null);
+
+  const setScroll = useCallback(
+    (node: ScrollView | null) => {
+      scroll.current = node;
+      if (typeof scrollRef === 'function') scrollRef(node);
+      else if (scrollRef) scrollRef.current = node;
+    },
+    [scrollRef],
+  );
+
+  const show = useCallback((view: View) => {
+    if (content.current === null) return;
+    // Its place in the content, which doesn't change as the content scrolls.
+    view.measureLayout(
+      content.current,
+      (_x, y, _width, height) => {
+        const to = offsetToShow({ top: y, height, offset: offset.current, viewport: viewport.current });
+        if (to !== null) scroll.current?.scrollTo({ y: to, animated: true });
+      },
+      () => {},
+    );
+  }, []);
+
   return (
     <KeyboardAvoidingView
       testID={testID}
@@ -40,11 +80,20 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
     >
       {top}
       <ScrollView
-        ref={scrollRef}
+        ref={setScroll}
+        // React Native types this ref as never null, though it is null until the content mounts.
+        innerViewRef={content as RefObject<View>}
         contentContainerStyle={[styles.content, align === 'start' && styles.start]}
         keyboardShouldPersistTaps="handled"
+        onLayout={(e) => {
+          viewport.current = e.nativeEvent.layout.height;
+        }}
+        onScroll={(e) => {
+          offset.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
       >
-        {children}
+        <ShowViewContext.Provider value={show}>{children}</ShowViewContext.Provider>
       </ScrollView>
     </KeyboardAvoidingView>
   );

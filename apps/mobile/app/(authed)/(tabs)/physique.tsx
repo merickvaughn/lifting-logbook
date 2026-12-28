@@ -152,11 +152,12 @@ function Loaded({
   const openWeb = useOpenWeb();
   return (
     <>
-      {/* First, so a weigh-in doesn't wait behind five screens of findings (#2882). */}
+      {/* First, so a weigh-in doesn't wait behind five screens of findings (#2882). A button that opens the
+          web app says so in words as well as its arrow (#3074). */}
       <Section title="Record" styles={styles}>
         <WeighInForm unit={unit} onSaved={onSaved} active={onScreen} />
-        <Button label="Record measurements" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_RECORD_PATH)} />
-        <Button label="Physique settings" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
+        <Button label="Record measurements on the web" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_RECORD_PATH)} />
+        <Button label="Physique settings on the web" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
       </Section>
 
       <Section title="Findings" styles={styles}>
@@ -237,13 +238,13 @@ function Finding({ finding, rank, styles }: { finding: PhysiqueFindingView; rank
 function FocusOffer({ offer: { area, block }, styles }: { offer: PhysiqueFocusOffer; styles: Styles }) {
   const openWeb = useOpenWeb();
   if (block === null) {
-    return <Button label={`Start a ${area} focus block`} opensBrowser onPress={() => openWeb(startFocusPath(area))} />;
+    return <Button label={`Start a ${area} focus block on the web`} opensBrowser onPress={() => openWeb(startFocusPath(area))} />;
   }
   return (
     <>
       <Text style={styles.text}>{focusBlockText(area, block)}</Text>
       <Button
-        label={`Open the ${area} focus block`}
+        label={`Open the ${area} focus block on the web`}
         variant="secondary"
         opensBrowser
         onPress={() => openWeb(focusBlockPath(block.id))}

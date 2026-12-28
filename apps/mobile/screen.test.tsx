@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react-native';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { createRef } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, type View } from 'react-native';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
-import { Screen } from './components/Screen';
+import { Screen, useShowView } from './components/Screen';
 import { ThemeProvider } from './theme';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
@@ -48,6 +49,49 @@ describe('Screen', () => {
       </ThemeProvider>,
     );
     expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.testID).toBe(testID);
+  });
+
+  // #2528: a view inside asks the screen to show it, and the screen scrolls its own scroll view.
+  it('scrolls its content to a view a child asks it to show, measured inside the content', () => {
+    const inner = {};
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const measureLayout = jest.fn((_relative: unknown, onSuccess: (x: number, y: number, w: number, h: number) => void) =>
+      onSuccess(0, 900, 300, 100),
+    );
+    let ask: ((view: View) => void) | undefined;
+    function Child() {
+      ask = useShowView();
+      return <Text>Answer</Text>;
+    }
+    render(
+      <ThemeProvider>
+        <Screen>
+          <Child />
+        </Screen>
+      </ThemeProvider>,
+    );
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    // Jest's ScrollView doesn't render the content view the real one hands its `innerViewRef`.
+    scroll.props.innerViewRef.current = inner;
+    fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 600 } } });
+    fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 100 } } });
+    act(() => ask?.({ measureLayout } as unknown as View));
+    expect(measureLayout.mock.calls[0]?.[0]).toBe(inner);
+    // 900 + 100 - (600 - 48).
+    expect(scrollTo).toHaveBeenCalledWith({ y: 448, animated: true });
+    jest.restoreAllMocks();
+  });
+
+  it('still hands a screen its scroll view (#3121)', () => {
+    const ref = createRef<ScrollView>();
+    render(
+      <ThemeProvider>
+        <Screen scrollRef={ref}>
+          <Text>Content</Text>
+        </Screen>
+      </ThemeProvider>,
+    );
+    expect(ref.current).toBeInstanceOf(ScrollView);
   });
 
   // Today is a page of content under its tab's header, not an empty state: it starts at the top
