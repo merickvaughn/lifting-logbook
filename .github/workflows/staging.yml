@@ -75,6 +75,8 @@ jobs:
       should_run: ${{ steps.check.outputs.should_run }}
       ar_repo: ${{ steps.check.outputs.ar_repo }}
       image_affecting: ${{ steps.filter.outputs.image_affecting }}
+      # 'false' only for a pull_request run whose diff staging doesn't run (#3215); see the deploy step.
+      deploy_staging: ${{ steps.deploy.outputs.deploy_staging }}
     steps:
       - id: check
         env:
@@ -144,6 +146,42 @@ jobs:
               - '!infra/terraform/**'
               - '!infra/kubernetes/**'
 
+      # Does this PR change anything staging runs (#3215)? staging_affecting=false only when every
+      # changed file is in the Android app or is docs or journal text: neither staging image contains
+      # apps/mobile, Terraform reads none of these, and the integration tests don't either. Such a
+      # pull_request run then leaves staging alone, so it doesn't reset the PR database under an
+      # emulator test, and its jobs are skipped, which GitHub reports as passing a required check.
+      # The merge-queue run still deploys and tests the merge. `every` makes a file count only when
+      # it matches all the negated patterns, i.e. none of the excluded paths; the default `some`
+      # would count nearly every file. A failed or empty filter deploys, the safe fallback.
+      - id: staging-filter
+        uses: dorny/paths-filter@v3
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          predicate-quantifier: every
+          filters: |
+            staging_affecting:
+              - '!apps/mobile/**'
+              - '!docs/**'
+              - '!sessions/**'
+              - '!.claude/**'
+              - '!*.md'
+      - id: deploy
+        env:
+          EVENT: ${{ github.event_name }}
+          FILTER_OUTCOME: ${{ steps.staging-filter.outcome }}
+          AFFECTING: ${{ steps.staging-filter.outputs.staging_affecting }}
+        run: |
+          if [[ "$EVENT" == "pull_request" && "$FILTER_OUTCOME" == "success" && "$AFFECTING" == "false" ]]; then
+            echo "deploy_staging=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Staging left alone::Every changed file is in apps/mobile/ or is docs, so this run doesn't deploy staging or reset its PR database; the merge-queue run deploys and tests the merge (#3215)."
+          else
+            echo "deploy_staging=true" >> "$GITHUB_OUTPUT"
+            echo "Deploying staging ($EVENT run, filter $FILTER_OUTCOME, staging_affecting=${AFFECTING:-unset})."
+          fi
+
   # ── 2. Build and push Docker images ──────────────────────────────────────
   build-images:
     name: Build & Push Images
@@ -154,8 +192,10 @@ jobs:
     # skipped for it — merge-queue entries are always same-repo branches per
     # GitHub's merge-queue design, and this repo has no fork-PR contribution
     # pattern in practice (#694).
+    # A skipped build skips the lock, Terraform and both deploys, which need it (#3215).
     if: |
       needs.preflight.outputs.should_run == 'true' &&
+      needs.preflight.outputs.deploy_staging != 'false' &&
       (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
     permissions:
       contents: read
@@ -974,7 +1014,9 @@ jobs:
     # needs job hard-fails (e.g. GCP auth failure in deploy-api/deploy-web) —
     # without it GitHub Actions auto-skips dependents on failure, which branch
     # protection treats as passing and silently bypasses the merge gate. See #345.
-    if: always() && needs.preflight.outputs.should_run == 'true'
+    # A pull_request run that leaves staging alone (deploy_staging 'false', #3215) skips this on
+    # purpose; only the literal 'false' does, so a Preflight that set nothing still runs it.
+    if: always() && needs.preflight.outputs.should_run == 'true' && needs.preflight.outputs.deploy_staging != 'false'
     permissions:
       contents: read
       id-token: write
@@ -1227,8 +1269,11 @@ jobs:
             // outputs are empty strings, so we surface the upstream state explicitly
             // rather than mis-reporting it as a Clerk-secret misconfiguration —
             // see #398 / PR #395.
+            const deployStaging = '${{ needs.preflight.outputs.deploy_staging }}' !== 'false';
             if (!shouldRun) {
               body = '⚪ **Staging skipped** — `GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER` is not configured.';
+            } else if (!deployStaging) {
+              body = '⚪ **Staging skipped** — every changed file is in `apps/mobile/` or is docs, which staging doesn\'t run, so this run left staging and its PR database alone. The merge-queue run deploys and tests the merge ([#3215](https://github.com/${{ github.repository }}/issues/3215)).';
             } else if (buildResult === 'success' && lockResult !== 'success') {
               body = `⚠️ **Staging integration tests did not run** — \`lock-staging\` result was \`${lockResult}\`, so this run never deployed staging. In the [workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}), a "Staging lock timeout" annotation names the run that held staging past ${{ env.STAGING_LOCK_TIMEOUT_MIN }} minutes (re-run failed jobs once it finishes); a "Staging lock error" annotation is a GCS or GitHub API failure (#1208).`;
             } else if (lockResult === 'success' && terraformResult !== 'success') {

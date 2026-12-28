@@ -270,6 +270,51 @@ wasn't running. An execution still starting has both as `Unknown`, so it is stil
 - *Cancel or delete the dead execution from the workflow.* Cancelling is refused, and deleting would
   remove the evidence.
 
+## Addendum — 2026-12-28: the PR database keeps the mobile test account, and unaffected PRs leave it alone (#3215)
+
+Mobile sessions test on Android emulators signed in to staging as the test account in
+`apps/mobile/README.md`. Each `pull_request` run's reset (2026-11-30 addendum) emptied that
+account, and with eight mobile streams pushing, staging switched to a freshly reset database many
+times an hour: on 2026-12-28 one emulator test lost its macrocycle mid-test and another emulator sat
+idle waiting for a quiet window.
+
+**Change, in two parts:**
+1. *A pull_request run whose files are all in `apps/mobile/`, `docs/`, `sessions/`, `.claude/` or
+   are root `*.md` files leaves staging alone.* Neither staging image contains them, Terraform reads
+   none of them, and the integration tests don't either. Preflight's `staging-filter` classifies the
+   diff and sets `deploy_staging=false`; `build-images` and `staging-integration-tests` are then
+   skipped, which GitHub reports as passing the required check, and the lock, Terraform and deploy
+   jobs are skipped with `build-images`. A failed or empty filter deploys, and every `merge_group`
+   run deploys, so the merge itself is always deployed and tested. Most of the day's resets came
+   from mobile-only PRs.
+2. *The `-migrate-pr` job seeds the test account after each reset.* It runs
+   `node dist/seed/seed-pr-database.job.js` with `SEED_USER_ID` set to the account's Clerk user id
+   (`pr_seed_user_id` in `terraform.tfvars.staging`), which writes the staging seed plan
+   (`apps/api/src/seed/seed-plan.ts`: two finished macrocycles, one under way, maxes, history and
+   goals) for that user. The job refuses any database not named `*_pr`. A failed seed only warns,
+   since the reset database still serves the PR's own tests; the seed plan's database test runs in
+   CI, so a schema change that breaks it fails there first.
+
+So an API or web PR still resets the PR database, but the account comes back with a macrocycle
+under way within the same run; data an emulator test added by hand is lost at that point.
+
+**Alternatives considered:**
+- *A separate staging target for emulator tests that PR runs don't reset.* That is a third set of
+  Cloud Run services or a database the API could be pointed at, which [ADR-058](ADR-058-staging-slots.md)
+  (extra staging slots) designs but which isn't built; it costs more and takes longer than the
+  problem allows.
+- *Let a session hold a lease on staging, like the staging lock, for the length of an emulator test.*
+  Every PR run would wait behind a test that can last half an hour, so eight streams' CI would
+  queue behind each other's emulators, and a session that forgets to release would stall staging.
+- *Seed only, without the skip.* Mobile-only PRs would still reset staging many times an hour,
+  each time dropping what a test had added, and would spend build, Terraform and test minutes on a
+  deploy that changes nothing.
+
+**Found on the way:** Preflight's older `image_affecting` filter uses the default
+`predicate-quantifier: some` with only negated patterns, so it reports `true` for nearly every
+diff (a run with only test files said `true`), and image reuse never happens. The new filter sets
+`every`; the old one is left as it is here and tracked separately.
+
 ## References
 
 - [Prisma — Deploying database changes with Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#production-and-testing-environments) — establishes `prisma migrate deploy` as the production/CI command (applies pending migrations, never resets, no prompts); the basis for the job's command.
@@ -278,6 +323,8 @@ wasn't running. An execution still starting has both as `Unknown`, so it is stil
 - [Prisma — `migrate resolve` (production troubleshooting)](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing#fixing-failed-migrations-with-migrate-resolve) — the recovery path for a failed migration referenced under Consequences.
 - [Prisma — Error reference: P1001](https://www.prisma.io/docs/orm/reference/error-reference#p1001) — the "can't reach database server" error that the 2026-12-15 addenda retry.
 - [Prisma — Advisory locking](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#advisory-locking) — `migrate deploy` takes a lock, so two executions can't apply migrations at once.
+- [GitHub Docs — Using conditions to control job execution](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/using-conditions-to-control-job-execution) — a job skipped by its `if` reports success, so a required check it backs doesn't block the merge; how a pull_request run that leaves staging alone still passes (2026-12-28 addendum, #3215).
+- [dorny/paths-filter — `predicate-quantifier`](https://github.com/dorny/paths-filter#usage) — with `every`, a file matches a filter only if it matches all its patterns, which a list of negated patterns needs (2026-12-28 addendum, #3215).
 - [Google Cloud — Create and execute Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs) — the job resource and `gcloud run jobs execute --wait` semantics.
 - [Google Cloud — Cloud Run Admin API: `ExecutionStatus`](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.executions#ExecutionStatus) — what an execution's `Completed` and `Started` conditions mean; the basis for telling an execution that never started from a running one (2026-12-15 addendum, #2428).
 - [Google Cloud — Connect from Cloud Run to Cloud SQL using private IP](https://cloud.google.com/sql/docs/postgres/connect-run#private-ip) — the in-VPC connectivity model this job depends on.
