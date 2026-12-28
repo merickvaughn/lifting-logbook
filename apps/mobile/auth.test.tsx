@@ -58,6 +58,34 @@ describe('the signed-in routes', () => {
     expect(router.getPathname()).toBe('/sign-in');
   });
 
+  // spec: requirement-283
+  // A link to a page (an App Link, #3117) opened while signed out comes back to that page after
+  // sign-in, not to Today.
+  it('remember the page a signed-out visit asked for, and go there after sign-in', async () => {
+    clerk.isSignedIn = false;
+    const router = renderRouter(ROUTES, { initialUrl: '/physique' });
+    expect(await screen.findByTestId('sign-in-screen')).toBeTruthy();
+    expect(router.getPathname()).toBe('/sign-in');
+    expect(router.getSearchParams()).toEqual({ to: '/physique' });
+    screen.unmount();
+
+    clerk.isSignedIn = true;
+    global.fetch = jest.fn(() => respond(404, {}));
+    const signedIn = renderRouter(ROUTES, { initialUrl: '/sign-in?to=%2Fphysique' });
+    expect(await screen.findByTestId('physique-screen')).toBeTruthy();
+    expect(signedIn.getPathname()).toBe('/physique');
+  });
+
+  it.each([['//example.com'], ['https://example.com'], ['physique'], ['/sign-in'], ['/\\example.com']])(
+    'go to Today after sign-in when the page to return to is %s',
+    async (to) => {
+      global.fetch = jest.fn(() => respond(404, {}));
+      const router = renderRouter(ROUTES, { initialUrl: `/sign-in?to=${encodeURIComponent(to)}` });
+      expect(await screen.findByTestId('home-screen')).toBeTruthy();
+      expect(router.getPathname()).toBe('/');
+    },
+  );
+
   it('show the home screen, with the API read, to a signed-in visit', async () => {
     global.fetch = jest.fn(() => respond(200, { date: '2026-12-10', weight: 181.4, unit: 'lbs' }));
     const router = renderRouter(ROUTES, { initialUrl: '/' });
