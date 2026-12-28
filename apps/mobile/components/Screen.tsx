@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
 
 import { useTheme } from '../theme';
@@ -13,6 +13,8 @@ type Props = {
    * reads; `start` puts it under the header, as a page of content such as Today's summary reads.
    */
   align?: 'center' | 'start';
+  /** The content's scroll view, for a screen that scrolls to a place in it (#3121). */
+  scrollRef?: Ref<ScrollView>;
 };
 
 /**
@@ -28,7 +30,7 @@ type Props = {
  * the window's own color under it after the keyboard closed. `keyboardShouldPersistTaps="handled"`
  * lets the first tap on a button press it rather than only close the keyboard.
  */
-export function Screen({ children, testID, top, align = 'center' }: Props) {
+export function Screen({ children, testID, top, align = 'center', scrollRef }: Props) {
   const { theme } = useTheme();
   return (
     <KeyboardAvoidingView
@@ -38,6 +40,7 @@ export function Screen({ children, testID, top, align = 'center' }: Props) {
     >
       {top}
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[styles.content, align === 'start' && styles.start]}
         keyboardShouldPersistTaps="handled"
       >
