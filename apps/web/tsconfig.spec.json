@@ -31,6 +31,7 @@
       "@lifting-logbook/view-models/history": ["../../packages/view-models/src/history.ts"],
       "@lifting-logbook/view-models/phases": ["../../packages/view-models/src/phases.ts"],
       "@lifting-logbook/view-models/userPrograms": ["../../packages/view-models/src/userPrograms.ts"],
+      "@lifting-logbook/view-models/programBrowse": ["../../packages/view-models/src/programBrowse.ts"],
       "@lifting-logbook/view-models/focusWorkout": ["../../packages/view-models/src/focusWorkout.ts"],
       "@lifting-logbook/view-models/timer": ["../../packages/view-models/src/timer.ts"],
       "@lifting-logbook/view-models/test-support/*": ["../../packages/view-models/src/*.test-support.ts"]

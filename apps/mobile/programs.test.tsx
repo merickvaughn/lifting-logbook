@@ -1,0 +1,305 @@
+import type { UserSettingsResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router as appRouter } from 'expo-router';
+import { renderRouter } from 'expo-router/testing-library';
+import { Alert, Linking, type AlertButton } from 'react-native';
+
+import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
+import TabsLayout from './app/(authed)/(tabs)/_layout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import MoreScreen from './app/(authed)/(tabs)/more';
+import ProgramsScreen from './app/(authed)/programs';
+import RootLayout from './app/_layout';
+import { ENVIRONMENTS } from './config';
+import { ThemeProvider } from './theme';
+
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
+const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
+
+const realFetch = global.fetch;
+const json = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+
+let activeProgram: string | null;
+let schedule: UserWorkoutSchedule | null;
+let settingsFail: boolean;
+/** The API's refusal of a switch, if any. */
+let refuse: string | null;
+
+const settings = (): UserSettingsResponse =>
+  ({ activeProgram, workoutSchedule: schedule, unit: 'lbs' }) as unknown as UserSettingsResponse;
+
+/** The switches sent, by program id. */
+const switches = () =>
+  jest
+    .mocked(global.fetch)
+    .mock.calls.map(([url, init]) => ((init?.method ?? 'GET') === 'POST' ? /\/programs\/([^/]+)\/switch$/.exec(String(url))?.[1] : undefined))
+    .filter((id) => id !== undefined);
+
+beforeEach(() => {
+  resetClerk();
+  activeProgram = 'rpt';
+  schedule = null;
+  settingsFail = false;
+  refuse = null;
+  global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    if (url.endsWith('/web-sign-in-tokens')) return json({ token: 'ticket-1' }, 201);
+    if (url.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
+    if (url.endsWith('/users/me/settings')) return settingsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json(settings());
+    const switching = /\/programs\/([^/]+)\/switch$/.exec(url)?.[1];
+    if (method === 'POST' && switching) {
+      if (refuse !== null) return json({ code: 'validation-failed', message: refuse }, 400);
+      activeProgram = switching;
+      return json({ activeProgram: switching, macrocycleNum: 4 }, 201);
+    }
+    return json({ code: 'not-found', message: url }, 404);
+  }) as typeof fetch;
+  jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+});
+afterEach(() => {
+  global.fetch = realFetch;
+  jest.restoreAllMocks();
+});
+
+async function show() {
+  render(
+    <ThemeProvider>
+      <ProgramsScreen />
+    </ThemeProvider>,
+  );
+  // The Current badge waits for the settings.
+  await screen.findByText('Current');
+}
+
+/** The program names and level headings, in screen order. */
+const headers = () => screen.getAllByRole('header').map((h) => h.props.children as string);
+
+/** Presses the confirm alert's button called `text`. */
+function answer(text: string) {
+  const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] as AlertButton[];
+  act(() => buttons.find((b) => b.text === text)?.onPress?.());
+}
+
+// spec: requirement-285
+describe('the Programs screen (#3151)', () => {
+  it('opens from the More tab, built in the app, under its own header', async () => {
+    const router = renderRouter(
+      {
+        _layout: RootLayout,
+        '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+        '(authed)/(tabs)/_layout': TabsLayout,
+        '(authed)/(tabs)/index': HomeScreen,
+        '(authed)/(tabs)/more': MoreScreen,
+        '(authed)/programs': ProgramsScreen,
+      },
+      { initialUrl: '/' },
+    );
+    fireEvent.press(await screen.findByRole('button', { name: 'More' }));
+    // Built in the app, so the list doesn't say it's on the web.
+    fireEvent.press(await screen.findByRole('button', { name: 'Programs, Browse, switch and edit programs' }));
+    expect(await screen.findByTestId('programs-screen')).toBeTruthy();
+    expect(router.getPathname()).toBe('/programs');
+    act(() => appRouter.back());
+    expect(router.getPathname()).toBe('/more');
+  });
+
+  it('lists the available programs under their level, and marks the current one', async () => {
+    await show();
+    expect(headers()).toEqual([
+      'Browse programs',
+      'Beginner',
+      'Javorek Barbell Complexes',
+      'Intermediate',
+      'Reverse Pyramid Training (Lyle/Eric Helms)',
+      '10×10 (German Volume Training)',
+      '5/3/1 Boring But Big',
+      'Leangains (Berkhan)',
+      'On the web for now',
+    ]);
+    const current = screen.getByTestId('program-rpt');
+    expect(within(current).getByText('Current')).toBeTruthy();
+    // The current program can't be chosen again; another can.
+    expect(within(current).queryByRole('button', { name: /^Choose/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' })).toBeTruthy();
+  });
+
+  it('filters by level, without grouping, and by goal', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('radio', { name: 'Intermediate' }));
+    expect(headers()).not.toContain('Intermediate');
+    expect(headers()).not.toContain('Javorek Barbell Complexes');
+    expect(headers()).toContain('Leangains (Berkhan)');
+    fireEvent.press(screen.getByRole('radio', { name: '🔥 Fat Loss' }));
+    expect(screen.getByRole('radio', { name: '🔥 Fat Loss' }).props.accessibilityState).toEqual({ checked: true });
+    expect(headers()).toEqual(['Browse programs', 'Leangains (Berkhan)', 'On the web for now']);
+  });
+
+  it('points at "Show coming soon" when only coming-soon programs match, and shows them once asked', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('radio', { name: 'Advanced' }));
+    expect(screen.getByText(/No available programs match this filter\. Turn on “Show coming soon” to preview 5 in development\./)).toBeTruthy();
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Show coming soon' }));
+    expect(headers()).toContain('Westside Conjugate');
+    const card = screen.getByTestId('program-conjugate');
+    expect(within(card).getByText('⏳ Coming soon')).toBeTruthy();
+    // A coming-soon program can be read but not chosen.
+    expect(within(card).queryByRole('button', { name: /^Choose/ })).toBeNull();
+    expect(within(card).getByRole('button', { name: 'View details of Westside Conjugate' })).toBeTruthy();
+  });
+
+  it('says so when nothing matches at all', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Show coming soon' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Advanced' }));
+    fireEvent.press(screen.getByRole('radio', { name: '⚖️ Body Composition' }));
+    expect(screen.getByText('No programs match this filter.')).toBeTruthy();
+  });
+
+  it('opens and closes a program’s details', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+    const details = screen.getByTestId('program-details-leangains');
+    for (const part of ['Duration', 'Frequency', 'Progression', 'Deload Strategy', 'Core Lifts', 'Sample Schedule', 'Strength', 'Hypertrophy']) {
+      expect(within(details).getByText(part)).toBeTruthy();
+    }
+    expect(within(details).getByText(/Squat RPT · Romanian Deadlift/)).toBeTruthy();
+    // The details open above Choose, so the lifter chooses right after reading them.
+    // The rendered tree, in screen order.
+    const card = JSON.stringify(screen.toJSON());
+    expect(card.indexOf('program-details-leangains')).toBeGreaterThan(-1);
+    expect(card.indexOf('program-details-leangains')).toBeLessThan(card.indexOf('Choose Leangains (Berkhan)'));
+    fireEvent.press(screen.getByRole('button', { name: 'Hide details of Leangains (Berkhan)' }));
+    expect(screen.queryByTestId('program-details-leangains')).toBeNull();
+  });
+
+  it('asks before switching, and a Cancel changes nothing', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }));
+    const [title, body] = jest.mocked(Alert.alert).mock.calls.at(-1) ?? [];
+    expect(title).toBe('Switch to Leangains (Berkhan)?');
+    expect(body).toContain('training maxes for your current program are preserved');
+    answer('Cancel');
+    expect(switches()).toEqual([]);
+  });
+
+  it('switches, moves the Current badge and says so, with a way to the workout', async () => {
+    const router = renderRouter(
+      {
+        _layout: RootLayout,
+        '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+        '(authed)/(tabs)/_layout': TabsLayout,
+        '(authed)/(tabs)/index': HomeScreen,
+        '(authed)/(tabs)/workout': () => null,
+        '(authed)/programs': ProgramsScreen,
+      },
+      { initialUrl: '/programs' },
+    );
+    await screen.findByText('Current');
+    fireEvent.press(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }));
+    answer('Confirm switch');
+    const done = await within(screen.getByTestId('program-leangains')).findByTestId('switched');
+    expect(within(done).getByText('You’re now on Leangains (Berkhan)')).toBeTruthy();
+    // Said to a screen reader through the live region that stays mounted.
+    expect(screen.getByText('You’re now on Leangains (Berkhan).')).toBeTruthy();
+    expect(switches()).toEqual(['leangains']);
+    expect(within(screen.getByTestId('program-leangains')).getByText('Current')).toBeTruthy();
+    expect(within(screen.getByTestId('program-rpt')).queryByText('Current')).toBeNull();
+    fireEvent.press(within(done).getByRole('button', { name: 'Go to your workout' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/workout'));
+  });
+
+  it('shows the schedule a switch spread the workouts by', async () => {
+    schedule = { type: 'fixed', days: [0, 2, 4] };
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Choose 5/3/1 Boring But Big' }));
+    answer('Confirm switch');
+    expect(await screen.findByText('Schedule applied to 5/3/1 Boring But Big')).toBeTruthy();
+    expect(screen.getByText('Workout dates have been distributed using your schedule.')).toBeTruthy();
+    expect(screen.getByText('Mon / Wed / Fri · 3 workouts/week')).toBeTruthy();
+  });
+
+  it('says why a switch failed, under the program, and keeps the current one', async () => {
+    refuse = 'Program not found';
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }));
+    answer('Confirm switch');
+    const alert = await within(screen.getByTestId('program-leangains')).findByRole('alert');
+    expect(within(alert).getByText('Program not found')).toBeTruthy();
+    expect(within(screen.getByTestId('program-rpt')).getByText('Current')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' })).toBeTruthy();
+  });
+
+  it('lists programs but holds Choose until the settings are read, and reads them again on Retry', async () => {
+    settingsFail = true;
+    render(
+      <ThemeProvider>
+        <ProgramsScreen />
+      </ThemeProvider>,
+    );
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(/Couldn’t load which program you’re on/)).toBeTruthy();
+    // Without the settings the confirm couldn't say what is kept, nor the schedule be shown.
+    const choose = screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' });
+    expect(choose.props.accessibilityState).toEqual({ disabled: true });
+    fireEvent.press(choose);
+    expect(Alert.alert).not.toHaveBeenCalled();
+    settingsFail = false;
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Current')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }).props.accessibilityState).toEqual({ disabled: false });
+  });
+
+  it('keeps the badge on the last switch when a later one fails, even if the settings read after it failed', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }));
+    settingsFail = true;
+    answer('Confirm switch');
+    await within(screen.getByTestId('program-leangains')).findByTestId('switched');
+    refuse = 'Program not found';
+    fireEvent.press(screen.getByRole('button', { name: 'Choose 5/3/1 Boring But Big' }));
+    // The confirm knows the lifter is on a program now.
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[1]).toContain('your current program');
+    answer('Confirm switch');
+    await within(screen.getByTestId('program-531-bbb')).findByRole('alert');
+    expect(within(screen.getByTestId('program-leangains')).getByText('Current')).toBeTruthy();
+    expect(within(screen.getByTestId('program-rpt')).queryByText('Current')).toBeNull();
+  });
+
+  it('opens one confirm for a double tap', async () => {
+    await show();
+    const choose = screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' });
+    fireEvent.press(choose);
+    fireEvent.press(choose);
+    fireEvent.press(screen.getByRole('button', { name: 'Choose 5/3/1 Boring But Big' }));
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    answer('Cancel');
+    fireEvent.press(choose);
+    expect(Alert.alert).toHaveBeenCalledTimes(2);
+  });
+
+  it('groups the level and goal chips as radio groups, and Show coming soon as a toggle', async () => {
+    await show();
+    // A group View isn't focusable itself, so it's found by its label, not its role.
+    expect(screen.getByLabelText('Experience level').props.accessibilityRole).toBe('radiogroup');
+    expect(screen.getByLabelText('Goal').props.accessibilityRole).toBe('radiogroup');
+    expect(screen.getByRole('radio', { name: 'All Levels' }).props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByRole('togglebutton', { name: 'Show coming soon' }).props.accessibilityState).toEqual({ checked: false });
+  });
+
+  it('opens the program editor and focus work on the web, signed in', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('link', { name: 'Program editor' }));
+    await waitFor(() =>
+      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms#ticket=ticket-1`),
+    );
+    fireEvent.press(screen.getByRole('link', { name: 'Focus work' }));
+    await waitFor(() =>
+      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms%2Ffocus#ticket=ticket-1`),
+    );
+  });
+});
