@@ -52,6 +52,8 @@ export const NOT_BUILD_INPUTS = [
   // Tests and their fixtures/mocks — the `test` and `typecheck` tasks read these.
   '**/*.test.*',
   '**/*.spec.*',
+  // Fixtures a package's tests share, kept out of its build by tsconfig.json (#3149).
+  '**/*.test-support.ts',
   '**/__tests__/**',
   '**/__mocks__/**',
   'tests/**',

@@ -12,7 +12,8 @@
 // mutation failures and beacons every call, so sending it a benign browser condition
 // would spam telemetry for something that is not a production incident.
 
-import { createTimerStorage, normalizeTimerSettings, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
+import { createTimerStorage, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
+import { saveTimerSettings as saveSettings, syncTimerSettings as syncSettings } from '@lifting-logbook/view-models/timer';
 import type { KeyValueStore, TimerSettings } from '@lifting-logbook/core';
 import { fetchTimerSettings, putTimerSettings } from './client-api';
 import { logClientError } from './log-client-error';
@@ -38,10 +39,15 @@ export const localStorageKeyValueStore: KeyValueStore = {
 export const timerStorage = createTimerStorage(localStorageKeyValueStore);
 
 // ---------------------------------------------------------------------------
-// Server copy (#962). The settings follow the lifter between devices through
-// GET/PUT /users/me/settings/timer; `ll.timer.v1` stays the cache the timer reads first,
-// so it keeps working on a dead connection mid-workout. The run never leaves the browser.
+// Server copy (#962). The rules live in packages/view-models (`timerSettingsSync`), shared with
+// the mobile timer (#3149); this binds them to the web's client, localStorage and error log.
 // ---------------------------------------------------------------------------
+
+// Calls through rather than holding the functions, so a test that mocks `./client-api` mocks these.
+const server = {
+  fetchTimerSettings: () => fetchTimerSettings(),
+  putTimerSettings: (body: Parameters<typeof putTimerSettings>[0]) => putTimerSettings(body),
+};
 
 /** Whether this browser has settings the lifter saved, as opposed to none (read as defaults). */
 function hasLocalSettings(): boolean {
@@ -54,34 +60,25 @@ function hasLocalSettings(): boolean {
   }
 }
 
-/**
- * The server's settings, normalized, or null when the local ones stand. The caller writes them
- * to the local cache when it applies them: not here, where a change the lifter made while this
- * was in flight would be overwritten in the cache by the older server copy. A lifter whose server copy is empty but who saved settings in this browser
- * uploads them once, so moving to the server loses nothing. An unreachable server leaves the
- * local settings in place: that is an offline timer, not an error to report.
- */
-export async function syncTimerSettings(): Promise<TimerSettings | null> {
-  let stored: Record<string, unknown> | null;
-  try {
-    ({ settings: stored } = await fetchTimerSettings());
-  } catch {
-    return null;
-  }
-  if (stored !== null) return normalizeTimerSettings(stored);
-  if (hasLocalSettings()) {
-    const local = await timerStorage.loadSettings();
-    await putTimerSettings({ settings: { ...local } }).catch((err: unknown) =>
-      logClientError('putTimerSettings', err, { action: 'upload-local' }),
-    );
-  }
-  return null;
+const local = {
+  hasSaved: hasLocalSettings,
+  load: () => timerStorage.loadSettings(),
+  save: (settings: TimerSettings) => timerStorage.saveSettings(settings),
+};
+
+// A save failure logs with two arguments, as before the move to view-models, so the tests'
+// `toHaveBeenCalledWith('putTimerSettings', err)` stays exact; only the sync upload passes a context.
+function logUploadError(err: unknown, context?: { action: string }): void {
+  if (context) logClientError('putTimerSettings', err, context);
+  else logClientError('putTimerSettings', err);
+}
+
+/** The server's settings, normalized, or null when the local ones stand: see `syncTimerSettings` in view-models. */
+export function syncTimerSettings(): Promise<TimerSettings | null> {
+  return syncSettings(server, local, logUploadError);
 }
 
 /** Saves to the local cache at once, then to the server, best-effort. */
-export async function saveTimerSettings(settings: TimerSettings): Promise<void> {
-  await timerStorage.saveSettings(settings);
-  await putTimerSettings({ settings: { ...settings } }).catch((err: unknown) =>
-    logClientError('putTimerSettings', err),
-  );
+export function saveTimerSettings(settings: TimerSettings): Promise<void> {
+  return saveSettings(settings, server, local, logUploadError);
 }

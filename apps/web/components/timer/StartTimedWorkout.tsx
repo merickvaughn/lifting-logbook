@@ -2,7 +2,7 @@
 
 import { useTimerRowState } from './WorkoutTimerProvider';
 import { useFocusTimerPause } from './useFocusTimerPause';
-import { TIMER_LOGS_NOTHING_HERE, TIMER_LOGS_NOTHING_HINT, WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
+import { TIMER_LOGS_NOTHING_HERE, TIMER_LOGS_NOTHING_HINT, WORKOUT_FINISHED_LABEL } from '@lifting-logbook/view-models/timer';
 import styles from './StartTimedWorkout.module.css';
 
 /**

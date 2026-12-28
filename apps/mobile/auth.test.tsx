@@ -39,6 +39,18 @@ function respond(status: number, body: unknown) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 }
 
+/**
+ * Home's reads besides the latest weigh-in: its form's settings and today's entries (#2998). The
+ * tests here are about the latest weigh-in, so these always answer.
+ */
+function homeFetch(latest: (input: unknown) => Promise<Response>) {
+  return jest.fn((input: unknown) =>
+    String(input).endsWith('/users/me/settings') ? respond(200, { unit: 'lbs' })
+    : String(input).includes('/body-weight?') ? respond(200, [])
+    : latest(input),
+  ) as jest.Mock;
+}
+
 describe('getAuthHeaders', () => {
   it('sends the Clerk session token as a bearer header while signed in', async () => {
     await expect(makeGetAuthHeaders(async () => TOKEN)()).resolves.toEqual({ Authorization: `Bearer ${TOKEN}` });
@@ -87,22 +99,23 @@ describe('the signed-in routes', () => {
   );
 
   it('show the home screen, with the API read, to a signed-in visit', async () => {
-    global.fetch = jest.fn(() => respond(200, { date: '2026-12-10', weight: 181.4, unit: 'lbs' }));
+    global.fetch = homeFetch(() => respond(200, { date: '2026-12-10', weight: 181.4, unit: 'lbs' }));
     const router = renderRouter(ROUTES, { initialUrl: '/' });
     expect(await screen.findByText('181.4 lbs on 2026-12-10')).toBeTruthy();
     expect(router.getPathname()).toBe('/');
-    const [url, init] = jest.mocked(global.fetch).mock.calls[0];
-    expect(String(url)).toMatch(/\/body-weight\/latest$/);
-    expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    const read = jest.mocked(global.fetch).mock.calls.find(([url]) => /\/body-weight\/latest$/.test(String(url)));
+    expect(read).toBeDefined();
+    expect(new Headers(read?.[1]?.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
   });
 });
 
 describe('the home screen', () => {
   it('shows an error with a retry when the read fails, and the retry loads it', async () => {
-    global.fetch = jest
+    const latest = jest
       .fn()
       .mockImplementationOnce(() => respond(500, { code: 'internal-error', message: 'boom' }))
       .mockImplementation(() => respond(200, { date: '2026-12-10', weight: 82.3, unit: 'kg' }));
+    global.fetch = homeFetch(latest);
     render(
       <ThemeProvider>
         <HomeScreen />
@@ -205,8 +218,9 @@ describe('logging', () => {
           <HomeScreen />
         </ThemeProvider>,
       );
-      fireEvent.press(await screen.findByRole('button', { name: 'Retry' }));
-      await screen.findByRole('button', { name: 'Retry' });
+      // Every read fails, so the weigh-in card and its form (#2998) each offer a Retry.
+      fireEvent.press((await screen.findAllByRole('button', { name: 'Retry' }))[0]);
+      await screen.findAllByRole('button', { name: 'Retry' });
       await makeGetAuthHeaders(async () => TOKEN)();
 
       const logged = spies.flatMap((spy) => spy.mock.calls).map((args) => args.map(String).join(' '));
