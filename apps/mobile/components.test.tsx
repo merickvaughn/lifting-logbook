@@ -66,6 +66,20 @@ describe('the shared components (#3128)', () => {
     expect(screen.getByRole('tab', { name: '4 weeks', selected: false })).toBeTruthy();
   });
 
+  it('SegmentedControl puts four or more segments two to a row, so a long word keeps whole (#3148)', () => {
+    const options = (n: number) => ['A', 'B', 'C', 'D'].slice(0, n).map((v) => ({ value: v, label: v }));
+    const { rerender } = inTheme(<SegmentedControl label="Views" options={options(4)} value="A" onChange={() => undefined} />);
+    expect(style(screen.getByRole('tab', { name: 'D' })).width).toBe('50%');
+    // Each second-row segment draws the line under the first row; the first column has no left line.
+    expect(style(screen.getByRole('tab', { name: 'C' }))).toMatchObject({ borderTopWidth: 1, borderLeftWidth: 0 });
+    rerender(
+      <ThemeProvider>
+        <SegmentedControl label="Views" options={options(3)} value="A" onChange={() => undefined} />
+      </ThemeProvider>,
+    );
+    expect(style(screen.getByRole('tab', { name: 'C' }))).toMatchObject({ width: `${100 / 3}%`, borderTopWidth: 0, borderLeftWidth: 1 });
+  });
+
   it('ListRow is a button named by its label and detail', () => {
     const onPress = jest.fn();
     inTheme(<ListRow label="Settings" detail="Units and more" onPress={onPress} />);
