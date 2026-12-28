@@ -38,7 +38,15 @@ import type {
   WarmUpBasis,
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
-import { catalogProgramFor, orderProposedAdditions, templateSeedSpecs } from '@lifting-logbook/view-models';
+import {
+  catalogProgramFor,
+  orderProposedAdditions,
+  proposedAdditionError,
+  proposedAdditionGone,
+  proposedLiftChoices,
+  savedProgramDays,
+  templateSeedSpecs,
+} from '@lifting-logbook/view-models';
 import ProgramVolume from '@/components/ProgramVolume';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import { localToday } from '@/lib/calendarDay';
@@ -50,7 +58,7 @@ import {
   updateProposedAddition,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import ProposedAdditionsSection, { proposedAdditionError, type Choice } from './ProposedAdditionsSection';
+import ProposedAdditionsSection, { type Choice } from './ProposedAdditionsSection';
 import {
   MAX_DAYS,
   MAX_INSTANCES_PER_DAY,
@@ -971,13 +979,7 @@ export default function ProgramEditor({
   const dayLabelById = (dayId: string, warn = false) => dayLabelAt(days.findIndex((d) => d.id === dayId), warn);
   const programNames = new Map(customPrograms.map((p) => [p.id, p.name]));
   if (openProgramId !== null) programNames.set(openProgramId, existing?.name ?? '');
-  const proposedLiftChoices: Choice<string>[] = useMemo(
-    () => [
-      ...ALL_LIFTS.map((lift) => ({ value: lift, label: lift })),
-      ...customLifts.filter((l) => !l.archivedAt).map((l) => ({ value: l.id, label: l.name })),
-    ],
-    [customLifts],
-  );
+  const liftChoices: Choice<string>[] = useMemo(() => proposedLiftChoices(ALL_LIFTS, customLifts), [customLifts]);
   const orderedProposed = useMemo(
     () => (proposed === null ? null : orderProposedAdditions(proposed ?? [], openProgramId)),
     [proposed, openProgramId],
@@ -986,9 +988,10 @@ export default function ProgramEditor({
   const listFull =
     Array.isArray(proposed) && proposed.length + moves.length >= PROPOSED_ADDITION_LIMITS.MAX_ENTRIES;
   // The days the API knows: the saved program's, which an entry's day must be one of.
-  const savedDays: Choice<number>[] = [...new Set((existing?.specs ?? []).map((s) => s.offset))]
-    .sort((a, b) => a - b)
-    .map((offset) => ({ value: offset + 1, label: dayLabelOf(offset + 1) }));
+  const savedDays: Choice<number>[] = savedProgramDays(existing?.specs ?? []).map((day) => ({
+    value: day,
+    label: dayLabelOf(day),
+  }));
   const placeOfEntry = (entry: ProposedAdditionResponse): string => {
     if (entry.programId === null) return 'No program';
     const name = programNames.get(entry.programId) ?? 'A deleted program';
@@ -1134,11 +1137,16 @@ export default function ProgramEditor({
       const list = fixes;
       const fixed = await Promise.allSettled(list.map((f) => updateProposedAddition(f.id, { day: f.day })));
       const updated = new Map(fixed.flatMap((r) => (r.status === 'fulfilled' ? [[r.value.id, r.value] as const] : [])));
+      // A fix for an entry removed on another device (404) is dropped, with the entry, so a retry
+      // doesn't repeat it. (A delete already treats a 404 as done.)
+      const missing = (r: PromiseSettledResult<unknown> | undefined) => r?.status === 'rejected' && proposedAdditionGone(r.reason);
+      const removed = new Set(list.filter((_, i) => missing(fixed[i])).map((f) => f.id));
       fixed.forEach((r, i) => {
-        if (r.status === 'rejected') fail('updateProposedAddition', r.reason, 'update the day of a lift whose day this save changed', { entry: list[i]?.id ?? '' });
+        if (r.status === 'rejected' && !missing(r)) fail('updateProposedAddition', r.reason, 'update the day of a lift whose day this save changed', { entry: list[i]?.id ?? '' });
       });
       if (updated.size > 0) setProposed((prev) => prev?.map((e) => updated.get(e.id) ?? e));
-      fixesLeft = list.filter((_, i) => fixed[i]?.status === 'rejected');
+      if (removed.size > 0) setProposed((prev) => prev?.filter((e) => !removed.has(e.id)));
+      fixesLeft = list.filter((_, i) => fixed[i]?.status === 'rejected' && !missing(fixed[i]));
     }
 
     if (failure === null) return null;
@@ -1865,7 +1873,7 @@ export default function ProgramEditor({
         listFull={listFull}
         programId={openProgramId}
         programNames={programNames}
-        liftChoices={proposedLiftChoices}
+        liftChoices={liftChoices}
         savedDays={savedDays}
         promoteDays={days
           .map((d, idx) => ({ d, choice: { value: d.id, label: `Day ${idx + 1}` } }))

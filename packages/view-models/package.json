@@ -25,6 +25,10 @@
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"
     },
+    "./proposedAdditions": {
+      "types": "./dist/proposedAdditions.d.ts",
+      "default": "./dist/proposedAdditions.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -40,6 +44,9 @@
       ],
       "physique": [
         "dist/physique.d.ts"
+      ],
+      "proposedAdditions": [
+        "dist/proposedAdditions.d.ts"
       ]
     }
   },
