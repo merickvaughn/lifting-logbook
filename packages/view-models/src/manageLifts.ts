@@ -1,5 +1,5 @@
 import { complexIdOf, liftOccurrenceKey } from '@lifting-logbook/core';
-import type { BarbellComplexResponse, EquipmentItem } from '@lifting-logbook/types';
+import type { BarbellComplexResponse, CreateLiftOverrideRequest, EquipmentItem } from '@lifting-logbook/types';
 
 import { missingEquipmentText } from './equipmentSwaps';
 import { liftMatchesQuery, NO_CUSTOM_LIFTS, plannedLiftName, type CustomLiftName } from './liftNames';
@@ -71,12 +71,6 @@ export function manageLiftRows(
   });
 }
 
-/** What a lift-override write sends: add a lift, swap one for another, or take one out. */
-export type LiftOverrideBody =
-  | { action: 'add'; lift: string }
-  | { action: 'replace'; lift: string; replacedBy: string; occurrence?: number }
-  | { action: 'remove'; lift: string; occurrence?: number };
-
 /**
  * The write a pick sends: an add, or a swap of `replacing` (its `occurrence` where the day lists
  * it twice, #1637).
@@ -84,7 +78,7 @@ export type LiftOverrideBody =
 export function pickBody(
   picked: string,
   replacing?: { lift: string; occurrence?: number | undefined } | undefined,
-): LiftOverrideBody {
+): CreateLiftOverrideRequest {
   return replacing === undefined
     ? { action: 'add', lift: picked }
     : {

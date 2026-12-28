@@ -15,8 +15,9 @@ type Props = {
    */
   owned?: readonly EquipmentItem[] | undefined;
   /**
-   * Saves the pick. The picker shows it saving and offers no other pick meanwhile; a rejection
-   * shows {@link failureMessage}'s text, and picking again tries again.
+   * Saves the pick and, once it's saved, leaves the picker: the picker shows it saving and offers
+   * no other pick meanwhile or after. A rejection shows {@link failureMessage}'s text, and picking
+   * again tries again.
    */
   onPick: (lift: string) => Promise<void>;
   /** What to say when saving `lift` failed with `err`. */
@@ -39,8 +40,9 @@ export function LiftPicker({ catalog, owned, onPick, failureMessage }: Props) {
   const pick = (lift: string) => {
     setPending(lift);
     setError(null);
+    // A saved pick keeps every row disabled: the caller is leaving, and a second tap mustn't send another.
     onPick(lift).then(
-      () => setPending(null),
+      () => undefined,
       (err: unknown) => {
         setPending(null);
         setError(failureMessage(lift, err));

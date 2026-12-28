@@ -1,7 +1,7 @@
 import { manageLiftRows, type ManageLiftRow } from '@lifting-logbook/view-models/manageLifts';
 import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../../../../../api';
@@ -37,7 +37,7 @@ export default function ManageLiftsScreen() {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // What the last change did, said to a screen reader too; a pick's comes in the params.
+  // What the last change did, said to a screen reader too.
   const [said, setSaid] = useState<string | null>(null);
   const requests = useLatestRequest();
 
@@ -62,8 +62,13 @@ export default function ManageLiftsScreen() {
     }, [read, requests]),
   );
 
-  const picked = added ? `Added ${added}.` : swapped ? `Swapped in ${swapped}.` : null;
-  const message = said ?? picked;
+  // A pick's notice is shown once: it moves out of the params, so a later Remove or a picker
+  // closed without a pick doesn't bring it back.
+  useEffect(() => {
+    if (!added && !swapped) return;
+    setSaid(added ? `Added ${added}.` : `Swapped in ${swapped}.`);
+    router.setParams({ added: undefined, swapped: undefined });
+  }, [added, swapped, router]);
 
   const remove = (data: WorkoutLifts, row: ManageLiftRow) => {
     const { program, workout } = data;
@@ -104,6 +109,7 @@ export default function ManageLiftsScreen() {
       params: {
         macrocycleNum: String(data.workout.macrocycleNum),
         workoutNum: String(data.workout.workoutNum),
+        program: data.program,
         ...(data.workout.macrocycleId !== undefined && { macrocycleId: data.workout.macrocycleId }),
         ...(row === undefined
           ? { action: 'add' }
@@ -139,7 +145,7 @@ export default function ManageLiftsScreen() {
           theme={theme}
           pending={pending}
           error={error}
-          message={message}
+          message={said}
           onRemove={(row) => remove(load.data, row)}
           onReplace={(row) => pick(load.data, row)}
           onAdd={() => pick(load.data)}

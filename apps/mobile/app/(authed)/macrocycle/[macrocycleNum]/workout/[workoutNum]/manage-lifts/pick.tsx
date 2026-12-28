@@ -1,19 +1,21 @@
 import { pickBody } from '@lifting-logbook/view-models/manageLifts';
 import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
-import { randomUUID } from 'expo-crypto';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useApiClient } from '../../../../../../../api';
 import { LiftPicker } from '../../../../../../../components/LiftPicker';
 import { LoadState } from '../../../../../../../components/LoadState';
 import { Screen } from '../../../../../../../components/Screen';
+import { forgetIdempotencyKey, idempotencyKeyFor } from '../../../../../../../lib/idempotencyKeys';
 import { loadLiftCatalog, macrocycleChanged, readProgram, type LiftCatalog } from '../../../../../../../lib/manageLifts';
 import { useLatestRequest } from '../../../../../../../lib/useLatestRequest';
 
 type Params = {
   macrocycleNum: string;
   workoutNum: string;
+  /** The program Manage Lifts read, so the picker needn't read it again; read when a link leaves it out. */
+  program?: string;
   /** The macrocycle's stable id, sent with the write (#1198). */
   macrocycleId?: string;
   action?: string;
@@ -32,8 +34,9 @@ const keyInUse = (err: unknown) =>
 /**
  * Add Lift, or Replace a lift, for one workout (#3168): the lift picker over the program's lifts.
  * A pick is saved at once and goes back to Manage Lifts, which says which lift was added or
- * swapped in. A failed save stays here to pick again; picking the same lift again sends the same
- * idempotency key, so a save whose answer was lost isn't stored twice (#1662).
+ * swapped in. A failed save stays here to pick again; picking the same lift again, here or from
+ * the picker opened again, sends the same idempotency key, so a save whose answer was lost isn't
+ * stored twice (#1662).
  */
 export default function PickLiftScreen() {
   const client = useApiClient();
@@ -48,19 +51,18 @@ export default function PickLiftScreen() {
   const title = replacing === undefined ? 'Add Lift' : `Replace ${params.replacingName ?? replacing.lift}`;
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const requests = useLatestRequest();
-  // Each request's idempotency key, kept while its save is failing (#1662).
-  const keys = useRef(new Map<string, string>());
+  const programParam = params.program;
 
   const read = useCallback(() => {
     const id = requests.begin();
     setLoad({ status: 'loading' });
-    readProgram(client)
+    (programParam ? Promise.resolve(programParam) : readProgram(client))
       .then(async (program) => ({ program, ...(await loadLiftCatalog(client, program)) }))
       .then(
         (loaded) => requests.isLatest(id) && setLoad({ status: 'loaded', ...loaded }),
         () => requests.isLatest(id) && setLoad({ status: 'error' }),
       );
-  }, [client, requests]);
+  }, [client, requests, programParam]);
 
   useEffect(() => {
     read();
@@ -70,19 +72,18 @@ export default function PickLiftScreen() {
   const save = async (program: string, lift: string) => {
     const body = pickBody(lift, replacing);
     // The macrocycle's id stands for it where there is one, as on the web, so a retry after a renumber matches.
-    const request = JSON.stringify([program, params.macrocycleId ?? macrocycleNum, workoutNum, body]);
-    const key = keys.current.get(request) ?? randomUUID();
-    keys.current.set(request, key);
+    const request = [program, params.macrocycleId ?? macrocycleNum, workoutNum, body];
+    const key = idempotencyKeyFor(request);
     try {
       await client.upsertLiftOverride(program, macrocycleNum, workoutNum, body, params.macrocycleId, key);
     } catch (err) {
-      // A failed save keeps its key for the retry, as on the web, unless the API refused the key itself.
+      // A failed save keeps its key for the retry, even from a picker opened again, unless the API refused the key itself.
       if (typeof err === 'object' && err !== null && (err as { status?: unknown }).status === 422) {
-        keys.current.delete(request);
+        forgetIdempotencyKey(request);
       }
       throw err;
     }
-    keys.current.delete(request);
+    forgetIdempotencyKey(request);
     router.dismissTo({
       pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts',
       params: {

@@ -1,6 +1,7 @@
 import { localToday } from '@lifting-logbook/core';
 import type { WorkoutLiftResponse, WorkoutResponse } from '@lifting-logbook/types';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
 
@@ -27,6 +28,9 @@ let writeAnswer: 'ok' | 'offline' | 'limit' | 'moved' | 'in-use';
 /** The lifter's equipment, or none saved. */
 let equipment: string[] | null;
 let readFails: boolean;
+/** Whether the custom lifts or the equipment can't be read: rows and picker fall back, as on the web. */
+let customFails: boolean;
+let equipmentFails: boolean;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -56,14 +60,19 @@ beforeEach(() => {
   writeAnswer = 'ok';
   equipment = null;
   readFails = false;
+  customFails = false;
+  equipmentFails = false;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
     if (url.endsWith('/users/me/settings')) return json({ activeProgram: PROGRAM, unit: 'lbs', defaultProgression: null, defaultWeightIncrement: null });
-    if (url.includes('/lifts/custom')) return json([{ id: 'c-1', name: 'Yoke Walk', isCustom: true, createdAt: '2026-01-01' }]);
+    if (url.includes('/lifts/custom')) {
+      if (customFails) return json({ code: 'internal-error', message: 'x' }, 500);
+      return json([{ id: 'c-1', name: 'Yoke Walk', isCustom: true, createdAt: '2026-01-01' }]);
+    }
     if (url.endsWith(`/programs/${PROGRAM}/lifts`)) return json(CATALOG);
-    if (url.endsWith('/equipment')) return json({ equipment });
+    if (url.endsWith('/equipment')) return equipmentFails ? json({ code: 'internal-error', message: 'x' }, 500) : json({ equipment });
     if (method === 'POST' && url.endsWith('/lift-overrides')) {
       if (writeAnswer === 'offline') throw new TypeError('Network request failed');
       if (writeAnswer === 'limit') {
@@ -205,6 +214,61 @@ describe('Manage Lifts on the phone (#3168)', () => {
     expect(retry?.key).toBe(first?.key);
   });
 
+  it('sends the same key for a failed pick retried from the picker opened again (#1662)', async () => {
+    await openManageLifts();
+    fireEvent.press(screen.getByRole('button', { name: 'Add Lift' }));
+    writeAnswer = 'offline';
+    fireEvent.press(await screen.findByRole('button', { name: 'Lat Pulldown' }));
+    expect(await screen.findByText('Couldn’t save Lat Pulldown. Check your connection and try again.')).toBeTruthy();
+    // Back to Manage Lifts, which drops the picker screen and anything it held.
+    act(() => router.back());
+    await screen.findByTestId('manage-lifts-screen');
+    writeAnswer = 'ok';
+    fireEvent.press(screen.getByRole('button', { name: 'Add Lift' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Lat Pulldown' }));
+    expect(await screen.findByText('Added Lat Pulldown.')).toBeTruthy();
+    const [first, retry] = writes();
+    expect(first?.key).toEqual(expect.any(String));
+    expect(retry?.key).toBe(first?.key);
+  });
+
+  it('says a pick once: a later Remove doesn’t bring it back', async () => {
+    await openManageLifts();
+    fireEvent.press(screen.getByRole('button', { name: 'Add Lift' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Dips' }));
+    expect(await screen.findByText('Added Dips.')).toBeTruthy();
+    writeAnswer = 'offline';
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Back Squat from this workout' }));
+    expect(await screen.findByText('Couldn’t remove Back Squat. Check your connection and try again.')).toBeTruthy();
+    expect(screen.queryByText('Added Dips.')).toBeNull();
+  });
+
+  it('opens the picker with the program it read, without reading it again', async () => {
+    await openManageLifts();
+    const settingsReads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/users/me/settings')).length;
+    const before = settingsReads();
+    fireEvent.press(screen.getByRole('button', { name: 'Add Lift' }));
+    expect(await screen.findByRole('button', { name: 'Dips' })).toBeTruthy();
+    expect(settingsReads()).toBe(before);
+  });
+
+  it('names a custom lift by its stored id when the custom lifts can’t be read', async () => {
+    customFails = true;
+    renderRouter(ROUTES, { initialUrl: '/macrocycle/1/workout/2/manage-lifts' });
+    expect(await screen.findByText('c-1')).toBeTruthy();
+    expect(screen.queryByText('Yoke Walk')).toBeNull();
+  });
+
+  it('lists every lift as it comes when the equipment can’t be read', async () => {
+    equipmentFails = true;
+    await openManageLifts();
+    fireEvent.press(screen.getByRole('button', { name: 'Add Lift' }));
+    await screen.findByRole('button', { name: 'Dips' });
+    const picker = within(screen.getByTestId('pick-lift-screen'));
+    expect(picker.queryByText(/^Needs /)).toBeNull();
+    expect(picker.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual(expect.arrayContaining(CATALOG));
+  });
+
   it('says a pick wasn’t saved when the workout’s macrocycle changed', async () => {
     await openManageLifts();
     fireEvent.press(screen.getByRole('button', { name: 'Add Lift' }));
@@ -267,5 +331,12 @@ describe('the LiftPicker component (#3168)', () => {
     expect(screen.getByText('No Dips.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Bench Press' }).props.accessibilityState).toMatchObject({ disabled: false });
     expect(onPick).toHaveBeenCalledWith('Dips');
+  });
+
+  it('offers no other pick once one is saved, while the caller leaves', async () => {
+    show();
+    fireEvent.press(screen.getByRole('button', { name: 'Dips' }));
+    await act(async () => undefined);
+    expect(screen.getByRole('button', { name: 'Bench Press' }).props.accessibilityState).toMatchObject({ disabled: true });
   });
 });
