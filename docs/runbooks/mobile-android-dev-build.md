@@ -118,6 +118,14 @@ The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environmen
 - **JavaScript changes** reload on the phone while Metro runs. No rebuild is needed.
 - **Open the app later** without rebuilding: start Metro with `npx expo start` in `apps/mobile`,
   connect the phone, run `adb reverse tcp:8081 tcp:8081`, and open the app on the phone.
+- **Skip the native build in a new checkout when the device already has the app.** If
+  `adb -s <serial> shell pm list packages com.merickvaughn.liftinglogbook` lists it and your diff
+  changes nothing in `apps/mobile/app.json`, `apps/mobile/plugins/`, `apps/mobile/patches/` or the
+  dependencies in `apps/mobile/package.json`, build the libraries, start Metro and open the app as
+  in the previous bullet; the installed development build loads your checkout's JavaScript. A
+  native build on ANGSTROM-B leaves a Gradle daemon (2.7 GB) and a Kotlin compile daemon (1.1 GB)
+  running after it ends; the Kotlin one exits only after two idle hours
+  ([#3217](https://github.com/merickvaughn/lifting-logbook/issues/3217)).
 - **Rebuild** after a change to `app.json`, a new native dependency, or an Expo upgrade: run
   `npx expo run:android --device` again. If native settings seem stale, regenerate the folder with
   `npx expo prebuild --clean --platform android`. That deletes `android/local.properties`, so on
