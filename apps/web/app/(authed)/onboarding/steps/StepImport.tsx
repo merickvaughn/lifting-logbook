@@ -6,7 +6,7 @@ import { classifyImport, parseTrainingMaxes, type TrainingMax } from '@lifting-l
 import { parseCsvText } from '@lifting-logbook/core/csv';
 import type { ImportClassification } from '@lifting-logbook/types';
 import styles from '../onboarding.module.css';
-import type { LiftRow } from '../lib';
+import type { LiftRow } from '@lifting-logbook/view-models/onboarding';
 
 // Mirrors the API import guards (apps/api/src/programs/import-file.util.ts:
 // MAX_IMPORT_ROWS = 5_000; Fastify multipart caps the request body at 5 MB).

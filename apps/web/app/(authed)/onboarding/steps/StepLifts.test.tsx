@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { StepLifts } from './StepLifts';
-import { DEFAULT_LIFTS, type DiscoveryMethod, type LiftRow } from '../lib';
+import { DEFAULT_LIFTS, type DiscoveryMethod, type LiftRow } from '@lifting-logbook/view-models/onboarding';
 
 const CATALOG = [
   'Bench Press',
