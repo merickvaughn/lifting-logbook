@@ -57,6 +57,8 @@ afterEach(() => {
 
 const tab = (name: string) => screen.getByRole('tab', { name });
 
+// spec: requirement-290
+
 describe('Settings → Units (#3179)', () => {
   it('saves both units, the length following the weight until the lifter picks one', async () => {
     renderRouter(ROUTES, { initialUrl: '/settings/units' });

@@ -2053,6 +2053,16 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-290
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Units, Weight Rounding and Appearance in the app, with the web's
+rules: the weight and length units save together, the length unit following the weight unit until
+the lifter picks one; the mid-thigh distance is entered in the length unit, within the web's range;
+the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
+once and is kept on that phone only.
+
 ## Operations
 
 ### requirement-204
