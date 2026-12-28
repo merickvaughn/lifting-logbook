@@ -143,9 +143,11 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
     }
   }, [asked, loggedSets]);
   const onSet = isRunning && current?.kind === 'set';
+  // Kept on the Done screen after the last set, which the run ends on.
+  const { finished } = timer;
   useEffect(() => {
-    if (onSet || !isRunning) setConfirmed(null);
-  }, [onSet, isRunning, current?.setIndex]);
+    if (onSet || (!isRunning && !finished)) setConfirmed(null);
+  }, [onSet, isRunning, finished, current?.setIndex]);
   const entry = toLog !== null ? entryOf?.(toLog) : undefined;
   const setLabel = current?.set.setLabel ?? 'this set';
   const logSet =

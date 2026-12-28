@@ -308,6 +308,23 @@ describe('WorkoutTimerEntry (#3110)', () => {
     expect(screen.queryByRole('button', { name: /^Log Set/ })).toBeNull();
   });
 
+  it('still says the last set was logged on the Done screen the run ends on', async () => {
+    const log = { onLogSet: jest.fn(), entryOf: () => '5 × 160 lbs' };
+    const view = render(show([], log));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    // On to the last set: its working set is the workout's last timed set.
+    for (let i = 0; i < 40 && !(screen.queryByRole('header', { name: 'Working set' }) && screen.queryByText(/^Workout set (\d+) of \1$/)); i += 1) {
+      fireEvent.press(screen.getByRole('button', { name: /^(Skip [a-z ]+|End set|Start next set)$/ }));
+    }
+    const last = screen.getByRole('button', { name: /^Log Set \d+: 5 × 160 lbs$/ });
+    const setNum = Number(/Set (\d+)/.exec(String(last.props.accessibilityLabel ?? ''))?.[1] ?? 0);
+    fireEvent.press(last);
+    view.rerender(show([{ lift: 'Bench Press', setNum }], log));
+    expect(screen.getByRole('header', { name: 'Done' })).toBeTruthy();
+    expect(screen.getByText(`✓ Bench Press Set ${setNum} logged: 5 × 160 lbs`)).toBeTruthy();
+  });
+
   it('starts at the first set not yet logged, for a lifter who opens the timer mid-workout', async () => {
     render(show([{ lift: 'Bench Press', setNum: 1 }]));
     fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
