@@ -11,6 +11,7 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import MoreScreen from './app/(authed)/(tabs)/more';
 import SettingsScreen from './app/(authed)/settings';
+import GroupsSettingsScreen from './app/(authed)/settings/groups';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { IN_APP_SETTINGS, settingsHubRows } from './lib/settings';
@@ -62,7 +63,26 @@ describe('the Settings hub (#3160)', () => {
     renderRouter(ROUTES, { initialUrl: '/settings' });
     await screen.findByTestId('settings-screen');
     expect(SETTINGS_SECTIONS).toHaveLength(13);
-    expect(rowNames()).toEqual(SETTINGS_SECTIONS.map((s) => `${s.label}, ${s.description}\nOn the web for now.`));
+    expect(rowNames()).toEqual(
+      SETTINGS_SECTIONS.filter((s) => !IN_APP_SETTINGS.has(s.href)).map((s) => `${s.label}, ${s.description}\nOn the web for now.`),
+    );
+  });
+
+  // spec: requirement-290
+  it('opens Complexes & Groups in the app, not on the web (#3181)', async () => {
+    // Its lists: complexes, saved groups and custom lifts, all empty.
+    global.fetch = jest.fn(() =>
+      Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } })),
+    ) as typeof fetch;
+    const router = renderRouter({ ...ROUTES, '(authed)/settings/groups': GroupsSettingsScreen }, { initialUrl: '/settings' });
+    fireEvent.press(
+      await screen.findByRole('button', {
+        name: 'Complexes & Groups, Build barbell complexes to plan in a program, and save supersets and circuits by name.',
+      }),
+    );
+    expect(await screen.findByTestId('groups-settings-screen')).toBeTruthy();
+    expect(router.getPathname()).toBe('/settings/groups');
+    expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
   it('opens a section the app doesn’t have yet on the web, signed in, and says so before the tap', async () => {
