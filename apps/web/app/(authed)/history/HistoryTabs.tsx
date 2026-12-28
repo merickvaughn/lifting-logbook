@@ -8,6 +8,8 @@ import { DEFAULT_MID_THIGH_DISTANCE_CM, NON_CYCLE_PROGRAM } from '@lifting-logbo
 import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
 import {
   filterLiftHistory,
+  HISTORY_TAB_LABELS,
+  HISTORY_TABS,
   historyLifts,
   noHistoryMatches,
   ORIGIN_LABEL,
@@ -220,46 +222,19 @@ export default function HistoryTabs({
   return (
     <div>
       <div className={styles.tabs} role="tablist" aria-label="History views" onKeyDown={(e) => rovingKeyDown(e, 'tab')}>
-        <button
-          type="button"
-          role="tab"
-          className={`${styles.tab} ${tab === 'history' ? styles.tabActive : ''}`}
-          onClick={() => chooseTab('history')}
-          aria-selected={tab === 'history'}
-          tabIndex={tab === 'history' ? 0 : -1}
-        >
-          Lift History
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`${styles.tab} ${tab === 'timeline' ? styles.tabActive : ''}`}
-          onClick={() => chooseTab('timeline')}
-          aria-selected={tab === 'timeline'}
-          tabIndex={tab === 'timeline' ? 0 : -1}
-        >
-          TM Timeline
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`${styles.tab} ${tab === 'macrocycles' ? styles.tabActive : ''}`}
-          onClick={() => chooseTab('macrocycles')}
-          aria-selected={tab === 'macrocycles'}
-          tabIndex={tab === 'macrocycles' ? 0 : -1}
-        >
-          Macrocycles
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`${styles.tab} ${tab === 'measurements' ? styles.tabActive : ''}`}
-          onClick={() => chooseTab('measurements')}
-          aria-selected={tab === 'measurements'}
-          tabIndex={tab === 'measurements' ? 0 : -1}
-        >
-          Measurements
-        </button>
+        {HISTORY_TABS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            className={`${styles.tab} ${tab === t ? styles.tabActive : ''}`}
+            onClick={() => chooseTab(t)}
+            aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
+          >
+            {HISTORY_TAB_LABELS[t]}
+          </button>
+        ))}
       </div>
 
       <div role="tabpanel">

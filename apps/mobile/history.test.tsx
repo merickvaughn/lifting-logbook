@@ -5,10 +5,10 @@ import type {
   TrainingMaxHistoryEntryResponse,
 } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { Slot } from 'expo-router';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking } from 'react-native';
+import { Linking, RefreshControl, Text } from 'react-native';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
 import { ThemeProvider } from './theme';
@@ -136,8 +136,17 @@ describe('the History tab (#3148)', () => {
     // A non-cycle set has no max, and its workout opens on the web.
     expect(screen.getByText('2026-12-05')).toBeTruthy();
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-    fireEvent.press(screen.getByRole('link', { name: 'Non-cycle workout 4 ↗' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Non-cycle workout 4' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith(expect.stringContaining('to=%2Fnon-cycle%2F4')));
+  });
+
+  it('reads each set to a screen reader as one item', async () => {
+    await show();
+    await screen.findByText('225 lbs × 5');
+    expect(
+      screen.getByLabelText('Squat, personal record, 225 lbs for 5 reps, 2026-12-01, TM 250 lbs, 90% of TM, Macrocycle 2, Workout 3'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText(/^Squat, 200 lbs for 5 reps, 2026-11-10, .*, felt easy$/)).toBeTruthy();
   });
 
   it('searches and filters by lift, and clears a search that hides everything', async () => {
@@ -184,6 +193,64 @@ describe('the History tab (#3148)', () => {
     fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
     await screen.findByText('315 lbs × 5');
     expect(setLifts()).toEqual(['Row', 'Deadlift']);
+  });
+
+  it('keeps the search but starts the lift filter over when another program is chosen', async () => {
+    await show();
+    await screen.findByText('225 lbs × 5');
+    fireEvent.press(screen.getByRole('button', { name: 'Lift: All lifts' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Bench Press' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Program: LG (active)' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
+    await screen.findByText('315 lbs × 5');
+    expect(screen.getByRole('button', { name: 'Lift: All lifts' })).toBeTruthy();
+  });
+
+  it('keeps the program shown, and says so, when another can’t be read', async () => {
+    await show();
+    await screen.findByText('225 lbs × 5');
+    failing = true;
+    fireEvent.press(screen.getByRole('button', { name: 'Program: LG (active)' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
+    expect(await screen.findByText('That program couldn’t be loaded just now, so this is still LG. Pull down to try again.')).toBeTruthy();
+    expect(screen.getByText('225 lbs × 5')).toBeTruthy();
+  });
+
+  it('keeps what was shown, and says it is older, when a refresh fails', async () => {
+    await show();
+    await screen.findByText('225 lbs × 5');
+    failing = true;
+    await act(async () => screen.UNSAFE_getByType(RefreshControl).props.onRefresh());
+    expect(await screen.findByText('Couldn’t refresh, so this is what was loaded before. Pull down to try again.')).toBeTruthy();
+    expect(screen.getByText('225 lbs × 5')).toBeTruthy();
+  });
+
+  it('reads again when the tab is opened again', async () => {
+    renderRouter(
+      {
+        _layout: () => (
+          <ThemeProvider>
+            <Stack />
+          </ThemeProvider>
+        ),
+        history: HistoryScreen,
+        glossary: () => <Text>Elsewhere</Text>,
+      },
+      { initialUrl: '/history' },
+    );
+    await screen.findByText('225 lbs × 5');
+    records.lg = [...records.lg!, set({ id: 's3', date: '2026-12-20', weight: 245 })];
+    act(() => router.push('/glossary'));
+    await screen.findByText('Elsewhere');
+    act(() => router.back());
+    expect(await screen.findByText('245 lbs × 5')).toBeTruthy();
+  });
+
+  it('opens the view a later link names while the tab is open', async () => {
+    await show();
+    await screen.findByText('225 lbs × 5');
+    act(() => router.setParams({ tab: 'timeline' }));
+    expect(await screen.findByRole('header', { name: 'Bench Press' })).toBeTruthy();
   });
 
   it('says so when nothing is logged', async () => {

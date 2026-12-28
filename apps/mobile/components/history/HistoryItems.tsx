@@ -13,6 +13,7 @@ import {
   type TmTimelineGroup,
 } from '@lifting-logbook/view-models/history';
 import type { PhaseTagText } from '@lifting-logbook/view-models/phases';
+import { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useTheme } from '../../theme';
@@ -61,56 +62,81 @@ type SetItemProps = {
 /**
  * One logged set of Lift History, the web table's row as a card: the lift and its PR badge, the
  * weight × reps, the date with the training max and % of it, where the set was done, its complex,
- * group and stage tags, its notes, and the day's phase tag (#1564).
+ * group and stage tags, its notes, and the day's phase tag (#1564). A screen reader hears the set
+ * as one item, then a non-cycle set's link to its workout, rather than a swipe per line.
  */
-export function LiftHistoryItem({ record: r, liftName, structureTags, phaseTag, unit, onOpenNonCycle }: SetItemProps) {
+export const LiftHistoryItem = memo(function LiftHistoryItem({
+  record: r,
+  liftName,
+  structureTags,
+  phaseTag,
+  unit,
+  onOpenNonCycle,
+}: SetItemProps) {
   const { theme } = useTheme();
   const tm = r.tmAtTime !== null ? `TM ${formatWeight(r.tmAtTime, r.tmUnit ?? 'lbs', unit)}` : null;
   const percent = r.tmPercent !== null ? `${r.tmPercent}% of TM` : null;
   const complex = complexTag(r);
+  const load = formatWeight(loggedTotalLoad(r), 'lbs', unit);
+  const addedLoad = r.loggedBodyWeight !== undefined ? addedLoadNote(r.weight, unit) : null;
+  const nonCycle = r.program === NON_CYCLE_PROGRAM;
+  const context = nonCycle ? null : `Macrocycle ${r.macrocycleNum}, Workout ${r.workoutNum}`;
+  const spoken = [
+    liftName,
+    r.isPR ? 'personal record' : null,
+    `${load} for ${r.reps} ${r.reps === 1 ? 'rep' : 'reps'}`,
+    addedLoad,
+    r.date,
+    tm,
+    percent,
+    context,
+    complex,
+    ...structureTags,
+    r.notes || null,
+    phaseTag?.spoken ?? null,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
     <Card style={{ marginBottom: 12, gap: 6 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={{ flex: 1, fontSize: 16, fontWeight: '700', color: theme.colorTextHeading }}>{liftName}</Text>
-        {r.isPR ? <PrBadge /> : null}
+      <View accessible accessibilityLabel={spoken} style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ flex: 1, fontSize: 16, fontWeight: '700', color: theme.colorTextHeading }}>{liftName}</Text>
+          {r.isPR ? <PrBadge /> : null}
+        </View>
+        <Text style={{ fontSize: 16, color: theme.colorText }}>
+          {load} × {r.reps}
+        </Text>
+        {/* A bodyweight lift's set shows its total; the load added to body weight is its note (#2976). */}
+        {addedLoad ? <Muted>{addedLoad}</Muted> : null}
+        <Muted>{[r.date, tm, percent].filter(Boolean).join(' · ')}</Muted>
+        {context ? <Muted>{context}</Muted> : null}
+        {complex ? <Muted>{complex}</Muted> : null}
+        {structureTags.map((tag) => (
+          <Muted key={tag}>{tag}</Muted>
+        ))}
+        {r.notes ? <Text style={{ fontSize: 14, color: theme.colorText }}>{r.notes}</Text> : null}
+        {phaseTag ? <Text style={{ fontSize: 12, color: theme.colorTextMuted }}>{phaseTag.text}</Text> : null}
       </View>
-      <Text style={{ fontSize: 16, color: theme.colorText }}>
-        {formatWeight(loggedTotalLoad(r), 'lbs', unit)} × {r.reps}
-      </Text>
-      {/* A bodyweight lift's set shows its total; the load added to body weight is its note (#2976). */}
-      {r.loggedBodyWeight !== undefined ? <Muted>{addedLoadNote(r.weight, unit)}</Muted> : null}
-      <Muted>{[r.date, tm, percent].filter(Boolean).join(' · ')}</Muted>
-      {r.program === NON_CYCLE_PROGRAM ? (
+      {nonCycle ? (
         <Pressable
           accessibilityRole="link"
+          accessibilityLabel={`Non-cycle workout ${r.workoutNum}`}
           accessibilityHint="Opens in your browser"
           onPress={() => onOpenNonCycle(r.workoutNum)}
           style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}
         >
           <Text style={{ fontSize: 14, color: theme.colorAccentText, textDecorationLine: 'underline' }}>
-            Non-cycle workout {r.workoutNum} ↗
+            Non-cycle workout {r.workoutNum} <Text importantForAccessibility="no">↗</Text>
           </Text>
         </Pressable>
-      ) : (
-        <Muted>{`Macrocycle ${r.macrocycleNum}, Workout ${r.workoutNum}`}</Muted>
-      )}
-      {complex ? <Muted>{complex}</Muted> : null}
-      {structureTags.map((tag) => (
-        <Muted key={tag}>{tag}</Muted>
-      ))}
-      {r.notes ? <Text style={{ fontSize: 14, color: theme.colorText }}>{r.notes}</Text> : null}
-      {phaseTag ? (
-        // The shown text doesn't say which value is the diet phase, so a screen reader hears the spoken form.
-        <Text accessibilityLabel={phaseTag.spoken} style={{ fontSize: 12, color: theme.colorTextMuted }}>
-          {phaseTag.text}
-        </Text>
       ) : null}
     </Card>
   );
-}
+});
 
 /** One lift's training-max entries, newest first: date, weight, source and a PR badge. */
-export function TmTimelineItem({ group, unit }: { group: TmTimelineGroup; unit: WeightUnit }) {
+export const TmTimelineItem = memo(function TmTimelineItem({ group, unit }: { group: TmTimelineGroup; unit: WeightUnit }) {
   const { theme } = useTheme();
   return (
     <Card style={{ marginBottom: 12, gap: 0 }}>
@@ -120,6 +146,10 @@ export function TmTimelineItem({ group, unit }: { group: TmTimelineGroup; unit: 
       {group.entries.map((e, i) => (
         <View
           key={e.id}
+          accessible
+          accessibilityLabel={[e.date, formatWeight(e.weight, e.unit, unit), tmSourceLabel(e.source), e.isPR ? 'personal record' : null]
+            .filter(Boolean)
+            .join(', ')}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
@@ -139,10 +169,10 @@ export function TmTimelineItem({ group, unit }: { group: TmTimelineGroup; unit: 
       ))}
     </Card>
   );
-}
+});
 
 /** One macrocycle: its number, whether it's current, its dates, status with its mark, and source. */
-export function MacrocycleItem({ macrocycle: m }: { macrocycle: MacrocycleSummaryResponse }) {
+export const MacrocycleItem = memo(function MacrocycleItem({ macrocycle: m }: { macrocycle: MacrocycleSummaryResponse }) {
   const { theme } = useTheme();
   return (
     <Card style={{ marginBottom: 12, gap: 4 }}>
@@ -160,4 +190,4 @@ export function MacrocycleItem({ macrocycle: m }: { macrocycle: MacrocycleSummar
       <Muted>{ORIGIN_LABEL[m.origin]}</Muted>
     </Card>
   );
-}
+});

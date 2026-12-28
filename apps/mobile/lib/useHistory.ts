@@ -9,7 +9,8 @@ import type {
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import { enrichLiftRecords, type CustomLiftName, type EnrichedRecord } from '@lifting-logbook/view-models/history';
 import { isCustomProgramId, userPrograms, type UserProgram } from '@lifting-logbook/view-models/userPrograms';
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useApiClient } from '../api';
 import { useLatestRequest } from './useLatestRequest';
@@ -30,18 +31,27 @@ export type HistoryData = {
   partial: boolean;
 };
 
+/**
+ * A later read that failed while history was shown, which kept it: a refresh (pull down, or
+ * coming back to the tab) or a switch to another program. The screen says which, since what is
+ * shown is then older, or another program's, rather than partly missing.
+ */
+export type HistoryReadFailure = 'refresh' | 'switch';
+
 export type HistoryState =
   | { status: 'loading' }
   | { status: 'error' }
-  | ({ status: 'loaded'; refreshing: boolean } & HistoryData);
+  | ({ status: 'loaded'; refreshing: boolean; failed: HistoryReadFailure | null } & HistoryData);
 
 /**
  * The History tab's data, read as the web's History page reads it (apps/web/app/(authed)/history/
  * page.tsx): the lifter's programs, then the chosen program's sets, training-max history and
  * macrocycles, the non-cycle sets, the custom lifts that name imported sets, and the phase
- * stretches that tag a row. `choose` shows another program; `refresh` reads again keeping what is
- * shown. The sets themselves, the maxes and the macrocycles must be read, or the tab shows an
- * error with Retry rather than an empty history that reads as "nothing logged".
+ * stretches that tag a row. `choose` shows another program; `refresh` reads again. Once history is
+ * shown, every later read (a refresh, a program switch, coming back to the tab) keeps it on screen
+ * until the new one arrives, and keeps it if that read fails. The sets themselves, the maxes and the
+ * macrocycles must be read, or the first load shows an error with Retry rather than an empty
+ * history that reads as "nothing logged".
  */
 export function useHistory(): HistoryState & { choose: (program: string) => void; refresh: () => void } {
   const client = useApiClient();
@@ -50,9 +60,9 @@ export function useHistory(): HistoryState & { choose: (program: string) => void
   const [requested, setRequested] = useState<string | undefined>(undefined);
 
   const load = useCallback(
-    (keepShown: boolean) => {
+    () => {
       const id = requests.begin();
-      setState((s) => (keepShown && s.status === 'loaded' ? { ...s, refreshing: true } : { status: 'loading' }));
+      setState((s) => (s.status === 'loaded' ? { ...s, refreshing: true } : { status: 'loading' }));
       let partial = false;
       const optional = <T>(read: Promise<T>, none: T): Promise<T> =>
         read.catch(() => {
@@ -95,23 +105,43 @@ export function useHistory(): HistoryState & { choose: (program: string) => void
           partial,
         };
       })().then(
-        (data) => requests.isLatest(id) && setState({ status: 'loaded', refreshing: false, ...data }),
+        (data) => requests.isLatest(id) && setState({ status: 'loaded', refreshing: false, failed: null, ...data }),
         () =>
           requests.isLatest(id) &&
-          // A failed refresh keeps the history shown; a failed first read shows the error.
-          setState((s) => (keepShown && s.status === 'loaded' ? { ...s, refreshing: false, partial: true } : { status: 'error' })),
+          // A failed later read keeps the history shown; a failed first read shows the error.
+          setState((s) =>
+            s.status === 'loaded'
+              ? { ...s, refreshing: false, failed: requested !== undefined && requested !== s.program ? 'switch' : 'refresh' }
+              : { status: 'error' },
+          ),
       );
     },
     [client, requests, requested],
   );
 
+  // The first read, and again for each program chosen.
   useEffect(() => {
-    load(false);
+    load();
   }, [load]);
+
+  // Coming back to the tab reads again, so sets just logged on the Workout tab show. The first
+  // focus is the mount, which the effect above already reads for. Through a ref, so choosing a
+  // program (a new `load`) doesn't re-run this and read twice.
+  const focused = useRef(false);
+  const latestLoad = useRef(load);
+  useEffect(() => {
+    latestLoad.current = load;
+  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) latestLoad.current();
+      focused.current = true;
+    }, []),
+  );
 
   return {
     ...state,
     choose: setRequested,
-    refresh: useCallback(() => load(true), [load]),
+    refresh: load,
   };
 }

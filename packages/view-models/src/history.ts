@@ -137,7 +137,9 @@ export function tmTimeline(
   for (const e of entries) {
     const name = listing(e.lift);
     if (lift && name !== lift) continue;
-    groups.set(name, [...(groups.get(name) ?? []), e]);
+    const group = groups.get(name);
+    if (group) group.push(e);
+    else groups.set(name, [e]);
   }
   return Array.from(groups.entries())
     .sort(([a], [b]) => a.localeCompare(b))
