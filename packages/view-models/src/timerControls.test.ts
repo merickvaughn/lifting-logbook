@@ -29,7 +29,9 @@ describe('runningPhaseChange (#2633)', () => {
   });
 
   it('says nothing when the running phase keeps its length', () => {
-    const onSet = makeRun({ on: phaseKey(buildTimerQueue(LIFTS, before)[0]!), startedAt: START });
+    const first = buildTimerQueue(LIFTS, before)[0];
+    if (!first) throw new Error('the fixture plan has phases');
+    const onSet = makeRun({ on: phaseKey(first), startedAt: START });
     expect(runningPhaseChange(LIFTS, before, longerRest, onSet, START)).toBeUndefined();
   });
 
