@@ -17,7 +17,8 @@
       "@lifting-logbook/view-models/logger": ["../../packages/view-models/src/logger.ts"],
       "@lifting-logbook/view-models/proposedAdditions": ["../../packages/view-models/src/proposedAdditions.ts"],
       "@lifting-logbook/view-models/manageLifts": ["../../packages/view-models/src/manageLifts.ts"],
-      "@lifting-logbook/view-models/writeFailure": ["../../packages/view-models/src/writeFailure.ts"]
+      "@lifting-logbook/view-models/writeFailure": ["../../packages/view-models/src/writeFailure.ts"],
+      "@lifting-logbook/view-models/programBrowse": ["../../packages/view-models/src/programBrowse.ts"]
     }
   }
 }

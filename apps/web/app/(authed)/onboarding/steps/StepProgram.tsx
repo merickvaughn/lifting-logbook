@@ -2,10 +2,16 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import styles from '../onboarding.module.css';
-import { PROGRAMS, type Experience, type Goal, type Program, type Purpose } from '@lifting-logbook/view-models';
+import {
+  EXPERIENCE_LEVELS,
+  PROGRAMS,
+  PURPOSE_COLORS,
+  experienceLabel,
+  type Experience,
+  type Goal,
+  type Program,
+} from '@lifting-logbook/view-models/programBrowse';
 import { rovingKeyDown } from '@/lib/rovingKeys';
-
-const EXPERIENCE_LEVELS: Experience[] = ['beginner', 'intermediate', 'advanced'];
 
 const GOAL_OPTIONS: { label: string; value: 'all' | Goal }[] = [
   { label: 'All', value: 'all' },
@@ -14,16 +20,6 @@ const GOAL_OPTIONS: { label: string; value: 'all' | Goal }[] = [
   { label: '⚖️ Body Composition', value: 'body-composition' },
   { label: '🔥 Fat Loss', value: 'fat-loss' },
 ];
-
-const PURPOSE_COLORS: Record<Purpose, string> = {
-  Strength: '#d63031',
-  Hypertrophy: '#2471a3',
-  Bodybuilding: '#8e44ad',
-  Powerlifting: '#c0392b',
-  Sports: '#1e8449',
-  Beginner: '#1e8449',
-  Intermediate: '#b45309',
-};
 
 type View = 'list' | 'detail' | 'catalog';
 
@@ -314,7 +310,7 @@ export function StepProgram({
             return (
               <div key={tier}>
                 <p className={styles.catalogTierLabel}>
-                  {tier.charAt(0).toUpperCase() + tier.slice(1)}
+                  {experienceLabel(tier)}
                 </p>
                 <div className={styles.programList}>
                   {tierPrograms.map((p) =>
@@ -369,7 +365,7 @@ export function StepProgram({
               className={cls}
               onClick={() => handleExperienceChange(level)}
             >
-              {level.charAt(0).toUpperCase() + level.slice(1)}
+              {experienceLabel(level)}
             </button>
           );
         })}
