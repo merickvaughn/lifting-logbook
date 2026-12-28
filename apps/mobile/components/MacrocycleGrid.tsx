@@ -44,7 +44,16 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
   const currentWeek = findCurrentWeek(weeks);
   const openWeek = findOpenWeek(weeks);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
-  const progress = computeMacrocycleProgress(weeks);
+  // The workout under way isn't done, so the count leaves it out, as its In progress badge says;
+  // the dashboard counts a workout with any set logged as completed.
+  const progress = computeMacrocycleProgress(
+    upNextUnderWay
+      ? weeks.map((w) => ({
+          ...w,
+          workouts: w.workouts.map((c) => (c.workoutNum === upNextWorkoutNum ? { ...c, status: 'upcoming' as const } : c)),
+        }))
+      : weeks,
+  );
   const blocks = groupWeeksIntoBlocks(weeks, mesocycleWeeks);
 
   const renderWorkout = (cell: WorkoutCell) => {

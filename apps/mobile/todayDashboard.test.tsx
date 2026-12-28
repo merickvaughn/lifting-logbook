@@ -167,6 +167,8 @@ describe('the Today tab’s Up next card (#3195)', () => {
     expect(cell.getByText('In progress')).toBeTruthy();
     expect(cell.queryByText('Completed')).toBeNull();
     expect(cell.getByRole('button', { name: `Continue logging, Day 1 · ${day(-1)}` })).toBeTruthy();
+    // Nor does the progress count it done.
+    expect(screen.getByText('Macrocycle progress: 0 of 4 workouts')).toBeTruthy();
   });
 
   it('moves on once the workout under way is ended', async () => {
