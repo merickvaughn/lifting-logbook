@@ -77,6 +77,16 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
     setDone('');
   }
 
+  // Back to today once the tab is left, so a lifter coming back to log this morning's weight
+  // doesn't save it over an earlier day's (#3001 usability test).
+  useEffect(() => {
+    if (active || back === 0) return;
+    setBack(0);
+    setRecorded(null);
+    setError(null);
+    setDone('');
+  }, [active, back]);
+
   async function save() {
     setDone('');
     const { min, max } = weighInBounds(unit);
@@ -111,17 +121,14 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
     }
   }
 
-  const label = isToday ? `Weight today, ${date} (${unit})` : `Weight on ${date} (${unit})`;
+  // The day in words, so an earlier day doesn't read like today (#3001 usability test).
+  const when = isToday ? 'today' : back === 1 ? 'yesterday' : `${back} days ago`;
+  const label = `Weight ${when}, ${date} (${unit})`;
   return (
     <View style={styles.form}>
       <Text style={styles.label} nativeID={labelId}>
         {label}
       </Text>
-      {recorded === null ? null : (
-        <Text style={styles.text}>
-          {isToday ? 'Recorded today' : `Recorded for ${date}`}: {show(recorded)}. Saving again replaces it.
-        </Text>
-      )}
       <TextInput
         accessibilityLabelledBy={labelId}
         accessibilityLabel={label}
@@ -159,7 +166,13 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
           />
         </View>
       </View>
-      {/* Below the buttons, so a message doesn't move them. */}
+      {/* Below the buttons, so a message, or a day's weigh-in read in as the lifter steps through
+          days, doesn't move them. */}
+      {recorded === null ? null : (
+        <Text style={styles.text}>
+          {isToday ? 'Recorded today' : `Recorded for ${date}`}: {show(recorded)}. Saving again replaces it.
+        </Text>
+      )}
       {error === null ? null : (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}

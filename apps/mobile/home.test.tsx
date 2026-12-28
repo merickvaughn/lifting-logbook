@@ -112,10 +112,10 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
     // Two days back, then one forward: yesterday.
     fireEvent.press(card.getByRole('button', { name: `Earlier day, ${yesterday}` }));
     fireEvent.press(await card.findByRole('button', { name: `Earlier day, ${twoDaysAgo}` }));
-    expect(await card.findByLabelText(`Weight on ${twoDaysAgo} (kg)`)).toBeTruthy();
+    expect(await card.findByLabelText(`Weight 2 days ago, ${twoDaysAgo} (kg)`)).toBeTruthy();
     fireEvent.press(card.getByRole('button', { name: `Later day, ${yesterday}` }));
     expect(await card.findByText(`Recorded for ${yesterday}: 81 kg. Saving again replaces it.`)).toBeTruthy();
-    fireEvent.changeText(card.getByLabelText(`Weight on ${yesterday} (kg)`), '80.6');
+    fireEvent.changeText(card.getByLabelText(`Weight yesterday, ${yesterday} (kg)`), '80.6');
     fireEvent.press(card.getByRole('button', { name: 'Save weigh-in' }));
     expect(await card.findByText(`Saved 80.6 kg for ${yesterday}, replacing 81 kg.`)).toBeTruthy();
     const put = jest.mocked(global.fetch).mock.calls.find(([, i]) => i?.method === 'PUT');
