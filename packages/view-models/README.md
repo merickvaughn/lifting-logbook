@@ -11,14 +11,16 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Eleven entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Fourteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
 mobile Proposed additions screen ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881)); web imports it from the main entry. `@lifting-logbook/view-models/logger`, built from [`src/logger.ts`](src/logger.ts),
 re-exports what the mobile Workout screen uses: rows 7 and 21 to 24, and `liftSpecsForWorkout` from
 row 1 ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)). `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
-re-exports the import wizard's modules, rows 8 to 13. They're kept apart because the package builds
+re-exports the import wizard's modules, rows 8 to 13. `@lifting-logbook/view-models/history` is row 30,
+and `/phases` and `/userPrograms` rows 31 and 32, for the mobile History tab ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148));
+web imports them from the same subpaths. They're kept apart because the package builds
 to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
 every page that imports anything from the package, including the workout pages (#991). A new
 module that only one screen uses should get its own entry the same way.
@@ -27,11 +29,11 @@ workout timer's modules, rows 25 to 28, for the web timer and the mobile timer
 ([#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149)), and
 `@lifting-logbook/view-models/focusWorkout` is row 29 on its own, which the timer's plan, the
 workout pages and the focus pages use.
-`@lifting-logbook/view-models/manageLifts` is row 30 on its own, for Manage Lifts and the lift
-picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 31, which web's
+`@lifting-logbook/view-models/manageLifts` is row 33 on its own, for Manage Lifts and the lift
+picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 34, which web's
 `writeFailureMessage` and the mobile screens use
 ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)).
-`@lifting-logbook/view-models/programBrowse` is row 32 on its own, for browsing and switching
+`@lifting-logbook/view-models/programBrowse` is row 35 on its own, for browsing and switching
 programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)).
 
 | # | Module | What it holds |
@@ -65,9 +67,12 @@ programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logb
 | 27 | [`timerSettingsSync.ts`](src/timerSettingsSync.ts) | The timer settings' server copy ([#962](https://github.com/merickvaughn/lifting-logbook/issues/962)), with each app's API client, device copy and error log passed in (`syncTimerSettings`, `saveTimerSettings`) |
 | 28 | [`timerControls.ts`](src/timerControls.ts) | What the timer says (`WORKOUT_FINISHED_LABEL`, `PAUSED_ANNOUNCEMENT`, `RESET_ANNOUNCEMENT` and the rest) and what a settings change does to the running phase (`runningPhaseChange`); the pure parts of web's `useWorkoutTimer` |
 | 29 | [`focusWorkout.ts`](src/focusWorkout.ts) | Focus work on a workout ([#1058](https://github.com/merickvaughn/lifting-logbook/issues/1058)): its prescriptions as text, the day's order of planned and focus lifts, and the notes on overlaps, skips and deloads (`describePrescription`, `setSpec`, `workoutOrder`, `prescribedSet`); moved for [#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149). Its tests' fixture is a copy of web's, [`focusPlanFixture.test-support.ts`](src/focusPlanFixture.test-support.ts), as web's tests still use theirs |
-| 30 | [`manageLifts.ts`](src/manageLifts.ts) | Manage Lifts and the lift picker ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)): the picker's list, matched by any spelling with the lifts the lifter's equipment allows first and what each other one needs; a workout's rows, each named, with "(2 of 2)" when the day lists a lift twice and whether it can be edited; and the request body a pick sends, an add or a replace of one occurrence (`liftPickerOptions`, `manageLiftRows`, `pickBody`) |
-| 31 | [`writeFailure.ts`](src/writeFailure.ts) | What a failed write says: the API's own message for the codes written for the lifter, else the screen's fallback (`writeFailureMessage`); moved from web's `macrocycleUrl.ts` for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
-| 32 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
+| 30 | [`history.ts`](src/history.ts) | History's tabs and lists, shared by web and mobile ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148)): each set with the training max in effect, its percent of it and the PR mark (`enrichLiftRecords`), the search and lift filter (`filterLiftHistory`, `historyLifts`, `noHistoryMatches`), the TM Timeline groups (`tmTimeline`, `tmSourceLabel`), macrocycle status and origin labels, and the complex and set-structure tags (`complexTag`, `setStructureTags`) |
+| 31 | [`phases.ts`](src/phases.ts) | Training-phase stretches and the phase a date falls in; moved from `apps/web/lib` for #3148 |
+| 32 | [`userPrograms.ts`](src/userPrograms.ts) | The lifter's programs: catalog, custom and recorded, in the order the program pickers list them; moved from `apps/web/lib/user-programs.ts` for #3148 |
+| 33 | [`manageLifts.ts`](src/manageLifts.ts) | Manage Lifts and the lift picker ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)): the picker's list, matched by any spelling with the lifts the lifter's equipment allows first and what each other one needs; a workout's rows, each named, with "(2 of 2)" when the day lists a lift twice and whether it can be edited; and the request body a pick sends, an add or a replace of one occurrence (`liftPickerOptions`, `manageLiftRows`, `pickBody`) |
+| 34 | [`writeFailure.ts`](src/writeFailure.ts) | What a failed write says: the API's own message for the codes written for the lifter, else the screen's fallback (`writeFailureMessage`); moved from web's `macrocycleUrl.ts` for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
+| 35 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
@@ -93,7 +98,12 @@ apart ([#3128](https://github.com/merickvaughn/lifting-logbook/issues/3128)):
 
 The mobile app's Jest config already maps every subpath to its source
 (`'^@lifting-logbook/view-models/(.*)$'` in `apps/mobile/jest.config.js`), so a new entry needs no
-test configuration.
+mobile test configuration. The type-check configs map each subpath by name, so a new entry needs
+a `paths` line in `apps/mobile/tsconfig.typecheck.json`. If web imports it, it also needs a line in
+`apps/web/tsconfig.typecheck.json` and `apps/web/tsconfig.spec.json`, and a `moduleNameMapper` line
+in `apps/web/jest.config.js`. CI builds no `dist` before type-checking, so a missing line fails
+CI only: a local checkout with a built `dist` still resolves the subpath (#3148). Check by moving
+`packages/view-models/dist` aside and running `npm run typecheck` in each app.
 
 ## Still in `apps/web`
 
