@@ -164,6 +164,18 @@ describe('the History tab (#3148)', () => {
     expect(setLifts()).toEqual(['Bench Press']);
   });
 
+  it('offers to clear a search that still has results', async () => {
+    await show();
+    await screen.findByText('225 lbs × 5');
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('Search'), 'easy');
+    expect(setLifts()).toEqual(['Squat']);
+    fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByLabelText('Search').props.value).toBe('');
+    expect(setLifts()).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  });
+
   it('shows each lift’s training maxes under it, newest first, with source and PR', async () => {
     await show('/history?tab=timeline');
     const squat = await screen.findByRole('header', { name: 'Squat' });

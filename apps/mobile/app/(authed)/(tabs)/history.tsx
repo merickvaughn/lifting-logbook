@@ -238,6 +238,9 @@ function HistoryList({
             autoCapitalize="none"
             returnKeyType="search"
           />
+          {/* Android draws no clear control in a text field. With no matches the empty state offers
+              its own Clear button, so this one shows only while there are results (#3148). */}
+          {search !== '' && items.length > 0 ? <Button label="Clear search" variant="secondary" onPress={() => setSearch('')} /> : null}
           <ChoiceSheet label="Lift" options={liftOptions(setLifts)} value={setLift} onChange={setSetLift} />
         </>
       ) : null}
