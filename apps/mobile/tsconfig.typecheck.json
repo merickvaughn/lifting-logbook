@@ -16,6 +16,7 @@
       "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"],
       "@lifting-logbook/view-models/logger": ["../../packages/view-models/src/logger.ts"],
       "@lifting-logbook/view-models/proposedAdditions": ["../../packages/view-models/src/proposedAdditions.ts"],
+      "@lifting-logbook/view-models/programBrowse": ["../../packages/view-models/src/programBrowse.ts"],
       "@lifting-logbook/view-models/groupsEditor": ["../../packages/view-models/src/groupsEditor.ts"]
     }
   }

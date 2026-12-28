@@ -29,6 +29,10 @@
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"
     },
+    "./programBrowse": {
+      "types": "./dist/programBrowse.d.ts",
+      "default": "./dist/programBrowse.js"
+    },
     "./proposedAdditions": {
       "types": "./dist/proposedAdditions.d.ts",
       "default": "./dist/proposedAdditions.js"
@@ -59,6 +63,9 @@
       ],
       "physique": [
         "dist/physique.d.ts"
+      ],
+      "programBrowse": [
+        "dist/programBrowse.d.ts"
       ],
       "proposedAdditions": [
         "dist/proposedAdditions.d.ts"

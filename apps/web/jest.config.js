@@ -47,6 +47,7 @@ module.exports = {
     '^@lifting-logbook/view-models/import$': '<rootDir>/../../packages/view-models/src/import.ts',
     '^@lifting-logbook/view-models/measurements$': '<rootDir>/../../packages/view-models/src/measurements.ts',
     '^@lifting-logbook/view-models/physique$': '<rootDir>/../../packages/view-models/src/physique.ts',
+    '^@lifting-logbook/view-models/programBrowse$': '<rootDir>/../../packages/view-models/src/programBrowse.ts',
     '^@lifting-logbook/view-models/groupsEditor$': '<rootDir>/../../packages/view-models/src/groupsEditor.ts',
     '^@lifting-logbook/view-models/focusWorkout$': '<rootDir>/../../packages/view-models/src/focusWorkout.ts',
     '^@lifting-logbook/view-models/timer$': '<rootDir>/../../packages/view-models/src/timer.ts',
