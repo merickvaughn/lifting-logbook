@@ -131,6 +131,8 @@ export default function ProgramsScreen() {
           variant="secondary"
           onPress={() => setExpanded(open ? null : p.id)}
         />
+        {/* Under its own button, so Choose follows what the lifter just read. */}
+        {open ? <ProgramDetails program={p} styles={styles} /> : null}
         {!isActive && p.available ? (
           <Button
             label={switching === p.id ? 'Switching…' : 'Choose this program'}
@@ -161,7 +163,6 @@ export default function ProgramsScreen() {
             <Button label="Go to your workout" onPress={() => router.navigate('/workout')} />
           </View>
         ) : null}
-        {open ? <ProgramDetails program={p} styles={styles} /> : null}
       </Card>
     );
   }
@@ -305,14 +306,15 @@ function makeStyles(theme: Theme) {
     },
     comingSoon: { fontSize: 14, fontStyle: 'italic', color: theme.colorTextMuted },
     details: { gap: 8 },
-    tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    // flex-start keeps each wrapped tag its own height, rather than stretched to its row.
+    tags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 6 },
     // White on each purpose color reaches 4.5:1 (scripts/check-theme-contrast.test.mjs).
     purpose: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, overflow: 'hidden', fontSize: 13, fontWeight: '600', color: '#ffffff' },
     metaRow: { flexDirection: 'row', gap: 8 },
     metaCell: { flex: 1, padding: 8, borderRadius: 6, backgroundColor: theme.colorSurfaceAlt },
     metaLabel: { fontSize: 12, color: theme.colorTextMuted },
     metaValue: { fontSize: 16, fontWeight: '600', color: theme.colorText },
-    section: { marginTop: 4, fontSize: 15, fontWeight: '600', color: theme.colorTextHeading },
+    section: { marginTop: 8, fontSize: 15, fontWeight: '600', color: theme.colorTextHeading },
     lift: {
       paddingHorizontal: 8,
       paddingVertical: 2,

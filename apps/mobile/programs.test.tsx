@@ -167,6 +167,11 @@ describe('the Programs screen (#3151)', () => {
       expect(within(details).getByText(part)).toBeTruthy();
     }
     expect(within(details).getByText(/Squat RPT · Romanian Deadlift/)).toBeTruthy();
+    // The details open above Choose, so the lifter chooses right after reading them.
+    // The rendered tree, in screen order.
+    const card = JSON.stringify(screen.toJSON());
+    expect(card.indexOf('program-details-leangains')).toBeGreaterThan(-1);
+    expect(card.indexOf('program-details-leangains')).toBeLessThan(card.indexOf('Choose Leangains (Berkhan)'));
     fireEvent.press(screen.getByRole('button', { name: 'Hide details of Leangains (Berkhan)' }));
     expect(screen.queryByTestId('program-details-leangains')).toBeNull();
   });
