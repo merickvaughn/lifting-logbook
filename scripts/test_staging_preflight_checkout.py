@@ -14,7 +14,9 @@ This reads .github/workflows/staging.yml and checks:
    stall ends early without failing the job.
 3. A second checkout runs only when the first did not succeed, has its own step timeout, and both
    attempts together fit inside the job's timeout.
-4. The paths-filter step comes after both checkouts.
+4. The paths-filter step comes after both checkouts, and it too has a step timeout and
+   `continue-on-error`: it fetches the base commit itself, and an empty `image_affecting` output
+   means build-images rebuilds, the safe fallback.
 
 Run locally:  ``python scripts/test_staging_preflight_checkout.py -v``   (needs PyYAML)
 CI:           ``.github/workflows/ci.yml`` -> ``lint-and-test`` job.
@@ -67,6 +69,18 @@ class PreflightCheckoutTest(unittest.TestCase):
     def test_filter_runs_after_both_checkouts(self):
         filter_index = next(i for i, s in enumerate(self.steps) if s.get("id") == "filter")
         self.assertGreater(filter_index, self.checkouts[-1][0])
+
+    def test_filter_fetch_is_bounded_and_falls_back_to_rebuild(self):
+        # paths-filter fetches the base commit itself; a stall there must not use the job's
+        # budget. An empty image_affecting output means build-images rebuilds.
+        step = next(s for s in self.steps if s.get("id") == "filter")
+        self.assertIs(step.get("continue-on-error"), True)
+        self.assertLess(step["timeout-minutes"], self.job["timeout-minutes"])
+        build = load("staging.yml")["jobs"]["build-images"]
+        reads = [s.get("run", "") for s in build["steps"] if "image_affecting" in s.get("run", "")]
+        self.assertTrue(reads, "build-images should read preflight's image_affecting")
+        for run in reads:
+            self.assertIn('image_affecting }}" == "false"', run)
 
 
 if __name__ == "__main__":
