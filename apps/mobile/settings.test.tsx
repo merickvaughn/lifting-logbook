@@ -76,14 +76,14 @@ describe('the Settings hub (#3160)', () => {
     expect(SETTINGS_SECTIONS).toHaveLength(13);
     expect(rows()).toEqual(
       SETTINGS_SECTIONS.map((s) =>
-        IN_APP_SETTINGS.has(s.href) ? `button: ${s.label}, ${s.description}` : `link: ${s.label}, ${s.description} · on the web for now`,
+        IN_APP_SETTINGS.has(s.href) ? `button: ${s.label}, ${s.description}` : `link: ${s.label}, ${s.description}\nOn the web for now.`,
       ),
     );
   });
 
   it('opens a section the app doesn’t have yet on the web, signed in, and says so before the tap', async () => {
     renderRouter(ROUTES, { initialUrl: '/settings' });
-    const schedule = await screen.findByRole('link', { name: /^Schedule, .* · on the web for now$/ });
+    const schedule = await screen.findByRole('link', { name: /^Schedule, .*\sOn the web for now\.$/ });
     expect(schedule.props.accessibilityHint).toBe('Opens in your browser');
     fireEvent.press(schedule);
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/schedule')));

@@ -2044,6 +2044,17 @@ lifter who is signed out signs in first and then lands on that page. No
 other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
 browser, and a staging build claims no link.
 
+### requirement-285
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27): full feature parity with the web app; [#3151][i-3151]
+
+The mobile app's Programs screen, opened from More, lists the built-in programs as the web's
+Browse Programs does: filtered by experience level and goal, "coming soon" programs hidden until
+the lifter shows them, grouped by level when every level is shown, and an empty list saying why.
+Each program shows its details, and the lifter can switch to an available one after confirming;
+the screen then says the switch went through and, when the lifter has a workout schedule, the
+schedule the workouts were spread by.
+
 ### requirement-289
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
@@ -2326,4 +2337,5 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067

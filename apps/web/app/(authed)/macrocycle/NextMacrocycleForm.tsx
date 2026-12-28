@@ -36,7 +36,8 @@ import {
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
-import { formatDay, formatSchedule } from '@/lib/formatSchedule';
+import { formatDay } from '@/lib/formatSchedule';
+import { formatSchedule } from '@lifting-logbook/view-models/programBrowse';
 import { programChoices, type ProgramChoice } from '@/lib/programChoices';
 import { isIsoDay } from '@/lib/supplementHistory';
 import { useLoaded } from '@/lib/useLoaded';

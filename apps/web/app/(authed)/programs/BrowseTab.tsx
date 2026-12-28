@@ -3,24 +3,18 @@
 import { useMemo, useState } from 'react';
 import type { UserWorkoutSchedule } from '@lifting-logbook/types';
 import {
-  PROGRAMS,
+  EXPERIENCE_LEVELS,
+  GOAL_OPTIONS,
+  browsePrograms,
+  experienceLabel,
   type Experience,
   type Goal,
   type Program,
-} from '@lifting-logbook/view-models';
+} from '@lifting-logbook/view-models/programBrowse';
 import ProgramDetails from '@/components/ProgramDetails';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import SwitchProgramDialog from './SwitchProgramDialog';
 import styles from './programs.module.css';
-
-const EXPERIENCE_LEVELS: Experience[] = ['beginner', 'intermediate', 'advanced'];
-const GOAL_OPTIONS: { label: string; value: 'all' | Goal }[] = [
-  { label: 'All Goals', value: 'all' },
-  { label: '💪 Strength', value: 'strength' },
-  { label: '📈 Muscle Gain', value: 'muscle-gain' },
-  { label: '⚖️ Body Composition', value: 'body-composition' },
-  { label: '🔥 Fat Loss', value: 'fat-loss' },
-];
 
 type Props = {
   activeProgram: string | null;
@@ -39,40 +33,10 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [switchTarget, setSwitchTarget] = useState<Program | null>(null);
 
-  const filteredPrograms = useMemo(() => {
-    return PROGRAMS.filter((p) => {
-      if (!showUnavailable && !p.available) return false;
-      if (experienceFilter !== 'all' && p.experience !== experienceFilter) return false;
-      if (goalFilter !== 'all' && !p.goals.includes(goalFilter)) return false;
-      return true;
-    });
-  }, [experienceFilter, goalFilter, showUnavailable]);
-
-  const grouped = useMemo(() => {
-    const tiers: Record<Experience, Program[]> = { beginner: [], intermediate: [], advanced: [] };
-    for (const p of filteredPrograms) tiers[p.experience].push(p);
-    return tiers;
-  }, [filteredPrograms]);
-
-  // Programs hidden purely by the default-on availability filter — i.e. would match
-  // the current experience/goal selection if revealed. Drives the empty-state hint so
-  // a user whose filter matches only "coming soon" presets is pointed at the toggle
-  // rather than left staring at a blank list (RPT is the only available preset today,
-  // so any goal it lacks empties the default tier view).
-  const hiddenUnavailableCount = useMemo(
-    () =>
-      showUnavailable
-        ? 0
-        : PROGRAMS.filter(
-            (p) =>
-              !p.available &&
-              (experienceFilter === 'all' || p.experience === experienceFilter) &&
-              (goalFilter === 'all' || p.goals.includes(goalFilter)),
-          ).length,
+  const { programs: filteredPrograms, tiers, emptyMessage } = useMemo(
+    () => browsePrograms({ experience: experienceFilter, goal: goalFilter, showUnavailable }),
     [experienceFilter, goalFilter, showUnavailable],
   );
-
-  const showTiers = experienceFilter === 'all';
 
   function toggleDetail(id: string) {
     setExpandedId((prev) => (prev === id ? null : id));
@@ -137,13 +101,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
   // Shared by both the tier-grouped and flat-list renders so an empty result set
   // always explains itself (and points at the "Show coming soon" toggle when the
   // availability filter is what hid every match).
-  const emptyState = (
-    <p className={styles.emptyState}>
-      {hiddenUnavailableCount > 0
-        ? `No available programs match this filter. Turn on “Show coming soon” to preview ${hiddenUnavailableCount} in development.`
-        : 'No programs match this filter.'}
-    </p>
-  );
+  const emptyState = <p className={styles.emptyState}>{emptyMessage}</p>;
 
   return (
     <>
@@ -165,7 +123,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
             aria-pressed={experienceFilter === level}
             onClick={() => setExperienceFilter(level)}
           >
-            {level.charAt(0).toUpperCase() + level.slice(1)}
+            {experienceLabel(level)}
           </button>
         ))}
       </div>
@@ -198,22 +156,16 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
       </div>
 
       {/* Program list */}
-      {showTiers ? (
-        filteredPrograms.length > 0 ? (
-          EXPERIENCE_LEVELS.map((tier) => {
-            const programs = grouped[tier];
-            if (programs.length === 0) return null;
-            return (
-              <div key={tier}>
-                <h2 className={styles.catalogTierLabel}>
-                  {tier.charAt(0).toUpperCase() + tier.slice(1)}
-                </h2>
-                <div className={styles.programList}>
-                  {programs.map((p) => renderProgram(p, 'h3'))}
-                </div>
+      {tiers ? (
+        tiers.length > 0 ? (
+          tiers.map(({ level, programs }) => (
+            <div key={level}>
+              <h2 className={styles.catalogTierLabel}>{experienceLabel(level)}</h2>
+              <div className={styles.programList}>
+                {programs.map((p) => renderProgram(p, 'h3'))}
               </div>
-            );
-          })
+            </div>
+          ))
         ) : (
           emptyState
         )

@@ -26,7 +26,9 @@ export default function SettingsScreen() {
             <ListRow
               key={href}
               label={label}
-              detail={`${description} · on the web for now`}
+              // On a line of its own: after a description of two or three lines, a trailing
+              // "· on the web for now" wrapped and could start a line with the dot (#3160).
+              detail={`${description}\nOn the web for now.`}
               opensBrowser
               onPress={() => openWeb(href)}
             />
