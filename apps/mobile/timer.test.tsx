@@ -323,6 +323,10 @@ describe('WorkoutTimerEntry (#3110)', () => {
     view.rerender(show([{ lift: 'Bench Press', setNum }], log));
     expect(screen.getByRole('header', { name: 'Done' })).toBeTruthy();
     expect(screen.getByText(`✓ Bench Press Set ${setNum} logged: 5 × 160 lbs`)).toBeTruthy();
+
+    // The sets timed past without a Log are still to log, so Start again begins at the first.
+    fireEvent.press(screen.getByRole('button', { name: 'Start again' }));
+    expect(screen.getByText(/^Get ready: Set 1/)).toBeTruthy();
   });
 
   it('starts at the first set not yet logged, for a lifter who opens the timer mid-workout', async () => {

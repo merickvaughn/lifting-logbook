@@ -132,7 +132,7 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
               <View style={styles.block}>
                 <Button
                   label={primaryLabel}
-                  onPress={!running && !finished && startSet !== null ? () => timer.startAtSet(startSet) : timer.next}
+                  onPress={!running && startSet !== null ? () => timer.startAtSet(startSet) : timer.next}
                   disabled={!timer.hydrated || queue.length === 0}
                 />
                 {logged ? (
