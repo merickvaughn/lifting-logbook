@@ -2,51 +2,34 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
 import { withTimerAsk } from '@/lib/timerParam';
 import {
-  BODY_WEIGHT_ONLY,
   computeMacrocycleProgress,
   findCurrentWeek,
   findOpenWeek,
   findUpNext,
   groupWeeksIntoBlocks,
   isTimeable,
+  plannedSetWeight,
+  WORKOUT_STATUS_LABELS,
   type WeekRow,
   type WorkoutCell,
 } from '@lifting-logbook/view-models/dashboard';
 import styles from './MacrocycleDashboardGrid.module.css';
-
-/**
- * A planned set's weight on a Day card (#2935). A bodyweight lift's is its total, body weight
- * included, which the card can't split, having no day's weigh-in: "total" says so, as the
- * logger's "lbs total" does, so it doesn't read as weight to add. One with no load is body weight.
- */
-function cardWeight(weight: number, bodyweight: boolean, unit: WeightUnit): string {
-  if (!bodyweight) return formatWeight(weight, 'lbs', unit);
-  return weight === 0 ? BODY_WEIGHT_ONLY : `${formatWeight(weight, 'lbs', unit)} total`;
-}
 
 /** Whether a week has any set to count, planned or done, or a lift it couldn't count. */
 function hasVolume(volume: NonNullable<WeekRow['volume']>): boolean {
   return [volume.planned.muscles, volume.done.muscles].some((v) => v.counts.length > 0 || v.uncounted.length > 0);
 }
 
-const STATUS_LABELS: Record<WorkoutCell['status'], string> = {
-  completed: 'Completed',
-  upcoming: 'Upcoming',
-  missed: 'Missed',
-  skipped: 'Skipped',
-};
-
 function StatusBadge({ status }: { status: WorkoutCell['status'] }) {
   return (
     <span className={`${styles.badge} ${styles[`badge_${status}`]}`}>
-      {STATUS_LABELS[status]}
+      {WORKOUT_STATUS_LABELS[status]}
     </span>
   );
 }
@@ -92,7 +75,7 @@ function WorkoutCard({
             <ol className={styles.setList}>
               {lift.sets.map((s) => (
                 <li key={s.setLabel}>
-                  {s.setLabel}: {cardWeight(s.weight, lift.bodyweight === true, unit)} × {s.reps}
+                  {s.setLabel}: {plannedSetWeight(s.weight, lift.bodyweight === true, unit)} × {s.reps}
                 </li>
               ))}
             </ol>

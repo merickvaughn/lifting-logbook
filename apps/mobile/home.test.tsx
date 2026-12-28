@@ -8,6 +8,9 @@ import { ThemeProvider } from './theme';
 // Home reads only while its path is shown; outside a router, say it is.
 jest.mock('expo-router', () => ({ usePathname: () => '/' }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+// The Today tab's macrocycle reads elsewhere (todayDashboard.test.tsx); here it stays loading, so
+// these weigh-in tests don't depend on how this file's fetch stub answers its reads (#3195).
+jest.mock('./lib/dashboard', () => ({ loadDashboard: () => new Promise(() => {}) }));
 
 const respond = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -54,6 +57,7 @@ describe('the Today tab (#3122)', () => {
 
   it('shows the macrocycle loading below the weigh-in, not a link to the web (#3195)', () => {
     global.fetch = jest.fn(() => new Promise<Response>(() => {}));
+    // The mocked dashboard read never settles, so the macrocycle stays loading.
     renderHome();
     expect(screen.getByLabelText('Loading your macrocycle')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Open your dashboard on the web' })).toBeNull();
@@ -170,7 +174,7 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
     // The latest weigh-in still shows: only the form waits.
     expect(screen.getByText('No weigh-ins yet.')).toBeTruthy();
     settingsFail = false;
-    // The macrocycle below reads the settings too, and offers its own Retry.
+    // The weigh-in card's own Retry: the macrocycle below has one when its read fails (#3195).
     fireEvent.press(within(screen.getByTestId('weigh-in-card')).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByLabelText(`Weight today, ${localToday()} (kg)`)).toBeTruthy();
   });

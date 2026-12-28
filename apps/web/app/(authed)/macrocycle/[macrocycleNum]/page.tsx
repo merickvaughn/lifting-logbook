@@ -6,7 +6,6 @@ import {
   weeklySetsByPattern,
   type VolumeSlot,
   type WeeklyVolume,
-  withMacrocycleLength,
 } from '@lifting-logbook/core';
 import {
   fetchMacrocycleDashboard,
@@ -15,13 +14,17 @@ import {
 } from '@/lib/api';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { programChoices } from '@/lib/programChoices';
-import { plannedLiftName } from '@/lib/liftNames';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
-import type { WeekRow, WeekVolumeCounts } from '@lifting-logbook/view-models';
-import { buildDashboardWeeks, computeMacrocycleProgress, dashboardMesocycleWeeks } from '@lifting-logbook/view-models/dashboard';
+import type { WeekVolumeCounts } from '@lifting-logbook/view-models';
+import {
+  buildDashboardWeeks,
+  computeMacrocycleProgress,
+  dashboardMesocycleWeeks,
+  type WeekRow,
+} from '@lifting-logbook/view-models/dashboard';
 import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import ChangeMacrocycleLength from './ChangeMacrocycleLength';
 import EndMacrocycle from './EndMacrocycle';
@@ -69,9 +72,7 @@ export default async function MacrocycleDashboardPage({
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
     notFound();
   }
-  // As this macrocycle runs it, with any length chosen for it (#2675).
-  const specs = withMacrocycleLength(programSpecs, dashboard.lengthWeeks);
-  const complexes = await loadComplexes(specs, 'MacrocycleDashboardPage');
+  const complexes = await loadComplexes(programSpecs, 'MacrocycleDashboardPage');
 
   // Every workout of the macrocycle, from the dashboard read alone (#740): the rules are shared with
   // the mobile Today tab (#3195). The grid mounts only the open week's cards, so a long program's
@@ -85,8 +86,8 @@ export default async function MacrocycleDashboardPage({
     unit,
     today,
   });
-  // Import and a swap can store a lift by its id; the page names it as the workout pages do (#1963).
-  const liftName = plannedLiftName(specs, volumeInputs.customLifts);
+  // Import and a swap can store a lift by its id; named as the cards name it (#1963).
+  const { unlistedLogged, lastDate, liftName } = built;
 
   // Weekly working sets, Planned and Done, per muscle group and per pattern (#1019).
   const targetsFor = buildMuscleTargetResolver(volumeInputs.overrides, volumeInputs.customLifts);
@@ -107,7 +108,6 @@ export default async function MacrocycleDashboardPage({
     workouts,
     volume: { planned: countsOf(week, planned), done: countsOf(week, done) },
   }));
-  const { unlistedLogged, lastDate } = built;
 
   // Same rule as the plan page: only a 'mesocycle'-style program groups its
   // weeks into blocks. A 'repeating' program (Leangains, RPT, custom) stays flat.

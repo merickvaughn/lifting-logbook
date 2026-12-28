@@ -1,7 +1,7 @@
 import { addDaysUTC, localToday, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import type { WeekRow } from '@lifting-logbook/view-models/dashboard';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
 
@@ -12,8 +12,13 @@ import { ThemeProvider } from './theme';
 // spec: requirement-294
 // The Today tab's Up next card and macrocycle grid (#3195).
 
-// Home reads only while its path is shown; outside a router, say it is.
-jest.mock('expo-router', () => ({ usePathname: () => '/', router: { navigate: jest.fn(), push: jest.fn() } }));
+// Home reads only while its path is shown; outside a router, say it is, and let a test leave and
+// come back.
+let mockPathname = '/';
+jest.mock('expo-router', () => ({ usePathname: () => mockPathname, router: { navigate: jest.fn(), push: jest.fn() } }));
+// One calendar day for the whole run, so a run across midnight can't split the fixture's dates from
+// the loader's.
+jest.mock('@lifting-logbook/core', () => ({ ...jest.requireActual('@lifting-logbook/core'), localToday: () => '2026-06-17' }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 const PROGRAM = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
@@ -41,6 +46,8 @@ interface Api {
   noMacrocycle: boolean;
   dashboardFails: boolean;
   customLiftsFail: boolean;
+  complexesFail: boolean;
+  workoutFails: boolean;
   completed: number[];
   skipped: number[];
   ended: number[];
@@ -55,6 +62,8 @@ function install(overrides: Partial<Api> = {}): Api {
     noMacrocycle: false,
     dashboardFails: false,
     customLiftsFail: false,
+    complexesFail: false,
+    workoutFails: false,
     completed: [],
     skipped: [],
     ended: [],
@@ -84,8 +93,10 @@ function install(overrides: Partial<Api> = {}): Api {
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
       return json(['Squat', 'Deadlift'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
     }
+    if (url.endsWith('/lifts/complexes')) return api.complexesFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
     if (url.includes('/lifts/custom')) return api.customLiftsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
     if (url.includes(`/programs/${PROGRAM}/workouts/`)) {
+      if (api.workoutFails) return json({ code: 'internal-error', message: 'x' }, 500);
       const workoutNum = Number(url.split('/').pop());
       return json({
         program: PROGRAM,
@@ -110,6 +121,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   global.fetch = realFetch;
+  mockPathname = '/';
   jest.clearAllMocks();
 });
 
@@ -205,6 +217,49 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
   });
 
   // The custom-lift read's fallback: the grid still shows, and says why a lift has no name.
+  it('offers the next workout when the workout under way can’t be read', async () => {
+    install({ completed: [1], workoutFails: true });
+    renderHome();
+    const card = within(await screen.findByTestId('up-next-card'));
+    expect(card.getByRole('button', { name: `Start Logging, up next, Day 2 · ${day(1)}` })).toBeTruthy();
+    // The grid still shows: only the under-way check needed that read.
+    expect(screen.getByText('Macrocycle progress: 1 of 4 workouts')).toBeTruthy();
+  });
+
+  it('still shows the grid when the complexes don’t load', async () => {
+    install({ specs: [row(1, 0, 'complex:5d1e'), row(1, 2, 'Deadlift')], complexesFail: true });
+    renderHome();
+    expect(await screen.findByText('Unknown complex')).toBeTruthy();
+    expect(screen.getAllByText('Deadlift').length).toBeGreaterThan(0);
+  });
+
+  it('keeps what it showed and says so when a read on coming back fails, and reads again on Retry', async () => {
+    const api = install();
+    const view = renderHome();
+    await screen.findByTestId('up-next-card');
+    api.dashboardFails = true;
+    mockPathname = '/workout';
+    view.rerender(
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>,
+    );
+    mockPathname = '/';
+    view.rerender(
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>,
+    );
+    const stale = within(await screen.findByTestId('dashboard-stale'));
+    expect(stale.getByText('Couldn’t refresh your macrocycle, so this may be out of date.')).toBeTruthy();
+    expect(screen.getByTestId('up-next-card')).toBeTruthy();
+    api.dashboardFails = false;
+    fireEvent.press(stale.getByRole('button', { name: 'Retry' }));
+    // The read behind what is shown takes the loader's few round trips; under a full run that can pass a second.
+    await waitFor(() => expect(screen.queryByTestId('dashboard-stale')).toBeNull(), { timeout: 5000 });
+    expect(screen.getByTestId('up-next-card')).toBeTruthy();
+  });
+
   it('shows the grid and says so when the custom lifts don’t load', async () => {
     install({ customLiftsFail: true });
     renderHome();

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { UpNext } from '../lib/dashboard';
+import { dayPrefix, workoutDetailPath, type UpNext } from '../lib/dashboard';
 import { openWeb } from '../lib/openWeb';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
@@ -27,7 +27,7 @@ export function UpNextCard({ macrocycleNum, upNext, today, onStart }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { cell, underWay } = upNext;
-  const day = cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ` : '';
+  const day = dayPrefix(cell);
   const when = `${day}${cell.date === today ? 'Today · ' : ''}${cell.date}`;
   // "up next" keeps these names apart from the same workout's in the grid (#3057).
   const which = `up next, ${day}${cell.date}`;
@@ -52,7 +52,7 @@ export function UpNextCard({ macrocycleNum, upNext, today, onStart }: Props) {
         variant="secondary"
         opensBrowser
         accessibilityLabel={`Details, ${which}`}
-        onPress={() => openWeb(`/macrocycle/${macrocycleNum}/workout/${cell.workoutNum}/detail`)}
+        onPress={() => openWeb(workoutDetailPath(macrocycleNum, cell.workoutNum))}
       />
     </Card>
   );

@@ -1,17 +1,17 @@
-import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import {
-  BODY_WEIGHT_ONLY,
   computeMacrocycleProgress,
   findCurrentWeek,
   findOpenWeek,
   groupWeeksIntoBlocks,
+  plannedSetWeight,
   type WeekRow,
   type WorkoutCell,
 } from '@lifting-logbook/view-models/dashboard';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { dayPrefix, workoutDetailPath } from '../lib/dashboard';
 import { openWeb } from '../lib/openWeb';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
@@ -29,12 +29,6 @@ type Props = {
   upNextUnderWay?: boolean;
   onStart: () => void;
 };
-
-/** A planned set's weight, as the web's Day card writes it (#2935). */
-function cardWeight(weight: number, bodyweight: boolean, unit: WeightUnit): string {
-  if (!bodyweight) return formatWeight(weight, 'lbs', unit);
-  return weight === 0 ? BODY_WEIGHT_ONLY : `${formatWeight(weight, 'lbs', unit)} total`;
-}
 
 /**
  * The web dashboard's macrocycle grid on the Today tab (#3195): the macrocycle's progress, then its
@@ -54,7 +48,7 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
   const blocks = groupWeeksIntoBlocks(weeks, mesocycleWeeks);
 
   const renderWorkout = (cell: WorkoutCell) => {
-    const day = cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ` : '';
+    const day = dayPrefix(cell);
     const which = `${day}${cell.date}`;
     const upNext = cell.workoutNum === upNextWorkoutNum;
     // The dashboard counts a workout with any set logged as completed; the one under way says so,
@@ -79,7 +73,7 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
             variant="secondary"
             opensBrowser
             accessibilityLabel={`Details, ${which}`}
-            onPress={() => openWeb(`/macrocycle/${macrocycleNum}/workout/${cell.workoutNum}/detail`)}
+            onPress={() => openWeb(workoutDetailPath(macrocycleNum, cell.workoutNum))}
           />
         )}
         {cell.lifts.map((lift, i) => (
@@ -87,7 +81,7 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
             <Text style={styles.liftName}>{lift.name}</Text>
             {lift.sets.map((s) => (
               <Text key={s.setLabel} style={styles.set}>
-                {s.setLabel}: {cardWeight(s.weight, lift.bodyweight === true, unit)} × {s.reps}
+                {s.setLabel}: {plannedSetWeight(s.weight, lift.bodyweight === true, unit)} × {s.reps}
               </Text>
             ))}
           </View>

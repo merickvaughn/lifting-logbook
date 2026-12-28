@@ -5,12 +5,22 @@ import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
   buildDashboardWeeks,
   dashboardMesocycleWeeks,
-  findUpNext,
   type WeekRow,
   type WorkoutCell,
 } from '@lifting-logbook/view-models/dashboard';
+import { currentWorkoutCandidates, isUnderWay } from '@lifting-logbook/view-models/logger';
 
-import { DEFAULT_PROGRAM } from '../workout';
+import { DEFAULT_PROGRAM, workoutWebPath } from '../workout';
+
+/** "Day N · " for a workout the program numbers by day, else nothing: how a card leads its date. */
+export function dayPrefix(cell: Pick<WorkoutCell, 'dayNumber'>): string {
+  return cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ` : '';
+}
+
+/** The web's workout detail page, where a workout the phone can't open yet is shown (#3199). */
+export function workoutDetailPath(macrocycleNum: number, workoutNum: number): string {
+  return `${workoutWebPath({ macrocycleNum, workoutNum })}/detail`;
+}
 
 /** The workout the Today tab's Up next card offers: the one the Workout tab opens. */
 export interface UpNext {
@@ -38,14 +48,15 @@ export type DashboardResult =
 
 /**
  * Reads the macrocycle dashboard as the web's dashboard page reads it (#3195): the lifter's
- * program, its dashboard, spec and maxes, then the complexes when a row names one. The weeks come
+ * program, its dashboard, spec and maxes, and the complexes when a row names one. The weeks come
  * from `buildDashboardWeeks`, the web page's own rules. A read the weeks can't do without rejects,
  * so the screen can say so and offer to read again. The custom lifts only name and weigh rows, so
  * their read fails on its own: a custom lift then shows by its id, and the screen says why.
  *
- * Up next is the workout the Workout tab opens (`loadCurrentWorkout` in `../workout.ts`): the last
- * workout with a set logged while it isn't ended or skipped, else the web's Up next. The dashboard
- * carries no ended mark, so that workout is read; change both rules together.
+ * Up next is the workout the Workout tab opens (`loadCurrentWorkout` in `../workout.ts`), chosen by
+ * the same `currentWorkoutCandidates` and `isUnderWay`: the last workout with a set logged while it
+ * is under way, else the web's Up next. The dashboard carries no ended mark, so that workout is
+ * read. Its read fails on its own, offering the web's Up next: the weeks don't need it.
  */
 export async function loadDashboard(client: ApiClient): Promise<DashboardResult> {
   const today = localToday();
@@ -53,7 +64,8 @@ export async function loadDashboard(client: ApiClient): Promise<DashboardResult>
   const program = settings.activeProgram ?? DEFAULT_PROGRAM;
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
   // Started with the dashboard, and awaited only once there is a macrocycle, so with none a
-  // deleted program's failed spec read isn't this read's failure.
+  // deleted program's failed spec read isn't this read's failure. A lifter with no macrocycle
+  // makes these reads for nothing, the price of not waiting a round trip for the dashboard.
   const later = <T>(read: Promise<T>) => {
     read.catch(() => undefined);
     return read;
@@ -64,13 +76,22 @@ export async function loadDashboard(client: ApiClient): Promise<DashboardResult>
     (lifts): CustomLiftResponse[] | null => lifts,
     () => null,
   );
+  // Read once the spec names a complex, alongside the dashboard. A complex the read can't name is
+  // shown under a placeholder, as on the web.
+  // fallback-covered-by: apps/mobile/todayDashboard.test.tsx ("still shows the grid when the complexes don't load")
+  const complexesRead = later(
+    specsRead.then((specs): Promise<BarbellComplexResponse[]> | BarbellComplexResponse[] =>
+      specs.some((s) => complexIdOf(s.lift) !== undefined) ? client.fetchBarbellComplexes().catch(() => []) : [],
+    ),
+  );
   const dashboard = await client.fetchMacrocycleDashboard(program);
   if (!dashboard) return { kind: 'none' };
-  const [programSpecs, maxes, customLifts] = await Promise.all([specsRead, maxesRead, customLiftsRead]);
-  // A complex the read can't name is shown and counted under a placeholder, as on the web.
-  const complexes: BarbellComplexResponse[] = programSpecs.some((s) => complexIdOf(s.lift) !== undefined)
-    ? await client.fetchBarbellComplexes().catch(() => [])
-    : [];
+  const [programSpecs, maxes, customLifts, complexes] = await Promise.all([
+    specsRead,
+    maxesRead,
+    customLiftsRead,
+    complexesRead,
+  ]);
 
   const { weeks } = buildDashboardWeeks({
     dashboard,
@@ -81,11 +102,12 @@ export async function loadDashboard(client: ApiClient): Promise<DashboardResult>
     unit,
     today,
   });
-  const cells = weeks.flatMap((w) => w.workouts);
-  const lastLogged = [...cells].reverse().find((c) => c.status === 'completed');
-  const lastWorkout = lastLogged ? await client.fetchWorkout(program, lastLogged.workoutNum) : null;
-  const underWay = lastLogged !== undefined && lastWorkout?.ended === false && !lastWorkout.skipped;
-  const next = underWay ? lastLogged : findUpNext(weeks);
+  const { lastLogged, upNext } = currentWorkoutCandidates(dashboard, programSpecs, today);
+  // fallback-covered-by: apps/mobile/todayDashboard.test.tsx ("offers the next workout when the workout under way can't be read")
+  const lastWorkout = lastLogged ? await client.fetchWorkout(program, lastLogged.workoutNum).catch(() => null) : null;
+  const underWay = lastLogged !== undefined && isUnderWay(lastWorkout);
+  const nextNum = underWay ? lastLogged.workoutNum : upNext?.workoutNum;
+  const next = weeks.flatMap((w) => w.workouts).find((c) => c.workoutNum === nextNum);
   return {
     kind: 'dashboard',
     macrocycleNum: dashboard.macrocycleNum,

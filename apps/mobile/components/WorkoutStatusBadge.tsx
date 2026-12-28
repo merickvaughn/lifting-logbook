@@ -1,18 +1,12 @@
 import { Text } from 'react-native';
-import type { WorkoutCell } from '@lifting-logbook/view-models/dashboard';
+import { WORKOUT_STATUS_LABELS, type WorkoutCell } from '@lifting-logbook/view-models/dashboard';
 
 import { useTheme, type Theme } from '../theme';
 
 /** A workout's status as the dashboard shows it, plus `partial` for one under way. */
 export type BadgeStatus = WorkoutCell['status'] | 'partial';
 
-const LABELS: Record<BadgeStatus, string> = {
-  completed: 'Completed',
-  upcoming: 'Upcoming',
-  missed: 'Missed',
-  skipped: 'Skipped',
-  partial: 'In progress',
-};
+const LABELS: Record<BadgeStatus, string> = { ...WORKOUT_STATUS_LABELS, partial: 'In progress' };
 
 /** The web dashboard's badge colors (`MacrocycleDashboardGrid.module.css`), by status. */
 function colors(theme: Theme, status: BadgeStatus): { backgroundColor: string; color: string } {

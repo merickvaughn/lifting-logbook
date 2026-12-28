@@ -1,6 +1,7 @@
 import {
   currentMaxLookup,
   expandComplexSlots,
+  formatWeight,
   isBodyweightLift,
   PROGRAM_LENGTHS,
   withMacrocycleLength,
@@ -20,6 +21,7 @@ import type {
 import { plannedLiftName } from './liftNames';
 import { programDayNumber } from './workoutLogger/groups';
 import {
+  BODY_WEIGHT_ONLY,
   buildWorkoutDays,
   computePlannedSets,
   liftDisplayName,
@@ -32,15 +34,26 @@ import { pickUpNext, workoutStatus } from './workoutStatus';
 
 // The macrocycle dashboard's weeks, shared by the web dashboard and the mobile Today tab (#3195).
 
-export {
-  BODY_WEIGHT_ONLY,
-  computeMacrocycleProgress,
-  type MacrocycleProgress,
-  type PlannedSet,
-  type WeekRow,
-  type WorkoutCell,
-} from './workoutPlan';
+export { BODY_WEIGHT_ONLY, computeMacrocycleProgress, type WeekRow, type WorkoutCell } from './workoutPlan';
 export { isTimeable } from './workoutStatus';
+
+/** A workout's status on a dashboard card. */
+export const WORKOUT_STATUS_LABELS: Record<WorkoutCell['status'], string> = {
+  completed: 'Completed',
+  upcoming: 'Upcoming',
+  missed: 'Missed',
+  skipped: 'Skipped',
+};
+
+/**
+ * A planned set's weight on a Day card (#2935). A bodyweight lift's is its total, body weight
+ * included, which the card can't split, having no day's weigh-in: "total" says so, as the
+ * logger's "lbs total" does, so it doesn't read as weight to add. One with no load is body weight.
+ */
+export function plannedSetWeight(weight: number, bodyweight: boolean, unit: WeightUnit): string {
+  if (!bodyweight) return formatWeight(weight, 'lbs', unit);
+  return weight === 0 ? BODY_WEIGHT_ONLY : `${formatWeight(weight, 'lbs', unit)} total`;
+}
 
 /** What {@link buildDashboardWeeks} reads. */
 export interface DashboardWeeksInput {
@@ -75,6 +88,8 @@ export interface DashboardWeeks {
   unlistedLogged: { workoutNum: number; sets: number }[];
   /** The last workout's date as the grid dates it, which Change length starts from (#2726). */
   lastDate: string | null;
+  /** Names a stored lift as the cards name it (#1963), for the page's volume counts. */
+  liftName: (lift: string) => string;
 }
 
 /**
@@ -159,13 +174,14 @@ export function buildDashboardWeeks(input: DashboardWeeksInput): DashboardWeeks 
     const date = dateOf(w);
     return latest === null || date > latest ? date : latest;
   }, null);
-  return { weeks, unlistedLogged, lastDate };
+  return { weeks, unlistedLogged, lastDate, liftName };
 }
 
 /**
  * How many weeks a dashboard block holds: a 'mesocycle'-style program's block (5/3/1's three
- * weeks), else 1, so a 'repeating' program (Leangains, RPT, custom) stays flat. The plan page's
- * rule (`resolveProgramPlanMeta` in `apps/web/lib/programPlan.ts`): change both together.
+ * weeks), else 1, so a 'repeating' program (Leangains, RPT, custom) stays flat. Both numbers come
+ * from core's `PROGRAM_LENGTHS`, which the plan page's `resolveProgramPlanMeta` reads too, so the
+ * two pages group a program's weeks alike without a second copy of the rule.
  */
 export function dashboardMesocycleWeeks(program: string): number {
   const registered = PROGRAM_LENGTHS[program];

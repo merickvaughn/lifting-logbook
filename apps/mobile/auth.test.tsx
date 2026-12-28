@@ -16,6 +16,9 @@ import { ThemeProvider } from './theme';
 
 // Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+// The Today tab's macrocycle reads elsewhere (todayDashboard.test.tsx); here it stays loading, so
+// these weigh-in tests don't depend on how this file's fetch stub answers its reads (#3195).
+jest.mock('./lib/dashboard', () => ({ loadDashboard: () => new Promise(() => {}) }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -122,7 +125,7 @@ describe('the home screen', () => {
       </ThemeProvider>,
     );
     expect(await screen.findByText(/Couldn’t load your latest weigh-in/)).toBeTruthy();
-    // The macrocycle below the weigh-in offers its own Retry (#3195).
+    // The weigh-in card's own Retry: the macrocycle below has one when its read fails (#3195).
     fireEvent.press(within(screen.getByTestId('weigh-in-card')).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('82.3 kg on 2026-12-10')).toBeTruthy();
   });

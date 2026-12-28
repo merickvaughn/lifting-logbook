@@ -23,7 +23,11 @@ type Latest =
   | { status: 'loaded'; weighIn: BodyWeightResponse | null }
   | { status: 'error' };
 
-type DashboardView = { status: 'loading' } | { status: 'loaded'; result: DashboardResult } | { status: 'error' };
+type DashboardView =
+  | { status: 'loading' }
+  /** `stale`: a read on coming back failed, so what's shown is the last read. */
+  | { status: 'loaded'; result: DashboardResult; stale?: boolean }
+  | { status: 'error' };
 
 /**
  * The card's body keeps this height in every state, its error with Retry being the tallest, so
@@ -59,14 +63,17 @@ export default function HomeScreen() {
   const [dashboard, setDashboard] = useState<DashboardView>({ status: 'loading' });
   const dashboardRequests = useLatestRequest();
   // `fresh` shows the spinner: the first read and Retry. Coming back to the tab reads again behind
-  // what is shown, so the screen doesn't jump while a workout logged on the Workout tab arrives.
+  // what is shown, so the screen doesn't jump while a workout logged on the Workout tab arrives; if
+  // that read fails, what is shown stays, marked stale, with a Retry that reads behind it again.
   const loadDashboardView = useCallback(
     (fresh: boolean) => {
       const id = dashboardRequests.begin();
       if (fresh) setDashboard({ status: 'loading' });
       loadDashboard(client).then(
         (result) => dashboardRequests.isLatest(id) && setDashboard({ status: 'loaded', result }),
-        () => dashboardRequests.isLatest(id) && setDashboard((prev) => (fresh || prev.status !== 'loaded' ? { status: 'error' } : prev)),
+        () =>
+          dashboardRequests.isLatest(id) &&
+          setDashboard((prev) => (fresh || prev.status !== 'loaded' ? { status: 'error' } : { ...prev, stale: true })),
       );
     },
     [client, dashboardRequests],
@@ -96,6 +103,12 @@ export default function HomeScreen() {
 
   return (
     <Screen testID="home-screen" align="start">
+      {dashboard.status === 'loaded' && dashboard.stale && (
+        <Card testID="dashboard-stale" style={styles.card}>
+          <Text style={styles.body}>Couldn’t refresh your macrocycle, so this may be out of date.</Text>
+          <Button label="Retry" variant="secondary" onPress={() => loadDashboardView(false)} />
+        </Card>
+      )}
       {dashboard.status === 'loaded' && dashboard.result.kind === 'dashboard' && dashboard.result.upNext && (
         <View style={styles.card}>
           <UpNextCard
