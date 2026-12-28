@@ -15,7 +15,7 @@ import {
 } from '@lifting-logbook/view-models/programBrowse';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
@@ -36,9 +36,10 @@ type Switched = { program: Program; schedule: UserWorkoutSchedule | null };
  * the web's Programs → Browse Programs, each with its details and a way to switch to it. The
  * lifter's own programs and focus work are still built on the web, so they open there.
  *
- * The web's switch dialog becomes a confirm alert, and what it said after a switch is said on
- * this screen instead: the lifter stays on the list they chose from, with a way to their workout,
- * where the web went on to the macrocycle page the app doesn't have yet.
+ * The web's switch dialog becomes a confirm alert, and what it said after a switch is said in the
+ * chosen program's card instead, where the lifter tapped: they stay on the list, with a way to
+ * their workout, where the web went on to the macrocycle page the app doesn't have yet. Choosing
+ * waits for the settings, so the confirm names what is kept and the schedule is known.
  */
 export default function ProgramsScreen() {
   const { theme, scheme } = useTheme();
@@ -53,28 +54,57 @@ export default function ProgramsScreen() {
   // The program a switch is on its way to, if any: every Choose waits for it.
   const [switching, setSwitching] = useState<string | null>(null);
   const [switched, setSwitched] = useState<Switched | null>(null);
+  // The program the last successful switch made active: kept through a later switch, so a failed
+  // one (or a settings read that failed after a switch) can't put the badge back.
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  // The confirm alert is open: a second tap mustn't stack another.
+  const confirming = useRef(false);
+  // Said to a screen reader: a live region that stays mounted, so its change is announced.
+  const [said, setSaid] = useState('');
   const [error, setError] = useState<{ programId: string; message: string } | null>(null);
 
   const { programs, tiers, emptyMessage } = useMemo(
     () => browsePrograms({ experience, goal, showUnavailable }),
     [experience, goal, showUnavailable],
   );
-  const active = switched?.program.id ?? settings.settings?.activeProgram ?? null;
+  const loaded = settings.status === 'loaded';
+  const active = confirmed ?? settings.settings?.activeProgram ?? null;
 
   function choose(p: Program) {
+    if (confirming.current) return;
+    confirming.current = true;
+    const answered = () => {
+      confirming.current = false;
+    };
     setError(null);
-    Alert.alert(`Switch to ${p.name}?`, switchProgramBody(p.name, active), [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Confirm switch', onPress: () => void runSwitch(p) },
-    ]);
+    Alert.alert(
+      `Switch to ${p.name}?`,
+      switchProgramBody(p.name, active),
+      [
+        { text: 'Cancel', style: 'cancel', onPress: answered },
+        {
+          text: 'Confirm switch',
+          onPress: () => {
+            answered();
+            void runSwitch(p);
+          },
+        },
+      ],
+      { onDismiss: answered },
+    );
   }
 
   async function runSwitch(p: Program) {
     setSwitching(p.id);
     setSwitched(null);
+    setSaid('');
     try {
       await client.switchProgram(p.id);
-      setSwitched({ program: p, schedule: settings.settings?.workoutSchedule ?? null });
+      // Choose waits for the settings, so the schedule here is the lifter's own.
+      const schedule = settings.settings?.workoutSchedule ?? null;
+      setConfirmed(p.id);
+      setSwitched({ program: p, schedule });
+      setSaid(schedule ? `Schedule applied to ${p.name}.` : `You’re now on ${p.name}.`);
       settings.reload();
     } catch (e) {
       setError({ programId: p.id, message: switchProgramError(e) });
@@ -105,7 +135,7 @@ export default function ProgramsScreen() {
           <Button
             label={switching === p.id ? 'Switching…' : 'Choose this program'}
             accessibilityLabel={`Choose ${p.name}`}
-            disabled={switching !== null}
+            disabled={!loaded || switching !== null}
             onPress={() => choose(p)}
           />
         ) : null}
@@ -115,19 +145,10 @@ export default function ProgramsScreen() {
             {error.message}
           </Text>
         ) : null}
-        {open ? <ProgramDetails program={p} styles={styles} /> : null}
-      </Card>
-    );
-  }
-
-  return (
-    <Screen testID="programs-screen" align="start">
-      <View style={styles.page}>
-        <Text style={styles.text}>A program sets your lifts, sets and reps. Choose a built-in one, or build your own on the web.</Text>
-        {switched ? (
-          <Card testID="switched">
-            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.heading}>
-              {switched.schedule ? `Schedule applied to ${switched.program.name}` : `You’re now on ${switched.program.name}`}
+        {switched?.program.id === p.id ? (
+          <View testID="switched" style={styles.switched}>
+            <Text style={[styles.text, styles.bold]}>
+              {switched.schedule ? `Schedule applied to ${p.name}` : `You’re now on ${p.name}`}
             </Text>
             {switched.schedule ? (
               <>
@@ -138,8 +159,20 @@ export default function ProgramsScreen() {
               </>
             ) : null}
             <Button label="Go to your workout" onPress={() => router.navigate('/workout')} />
-          </Card>
+          </View>
         ) : null}
+        {open ? <ProgramDetails program={p} styles={styles} /> : null}
+      </Card>
+    );
+  }
+
+  return (
+    <Screen testID="programs-screen" align="start">
+      <View style={styles.page}>
+        <Text style={styles.text}>A program sets your lifts, sets and reps. Choose a built-in one, or build your own on the web.</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.said}>
+          {said}
+        </Text>
         {settings.status === 'error' ? (
           <ErrorRetry
             message="Couldn’t load which program you’re on. Check your connection and try again."
@@ -150,15 +183,15 @@ export default function ProgramsScreen() {
         <Text accessibilityRole="header" style={styles.heading}>
           Browse programs
         </Text>
-        <View accessibilityLabel="Experience level" style={styles.chips}>
-          <Chip label="All Levels" on={experience === 'all'} onPress={() => setExperience('all')} />
+        <View accessibilityRole="radiogroup" accessibilityLabel="Experience level" style={styles.chips}>
+          <Chip role="radio" label="All Levels" on={experience === 'all'} onPress={() => setExperience('all')} />
           {EXPERIENCE_LEVELS.map((level) => (
-            <Chip key={level} label={experienceLabel(level)} on={experience === level} onPress={() => setExperience(level)} />
+            <Chip key={level} role="radio" label={experienceLabel(level)} on={experience === level} onPress={() => setExperience(level)} />
           ))}
         </View>
-        <View accessibilityLabel="Goal" style={styles.chips}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Goal" style={styles.chips}>
           {GOAL_OPTIONS.map(({ label, value }) => (
-            <Chip key={value} label={label} on={goal === value} onPress={() => setGoal(value)} />
+            <Chip key={value} role="radio" label={label} on={goal === value} onPress={() => setGoal(value)} />
           ))}
         </View>
         <View style={styles.chips}>
@@ -250,6 +283,8 @@ function makeStyles(theme: Theme) {
     text: { fontSize: 16, color: theme.colorText },
     muted: { fontSize: 14, color: theme.colorTextMuted },
     bold: { fontWeight: '600' },
+    said: { fontSize: 14, color: theme.colorText },
+    switched: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: theme.colorBorder },
     error: { fontSize: 14, color: theme.colorErrorText },
     heading: { fontSize: 18, fontWeight: 'bold', color: theme.colorTextHeading },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

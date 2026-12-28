@@ -129,18 +129,18 @@ describe('the Programs screen (#3151)', () => {
 
   it('filters by level, without grouping, and by goal', async () => {
     await show();
-    fireEvent.press(screen.getByRole('togglebutton', { name: 'Intermediate' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Intermediate' }));
     expect(headers()).not.toContain('Intermediate');
     expect(headers()).not.toContain('Javorek Barbell Complexes');
     expect(headers()).toContain('Leangains (Berkhan)');
-    fireEvent.press(screen.getByRole('togglebutton', { name: '🔥 Fat Loss' }));
-    expect(screen.getByRole('togglebutton', { name: '🔥 Fat Loss' }).props.accessibilityState).toEqual({ checked: true });
+    fireEvent.press(screen.getByRole('radio', { name: '🔥 Fat Loss' }));
+    expect(screen.getByRole('radio', { name: '🔥 Fat Loss' }).props.accessibilityState).toEqual({ checked: true });
     expect(headers()).toEqual(['Browse programs', 'Leangains (Berkhan)', 'On the web for now']);
   });
 
   it('points at "Show coming soon" when only coming-soon programs match, and shows them once asked', async () => {
     await show();
-    fireEvent.press(screen.getByRole('togglebutton', { name: 'Advanced' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Advanced' }));
     expect(screen.getByText(/No available programs match this filter\. Turn on “Show coming soon” to preview 5 in development\./)).toBeTruthy();
     fireEvent.press(screen.getByRole('togglebutton', { name: 'Show coming soon' }));
     expect(headers()).toContain('Westside Conjugate');
@@ -154,8 +154,8 @@ describe('the Programs screen (#3151)', () => {
   it('says so when nothing matches at all', async () => {
     await show();
     fireEvent.press(screen.getByRole('togglebutton', { name: 'Show coming soon' }));
-    fireEvent.press(screen.getByRole('togglebutton', { name: 'Advanced' }));
-    fireEvent.press(screen.getByRole('togglebutton', { name: '⚖️ Body Composition' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Advanced' }));
+    fireEvent.press(screen.getByRole('radio', { name: '⚖️ Body Composition' }));
     expect(screen.getByText('No programs match this filter.')).toBeTruthy();
   });
 
@@ -196,11 +196,14 @@ describe('the Programs screen (#3151)', () => {
     await screen.findByText('Current');
     fireEvent.press(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }));
     answer('Confirm switch');
-    expect(await screen.findByRole('header', { name: 'You’re now on Leangains (Berkhan)' })).toBeTruthy();
+    const done = await within(screen.getByTestId('program-leangains')).findByTestId('switched');
+    expect(within(done).getByText('You’re now on Leangains (Berkhan)')).toBeTruthy();
+    // Said to a screen reader through the live region that stays mounted.
+    expect(screen.getByText('You’re now on Leangains (Berkhan).')).toBeTruthy();
     expect(switches()).toEqual(['leangains']);
     expect(within(screen.getByTestId('program-leangains')).getByText('Current')).toBeTruthy();
     expect(within(screen.getByTestId('program-rpt')).queryByText('Current')).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Go to your workout' }));
+    fireEvent.press(within(done).getByRole('button', { name: 'Go to your workout' }));
     await waitFor(() => expect(router.getPathname()).toBe('/workout'));
   });
 
@@ -209,7 +212,7 @@ describe('the Programs screen (#3151)', () => {
     await show();
     fireEvent.press(screen.getByRole('button', { name: 'Choose 5/3/1 Boring But Big' }));
     answer('Confirm switch');
-    expect(await screen.findByRole('header', { name: 'Schedule applied to 5/3/1 Boring But Big' })).toBeTruthy();
+    expect(await screen.findByText('Schedule applied to 5/3/1 Boring But Big')).toBeTruthy();
     expect(screen.getByText('Workout dates have been distributed using your schedule.')).toBeTruthy();
     expect(screen.getByText('Mon / Wed / Fri · 3 workouts/week')).toBeTruthy();
   });
@@ -225,7 +228,7 @@ describe('the Programs screen (#3151)', () => {
     expect(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' })).toBeTruthy();
   });
 
-  it('still lists programs when the settings can’t be read, and reads them again on Retry', async () => {
+  it('lists programs but holds Choose until the settings are read, and reads them again on Retry', async () => {
     settingsFail = true;
     render(
       <ThemeProvider>
@@ -234,11 +237,53 @@ describe('the Programs screen (#3151)', () => {
     );
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/Couldn’t load which program you’re on/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' })).toBeTruthy();
+    // Without the settings the confirm couldn't say what is kept, nor the schedule be shown.
+    const choose = screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' });
+    expect(choose.props.accessibilityState).toEqual({ disabled: true });
+    fireEvent.press(choose);
+    expect(Alert.alert).not.toHaveBeenCalled();
     settingsFail = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Current')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }).props.accessibilityState).toEqual({ disabled: false });
+  });
+
+  it('keeps the badge on the last switch when a later one fails, even if the settings read after it failed', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }));
+    settingsFail = true;
+    answer('Confirm switch');
+    await within(screen.getByTestId('program-leangains')).findByTestId('switched');
+    refuse = 'Program not found';
+    fireEvent.press(screen.getByRole('button', { name: 'Choose 5/3/1 Boring But Big' }));
+    // The confirm knows the lifter is on a program now.
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[1]).toContain('your current program');
+    answer('Confirm switch');
+    await within(screen.getByTestId('program-531-bbb')).findByRole('alert');
+    expect(within(screen.getByTestId('program-leangains')).getByText('Current')).toBeTruthy();
+    expect(within(screen.getByTestId('program-rpt')).queryByText('Current')).toBeNull();
+  });
+
+  it('opens one confirm for a double tap', async () => {
+    await show();
+    const choose = screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' });
+    fireEvent.press(choose);
+    fireEvent.press(choose);
+    fireEvent.press(screen.getByRole('button', { name: 'Choose 5/3/1 Boring But Big' }));
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    answer('Cancel');
+    fireEvent.press(choose);
+    expect(Alert.alert).toHaveBeenCalledTimes(2);
+  });
+
+  it('groups the level and goal chips as radio groups, and Show coming soon as a toggle', async () => {
+    await show();
+    // A group View isn't focusable itself, so it's found by its label, not its role.
+    expect(screen.getByLabelText('Experience level').props.accessibilityRole).toBe('radiogroup');
+    expect(screen.getByLabelText('Goal').props.accessibilityRole).toBe('radiogroup');
+    expect(screen.getByRole('radio', { name: 'All Levels' }).props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByRole('togglebutton', { name: 'Show coming soon' }).props.accessibilityState).toEqual({ checked: false });
   });
 
   it('opens the program editor and focus work on the web, signed in', async () => {

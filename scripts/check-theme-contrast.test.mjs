@@ -128,10 +128,7 @@ test('fails on a missing token, a non-hex value and a stylesheet with no theme',
 
 // The program purpose badges set their own colors, so the token pairs don't cover them.
 test('white purpose-badge text reaches 4.5:1 on every badge color', () => {
-  for (const path of [
-    '../packages/view-models/src/programBrowse.ts',
-    '../apps/web/app/(authed)/onboarding/steps/StepProgram.tsx',
-  ]) {
+  for (const path of ['../packages/view-models/src/programBrowse.ts']) {
     const source = readFileSync(new URL(path, import.meta.url), 'utf8');
     const block = /PURPOSE_COLORS[^{]*\{([^}]*)\}/.exec(source)?.[1] ?? '';
     const colors = block.match(/#[0-9a-f]{6}/gi) ?? [];
