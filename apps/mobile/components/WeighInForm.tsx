@@ -1,7 +1,7 @@
 import { localToday, weighInBounds } from '@lifting-logbook/core';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiClient } from '../api';
@@ -13,6 +13,8 @@ type Props = {
   unit: WeightUnit;
   /** Called after a weigh-in is saved, so the screen can read its findings again. */
   onSaved: () => void;
+  /** Whether the form's tab is shown; each time it becomes shown, today's weigh-in is read again. */
+  active: boolean;
 };
 
 const show = (w: Pick<BodyWeightResponse, 'weight' | 'unit'>) => `${w.weight} ${w.unit}`;
@@ -22,7 +24,7 @@ const show = (w: Pick<BodyWeightResponse, 'weight' | 'unit'>) => `${w.weight} ${
  * instead landed on a sign-in page, since the phone's browser has no session. An earlier date is
  * still recorded on the web's History page.
  */
-export function WeighInForm({ unit, onSaved }: Props) {
+export function WeighInForm({ unit, onSaved, active }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
@@ -36,20 +38,27 @@ export function WeighInForm({ unit, onSaved }: Props) {
   // Home and Physique each have a form, and both stay mounted under the tabs (#2998).
   const labelId = `weigh-in-label${useId()}`;
 
+  /** Counts saves, so a read that a save overtook doesn't replace the save's value. */
+  const saves = useRef(0);
+
+  // Read again each time the form's tab is shown: Today and Physique each keep a form mounted, and
+  // a weigh-in saved on one tab changes what a save on the other replaces (#2998).
   useEffect(() => {
+    if (!active) return;
     let current = true;
+    const savesAtStart = saves.current;
     // Structure-only on failure: without the read the form still saves; it just can't say what a
-    // save replaces. The save's own errors are shown. A save that lands before this read keeps its
-    // own value: the read is older.
+    // save replaces. The save's own errors are shown. A save that lands after this read began keeps
+    // its own value: the read is older.
     client.fetchBodyWeights({ from: today, to: today }).then(
       (entries) =>
-        current && setRecorded((prev) => prev ?? entries.find((e) => e.date === today) ?? null),
+        current && saves.current === savesAtStart && setRecorded(entries.find((e) => e.date === today) ?? null),
       () => {},
     );
     return () => {
       current = false;
     };
-  }, [client, today]);
+  }, [client, today, active]);
 
   async function save() {
     setDone('');
@@ -64,6 +73,7 @@ export function WeighInForm({ unit, onSaved }: Props) {
     setError(null);
     try {
       await client.recordBodyWeight({ date: today, weight: value, unit });
+      saves.current += 1;
       // Named with what it replaced, so a second save for today says something new (#2872).
       const replacing =
         recorded === null ? ''

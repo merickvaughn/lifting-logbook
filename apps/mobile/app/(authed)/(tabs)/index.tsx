@@ -80,7 +80,7 @@ export default function HomeScreen() {
           )}
         </View>
         {settings.status === 'loaded' ? (
-          <WeighInForm unit={settings.unit} onSaved={load} />
+          <WeighInForm unit={settings.unit} onSaved={load} active={shown} />
         ) : (
           <LoadState
             status={settings.status}

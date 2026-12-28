@@ -221,6 +221,9 @@ describe('the Physique screen (#2277)', () => {
     expect(dismiss).toHaveBeenCalled();
     fireEvent.press(screen.getByRole('button', { name: 'Today' }));
     expect(await screen.findByText(`181.4 lbs on ${localToday()}`)).toBeTruthy();
+    // Today's own form reads today's weigh-in again, so it says what a save there replaces (#2998).
+    const card = within(screen.getByTestId('weigh-in-card'));
+    expect(await card.findByText('Recorded today: 181.4 lbs. Saving again replaces it.')).toBeTruthy();
   });
 
   it('shows the shared view-model’s findings in its order, for the phone’s own date and the lifter’s length unit', async () => {
