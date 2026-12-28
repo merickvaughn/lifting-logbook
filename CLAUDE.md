@@ -613,21 +613,24 @@ py -3 ~/.claude/scripts/test-slot.py -- npx turbo run test --concurrency=1 --fil
 npx turbo run typecheck --concurrency=2
 ```
 
-Add `--filter=@lifting-logbook/web` when `packages/view-models/` changed, since `apps/web` imports
-it, and run guard 10 below when `packages/design-tokens/` changed. Keep the worker caps: without
-them the same test run peaked at 9.4 GB and took this machine to 99% memory; with them it peaked
-at 2.6 GB and finished in half the time. These commands leave Docker
-stopped: the full suite starts it for the API database tests (4.7 GB on this machine), and the
-`docker_test_commands` patterns in `.claude/hook-config.json` don't match a filtered run. CI still
-runs the full suite on every PR. Run the full suite locally when any other file changed, including
-the root `package.json`, `package-lock.json`, `turbo.json`, `jest.config.base.js`,
-`tsconfig.base.json`, anything under `packages/core`, `packages/types` or `packages/api-client`, or
-a CI workflow ([#3217](https://github.com/merickvaughn/lifting-logbook/issues/3217)). Markdown
-isn't exempt: tests and guards read some of it (an API database test reads
-`docs/runbooks/prd-metrics.md`; guards 4, 13 and 17 read `CLAUDE.md` and `docs/`). A diff of
-Markdown files outside those three paths runs, instead of the full suite, each test or guard that
-`git grep -l '<file name>' -- apps packages scripts` finds reading a changed file, and the full
-suite when one is an API test.
+When `packages/view-models/` changed, add `--filter=@lifting-logbook/web` before the `--`, since
+`apps/web` imports it. When `packages/design-tokens/` changed, also run guard 10 below; the package
+has no tests of its own, and the mobile tests load its source. Keep the worker caps: without them
+the same test run peaked at 9.4 GB and took this machine to 99% memory; with them it peaked at
+2.6 GB and finished in half the time. These commands leave Docker stopped: the full suite starts it
+for the API database tests (4.7 GB on this machine), and the `docker_test_commands` patterns in
+`.claude/hook-config.json` don't match a filtered run. CI still runs the full suite on every PR
+([#3217](https://github.com/merickvaughn/lifting-logbook/issues/3217)).
+
+**A diff of Markdown files only** runs what reads them, not the full suite: guards 4, 13 and 17
+below when it touches `CLAUDE.md`, `docs/` or `.claude/`, plus each test that
+`git grep -l '<file name>' -- apps packages scripts` lists. If that lists an `apps/api` test (one
+reads `docs/runbooks/prd-metrics.md`), run the full suite. If it lists nothing, no further local
+test is needed.
+
+**Run the full suite locally for any other diff**, including one that touches the root
+`package.json`, `package-lock.json`, `turbo.json`, `jest.config.base.js` or `tsconfig.base.json`,
+anything under `packages/core`, `packages/types` or `packages/api-client`, or a CI workflow.
 
 Type-checking runs as a separate Turbo task. ts-jest runs **transpile-only** for speed (see
 [#651](https://github.com/merickvaughn/lifting-logbook/issues/651)), so a dedicated `tsc --noEmit` gate

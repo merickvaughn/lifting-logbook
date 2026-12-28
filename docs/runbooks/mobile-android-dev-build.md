@@ -118,12 +118,21 @@ The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environmen
 - **JavaScript changes** reload on the phone while Metro runs. No rebuild is needed.
 - **Open the app later** without rebuilding: start Metro with `npx expo start` in `apps/mobile`,
   connect the phone, run `adb reverse tcp:8081 tcp:8081`, and open the app on the phone.
-- **Skip the native build in a new checkout when the device already has the app.** If
-  `adb -s <serial> shell pm list packages com.merickvaughn.liftinglogbook` lists it and your diff
-  changes nothing in `apps/mobile/app.json`, `apps/mobile/plugins/`, `apps/mobile/patches/` or the
-  dependencies in `apps/mobile/package.json`, build the libraries, start Metro and open the app as
-  in the previous bullet; the installed development build loads your checkout's JavaScript. A
-  native build on ANGSTROM-B leaves a Gradle daemon (2.7 GB) and a Kotlin compile daemon (1.1 GB)
+- **Skip the native build in a new checkout when the device already has a current app.** It is
+  current when `adb -s <serial> shell dumpsys package com.merickvaughn.liftinglogbook | grep lastUpdateTime`
+  prints a time, and neither your branch nor anything merged since that time changes a native
+  input. A native input is `apps/mobile/app.json`, `apps/mobile/plugins/`, `apps/mobile/patches/`
+  or `apps/mobile/package.json`. Check with `git diff --name-only origin/main...HEAD` and
+  `git log --since="<that time>" --name-only origin/main -- apps/mobile/app.json apps/mobile/plugins apps/mobile/patches apps/mobile/package.json`.
+  If the app is current, the installed development build loads your checkout's JavaScript:
+  ```bash
+  npx turbo run build --filter=@lifting-logbook/mobile^...
+  cd apps/mobile && npx expo start --dev-client --port <port>   # in the background
+  adb -s <serial> reverse tcp:8081 tcp:<port>
+  adb -s <serial> shell monkey -p com.merickvaughn.liftinglogbook -c android.intent.category.LAUNCHER 1
+  ```
+  Use a port no other checkout's Metro holds, or the app loads that checkout's code; on a shared
+  machine, use the emulator lane's port. A native build on ANGSTROM-B leaves a Gradle daemon (2.7 GB) and a Kotlin compile daemon (1.1 GB)
   running after it ends; the Kotlin one exits only after two idle hours
   ([#3217](https://github.com/merickvaughn/lifting-logbook/issues/3217)).
 - **Rebuild** after a change to `app.json`, a new native dependency, or an Expo upgrade: run
