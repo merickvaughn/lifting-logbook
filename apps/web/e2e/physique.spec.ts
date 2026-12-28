@@ -313,7 +313,12 @@ for (const [how, open] of [
 
 // The weigh-ins load after the page, above the body form: 60 of them pushed it 3,000 px off screen.
 test.describe('once many weigh-ins have loaded above the body form', () => {
-  /** Opens the form on a phone with the weigh-ins held back, as a slow connection would. */
+  /**
+   * Opens the form on a phone with the weigh-ins held back, as a slow connection would. Returns
+   * once the page's script has asked for them, which it does only after React has hydrated the page.
+   * A press that comes earlier makes React hydrate there and then, which sets the date field's value
+   * again under the pointer, so the press focuses nothing (#3224).
+   */
   async function openForm(page: Page, request: APIRequestContext) {
     await request.get(`${MOCK_API}/__reset?withPhysique=true`);
     const entries = Array.from({ length: 60 }, (_, i) => ({
@@ -323,12 +328,16 @@ test.describe('once many weigh-ins have loaded above the body form', () => {
     }));
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = () => {};
+    const askedFor = new Promise<void>((resolve) => (asked = resolve));
     await page.route(/\/body-weight(\?|$)/, async (route) => {
+      asked();
       await held;
       await route.fulfill({ json: entries, headers: { 'Access-Control-Allow-Origin': '*' } });
     });
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/history?tab=measurements#measurements-heading');
+    await askedFor;
     await expect(page.getByRole('heading', { name: 'Body measurements' })).toBeInViewport();
     return async () => {
       release();
