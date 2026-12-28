@@ -27,7 +27,10 @@
       "@lifting-logbook/view-models": ["../../packages/view-models/src/index.ts"],
       "@lifting-logbook/view-models/import": ["../../packages/view-models/src/import.ts"],
       "@lifting-logbook/view-models/measurements": ["../../packages/view-models/src/measurements.ts"],
-      "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"]
+      "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"],
+      "@lifting-logbook/view-models/history": ["../../packages/view-models/src/history.ts"],
+      "@lifting-logbook/view-models/phases": ["../../packages/view-models/src/phases.ts"],
+      "@lifting-logbook/view-models/userPrograms": ["../../packages/view-models/src/userPrograms.ts"]
     }
   },
   "exclude": ["node_modules", "e2e"]

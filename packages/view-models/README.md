@@ -79,7 +79,12 @@ apart ([#3128](https://github.com/merickvaughn/lifting-logbook/issues/3128)):
 
 The mobile app's Jest config already maps every subpath to its source
 (`'^@lifting-logbook/view-models/(.*)$'` in `apps/mobile/jest.config.js`), so a new entry needs no
-test configuration.
+mobile test configuration. The type-check configs map each subpath by name, so a new entry needs
+a `paths` line in `apps/mobile/tsconfig.typecheck.json`. If web imports it, it also needs a line in
+`apps/web/tsconfig.typecheck.json` and `apps/web/tsconfig.spec.json`, and a `moduleNameMapper` line
+in `apps/web/jest.config.js`. CI builds no `dist` before type-checking, so a missing line fails
+CI only: a local checkout with a built `dist` still resolves the subpath (#3148). Check by moving
+`packages/view-models/dist` aside and running `npm run typecheck` in each app.
 
 ## Still in `apps/web`
 
