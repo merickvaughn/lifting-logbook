@@ -237,7 +237,8 @@ describe('editing or removing a logged set (#3109)', () => {
     await show();
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Remove Squat set 1' }));
-    expect(lastAlert().message).toBe('Remove Squat set 1? This can’t be undone.');
+    // Says the set stays to log again: "This can't be undone" read as deleting it from the plan.
+    expect(lastAlert().message).toBe('Remove what you logged for Squat set 1? The set stays in your workout to log again.');
     confirm('Cancel');
     expect(api.deletes).toHaveLength(0);
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Remove Squat set 1' }));
@@ -293,6 +294,16 @@ describe('opening at the next set and naming its lift (#3121)', () => {
     // Once per workout: a later layout doesn't move it again.
     fireEvent(screen.getByTestId('set-row-Squat-Set 3'), 'layout', layout(260));
     expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Go to finish from the top once a set is logged, scrolling to the finish', async () => {
+    const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});
+    scrollToEnd.mockClear();
+    await show();
+    expect(screen.queryByRole('button', { name: 'Go to finish' })).toBeNull();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Go to finish' }));
+    expect(scrollToEnd).toHaveBeenCalledWith({ animated: true });
   });
 
   it('stays at the top of a workout with nothing logged yet', async () => {

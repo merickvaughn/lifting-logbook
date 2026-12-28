@@ -224,9 +224,12 @@ export default function WorkoutScreen() {
     );
   }
 
-  /** Removes a logged set once the lifter confirms; it can't be undone. */
+  /**
+   * Removes a logged set once the lifter confirms. The set stays in the plan to log again; only what
+   * was logged goes, which a usability test showed "This can't be undone" alone didn't say.
+   */
   function confirmRemove(workout: CurrentWorkoutView, key: string, name: string, record: LoggedSet) {
-    Alert.alert('Remove set?', `Remove ${name}? This can’t be undone.`, [
+    Alert.alert('Remove set?', `Remove what you logged for ${name}? The set stays in your workout to log again.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
@@ -344,6 +347,13 @@ export default function WorkoutScreen() {
         {workout.dayNumber !== undefined ? `Day ${workout.dayNumber} · ` : ''}
         {when} · {workout.date}
       </Text>
+      {/* Finish and End workout sit below the last lift; this reaches them from the top, as the
+          web's "Overview and finish" does (#2176). */}
+      {canFinish || canEnd ? (
+        <View style={styles.goToFinish}>
+          <Button label="Go to finish" variant="secondary" onPress={() => scroll.current?.scrollToEnd({ animated: true })} />
+        </View>
+      ) : null}
       {load.stale ? (
         <View style={styles.card}>
           <Text accessibilityRole="alert" style={styles.error}>
@@ -524,5 +534,6 @@ function makeStyles(theme: Theme) {
     error: { fontSize: 14, color: theme.colorErrorText },
     success: { fontSize: 16, fontWeight: '600', color: theme.colorSuccessText, marginBottom: 8 },
     links: { gap: 8, marginTop: 24, marginBottom: 12 },
+    goToFinish: { marginTop: 12 },
   });
 }
