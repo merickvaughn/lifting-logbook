@@ -5,15 +5,16 @@ import { useCallback, useMemo, useState, useTransition } from 'react';
 import { Wizard } from '@/components/wizard/Wizard';
 import styles from './onboarding.module.css';
 import {
+  FIRST_TIER,
+  canAdvanceFromLifts,
+  computeMaxes,
   getSeedLiftsByProgramId,
-  isWeightOnly,
-  valuesAreTrainingMax,
+  maxesToSave,
   type DiscoveryMethod,
   type LiftRow,
-} from './lib';
-import { estimateOneRepMax, floorToIncrement, trainingMaxFromOneRepMax } from '@lifting-logbook/core';
+} from '@lifting-logbook/view-models/onboarding';
 import type { EquipmentItem } from '@lifting-logbook/types';
-import { PROGRAMS, type Experience } from '@lifting-logbook/view-models';
+import type { Experience } from '@lifting-logbook/view-models';
 import { putEquipment } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { StepMethod } from './steps/StepMethod';
@@ -31,12 +32,6 @@ const STEPS = [
   { id: 'lifts', label: 'Enter Lifts' },
   { id: 'confirm', label: 'Confirm Maxes' },
 ] as const;
-
-/** The program step opens on the first tier with a program to pick, not an empty one (#1859). */
-export const FIRST_TIER: Experience =
-  (['beginner', 'intermediate', 'advanced'] as const).find((tier) =>
-    PROGRAMS.some((p) => p.experience === tier && p.available),
-  ) ?? 'beginner';
 
 export function OnboardingFlow({
   catalog,
@@ -60,34 +55,8 @@ export function OnboardingFlow({
   const [isPending, startTransition] = useTransition();
   const [macrocycleError, setMacrocycleError] = useState<string | null>(null);
 
-  // `manual` (1RM) and `tm` (training max) both capture a single weight per lift
-  // with no reps; the estimate/test methods capture a weight × reps set.
-  const weightOnly = isWeightOnly(method);
-
-  const canAdvanceFromLifts =
-    lifts.length > 0 &&
-    lifts.every((row) => {
-      if (weightOnly) return Number(row.weight) > 0;
-      return Number(row.weight) > 0 && Number(row.reps) > 0;
-    });
-
-  // Each row resolves to a 1RM (for display) and the training max actually
-  // persisted. `estimate`/`test` estimate the 1RM from a set; `manual` takes the
-  // entered 1RM; all three derive the TM at 90%. `tm`/`import` skip that
-  // derivation — the entered/imported value *is* the training max, so `oneRm` is
-  // N/A (null): there is no 1RM to show, and the null forces every read site to
-  // handle the absence.
-  const computedMaxes = useMemo(() => {
-    return lifts.map((row) => {
-      const w = Number(row.weight);
-      const r = Number(row.reps);
-      if (valuesAreTrainingMax(method)) {
-        return { lift: row.lift, oneRm: null, trainingMax: w };
-      }
-      const oneRm = method === 'manual' ? floorToIncrement(w) : estimateOneRepMax(w, r);
-      return { lift: row.lift, oneRm, trainingMax: trainingMaxFromOneRepMax(oneRm) };
-    });
-  }, [lifts, method]);
+  const canAdvance = canAdvanceFromLifts(lifts, method);
+  const computedMaxes = useMemo(() => computeMaxes(lifts, method), [lifts, method]);
 
   function updateLift(index: number, field: keyof Omit<LiftRow, 'lift'>, value: string) {
     setLifts((prev) =>
@@ -150,9 +119,7 @@ export function OnboardingFlow({
   function handleConfirm() {
     if (!selectedProgramId) return;
     setMacrocycleError(null);
-    const maxes = computedMaxes
-      .filter((m) => m.trainingMax > 0)
-      .map((m) => ({ lift: m.lift, trainingMax: m.trainingMax }));
+    const maxes = maxesToSave(computedMaxes);
     startTransition(async () => {
       const result = await createFirstMacrocycle(selectedProgramId, maxes);
       if (result && !result.ok) {
@@ -212,7 +179,7 @@ export function OnboardingFlow({
               type="button"
               className={styles.btnPrimary}
               onClick={goNext}
-              disabled={!canAdvanceFromLifts}
+              disabled={!canAdvance}
             >
               Next
             </button>
