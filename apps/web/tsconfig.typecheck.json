@@ -29,7 +29,10 @@
       "@lifting-logbook/view-models/manageLifts": ["../../packages/view-models/src/manageLifts.ts"],
       "@lifting-logbook/view-models/measurements": ["../../packages/view-models/src/measurements.ts"],
       "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"],
-      "@lifting-logbook/view-models/writeFailure": ["../../packages/view-models/src/writeFailure.ts"]
+      "@lifting-logbook/view-models/writeFailure": ["../../packages/view-models/src/writeFailure.ts"],
+      "@lifting-logbook/view-models/focusWorkout": ["../../packages/view-models/src/focusWorkout.ts"],
+      "@lifting-logbook/view-models/timer": ["../../packages/view-models/src/timer.ts"],
+      "@lifting-logbook/view-models/test-support/*": ["../../packages/view-models/src/*.test-support.ts"]
     }
   },
   "exclude": ["node_modules", "e2e"]

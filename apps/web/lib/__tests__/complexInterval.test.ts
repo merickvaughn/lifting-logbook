@@ -2,7 +2,7 @@ import { buildTimerQueue, complexLift } from '@lifting-logbook/core';
 // The complex's own clock is under test here; the lift change before it (#3064) has its own tests.
 import { settingsWithoutLiftChange } from './support/seedSettingsWithoutLiftChange';
 import type { BarbellComplexResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
-import { toTimerLiftPlans } from '../timerPlan';
+import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { buildLiftDetails, describeInterval, intervalRounds, planComplex } from '@lifting-logbook/view-models';
 
 // The owner's complex (#1556): 60 s work, 30 s rest, up to 10 rounds.

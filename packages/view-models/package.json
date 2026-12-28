@@ -33,6 +33,14 @@
       "types": "./dist/proposedAdditions.d.ts",
       "default": "./dist/proposedAdditions.js"
     },
+    "./focusWorkout": {
+      "types": "./dist/focusWorkout.d.ts",
+      "default": "./dist/focusWorkout.js"
+    },
+    "./timer": {
+      "types": "./dist/timer.d.ts",
+      "default": "./dist/timer.js"
+    },
     "./writeFailure": {
       "types": "./dist/writeFailure.d.ts",
       "default": "./dist/writeFailure.js"
@@ -58,6 +66,12 @@
       ],
       "proposedAdditions": [
         "dist/proposedAdditions.d.ts"
+      ],
+      "focusWorkout": [
+        "dist/focusWorkout.d.ts"
+      ],
+      "timer": [
+        "dist/timer.d.ts"
       ],
       "writeFailure": [
         "dist/writeFailure.d.ts"
