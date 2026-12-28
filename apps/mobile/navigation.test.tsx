@@ -81,7 +81,7 @@ describe('the More tab (#3128)', () => {
 
   it('opens a More screen from a link with the tabs under it to go back to', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/settings' });
-    expect(await screen.findByRole('header', { name: 'Settings isn’t in the app yet' })).toBeTruthy();
+    expect(await screen.findByTestId('settings-screen')).toBeTruthy();
     expect(appRouter.canGoBack()).toBe(true);
     act(() => appRouter.back());
     expect(router.getPathname()).toBe('/');

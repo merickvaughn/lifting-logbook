@@ -2097,6 +2097,15 @@ lifter can finish the workout; with some sets logged and others not, they can en
 confirmation that says how many are left. Either marks the workout ended, as the web's Finish and
 End workout do, and the tab then shows the next workout.
 
+### requirement-289
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings, opened from More, lists every settings section the web app has, in the
+web's order and with the same one-line descriptions, from one list both apps share. A section the
+app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
+opens that section's web page signed in.
+
 ## Operations
 
 ### requirement-204

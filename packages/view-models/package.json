@@ -65,6 +65,10 @@
       "types": "./dist/writeFailure.d.ts",
       "default": "./dist/writeFailure.js"
     },
+    "./settingsSections": {
+      "types": "./dist/settingsSections.d.ts",
+      "default": "./dist/settingsSections.js"
+    },
     "./dashboard": {
       "types": "./dist/dashboard.d.ts",
       "default": "./dist/dashboard.js"
@@ -114,6 +118,9 @@
       ],
       "writeFailure": [
         "dist/writeFailure.d.ts"
+      ],
+      "settingsSections": [
+        "dist/settingsSections.d.ts"
       ],
       "dashboard": [
         "dist/dashboard.d.ts"
