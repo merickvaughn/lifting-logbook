@@ -325,13 +325,21 @@ export default function WorkoutScreen() {
   // fields show (#3110).
   const loggableLift = (ref: LoggedSetRef) =>
     workout.lifts.find((l): l is LoggableLift => l.kind === 'sets' && l.lift === ref.lift && (l.occurrence ?? 0) === (ref.occurrence ?? 0));
-  const logFromTimer = (ref: LoggedSetRef) => {
+  const timerSet = (ref: LoggedSetRef) => {
     const lift = loggableLift(ref);
     const set = lift?.workingSets.find((s) => s.setNum === ref.setNum);
-    if (!lift || !set) return;
+    if (!lift || !set) return undefined;
     const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
     const entry = entries[setKey(lift, set.setNum)] ?? initialSetEntry(null, undefined, set, offered.value);
-    void logger.logSet(workout, lift, set, offered.value, entry);
+    return { lift, set, offered, entry };
+  };
+  const logFromTimer = (ref: LoggedSetRef) => {
+    const found = timerSet(ref);
+    if (found) void logger.logSet(workout, found.lift, found.set, found.offered.value, found.entry);
+  };
+  const timerEntry = (ref: LoggedSetRef) => {
+    const found = timerSet(ref);
+    return found ? `${found.entry.reps} × ${found.entry.weight} ${unit}` : undefined;
   };
   const timerLogState = (ref: LoggedSetRef) => {
     const lift = loggableLift(ref);
@@ -400,6 +408,7 @@ export default function WorkoutScreen() {
         loggedSets={loggedSets}
         onLogSet={logFromTimer}
         logStateOf={timerLogState}
+        entryOf={timerEntry}
       />
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (

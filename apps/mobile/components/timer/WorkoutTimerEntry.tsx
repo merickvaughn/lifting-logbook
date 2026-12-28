@@ -29,6 +29,8 @@ interface Props {
   onLogSet?: (set: LoggedSetRef) => void;
   /** Where a set's Log stands, as the Workout tab shows it. */
   logStateOf?: (set: LoggedSetRef) => SetLogState;
+  /** What a set's Log sends, as its fields on the Workout tab show it: "13 × 135 lbs". */
+  entryOf?: (set: LoggedSetRef) => string | undefined;
 }
 
 /** Where a set's Log stands: not sent, on its way, or refused or lost with the reason. */
@@ -43,7 +45,7 @@ const loggedKey = ({ lift, occurrence, setNum }: LoggedSetRef) => `${liftOccurre
  * plan is read when the lifter opens the timer, or at once when a run they left going is saved for
  * this workout. A set logged on the tab moves the timer on to that set's rest, as on the web.
  */
-export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf }: Props) {
+export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf }: Props) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<Plan>({ status: 'idle' });
@@ -131,9 +133,31 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
     const ref: LoggedSetRef = { lift: key.slice(colon + 1), setNum, ...(occurrence > 0 && { occurrence }) };
     return loggedSets.some((set) => loggedKey(set) === loggedKey(ref)) ? null : ref;
   }, [isRunning, current, positions, loggedSets]);
+  // The set last logged from here, said once it shows logged, until the next set starts.
+  const [asked, setAsked] = useState<{ ref: LoggedSetRef; text: string } | null>(null);
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  useEffect(() => {
+    if (asked !== null && loggedSets.some((set) => loggedKey(set) === loggedKey(asked.ref))) {
+      setConfirmed(asked.text);
+      setAsked(null);
+    }
+  }, [asked, loggedSets]);
+  const onSet = isRunning && current?.kind === 'set';
+  useEffect(() => {
+    if (onSet || !isRunning) setConfirmed(null);
+  }, [onSet, isRunning, current?.setIndex]);
+  const entry = toLog !== null ? entryOf?.(toLog) : undefined;
+  const setLabel = current?.set.setLabel ?? 'this set';
   const logSet =
     toLog !== null && onLogSet !== undefined
-      ? { label: `Log ${current?.set.setLabel ?? 'this set'}`, state: logStateOf?.(toLog) ?? { status: 'idle' as const }, onPress: () => onLogSet(toLog) }
+      ? {
+          label: `Log ${setLabel}${entry !== undefined ? `: ${entry}` : ''}`,
+          state: logStateOf?.(toLog) ?? { status: 'idle' as const },
+          onPress: () => {
+            setAsked({ ref: toLog, text: `${current?.name ?? current?.lift ?? ''} ${setLabel} logged${entry !== undefined ? `: ${entry}` : ''}`.trim() });
+            onLogSet(toLog);
+          },
+        }
       : null;
 
   function openTimer() {
@@ -159,6 +183,7 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
         onRetry={read}
         startSet={startSet}
         logSet={logSet}
+        logged={confirmed}
         onClose={() => setOpen(false)}
         onOpenSettings={() => openWeb(`${webPath}?timer=settings`)}
       />

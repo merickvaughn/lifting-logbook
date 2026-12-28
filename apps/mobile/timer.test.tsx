@@ -190,6 +190,40 @@ describe('WorkoutTimerSheet (#3110)', () => {
     expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
   });
 
+  it('names, before Start, the lift Start begins at', async () => {
+    const lifts = toTimerLiftPlans(
+      [
+        { lift: 'Bench Press', tm: 200, activationMovement: undefined, plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 150, reps: 5 }] },
+        { lift: 'Squat', tm: 300, activationMovement: undefined, plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 225, reps: 5 }] },
+      ],
+      'lbs',
+      [],
+      null,
+    );
+    function Later() {
+      const timer = useWorkoutTimer(client, lifts, WORKOUT);
+      return (
+        <WorkoutTimerSheet
+          visible
+          timer={timer}
+          plan="ready"
+          startSet={timer.setIndexOf(1, 'Set 1')}
+          onRetry={() => {}}
+          onClose={() => {}}
+          onOpenSettings={() => {}}
+        />
+      );
+    }
+    render(
+      <ThemeProvider>
+        <Later />
+      </ThemeProvider>,
+    );
+    await screen.findByText('Ready');
+    expect(screen.getByText('Squat')).toBeTruthy();
+    expect(screen.queryByText('Bench Press')).toBeNull();
+  });
+
   it('says why the plan is missing, with a retry', () => {
     const onRetry = jest.fn();
     function Failed() {
@@ -222,7 +256,7 @@ describe('WorkoutTimerEntry (#3110)', () => {
     fetchAllLiftMetadata: jest.fn(() => Promise.resolve([])),
   } as unknown as ApiClient;
 
-  function show(loggedSets: LoggedSetRef[], log: Partial<Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf'>> = {}) {
+  function show(loggedSets: LoggedSetRef[], log: Partial<Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf'>> = {}) {
     return (
       <ThemeProvider>
         <WorkoutTimerEntry client={planClient} workout={REF} webPath="/macrocycle/1/workout/1" loggedSets={loggedSets} {...log} />
@@ -247,7 +281,8 @@ describe('WorkoutTimerEntry (#3110)', () => {
   it('logs the work set it is on, as the Workout tab would, and shows why a Log failed', async () => {
     const onLogSet = jest.fn();
     let state: SetLogState = { status: 'idle' };
-    const view = render(show([], { onLogSet, logStateOf: () => state }));
+    const log = { onLogSet, logStateOf: () => state, entryOf: () => '6 × 150 lbs' };
+    const view = render(show([], log));
     fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
     // No Log before the set itself.
@@ -255,16 +290,21 @@ describe('WorkoutTimerEntry (#3110)', () => {
     for (let i = 0; i < 5 && !screen.queryByRole('header', { name: 'Working set' }); i += 1) {
       fireEvent.press(screen.getByRole('button', { name: /^Skip [a-z ]+$/ }));
     }
-    fireEvent.press(screen.getByRole('button', { name: 'Log Set 1' }));
+    // The Log says what it records, the typed values rather than the plan, and what End set does.
+    expect(screen.getByText('End set moves on without recording the set.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Log Set 1: 6 × 150 lbs' }));
     expect(onLogSet).toHaveBeenCalledWith({ lift: 'Bench Press', setNum: 1 });
 
     state = { status: 'failed', message: 'Couldn’t log this set. Check your connection and try again.' };
-    view.rerender(show([], { onLogSet, logStateOf: () => state }));
+    view.rerender(show([], log));
     expect(screen.getByRole('alert')).toHaveTextContent(/Couldn’t log this set/);
 
     // Once logged, the timer moves on to the rest and offers no Log.
-    view.rerender(show([{ lift: 'Bench Press', setNum: 1 }], { onLogSet, logStateOf: () => state }));
+    state = { status: 'idle' };
+    view.rerender(show([{ lift: 'Bench Press', setNum: 1 }], log));
     expect(screen.getByRole('header', { name: 'Rest' })).toBeTruthy();
+    // Said once it shows logged, so the lifter knows it was recorded.
+    expect(screen.getByText('✓ Bench Press Set 1 logged: 6 × 150 lbs')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Log Set/ })).toBeNull();
   });
 
@@ -274,6 +314,7 @@ describe('WorkoutTimerEntry (#3110)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
     expect(screen.getByText(/^Get ready: Set 2/)).toBeTruthy();
   });
+
 
   it('plans the workout when the focus work can’t be read', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});

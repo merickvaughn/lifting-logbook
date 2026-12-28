@@ -38,6 +38,8 @@ interface Props {
   startSet?: number | null;
   /** The work set on now, while it is still to log: its Log, and where that stands. */
   logSet?: { label: string; state: SetLogState; onPress: () => void } | null;
+  /** The set just logged from here, said until the next set starts. */
+  logged?: string | null;
   onClose: () => void;
   /** Opens the timer's settings on the web, which has them for now. */
   onOpenSettings: () => void;
@@ -49,12 +51,14 @@ interface Props {
  * as from the Workout tab behind it, with the weight and reps that tab shows, and either moves the
  * timer on to the set's rest.
  */
-export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, logSet = null, onClose, onOpenSettings }: Props) {
+export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, logSet = null, logged = null, onClose, onOpenSettings }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { phase, running, paused, overrun, remaining, queue, finished } = timer;
 
-  const firstPhase = finished ? null : (queue[0] ?? null);
+  // Before a run, the phase Start begins at: the first set not logged, with its lead-in.
+  const startPhase = startSet === null ? undefined : queue.find((p) => p.setIndex === startSet);
+  const firstPhase = finished ? null : (startPhase ?? queue[0] ?? null);
   const timeLabel = running ? signedTime(remaining, overrun) : formatDuration(firstPhase?.dur ?? 0);
   const heading =
     plan !== 'ready' || !timer.hydrated ? 'Loading'
@@ -131,6 +135,11 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
                   onPress={!running && !finished && startSet !== null ? () => timer.startAtSet(startSet) : timer.next}
                   disabled={!timer.hydrated || queue.length === 0}
                 />
+                {logged ? (
+                  <Text accessibilityLiveRegion="polite" style={styles.done}>
+                    ✓ {logged}
+                  </Text>
+                ) : null}
                 {logSet ? (
                   <>
                     <Button
@@ -144,7 +153,7 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
                         {logSet.state.message}
                       </Text>
                     ) : (
-                      <Text style={styles.muted}>Logs the weight and reps the Workout tab shows for it.</Text>
+                      <Text style={styles.muted}>{primaryLabel} moves on without recording the set.</Text>
                     )}
                   </>
                 ) : null}
@@ -209,6 +218,7 @@ function makeStyles(theme: Theme) {
     lift: { fontSize: 20, fontWeight: '600', color: theme.colorTextHeading },
     muted: { fontSize: 14, color: theme.colorTextMuted },
     error: { fontSize: 14, color: theme.colorErrorText },
+    done: { fontSize: 16, fontWeight: '600', color: theme.colorText },
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
     cell: { width: '48%' },
   });
