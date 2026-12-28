@@ -1,4 +1,5 @@
 import { ApiClientError } from '@lifting-logbook/api-client';
+import { writeFailureMessage as sharedWriteFailureMessage } from '@lifting-logbook/view-models/writeFailure';
 
 /**
  * Workout pages and a renumbered macrocycle (proposal decision 3, #1198). A macrocycle's
@@ -54,31 +55,6 @@ export function reloadAtMacrocycle(macrocycleNum: number): void {
   browserNavigation.assign(withMacrocycleNum(window.location.pathname, macrocycleNum) + window.location.search);
 }
 
-/** The codes whose API message is written for the lifter, so the page shows it as is. */
-const LIFTER_MESSAGE_CODES = new Set([
-  'import-in-progress',
-  'macrocycle-id-required',
-  'one-own-modification',
-  'macrocycle-not-current',
-  'macrocycle-not-found',
-  // A length change that would leave logged workouts past the end, which say what to choose (#2726).
-  'logged-past-end',
-  'logged-past-end-no-room',
-  'length-plan-changed',
-  // A swap or remove sent from a page loaded before another change to the workout (#1777).
-  'lift-occurrence-not-listed',
-  // An add or swap past the lift occurrence cap, which says what to do (#1788).
-  'lift-override-limit',
-  // A write to imported history, which says to undo its import to correct it (#1996).
-  'macrocycle-read-only',
-  // A move into a workout that has sets, or of a workout before the macrocycle's start, which
-  // says what to pick or change instead, and a move refused because not every set landed, which
-  // says nothing moved (#2790).
-  'workout-has-sets',
-  'workout-before-macrocycle',
-  'workout-move-incomplete',
-]);
-
 /**
  * What to tell the lifter about a failed write: the API's own message for an import holding
  * the lock (409 `import-in-progress`), a page that still has no macrocycle id after a reload
@@ -87,12 +63,11 @@ const LIFTER_MESSAGE_CODES = new Set([
  * `macrocycle-not-found`, as after deleting and starting again). The last three ask for a
  * reload, which a retry can't replace, and name no internal id. A set given two modifications
  * with their own max (400 `one-own-modification`) also gets the API's message, as does a write to
- * imported history (409 `macrocycle-read-only`). Anything else is `fallback`.
+ * imported history (409 `macrocycle-read-only`). Anything else is `fallback`. The list of codes is
+ * in `@lifting-logbook/view-models/writeFailure`, shared with the mobile app (#3168).
  */
 export function writeFailureMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiClientError && err.code !== undefined && LIFTER_MESSAGE_CODES.has(err.code) && err.message
-    ? err.message
-    : fallback;
+  return err instanceof ApiClientError ? sharedWriteFailureMessage(err, fallback) : fallback;
 }
 
 /** Where the last reload for a missing macrocycle id is recorded, as `{ page, at }`. */
