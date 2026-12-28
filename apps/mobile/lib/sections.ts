@@ -21,7 +21,6 @@ export const HISTORY: Section = {
   path: '/history',
   title: 'History',
   detail: 'Lift history, charts and weigh-ins',
-  webOnly: true,
 };
 
 /** The More tab's list, in its order. */

@@ -1,7 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -17,12 +16,9 @@ import ProgramsScreen from './app/(authed)/programs';
 import SettingsScreen from './app/(authed)/settings';
 import SupplementsScreen from './app/(authed)/supplements';
 import RootLayout from './app/_layout';
-import { ENVIRONMENTS } from './config';
 import { MORE_SECTIONS } from './lib/sections';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
-
-const WEB = ENVIRONMENTS.staging.webUrl;
 
 const ROUTES = {
   _layout: RootLayout,
@@ -55,15 +51,12 @@ describe('the tab bar (#3128)', () => {
     expect(screen.getByTestId('home-screen')).toBeTruthy();
   });
 
-  it('opens History as a placeholder that says it’s on the web and opens the web page', async () => {
+  // The screen itself is tested in history.test.tsx (#3148).
+  it('opens History in the app', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/' });
     fireEvent.press(await screen.findByRole('button', { name: 'History' }));
-    expect(await screen.findByRole('header', { name: 'History isn’t in the app yet' })).toBeTruthy();
+    expect(await screen.findByTestId('history-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/history');
-    expect(screen.getByText('It’s coming to the app. Until then, it’s on the web.')).toBeTruthy();
-    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-    fireEvent.press(screen.getByRole('link', { name: 'Open History on the web' }));
-    expect(open).toHaveBeenCalledWith(`${WEB}/history`);
   });
 });
 
