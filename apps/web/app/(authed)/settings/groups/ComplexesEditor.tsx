@@ -1,158 +1,26 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ApiClientError } from '@lifting-logbook/api-client';
-import { maxComplexRounds } from '@lifting-logbook/core';
 import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
-import type {
-  BarbellComplexResponse,
-  ComplexComponent,
-  ComplexComponentResponse,
-  ComplexInterval,
-} from '@lifting-logbook/types';
-import { describeInterval } from '@lifting-logbook/view-models';
+import type { BarbellComplexResponse } from '@lifting-logbook/types';
+import {
+  COMPLEX_TIMING_FIELDS as TIMING_FIELDS,
+  emptyComplexDraft,
+  newComplexComponent,
+  complexDraftOf,
+  complexRequestOf,
+  copyComplexDraftOf,
+  describeComplexComponents as describe,
+  describeInterval,
+  groupSaveError,
+  type ComplexDraft as Draft,
+  type ComplexField as Field,
+} from '@lifting-logbook/view-models/groupsEditor';
 import { createBarbellComplex, deleteBarbellComplex, updateBarbellComplex } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
 import styles from './GroupsEditor.module.css';
 import LiftSelect, { type CustomLiftOption } from './LiftSelect';
-
-/** The complex being written: a new one, or an existing one by id. */
-interface Draft {
-  id: string | null;
-  name: string;
-  /** `lift` as stored: a catalog lift's name or a custom lift's id. `name` is what the API showed. */
-  components: { lift: string; name: string; reps: string }[];
-  /** Whether it is timed as intervals (#1556), and the timing as typed. */
-  timed: boolean;
-  timing: Record<keyof ComplexInterval, string>;
-  /** Whether the saved complex has timing: a save that leaves an untimed one untimed sends none. */
-  wasTimed: boolean;
-  /** Its own training max in lbs as typed (#1571); empty for none. */
-  trainingMax: string;
-  /** Whether the saved complex has its own max: a save that leaves none sends none. */
-  hadMax: boolean;
-}
-
-/** What a complex without timing offers when timing is turned on. */
-const DEFAULT_TIMING: Draft['timing'] = { workSeconds: '60', restSeconds: '30', rounds: '5' };
-
-const EMPTY_DRAFT: Draft = {
-  id: null,
-  name: '',
-  components: [
-    { lift: '', name: '', reps: '5' },
-    { lift: '', name: '', reps: '5' },
-  ],
-  timed: false,
-  timing: DEFAULT_TIMING,
-  wasTimed: false,
-  trainingMax: '',
-  hadMax: false,
-};
-
-/** The draft of a saved complex. */
-function draftOf(c: BarbellComplexResponse): Draft {
-  return {
-    id: c.id,
-    name: c.name,
-    components: c.components.map((x) => ({ lift: x.lift, name: x.name, reps: String(x.reps) })),
-    // `!= null`: an API from before #1556 sends no `interval`.
-    timed: c.interval != null,
-    timing:
-      c.interval != null ?
-        {
-          workSeconds: String(c.interval.workSeconds),
-          restSeconds: String(c.interval.restSeconds),
-          rounds: String(c.interval.rounds),
-        }
-      : DEFAULT_TIMING,
-    wasTimed: c.interval != null,
-    // `!= null`: an API from before #1571 sends no `trainingMax`.
-    trainingMax: c.trainingMax != null ? String(c.trainingMax) : '',
-    hadMax: c.trainingMax != null,
-  };
-}
-
-/**
- * A new complex's draft from a built-in one (#2088): its lifts and reps, under the first of
- * "<name> (copy)", "<name> (copy 2)", … that none of the lifter's complexes has, ignoring case as
- * the API does when it refuses a taken name.
- */
-function copyDraftOf(builtIn: BarbellComplexResponse, own: readonly BarbellComplexResponse[]): Draft {
-  const taken = new Set(own.map((c) => c.name.toLowerCase()));
-  let name = `${builtIn.name} (copy)`;
-  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${builtIn.name} (copy ${n})`;
-  return { ...EMPTY_DRAFT, name, components: draftOf(builtIn).components };
-}
-
-/** The field a refusal is about, so it can be marked invalid and point at the message. */
-type Field = 'name' | `lift-${number}` | `reps-${number}` | keyof ComplexInterval | 'trainingMax';
-
-/**
- * Each timing field's label and upper bound for a complex of `lifts` lifts. Each round takes a set
- * number per lift, so more lifts leave room for fewer rounds (`maxComplexRounds`).
- */
-const TIMING_FIELDS: { field: keyof ComplexInterval; label: string; max: (lifts: number) => number }[] = [
-  { field: 'workSeconds', label: 'Work (seconds)', max: () => COMPLEX_LIMITS.MAX_INTERVAL_SECONDS },
-  { field: 'restSeconds', label: 'Rest (seconds)', max: () => COMPLEX_LIMITS.MAX_INTERVAL_SECONDS },
-  {
-    field: 'rounds',
-    label: 'Rounds, at most',
-    max: (lifts) => Math.min(COMPLEX_LIMITS.MAX_ROUNDS, maxComplexRounds(lifts)),
-  },
-];
-
-function describe(components: readonly ComplexComponentResponse[]): string {
-  return components.map((c) => `${c.name} × ${c.reps}`).join(' → ');
-}
-
-type ComplexRequest = {
-  name: string;
-  components: ComplexComponent[];
-  interval?: ComplexInterval | null;
-  trainingMax?: number | null;
-};
-
-/** The draft as a request, or what to fix and where. */
-function toRequest(draft: Draft): ComplexRequest | { message: string; field: Field } {
-  const name = draft.name.trim();
-  if (name === '') return { message: 'Give the complex a name.', field: 'name' };
-  const components: ComplexComponent[] = [];
-  for (const [i, c] of draft.components.entries()) {
-    if (c.lift === '') return { message: `Choose lift ${i + 1}.`, field: `lift-${i}` };
-    const reps = Number(c.reps);
-    if (!Number.isInteger(reps) || reps < 1 || reps > COMPLEX_LIMITS.MAX_REPS) {
-      return {
-        message: `Reps for lift ${i + 1} must be a whole number from 1 to ${COMPLEX_LIMITS.MAX_REPS}.`,
-        field: `reps-${i}`,
-      };
-    }
-    components.push({ lift: c.lift, reps });
-  }
-  // Only clearing a max sends `null`, so a complex without one saves as it did before #1571.
-  const typedMax = draft.trainingMax.trim();
-  const maxValue = Number(typedMax);
-  if (typedMax !== '' && (!Number.isFinite(maxValue) || maxValue <= 0 || maxValue > COMPLEX_LIMITS.MAX_TRAINING_MAX)) {
-    return { message: `Training max must be a number above 0, up to ${COMPLEX_LIMITS.MAX_TRAINING_MAX}.`, field: 'trainingMax' };
-  }
-  const withMax: ComplexRequest =
-    typedMax !== '' ? { name, components, trainingMax: maxValue }
-    : draft.hadMax ? { name, components, trainingMax: null }
-    : { name, components };
-  // Only clearing timing sends `null`, so an untimed complex saves as it did before #1556.
-  if (!draft.timed) return draft.wasTimed ? { ...withMax, interval: null } : withMax;
-  const interval: ComplexInterval = { workSeconds: 0, restSeconds: 0, rounds: 0 };
-  for (const { field, label, max: maxFor } of TIMING_FIELDS) {
-    const max = maxFor(components.length);
-    const value = Number(draft.timing[field]);
-    if (draft.timing[field].trim() === '' || !Number.isInteger(value) || value < 1 || value > max) {
-      return { message: `${label} must be a whole number from 1 to ${max}.`, field };
-    }
-    interval[field] = value;
-  }
-  return { ...withMax, interval };
-}
 
 /**
  * Create, edit and delete barbell complexes (#1495): a named sequence of lifts done back to back
@@ -225,7 +93,7 @@ export default function ComplexesEditor({
   /** Adds an unchosen lift at the end, and focuses it. */
   function addComponent() {
     if (!draft) return;
-    edit({ ...draft, components: [...draft.components, { lift: '', name: '', reps: '5' }] });
+    edit({ ...draft, components: [...draft.components, newComplexComponent()] });
     setFocusTarget(`lift-${draft.components.length}`);
   }
 
@@ -235,7 +103,7 @@ export default function ComplexesEditor({
 
   async function save() {
     if (!draft) return;
-    const body = toRequest(draft);
+    const body = complexRequestOf(draft);
     if ('message' in body) {
       setError(body);
       setFocusTarget(body.field);
@@ -260,18 +128,14 @@ export default function ComplexesEditor({
       logClientError(draft.id === null ? 'createBarbellComplex' : 'updateBarbellComplex', err, {
         ...(draft.id !== null && { complexId: draft.id }),
       });
-      if (draft.id !== null && err instanceof ApiClientError && err.status === 404) {
+      const { message, gone } = groupSaveError(err, 'complex', draft.id !== null);
+      if (gone) {
         // Deleted elsewhere, such as another tab: a retry can't succeed, so it leaves the list.
-        const gone = draft.id;
-        setComplexes((list) => list.filter((c) => c.id !== gone));
+        const id = draft.id;
+        setComplexes((list) => list.filter((c) => c.id !== id));
         close();
-        setError({ message: 'That complex was deleted elsewhere, so it wasn’t saved.' });
-        return;
       }
-      setError({
-        message:
-          err instanceof ApiClientError && err.status === 400 ? err.message : 'Couldn’t save the complex. Try again.',
-      });
+      setError({ message });
     } finally {
       setBusy(false);
     }
@@ -318,7 +182,7 @@ export default function ComplexesEditor({
                 {c.trainingMax != null && <span> · training max {c.trainingMax} lbs</span>}
               </span>
               <span className={styles.actions}>
-                <button type="button" className={buttons.button} disabled={busy} onClick={() => open(draftOf(c))}>
+                <button type="button" className={buttons.button} disabled={busy} onClick={() => open(complexDraftOf(c))}>
                   Edit {c.name}
                 </button>
                 {confirmingDelete === c.id ?
@@ -371,7 +235,7 @@ export default function ComplexesEditor({
           className={buttons.button}
           data-focus="new"
           disabled={busy}
-          onClick={() => open(EMPTY_DRAFT)}
+          onClick={() => open(emptyComplexDraft())}
         >
           New complex
         </button>
@@ -515,7 +379,7 @@ export default function ComplexesEditor({
                     type="button"
                     className={buttons.button}
                     disabled={busy}
-                    onClick={() => open(copyDraftOf(c, complexes))}
+                    onClick={() => open(copyComplexDraftOf(c, complexes))}
                   >
                     Copy {c.name}
                   </button>
