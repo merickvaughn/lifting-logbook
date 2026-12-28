@@ -1688,6 +1688,16 @@ The mobile app's Today tab records today's weigh-in from its Latest weigh-in car
 weight unit, and then shows the saved weigh-in as the latest. Until the app knows the lifter's unit,
 the card offers no weigh-in field, and says so with a Retry when that read fails.
 
+### requirement-287
+
+**Status:** accepted · **Authority:** [#3001][i-3001] (2026-12-27)
+
+The mobile app's weigh-in form records a weigh-in for today or for an earlier day, which the lifter
+reaches by stepping back a day at a time, with no second sign-in. It never records a day after
+today. For the day shown it says what is already recorded, which a save replaces, or, for an
+earlier day, that nothing is. A weight typed but not saved is cleared when the day changes, so it is
+never saved to another day.
+
 ### requirement-279
 
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
@@ -2300,6 +2310,7 @@ rest of that proposal does.
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
 [i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
+[i-3001]: https://github.com/merickvaughn/lifting-logbook/issues/3001
 [i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
 [i-3117]: https://github.com/merickvaughn/lifting-logbook/issues/3117
 [i-3148]: https://github.com/merickvaughn/lifting-logbook/issues/3148

@@ -226,6 +226,22 @@ describe('the Physique screen (#2277)', () => {
     expect(await card.findByText('Recorded today: 181.4 lbs. Saving again replaces it.')).toBeTruthy();
   });
 
+  // spec: requirement-287
+  it('puts the weigh-in form back on today once its tab is left (#3001)', async () => {
+    mockPath = undefined;
+    renderRouter(TAB_ROUTES, { initialUrl: '/' });
+    const card = within(await screen.findByTestId('weigh-in-card'));
+    await card.findByLabelText(`Weight today, ${localToday()} (lbs)`);
+    fireEvent.press(card.getByRole('button', { name: /^Earlier day/ }));
+    fireEvent.changeText(await card.findByLabelText(/^Weight yesterday, /), '180.9');
+    fireEvent.press(screen.getByRole('button', { name: 'Physique' }));
+    await screen.findByTestId('physique-screen');
+    fireEvent.press(screen.getByRole('button', { name: 'Today' }));
+    // Coming back to log this morning's weight doesn't land on yesterday.
+    // Nor does a weight typed for yesterday wait there to be saved as today's.
+    expect((await card.findByLabelText(`Weight today, ${localToday()} (lbs)`)).props.value).toBe('');
+  });
+
   it('shows the shared view-model’s findings in its order, for the phone’s own date and the lifter’s length unit', async () => {
     await show();
     expect(physiqueReads()[0]?.endsWith(`/physique?today=${localToday()}`)).toBe(true);
