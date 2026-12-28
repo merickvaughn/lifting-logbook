@@ -31,8 +31,12 @@
       "@lifting-logbook/view-models/trainingMaxes": ["../../packages/view-models/src/trainingMaxes.ts"],
       "@lifting-logbook/view-models/strengthGoals": ["../../packages/view-models/src/strengthGoals.ts"],
       "@lifting-logbook/view-models/importUndo": ["../../packages/view-models/src/importUndo.ts"],
+      "@lifting-logbook/view-models/history": ["../../packages/view-models/src/history.ts"],
+      "@lifting-logbook/view-models/phases": ["../../packages/view-models/src/phases.ts"],
+      "@lifting-logbook/view-models/userPrograms": ["../../packages/view-models/src/userPrograms.ts"],
       "@lifting-logbook/view-models/programBrowse": ["../../packages/view-models/src/programBrowse.ts"],
       "@lifting-logbook/view-models/focusWorkout": ["../../packages/view-models/src/focusWorkout.ts"],
+      "@lifting-logbook/view-models/groupsEditor": ["../../packages/view-models/src/groupsEditor.ts"],
       "@lifting-logbook/view-models/timer": ["../../packages/view-models/src/timer.ts"],
       "@lifting-logbook/view-models/test-support/*": ["../../packages/view-models/src/*.test-support.ts"]
     }

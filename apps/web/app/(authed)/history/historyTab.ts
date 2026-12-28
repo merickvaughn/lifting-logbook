@@ -1,13 +1,10 @@
 // Which History tab the address names (#2987). The page opens on it, and choosing a tab writes it
 // back, so a reload, Back or a link shows the same tab. Lift History, the default, has no parameter.
+// The tabs and the parameter's reading are shared with the mobile app (#3148).
 
-export const HISTORY_TABS = ['history', 'timeline', 'macrocycles', 'measurements'] as const;
-export type HistoryTab = (typeof HISTORY_TABS)[number];
+import type { HistoryTab } from '@lifting-logbook/view-models/history';
 
-/** The tab `?tab=` names; Lift History for none, an unknown name, or a repeated parameter. */
-export function historyTab(value: string | string[] | null | undefined): HistoryTab {
-  return HISTORY_TABS.find((tab) => tab === value) ?? 'history';
-}
+export { HISTORY_TABS, historyTab, type HistoryTab } from '@lifting-logbook/view-models/history';
 
 /**
  * The address for `tab`: `href` with its `tab` parameter set, or removed for Lift History. Every

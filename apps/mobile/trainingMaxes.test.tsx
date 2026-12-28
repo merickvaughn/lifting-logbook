@@ -6,7 +6,7 @@ import type {
 } from '@lifting-logbook/types';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, type AlertButton, Linking } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -330,6 +330,17 @@ describe('Settings → Training Maxes (#3163)', () => {
     await waitFor(() => expect(within(screen.getByTestId('maxes-card')).getByDisplayValue('300')).toBeTruthy());
     expect(within(screen.getByTestId('maxes-card')).getByLabelText('Front Squat (lbs)')).toBeTruthy();
     expect(within(screen.getByTestId('max-imports-card')).queryByRole('button', { name: /^Undo the import/ })).toBeNull();
+  });
+
+  it('with no maxes yet, says how they get set and opens the web page that sets them', async () => {
+    maxes = [];
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await show();
+    const card = within(screen.getByTestId('maxes-card'));
+    expect(card.getByText('No training maxes yet for this program.')).toBeTruthy();
+    expect(card.getByText(/set when you start a macrocycle/)).toBeTruthy();
+    fireEvent.press(card.getByRole('link', { name: /Start a macrocycle on the web/ }));
+    expect(open).toHaveBeenCalledWith(expect.stringMatching(/\/macrocycle$/));
   });
 
   it('leaves out the lifts without a max when they can’t be read, and shows the rest', async () => {
