@@ -243,6 +243,18 @@ describe('Manage Lifts on the phone (#3168)', () => {
     expect(screen.queryByText('Added Dips.')).toBeNull();
   });
 
+  it('says a second pick of the same lift too', async () => {
+    await openManageLifts();
+    fireEvent.press(screen.getByRole('button', { name: 'Add Lift' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Dips' }));
+    expect(await screen.findByText('Added Dips.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Back Squat from this workout' }));
+    expect(await screen.findByText('Removed Back Squat.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Add Lift' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Dips' }));
+    expect(await screen.findByText('Added Dips.')).toBeTruthy();
+  });
+
   it('opens the picker with the program it read, without reading it again', async () => {
     await openManageLifts();
     const settingsReads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/users/me/settings')).length;
