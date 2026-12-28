@@ -49,7 +49,7 @@ import {
   liftTitleName,
 } from '@/lib/loadWorkoutPlan';
 import { BODY_WEIGHT_UNKNOWN, UNKNOWN_COMPLEX, formatPlannedWeight, planLift } from '@lifting-logbook/view-models';
-import { focusPlan } from './focusPlanFixture';
+import { focusPlan } from '@lifting-logbook/view-models/test-support/focusPlanFixture';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;
 const mockedSpec = fetchProgramSpec as unknown as jest.Mock;

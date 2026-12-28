@@ -66,6 +66,8 @@ const local = {
   save: (settings: TimerSettings) => timerStorage.saveSettings(settings),
 };
 
+// A save failure logs with two arguments, as before the move to view-models, so the tests'
+// `toHaveBeenCalledWith('putTimerSettings', err)` stays exact; only the sync upload passes a context.
 function logUploadError(err: unknown, context?: { action: string }): void {
   if (context) logClientError('putTimerSettings', err, context);
   else logClientError('putTimerSettings', err);

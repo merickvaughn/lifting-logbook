@@ -36,7 +36,6 @@ import { cueSeconds } from './timerAlerts';
 import { cancelSpeech, speak, willSpeak } from './timerSpeech';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerSettings';
 import { webTimerAlerts } from './webTimerAlerts';
-import type { TimerNotificationAction } from '@lifting-logbook/view-models/timer';
 import { useTimerNotification } from './useTimerNotification';
 import {
   PAUSED_ANNOUNCEMENT,
@@ -45,6 +44,7 @@ import {
   runningPhaseChange,
   WORKOUT_FINISHED_LABEL,
   type RunningPhaseChange,
+  type TimerNotificationAction,
 } from '@lifting-logbook/view-models/timer';
 import type { TimerNotificationControls } from './useTimerNotification';
 
@@ -149,21 +149,6 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
    */
   finished: boolean;
 }
-
-// The timer's words and `runningPhaseChange` moved to packages/view-models, which the mobile timer
-// uses too (#3149); re-exported here for web's importers.
-export {
-  LOG_YOUR_SETS_LABEL,
-  PAUSED_ANNOUNCEMENT,
-  RESET_ANNOUNCEMENT,
-  RESUMED_ANNOUNCEMENT,
-  runningPhaseChange,
-  TIMER_LOGS_NOTHING,
-  TIMER_LOGS_NOTHING_HERE,
-  TIMER_LOGS_NOTHING_HINT,
-  WORKOUT_FINISHED_LABEL,
-  type RunningPhaseChange,
-} from '@lifting-logbook/view-models/timer';
 
 /**
  * Whether the phase a run moves to is said aloud (#2712): `'now'` for the lifter's own tap,

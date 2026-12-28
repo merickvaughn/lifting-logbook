@@ -1,8 +1,7 @@
 // Builders for focus-plan API responses (#1058), shared by the focus helper and
 // workout-details tests so each spells out only what it is about.
-//
-// A copy of `apps/web/lib/__tests__/focusPlanFixture.ts`, which the web's workout-page tests still
-// use; a package can't import from an app (#3149). A change to the focus-plan response goes in both.
+// The web's workout-page tests import it too, as `@lifting-logbook/view-models/test-support/focusPlanFixture`
+// (#3149).
 import type {
   FocusBlockResponse,
   FocusDayPlanResponse,

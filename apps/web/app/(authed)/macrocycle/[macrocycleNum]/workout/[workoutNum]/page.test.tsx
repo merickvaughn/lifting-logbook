@@ -146,7 +146,7 @@ import {
 } from '@/lib/api';
 import { getUserSettings } from '@/lib/active-program';
 import { getUserToday } from '@/lib/userToday';
-import { focusPlan, planGroup, planItem } from '@/lib/__tests__/focusPlanFixture';
+import { focusPlan, planGroup, planItem } from '@lifting-logbook/view-models/test-support/focusPlanFixture';
 import WorkoutLoggingPage from './page';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;

@@ -5,7 +5,7 @@ import { logClientError } from '../log-client-error';
 import { TIMER_ACTION_MESSAGE, TIMER_NOTIFICATION_TAG } from '@lifting-logbook/view-models/timer';
 import { NOTIFY_ASKED_KEY, useTimerNotification } from '../useTimerNotification';
 import type { UseTimerNotificationArgs } from '../useTimerNotification';
-import { makeRun } from './support/timerRunFixture';
+import { makeRun } from '@lifting-logbook/view-models/test-support/timerRunFixture';
 
 jest.mock('../log-client-error', () => ({ logClientError: jest.fn() }));
 
