@@ -60,7 +60,7 @@ describe('getAuthHeaders', () => {
   });
 });
 
-// spec: use-case-24
+// spec: use-case-25
 describe('the signed-in routes', () => {
   it('send a signed-out visit to the sign-in screen', async () => {
     clerk.isSignedIn = false;
