@@ -37,10 +37,10 @@ type State = { view: PhysiqueView | null; unit: WeightUnit; loading: boolean; fa
 
 /**
  * The physique explorer on the phone (#2277): the web page's findings, from the same response and
- * view-model, list first. It records today's weigh-in itself (#2882); it has no focus setup,
- * measurement form or Physique settings yet, so those buttons open the web pages, signed in as the
- * app's user (#2997). Coming back to the app reads the findings again, since the browser may have
- * changed what they say.
+ * view-model, list first. It records weigh-ins itself, today's or an earlier day's (#2882, #3001);
+ * it has no focus setup, measurement form or Physique settings yet, so those buttons open the web
+ * pages, signed in as the app's user (#2997). Coming back to the app reads the findings again,
+ * since the browser may have changed what they say.
  */
 export default function PhysiqueScreen() {
   const { theme, scheme } = useTheme();
