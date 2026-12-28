@@ -79,6 +79,7 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
     // What's shown, and anything typed, was for the other day (#3001 usability re-run).
     setWeight('');
     setRecorded(null);
+    setReadFor(null);
     setError(null);
     setDone('');
   }
@@ -90,6 +91,7 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
     setBack(0);
     setWeight('');
     setRecorded(null);
+    setReadFor(null);
     setError(null);
     setDone('');
   }, [active, back]);

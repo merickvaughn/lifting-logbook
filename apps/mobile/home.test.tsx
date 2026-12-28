@@ -1,5 +1,5 @@
 import { addDaysUTC, localToday, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
@@ -126,6 +126,34 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
     const put = jest.mocked(global.fetch).mock.calls.find(([, i]) => i?.method === 'PUT');
     expect(String(put?.[0]).endsWith(`/body-weight/${yesterday}`)).toBe(true);
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ weight: 80.6, unit: 'kg' });
+  });
+
+  // spec: requirement-287
+  it('doesn’t call a day empty while its weigh-in is being read again (#3001)', async () => {
+    const yesterday = toIsoDate(addDaysUTC(parseIsoDate(localToday()), -1));
+    const twoDaysAgo = toIsoDate(addDaysUTC(parseIsoDate(localToday()), -2));
+    const reads: Record<string, number> = {};
+    global.fetch = jest.fn((input: unknown) => {
+      const url = String(input);
+      if (isSettings(url)) return respond(200, { unit: 'kg' });
+      if (url.endsWith('/body-weight/latest')) return Promise.resolve(new Response(null, { status: 204 }));
+      const day = new URL(url).searchParams.get('from') ?? '';
+      reads[day] = (reads[day] ?? 0) + 1;
+      // Each day's first read says it's empty; a later one never returns, as on a slow connection.
+      return reads[day] === 1 ? respond(200, []) : new Promise<Response>(() => {});
+    }) as typeof fetch;
+    renderHome();
+    const card = within(screen.getByTestId('weigh-in-card'));
+    await card.findByLabelText(`Weight today, ${localToday()} (kg)`);
+    fireEvent.press(card.getByRole('button', { name: `Earlier day, ${yesterday}` }));
+    fireEvent.press(await card.findByRole('button', { name: `Earlier day, ${twoDaysAgo}` }));
+    expect(await card.findByText(`Nothing recorded for ${twoDaysAgo} yet.`)).toBeTruthy();
+    // Away and straight back, before either day's new read returns.
+    fireEvent.press(card.getByRole('button', { name: `Later day, ${yesterday}` }));
+    fireEvent.press(await card.findByRole('button', { name: `Earlier day, ${twoDaysAgo}` }));
+    await waitFor(() => expect(reads[twoDaysAgo]).toBe(2));
+    // The answer isn't in yet, so the form says nothing about the day.
+    expect(card.queryByText(`Nothing recorded for ${twoDaysAgo} yet.`)).toBeNull();
   });
 
   it('holds the form back until it knows the lifter’s unit, and offers a Retry when that read fails', async () => {
