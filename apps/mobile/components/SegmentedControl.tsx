@@ -46,6 +46,8 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
             onPress={() => onChange(option.value)}
             style={({ pressed }) => ({
               width: `${100 / columns}%`,
+              // An odd last segment fills its row rather than leaving a gap.
+              flexGrow: 1,
               minHeight: 48,
               paddingHorizontal: 8,
               alignItems: 'center',

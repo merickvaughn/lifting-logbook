@@ -67,7 +67,7 @@ describe('the shared components (#3128)', () => {
   });
 
   it('SegmentedControl puts four or more segments two to a row, so a long word keeps whole (#3148)', () => {
-    const options = (n: number) => ['A', 'B', 'C', 'D'].slice(0, n).map((v) => ({ value: v, label: v }));
+    const options = (n: number) => ['A', 'B', 'C', 'D', 'E'].slice(0, n).map((v) => ({ value: v, label: v }));
     const { rerender } = inTheme(<SegmentedControl label="Views" options={options(4)} value="A" onChange={() => undefined} />);
     expect(style(screen.getByRole('tab', { name: 'D' })).width).toBe('50%');
     // Each second-row segment draws the line under the first row; the first column has no left line.
@@ -78,6 +78,13 @@ describe('the shared components (#3128)', () => {
       </ThemeProvider>,
     );
     expect(style(screen.getByRole('tab', { name: 'C' }))).toMatchObject({ width: `${100 / 3}%`, borderTopWidth: 0, borderLeftWidth: 1 });
+    // A fifth segment sits alone on the last row and grows to fill it.
+    rerender(
+      <ThemeProvider>
+        <SegmentedControl label="Views" options={options(5)} value="A" onChange={() => undefined} />
+      </ThemeProvider>,
+    );
+    expect(style(screen.getByRole('tab', { name: 'E' }))).toMatchObject({ width: '50%', flexGrow: 1, borderLeftWidth: 0, borderTopWidth: 1 });
   });
 
   it('ListRow is a button named by its label and detail', () => {
