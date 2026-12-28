@@ -30,7 +30,8 @@ const WEIGH_IN_BODY_MIN_HEIGHT = 112;
  * The Today tab, the signed-in home screen. Its one read, the latest weigh-in, proves the app
  * reaches the API as the signed-in user (#2049); the dashboard comes with the Dashboard and
  * macrocycle work (#3127). The workout and Physique are tabs, and Sign out is under More (#3128).
- * The weigh-in card records today's weigh-in itself, where a lifter first looks for it (#2998).
+ * The weigh-in card records a weigh-in itself, where a lifter first looks for it (#2998), today's
+ * or an earlier day's (#3001).
  */
 export default function HomeScreen() {
   const { theme, scheme } = useTheme();

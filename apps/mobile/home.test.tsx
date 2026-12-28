@@ -1,5 +1,5 @@
-import { localToday } from '@lifting-logbook/core';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { addDaysUTC, localToday, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
@@ -86,6 +86,76 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ weight: 82.3, unit: 'kg' });
     // The card reads the latest again and shows the new weigh-in.
     expect(await screen.findByText(`82.3 kg on ${localToday()}`)).toBeTruthy();
+  });
+
+  // spec: requirement-287
+  it('steps back to an earlier day and saves that day’s weigh-in with PUT /body-weight/<that date> (#3001)', async () => {
+    const yesterday = toIsoDate(addDaysUTC(parseIsoDate(localToday()), -1));
+    const twoDaysAgo = toIsoDate(addDaysUTC(parseIsoDate(localToday()), -2));
+    // Yesterday already has a weigh-in, so the form says a save replaces it.
+    const stored: Record<string, object> = { [yesterday]: { date: yesterday, weight: 81, unit: 'kg' } };
+    global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (isSettings(url)) return respond(200, { unit: 'kg' });
+      if (url.endsWith('/body-weight/latest')) return Promise.resolve(new Response(null, { status: 204 }));
+      if (url.includes('/body-weight?')) {
+        const day = new URL(url).searchParams.get('from') ?? '';
+        return respond(200, stored[day] ? [stored[day]] : []);
+      }
+      const day = url.split('/').pop() ?? '';
+      stored[day] = { date: day, ...JSON.parse(String(init?.body)) };
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }) as typeof fetch;
+    renderHome();
+    const card = within(screen.getByTestId('weigh-in-card'));
+    await card.findByLabelText(`Weight today, ${localToday()} (kg)`);
+    // No weigh-in for a day that hasn't come.
+    expect(card.getByRole('button', { name: 'Later day' }).props.accessibilityState).toEqual({ disabled: true });
+    // Two days back, then one forward: yesterday.
+    fireEvent.press(card.getByRole('button', { name: `Earlier day, ${yesterday}` }));
+    fireEvent.press(await card.findByRole('button', { name: `Earlier day, ${twoDaysAgo}` }));
+    expect(await card.findByLabelText(`Weight 2 days ago, ${twoDaysAgo} (kg)`)).toBeTruthy();
+    // A day with nothing on it says so, rather than looking like it's still loading.
+    expect(await card.findByText(`Nothing recorded for ${twoDaysAgo} yet.`)).toBeTruthy();
+    // Typed for one day, then the day changes: the text doesn't follow to the other day.
+    fireEvent.changeText(card.getByLabelText(`Weight 2 days ago, ${twoDaysAgo} (kg)`), '79.9');
+    fireEvent.press(card.getByRole('button', { name: `Later day, ${yesterday}` }));
+    expect(card.getByLabelText(`Weight yesterday, ${yesterday} (kg)`).props.value).toBe('');
+    expect(await card.findByText(`Recorded for ${yesterday}: 81 kg. Saving again replaces it.`)).toBeTruthy();
+    fireEvent.changeText(card.getByLabelText(`Weight yesterday, ${yesterday} (kg)`), '80.6');
+    fireEvent.press(card.getByRole('button', { name: 'Save weigh-in' }));
+    expect(await card.findByText(`Saved 80.6 kg for ${yesterday}, replacing 81 kg.`)).toBeTruthy();
+    const put = jest.mocked(global.fetch).mock.calls.find(([, i]) => i?.method === 'PUT');
+    expect(String(put?.[0]).endsWith(`/body-weight/${yesterday}`)).toBe(true);
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ weight: 80.6, unit: 'kg' });
+  });
+
+  // spec: requirement-287
+  it('doesn’t call a day empty while its weigh-in is being read again (#3001)', async () => {
+    const yesterday = toIsoDate(addDaysUTC(parseIsoDate(localToday()), -1));
+    const twoDaysAgo = toIsoDate(addDaysUTC(parseIsoDate(localToday()), -2));
+    const reads: Record<string, number> = {};
+    global.fetch = jest.fn((input: unknown) => {
+      const url = String(input);
+      if (isSettings(url)) return respond(200, { unit: 'kg' });
+      if (url.endsWith('/body-weight/latest')) return Promise.resolve(new Response(null, { status: 204 }));
+      const day = new URL(url).searchParams.get('from') ?? '';
+      reads[day] = (reads[day] ?? 0) + 1;
+      // Each day's first read says it's empty; a later one never returns, as on a slow connection.
+      return reads[day] === 1 ? respond(200, []) : new Promise<Response>(() => {});
+    }) as typeof fetch;
+    renderHome();
+    const card = within(screen.getByTestId('weigh-in-card'));
+    await card.findByLabelText(`Weight today, ${localToday()} (kg)`);
+    fireEvent.press(card.getByRole('button', { name: `Earlier day, ${yesterday}` }));
+    fireEvent.press(await card.findByRole('button', { name: `Earlier day, ${twoDaysAgo}` }));
+    expect(await card.findByText(`Nothing recorded for ${twoDaysAgo} yet.`)).toBeTruthy();
+    // Away and straight back, before either day's new read returns.
+    fireEvent.press(card.getByRole('button', { name: `Later day, ${yesterday}` }));
+    fireEvent.press(await card.findByRole('button', { name: `Earlier day, ${twoDaysAgo}` }));
+    await waitFor(() => expect(reads[twoDaysAgo]).toBe(2));
+    // The answer isn't in yet, so the form says nothing about the day.
+    expect(card.queryByText(`Nothing recorded for ${twoDaysAgo} yet.`)).toBeNull();
   });
 
   it('holds the form back until it knows the lifter’s unit, and offers a Retry when that read fails', async () => {

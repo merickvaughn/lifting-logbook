@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Keyboard, KeyboardAvoidingView, ScrollView, StatusBar, StyleSheet, TextInput } from 'react-native';
 
 import { useTheme } from '../theme';
@@ -19,6 +19,8 @@ type Props = {
    * reads; `start` puts it under the header, as a page of content such as Today's summary reads.
    */
   align?: 'center' | 'start';
+  /** The content's scroll view, for a screen that scrolls to a place in it (#3121). */
+  scrollRef?: Ref<ScrollView>;
 };
 
 /**
@@ -34,9 +36,18 @@ type Props = {
  * the window's own color under it after the keyboard closed. `keyboardShouldPersistTaps="handled"`
  * lets the first tap on a button press it rather than only close the keyboard.
  */
-export function Screen({ children, testID, top, align = 'center' }: Props) {
+export function Screen({ children, testID, top, align = 'center', scrollRef }: Props) {
   const { theme } = useTheme();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollView | null>(null);
+  // The scroll view is the frame's own, for the keyboard below, and the screen's, through `scrollRef`.
+  const setScroll = useCallback(
+    (view: ScrollView | null) => {
+      scroll.current = view;
+      if (typeof scrollRef === 'function') scrollRef(view);
+      else if (scrollRef) scrollRef.current = view;
+    },
+    [scrollRef],
+  );
   const offset = useRef(0);
   // The frame's padding doesn't move the content, and drawn edge to edge it is less than the
   // keyboard's height, so a field low on the page stayed under the keyboard with no room to scroll
@@ -84,7 +95,7 @@ export function Screen({ children, testID, top, align = 'center' }: Props) {
     >
       {top}
       <ScrollView
-        ref={scroll}
+        ref={setScroll}
         onScroll={(e) => {
           offset.current = e.nativeEvent.contentOffset.y;
         }}
