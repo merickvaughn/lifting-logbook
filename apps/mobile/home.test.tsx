@@ -52,10 +52,11 @@ describe('the Today tab (#3122)', () => {
     expect(bodyHeight()).toBe(loading);
   });
 
-  it('opens the dashboard on the web, where it is until the app has it', () => {
+  it('shows the macrocycle loading below the weigh-in, not a link to the web (#3195)', () => {
     global.fetch = jest.fn(() => new Promise<Response>(() => {}));
     renderHome();
-    expect(screen.getByRole('link', { name: 'Open your dashboard on the web' })).toBeTruthy();
+    expect(screen.getByLabelText('Loading your macrocycle')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open your dashboard on the web' })).toBeNull();
   });
 });
 
@@ -169,7 +170,8 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
     // The latest weigh-in still shows: only the form waits.
     expect(screen.getByText('No weigh-ins yet.')).toBeTruthy();
     settingsFail = false;
-    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    // The macrocycle below reads the settings too, and offers its own Retry.
+    fireEvent.press(within(screen.getByTestId('weigh-in-card')).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByLabelText(`Weight today, ${localToday()} (kg)`)).toBeTruthy();
   });
 });
