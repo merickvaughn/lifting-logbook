@@ -168,6 +168,7 @@ export default function HomeScreen() {
             unit={dashboard.result.unit}
             mesocycleWeeks={dashboard.result.mesocycleWeeks}
             upNextWorkoutNum={dashboard.result.upNext?.cell.workoutNum}
+            upNextUnderWay={dashboard.result.upNext?.underWay}
             onStart={startLogging}
           />
           {dashboard.result.customLiftsFailed && (

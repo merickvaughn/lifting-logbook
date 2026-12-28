@@ -150,6 +150,11 @@ describe('the Today tab’s Up next card (#3195)', () => {
     expect(card.getByText('In progress')).toBeTruthy();
     expect(card.getByText(`Day 1 · ${day(-1)}`)).toBeTruthy();
     expect(card.getByRole('button', { name: `Continue logging, up next, Day 1 · ${day(-1)}` })).toBeTruthy();
+    // The grid says the same of that workout, not "Completed" beside a button to log more.
+    const cell = within(screen.getByTestId('workout-1'));
+    expect(cell.getByText('In progress')).toBeTruthy();
+    expect(cell.queryByText('Completed')).toBeNull();
+    expect(cell.getByRole('button', { name: `Continue logging, Day 1 · ${day(-1)}` })).toBeTruthy();
   });
 
   it('moves on once the workout under way is ended', async () => {

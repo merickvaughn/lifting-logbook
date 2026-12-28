@@ -25,6 +25,8 @@ type Props = {
   mesocycleWeeks: number;
   /** The Up next card's workout, whose card opens the Workout tab rather than the web. */
   upNextWorkoutNum?: number;
+  /** Whether that workout is under way: logged and not ended, as the Up next card says. */
+  upNextUnderWay?: boolean;
   onStart: () => void;
 };
 
@@ -42,7 +44,7 @@ function cardWeight(weight: number, bodyweight: boolean, unit: WeightUnit): stri
  * web until the tab can open any workout (#3199). The web's weekly volume counts and its quick links
  * aren't here yet (#3198).
  */
-export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upNextWorkoutNum, onStart }: Props) {
+export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upNextWorkoutNum, upNextUnderWay = false, onStart }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const currentWeek = findCurrentWeek(weeks);
@@ -54,6 +56,11 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
   const renderWorkout = (cell: WorkoutCell) => {
     const day = cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ` : '';
     const which = `${day}${cell.date}`;
+    const upNext = cell.workoutNum === upNextWorkoutNum;
+    // The dashboard counts a workout with any set logged as completed; the one under way says so,
+    // as the Up next card above it does, rather than "Completed" beside a button to log more.
+    const underWay = upNext && upNextUnderWay;
+    const startLabel = underWay ? 'Continue logging' : 'Start Logging';
     return (
       <View
         key={cell.workoutNum}
@@ -62,10 +69,10 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
       >
         <View style={styles.row}>
           <Text style={styles.day}>{which}</Text>
-          <WorkoutStatusBadge status={cell.status} />
+          <WorkoutStatusBadge status={underWay ? 'partial' : cell.status} />
         </View>
-        {cell.workoutNum === upNextWorkoutNum ? (
-          <Button label="Start Logging" accessibilityLabel={`Start Logging, ${which}`} onPress={onStart} />
+        {upNext ? (
+          <Button label={startLabel} accessibilityLabel={`${startLabel}, ${which}`} onPress={onStart} />
         ) : (
           <Button
             label="Details"
