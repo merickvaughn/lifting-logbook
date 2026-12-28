@@ -233,12 +233,13 @@ describe('the Physique screen (#2277)', () => {
     const card = within(await screen.findByTestId('weigh-in-card'));
     await card.findByLabelText(`Weight today, ${localToday()} (lbs)`);
     fireEvent.press(card.getByRole('button', { name: /^Earlier day/ }));
-    expect(await card.findByLabelText(/^Weight yesterday, /)).toBeTruthy();
+    fireEvent.changeText(await card.findByLabelText(/^Weight yesterday, /), '180.9');
     fireEvent.press(screen.getByRole('button', { name: 'Physique' }));
     await screen.findByTestId('physique-screen');
     fireEvent.press(screen.getByRole('button', { name: 'Today' }));
     // Coming back to log this morning's weight doesn't land on yesterday.
-    expect(await card.findByLabelText(`Weight today, ${localToday()} (lbs)`)).toBeTruthy();
+    // Nor does a weight typed for yesterday wait there to be saved as today's.
+    expect((await card.findByLabelText(`Weight today, ${localToday()} (lbs)`)).props.value).toBe('');
   });
 
   it('shows the shared view-model’s findings in its order, for the phone’s own date and the lifter’s length unit', async () => {

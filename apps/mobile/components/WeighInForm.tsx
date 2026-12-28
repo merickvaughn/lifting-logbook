@@ -38,6 +38,8 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
   const [done, setDone] = useState('');
   /** That day's weigh-in, so the lifter sees that a save replaces it. */
   const [recorded, setRecorded] = useState<BodyWeightResponse | null>(null);
+  /** The day the last read was for, so an earlier day with nothing on it can say so. */
+  const [readFor, setReadFor] = useState<string | null>(null);
   const today = localToday();
   /** How many days before today the weigh-in is for; 0 is today. */
   const [back, setBack] = useState(0);
@@ -60,8 +62,11 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
     // save replaces. The save's own errors are shown. A save that lands after this read began keeps
     // its own value: the read is older.
     client.fetchBodyWeights({ from: date, to: date }).then(
-      (entries) =>
-        current && saves.current === savesAtStart && setRecorded(entries.find((e) => e.date === date) ?? null),
+      (entries) => {
+        if (!current || saves.current !== savesAtStart) return;
+        setRecorded(entries.find((e) => e.date === date) ?? null);
+        setReadFor(date);
+      },
       () => {},
     );
     return () => {
@@ -71,7 +76,8 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
 
   function step(days: number) {
     setBack((b) => Math.max(0, b + days));
-    // What's shown was about the other day.
+    // What's shown, and anything typed, was for the other day (#3001 usability re-run).
+    setWeight('');
     setRecorded(null);
     setError(null);
     setDone('');
@@ -82,6 +88,7 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
   useEffect(() => {
     if (active || back === 0) return;
     setBack(0);
+    setWeight('');
     setRecorded(null);
     setError(null);
     setDone('');
@@ -168,11 +175,13 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
       </View>
       {/* Below the buttons, so a message, or a day's weigh-in read in as the lifter steps through
           days, doesn't move them. */}
-      {recorded === null ? null : (
+      {recorded !== null ? (
         <Text style={styles.text}>
           {isToday ? 'Recorded today' : `Recorded for ${date}`}: {show(recorded)}. Saving again replaces it.
         </Text>
-      )}
+      ) : !isToday && readFor === date ? (
+        <Text style={styles.text}>Nothing recorded for {date} yet.</Text>
+      ) : null}
       {error === null ? null : (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}

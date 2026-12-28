@@ -113,7 +113,12 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
     fireEvent.press(card.getByRole('button', { name: `Earlier day, ${yesterday}` }));
     fireEvent.press(await card.findByRole('button', { name: `Earlier day, ${twoDaysAgo}` }));
     expect(await card.findByLabelText(`Weight 2 days ago, ${twoDaysAgo} (kg)`)).toBeTruthy();
+    // A day with nothing on it says so, rather than looking like it's still loading.
+    expect(await card.findByText(`Nothing recorded for ${twoDaysAgo} yet.`)).toBeTruthy();
+    // Typed for one day, then the day changes: the text doesn't follow to the other day.
+    fireEvent.changeText(card.getByLabelText(`Weight 2 days ago, ${twoDaysAgo} (kg)`), '79.9');
     fireEvent.press(card.getByRole('button', { name: `Later day, ${yesterday}` }));
+    expect(card.getByLabelText(`Weight yesterday, ${yesterday} (kg)`).props.value).toBe('');
     expect(await card.findByText(`Recorded for ${yesterday}: 81 kg. Saving again replaces it.`)).toBeTruthy();
     fireEvent.changeText(card.getByLabelText(`Weight yesterday, ${yesterday} (kg)`), '80.6');
     fireEvent.press(card.getByRole('button', { name: 'Save weigh-in' }));

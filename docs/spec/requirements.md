@@ -1694,7 +1694,9 @@ the card offers no weigh-in field, and says so with a Retry when that read fails
 
 The mobile app's weigh-in form records a weigh-in for today or for an earlier day, which the lifter
 reaches by stepping back a day at a time, with no second sign-in. It never records a day after
-today. For the day shown it says what is already recorded, which a save replaces.
+today. For the day shown it says what is already recorded, which a save replaces, or, for an
+earlier day, that nothing is. A weight typed but not saved is cleared when the day changes, so it is
+never saved to another day.
 
 ### requirement-279
 
