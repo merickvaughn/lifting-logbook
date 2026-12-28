@@ -49,7 +49,7 @@ afterEach(() => {
 /** The hub's web rows as a screen reader names them, top to bottom. */
 const rowNames = () => screen.getAllByRole('link').map((n) => String(n.props.accessibilityLabel));
 
-// spec: requirement-288
+// spec: requirement-289
 describe('the Settings hub (#3160)', () => {
   it('opens from More, no longer marked as on the web', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/more' });

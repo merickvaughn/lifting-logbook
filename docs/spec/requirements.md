@@ -2044,7 +2044,7 @@ lifter who is signed out signs in first and then lands on that page. No
 other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
 browser, and a staging build claims no link.
 
-### requirement-288
+### requirement-289
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
 
