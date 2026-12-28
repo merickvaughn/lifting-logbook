@@ -101,21 +101,28 @@ describe('canAdvanceFromLifts', () => {
   });
 });
 
+/** The array's first item, failing the test if it has none. */
+function first<T>(items: T[]): T {
+  const [item] = items;
+  if (item === undefined) throw new Error('expected at least one item');
+  return item;
+}
+
 describe('computeMaxes and the confirm step', () => {
   it('takes a tm or import value as the training max, with no 1RM', () => {
     const maxes = computeMaxes([{ lift: 'Squat', weight: '225', reps: '' }], 'tm');
     expect(maxes).toEqual([{ lift: 'Squat', oneRm: null, trainingMax: 225 }]);
-    expect(confirmRowValue(maxes[0], 'tm')).toEqual({ value: 'TM 225 lb', tm: null });
+    expect(confirmRowValue(first(maxes), 'tm')).toEqual({ value: 'TM 225 lb', tm: null });
   });
 
   it('floors an entered 1RM and sets the training max at 90%, rounded down', () => {
-    const [max] = computeMaxes([{ lift: 'Bench Press', weight: '251', reps: '' }], 'manual');
+    const max = first(computeMaxes([{ lift: 'Bench Press', weight: '251', reps: '' }], 'manual'));
     expect(max).toEqual({ lift: 'Bench Press', oneRm: 250, trainingMax: 225 });
     expect(confirmRowValue(max, 'manual')).toEqual({ value: '250 lb', tm: '(TM 225 lb)' });
   });
 
   it.each(['estimate', 'test'] as const)('%s: estimates a 1RM from a set, training max 90% rounded down', (method) => {
-    const [max] = computeMaxes([{ lift: 'Deadlift', weight: '300', reps: '5' }], method);
+    const max = first(computeMaxes([{ lift: 'Deadlift', weight: '300', reps: '5' }], method));
     expect(max).toEqual({ lift: 'Deadlift', oneRm: 337.5, trainingMax: 302.5 });
   });
 
@@ -131,7 +138,7 @@ describe('computeMaxes and the confirm step', () => {
       ],
       'tm',
     );
-    expect(confirmRowValue(maxes[0], 'tm').value).toBe('—');
+    expect(confirmRowValue(first(maxes), 'tm').value).toBe('—');
     expect(maxesToSave(maxes)).toEqual([{ lift: 'Deadlift', trainingMax: 315 }]);
   });
 
