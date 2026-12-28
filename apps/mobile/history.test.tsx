@@ -121,7 +121,7 @@ async function show(url = '/history') {
 /** Each listed set's lift, in screen order. */
 const setLifts = () => screen.queryAllByText(/^(Squat|Bench Press|Row|Deadlift)$/).map((t) => t.props.children as string);
 
-// spec: requirement-284
+// spec: requirement-286
 describe('the History tab (#3148)', () => {
   it('lists every set newest first, with its weight × reps, TM, % of TM, PR and where it was done', async () => {
     await show();
