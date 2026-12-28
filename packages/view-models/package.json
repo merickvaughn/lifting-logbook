@@ -29,6 +29,10 @@
       "types": "./dist/proposedAdditions.d.ts",
       "default": "./dist/proposedAdditions.js"
     },
+    "./settingsSections": {
+      "types": "./dist/settingsSections.d.ts",
+      "default": "./dist/settingsSections.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -47,6 +51,9 @@
       ],
       "proposedAdditions": [
         "dist/proposedAdditions.d.ts"
+      ],
+      "settingsSections": [
+        "dist/settingsSections.d.ts"
       ]
     }
   },

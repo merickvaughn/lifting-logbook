@@ -2036,6 +2036,15 @@ lifter who is signed out signs in first and then lands on that page. No
 other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
 browser, and a staging build claims no link.
 
+### requirement-288
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings, opened from More, lists every settings section the web app has, in the
+web's order and with the same one-line descriptions, from one list both apps share. A section the
+app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
+opens that section's web page signed in.
+
 ## Operations
 
 ### requirement-204
