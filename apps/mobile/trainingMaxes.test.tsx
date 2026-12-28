@@ -114,7 +114,7 @@ function confirm(text: string) {
   act(() => buttons.find((b) => b.text === text)?.onPress?.());
 }
 
-// spec: requirement-288
+// spec: requirement-291
 describe('Settings → Training Maxes (#3163)', () => {
   it('shows each part in the web’s order under a "Training Maxes" header', async () => {
     await show();
