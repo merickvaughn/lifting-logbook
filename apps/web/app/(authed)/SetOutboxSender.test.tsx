@@ -78,8 +78,9 @@ describe('SetOutboxSender (#2878)', () => {
 
     await waitFor(() => expect(readOutbox()).toEqual([]));
     expect(mockCreate).toHaveBeenCalledWith('5-3-1', REQUEST, 'mc-a', queued?.id);
-    // The waiting count goes; what stands says they were sent (#2891).
-    expect(screen.getByRole('status')).toHaveTextContent('Sets that waited are sent.');
+    // The waiting count goes; what stands says they were sent (#2891). The notice renders after the
+    // queue empties, so wait for it rather than reading it at once (#3172).
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sets that waited are sent.'));
     expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
   });
 
