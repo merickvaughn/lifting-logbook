@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { SAVED_GROUP_LIMITS } from '@lifting-logbook/types/values';
 import type { SavedGroupResponse } from '@lifting-logbook/types';
 import {
-  EMPTY_SAVED_GROUP_DRAFT,
-  NEW_GROUP_LIFT,
+  emptySavedGroupDraft,
+  newGroupLift,
   groupSaveError,
   savedGroupDraftOf,
   savedGroupKindLabel as kindOf,
@@ -85,7 +85,7 @@ export default function SavedGroupsEditor({
   /** Adds an unchosen lift at the end, and focuses it. */
   function addLift() {
     if (!draft) return;
-    edit({ ...draft, lifts: [...draft.lifts, NEW_GROUP_LIFT] });
+    edit({ ...draft, lifts: [...draft.lifts, newGroupLift()] });
     setFocusTarget(`lift-${draft.lifts.length}`);
   }
 
@@ -215,7 +215,7 @@ export default function SavedGroupsEditor({
       }
 
       {draft === null ?
-        <button type="button" className={buttons.button} data-focus="new" disabled={busy} onClick={() => open(EMPTY_SAVED_GROUP_DRAFT)}>
+        <button type="button" className={buttons.button} data-focus="new" disabled={busy} onClick={() => open(emptySavedGroupDraft())}>
           New group
         </button>
       : <form

@@ -14,33 +14,29 @@ import type {
   ComplexInterval,
   SavedGroupResponse,
 } from '@lifting-logbook/types';
-import { toCustomLiftName, type CustomLiftName } from './liftNames';
-import { describeInterval } from './workoutPlan';
+import type { CustomLiftName } from './liftNames';
 
 /**
  * Settings → Groups (#1742): the rules of its two editors, the lifter's barbell complexes (#1495)
- * and their saved supersets and circuits, shared by the web page and the mobile screen (#3127) so
- * both build the same requests and say the same things. Each editor keeps its form's state as a
- * draft of strings, as typed, and turns it into a request or what to fix and where.
+ * and their saved supersets and circuits, shared by the web page and the mobile screen (#3161) so
+ * both build the same requests and say the same things. Moved from `apps/web` by #3170. Each editor
+ * keeps its form's state as a draft of strings, as typed, and turns it into a request or what to
+ * fix and where.
  */
 
-export { describeInterval };
+// Re-exported for the mobile screen, which imports only this subpath (as `logger.ts` does).
+export { describeInterval } from './workoutPlan';
+export { toCustomLiftName, type CustomLiftName } from './liftNames';
 
 // ---------------------------------------------------------------------------------------------
 // The lifts a complex or group can name
 // ---------------------------------------------------------------------------------------------
 
-/** A custom lift as the editors name it: by id and name, `archived` when deleted (#1293). */
-export type GroupCustomLift = CustomLiftName;
-
-/** A custom lift from the API as the editors take it; deleted ones too, to name a stored member. */
-export const toGroupCustomLift = toCustomLiftName;
-
 /** A lift a form offers: stored as `value` (a catalog lift's name or a custom lift's id), shown as `label`. */
 export type GroupLiftOption = { value: string; label: string };
 
 /** The catalog's lifts by name, then the lifter's custom lifts by id; a deleted one is never offered (#1293). */
-export function groupLiftOptions(customLifts: readonly GroupCustomLift[]): GroupLiftOption[] {
+export function groupLiftOptions(customLifts: readonly CustomLiftName[]): GroupLiftOption[] {
   return [
     ...LIFT_CATALOG.map((l) => ({ value: l.name as string, label: l.name as string })),
     ...customLifts.filter((l) => !l.archived).map((l) => ({ value: l.id, label: l.name })),
@@ -52,7 +48,7 @@ export function groupLiftOptions(customLifts: readonly GroupCustomLift[]): Group
  * "(deleted)", or "(no longer a lift)" when it names no lift at all. `storedName` is what the API
  * showed for it.
  */
-export function storedLiftLabel(value: string, storedName: string, customLifts: readonly GroupCustomLift[]): string {
+export function storedLiftLabel(value: string, storedName: string, customLifts: readonly CustomLiftName[]): string {
   const { builtIn, custom } = lookupLift(value, customLifts);
   if (builtIn === undefined && custom === undefined) return `${storedName} (no longer a lift)`;
   if (custom?.archived) return `${custom.name} (deleted)`;
@@ -66,15 +62,16 @@ export function storedLiftLabel(value: string, storedName: string, customLifts: 
 /**
  * What a failed save of a complex or group says. A 404 on an edit means it was deleted elsewhere,
  * such as another tab or device: a retry can't succeed, so `gone` tells the caller to drop it from
- * the list. A 400 is the API's own refusal, in its words. `err` is read by its `status` and
- * `message` so this package needn't depend on the API client.
+ * the list. A 400 is the API's own refusal, in its words. Only the API client's `ApiClientError`
+ * is read, by its `name` and `status` so this package needn't depend on the client: any other
+ * error, even one carrying a `status`, gets the generic message rather than its own text.
  */
 export function groupSaveError(
   err: unknown,
   what: 'complex' | 'group',
   editing: boolean,
 ): { message: string; gone: boolean } {
-  const status = err instanceof Error ? (err as Error & { status?: unknown }).status : undefined;
+  const status = err instanceof Error && err.name === 'ApiClientError' && 'status' in err ? err.status : undefined;
   if (editing && status === 404) return { message: `That ${what} was deleted elsewhere, so it wasn’t saved.`, gone: true };
   if (status === 400 && err instanceof Error) return { message: err.message, gone: false };
   return { message: `Couldn’t save the ${what}. Try again.`, gone: false };
@@ -101,22 +98,26 @@ export interface ComplexDraft {
   hadMax: boolean;
 }
 
-/** What a complex without timing offers when timing is turned on. */
-export const DEFAULT_COMPLEX_TIMING: ComplexDraft['timing'] = { workSeconds: '60', restSeconds: '30', rounds: '5' };
+/** What a complex without timing offers when timing is turned on; a fresh object each time. */
+const defaultComplexTiming = (): ComplexDraft['timing'] => ({ workSeconds: '60', restSeconds: '30', rounds: '5' });
 
-/** A complex lift as a new row offers it: unchosen, at five reps. */
-export const NEW_COMPLEX_COMPONENT: ComplexDraft['components'][number] = { lift: '', name: '', reps: '5' };
+/**
+ * A complex lift as a new row offers it: unchosen, at five reps. A fresh object each call, so no
+ * two rows, or two drafts, share one.
+ */
+export const newComplexComponent = (): ComplexDraft['components'][number] => ({ lift: '', name: '', reps: '5' });
 
-export const EMPTY_COMPLEX_DRAFT: ComplexDraft = {
+/** A new complex's draft: no name, two unchosen lifts, untimed, no max. */
+export const emptyComplexDraft = (): ComplexDraft => ({
   id: null,
   name: '',
-  components: [NEW_COMPLEX_COMPONENT, NEW_COMPLEX_COMPONENT],
+  components: [newComplexComponent(), newComplexComponent()],
   timed: false,
-  timing: DEFAULT_COMPLEX_TIMING,
+  timing: defaultComplexTiming(),
   wasTimed: false,
   trainingMax: '',
   hadMax: false,
-};
+});
 
 /** The draft of a saved complex. */
 export function complexDraftOf(c: BarbellComplexResponse): ComplexDraft {
@@ -133,7 +134,7 @@ export function complexDraftOf(c: BarbellComplexResponse): ComplexDraft {
           restSeconds: String(c.interval.restSeconds),
           rounds: String(c.interval.rounds),
         }
-      : DEFAULT_COMPLEX_TIMING,
+      : defaultComplexTiming(),
     wasTimed: c.interval != null,
     // `!= null`: an API from before #1571 sends no `trainingMax`.
     trainingMax: c.trainingMax != null ? String(c.trainingMax) : '',
@@ -150,7 +151,7 @@ export function copyComplexDraftOf(builtIn: BarbellComplexResponse, own: readonl
   const taken = new Set(own.map((c) => c.name.toLowerCase()));
   let name = `${builtIn.name} (copy)`;
   for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${builtIn.name} (copy ${n})`;
-  return { ...EMPTY_COMPLEX_DRAFT, name, components: complexDraftOf(builtIn).components };
+  return { ...emptyComplexDraft(), name, components: complexDraftOf(builtIn).components };
 }
 
 /** The field a refusal is about, so it can be marked invalid and point at the message. */
@@ -242,10 +243,11 @@ export interface SavedGroupDraft {
   lifts: { lift: string; name: string }[];
 }
 
-/** A group lift as a new row offers it: unchosen. */
-export const NEW_GROUP_LIFT: SavedGroupDraft['lifts'][number] = { lift: '', name: '' };
+/** A group lift as a new row offers it: unchosen. A fresh object each call. */
+export const newGroupLift = (): SavedGroupDraft['lifts'][number] => ({ lift: '', name: '' });
 
-export const EMPTY_SAVED_GROUP_DRAFT: SavedGroupDraft = { id: null, name: '', lifts: [NEW_GROUP_LIFT, NEW_GROUP_LIFT] };
+/** A new group's draft: no name, two unchosen lifts. */
+export const emptySavedGroupDraft = (): SavedGroupDraft => ({ id: null, name: '', lifts: [newGroupLift(), newGroupLift()] });
 
 /** The draft of a saved group. */
 export const savedGroupDraftOf = (g: SavedGroupResponse): SavedGroupDraft => ({
@@ -263,7 +265,7 @@ export type SavedGroupField = 'name' | `lift-${number}`;
 /** The draft as a request, or what to fix and where. The lift check is the API's and the import's. */
 export function savedGroupRequestOf(
   d: SavedGroupDraft,
-  customLifts: readonly GroupCustomLift[],
+  customLifts: readonly CustomLiftName[],
 ): { name: string; lifts: string[] } | { message: string; field?: SavedGroupField } {
   const name = d.name.trim();
   if (name === '') return { message: 'Give the group a name.', field: 'name' };

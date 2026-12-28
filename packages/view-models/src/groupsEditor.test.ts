@@ -1,12 +1,13 @@
+import { maxComplexRounds } from '@lifting-logbook/core';
 import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
 import type { BarbellComplexResponse, SavedGroupResponse } from '@lifting-logbook/types';
 import {
-  EMPTY_COMPLEX_DRAFT,
-  EMPTY_SAVED_GROUP_DRAFT,
   complexDraftOf,
   complexRequestOf,
   copyComplexDraftOf,
   describeComplexComponents,
+  emptyComplexDraft,
+  emptySavedGroupDraft,
   groupLiftOptions,
   groupSaveError,
   savedGroupDraftOf,
@@ -31,7 +32,7 @@ const complex = (over: Partial<BarbellComplexResponse> = {}): BarbellComplexResp
   }) as BarbellComplexResponse;
 
 const draft = (over: Partial<ComplexDraft> = {}): ComplexDraft => ({
-  ...EMPTY_COMPLEX_DRAFT,
+  ...emptyComplexDraft(),
   name: 'Bear',
   components: [
     { lift: 'Deadlift', name: '', reps: '5' },
@@ -40,7 +41,12 @@ const draft = (over: Partial<ComplexDraft> = {}): ComplexDraft => ({
   ...over,
 });
 
-const apiError = (status: number, message: string) => Object.assign(new Error(message), { status });
+/** An error shaped as the API client's `ApiClientError` (packages/api-client): its name and status. */
+const apiError = (status: number, message: string) => {
+  const err = Object.assign(new Error(message), { status });
+  err.name = 'ApiClientError';
+  return err;
+};
 
 describe('groupLiftOptions and storedLiftLabel', () => {
   const custom = [
@@ -75,6 +81,12 @@ describe('groupSaveError', () => {
       message: 'Couldn’t save the group. Try again.',
       gone: false,
     });
+  });
+
+  it('never shows the text of an error that isn’t the API client’s, even one with a 400 status', () => {
+    const other = Object.assign(new Error('socket hang up at 10.0.0.1'), { status: 400 });
+    expect(groupSaveError(other, 'group', false).message).toBe('Couldn’t save the group. Try again.');
+    expect(groupSaveError(Object.assign(new Error('x'), { status: 404 }), 'group', true).gone).toBe(false);
   });
 
   it('passes on the API’s own refusal and hides anything else', () => {
@@ -138,13 +150,26 @@ describe('complexes', () => {
   });
 
   it('bounds rounds by how many lifts take a set number each', () => {
-    const timed = draft({ timed: true, timing: { workSeconds: '60', restSeconds: '30', rounds: '999' } });
-    const result = complexRequestOf(timed);
-    expect(result).toMatchObject({ field: 'rounds' });
-    expect('message' in result && result.message).toMatch(/^Rounds, at most must be a whole number from 1 to \d+\.$/);
-    expect(complexRequestOf({ ...timed, timing: { ...timed.timing, rounds: '5' } })).toMatchObject({
-      interval: { workSeconds: 60, restSeconds: 30, rounds: 5 },
+    const boundFor = (lifts: number) => Math.min(COMPLEX_LIMITS.MAX_ROUNDS, maxComplexRounds(lifts));
+    // More lifts leave room for fewer rounds, so a count allowed for two lifts is refused for four.
+    expect(boundFor(4)).toBeLessThan(boundFor(2));
+    const rounds = String(boundFor(2));
+    const timing = { workSeconds: '60', restSeconds: '30', rounds };
+    expect(complexRequestOf(draft({ timed: true, timing }))).toMatchObject({
+      interval: { workSeconds: 60, restSeconds: 30, rounds: boundFor(2) },
     });
+    const fourLifts = ['Deadlift', 'Front Squat', 'Back Squat', 'Push Press'].map((lift) => ({ lift, name: '', reps: '1' }));
+    expect(complexRequestOf(draft({ components: fourLifts, timed: true, timing }))).toEqual({
+      message: `Rounds, at most must be a whole number from 1 to ${boundFor(4)}.`,
+      field: 'rounds',
+    });
+  });
+
+  it('gives each new draft its own rows', () => {
+    const a = emptyComplexDraft();
+    expect(a.components[0]).not.toBe(a.components[1]);
+    expect(emptyComplexDraft().components[0]).not.toBe(a.components[0]);
+    expect(emptySavedGroupDraft().lifts[0]).not.toBe(emptySavedGroupDraft().lifts[0]);
   });
 
   it('refuses a max above the limit', () => {
@@ -183,8 +208,8 @@ describe('saved groups', () => {
   });
 
   it('points at the name, an unchosen lift, then a repeated one', () => {
-    expect(savedGroupRequestOf(EMPTY_SAVED_GROUP_DRAFT, [])).toEqual({ message: 'Give the group a name.', field: 'name' });
-    expect(savedGroupRequestOf({ ...EMPTY_SAVED_GROUP_DRAFT, name: 'A' }, [])).toMatchObject({ field: 'lift-0' });
+    expect(savedGroupRequestOf(emptySavedGroupDraft(), [])).toEqual({ message: 'Give the group a name.', field: 'name' });
+    expect(savedGroupRequestOf({ ...emptySavedGroupDraft(), name: 'A' }, [])).toMatchObject({ field: 'lift-0' });
     const repeated = savedGroupRequestOf(
       {
         id: null,
@@ -197,5 +222,23 @@ describe('saved groups', () => {
       [],
     );
     expect(repeated).toMatchObject({ field: 'lift-1' });
+  });
+
+  it('names a repeated custom lift by its name, and a repeated stale lift as the API showed it', () => {
+    const custom = [{ id: 'cl1', name: 'Zercher Hold' }];
+    const twice = (lift: string, name: string) => ({
+      id: null,
+      name: 'A',
+      lifts: [
+        { lift, name },
+        { lift, name },
+      ],
+    });
+    const byCustom = savedGroupRequestOf(twice('cl1', ''), custom);
+    expect('message' in byCustom && byCustom.message).toMatch(/Zercher Hold/);
+    expect('message' in byCustom && byCustom.message).not.toMatch(/cl1/);
+    const byStale = savedGroupRequestOf(twice('gone-id', 'Old Press'), custom);
+    expect('message' in byStale && byStale.message).toMatch(/Old Press/);
+    expect('message' in byStale && byStale.message).not.toMatch(/gone-id/);
   });
 });

@@ -26,8 +26,9 @@ module that only one screen uses should get its own entry the same way.
 workout timer's modules, rows 25 to 28, for the web timer and the mobile timer
 ([#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149)), and
 `@lifting-logbook/view-models/focusWorkout` is row 29 on its own, which the timer's plan, the
-workout pages and the focus pages use. `@lifting-logbook/view-models/groupsEditor` is row 30 on its
-own, for Settings → Groups on web and mobile ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)).
+workout pages and the focus pages use. `@lifting-logbook/view-models/groupsEditor` is row 30, for
+Settings → Groups on web and mobile ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)), and re-exports
+`describeInterval` from row 1 and `toCustomLiftName` from row 24 for the mobile screen.
 
 | # | Module | What it holds |
 |---|---|---|
@@ -60,7 +61,7 @@ own, for Settings → Groups on web and mobile ([#3161](https://github.com/meric
 | 27 | [`timerSettingsSync.ts`](src/timerSettingsSync.ts) | The timer settings' server copy ([#962](https://github.com/merickvaughn/lifting-logbook/issues/962)), with each app's API client, device copy and error log passed in (`syncTimerSettings`, `saveTimerSettings`) |
 | 28 | [`timerControls.ts`](src/timerControls.ts) | What the timer says (`WORKOUT_FINISHED_LABEL`, `PAUSED_ANNOUNCEMENT`, `RESET_ANNOUNCEMENT` and the rest) and what a settings change does to the running phase (`runningPhaseChange`); the pure parts of web's `useWorkoutTimer` |
 | 29 | [`focusWorkout.ts`](src/focusWorkout.ts) | Focus work on a workout ([#1058](https://github.com/merickvaughn/lifting-logbook/issues/1058)): its prescriptions as text, the day's order of planned and focus lifts, and the notes on overlaps, skips and deloads (`describePrescription`, `setSpec`, `workoutOrder`, `prescribedSet`); moved for [#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149). Its tests' fixture is a copy of web's, [`focusPlanFixture.test-support.ts`](src/focusPlanFixture.test-support.ts), as web's tests still use theirs |
-| 30 | [`groupsEditor.ts`](src/groupsEditor.ts) | Settings → Groups' two editors ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)), moved from `apps/web` for the mobile screen ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)): a complex's draft, its copy from a built-in one, its timing bounds and its request (`complexDraftOf`, `copyComplexDraftOf`, `COMPLEX_TIMING_FIELDS`, `complexRequestOf`, `describeComplexComponents`); a saved superset or circuit's draft, kind and request (`savedGroupDraftOf`, `savedGroupKindLabel`, `savedGroupRequestOf`); the lifts either can name (`groupLiftOptions`, `storedLiftLabel`) and what a failed save says (`groupSaveError`) |
+| 30 | [`groupsEditor.ts`](src/groupsEditor.ts) | Settings → Groups' two editors ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)), moved from `apps/web` by [#3170](https://github.com/merickvaughn/lifting-logbook/issues/3170) for the mobile screen ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)): a complex's draft, its copy from a built-in one, its timing bounds and its request (`complexDraftOf`, `copyComplexDraftOf`, `COMPLEX_TIMING_FIELDS`, `complexRequestOf`, `describeComplexComponents`); a saved superset or circuit's draft, kind and request (`savedGroupDraftOf`, `savedGroupKindLabel`, `savedGroupRequestOf`); the lifts either can name (`groupLiftOptions`, `storedLiftLabel`) and what a failed save says (`groupSaveError`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.

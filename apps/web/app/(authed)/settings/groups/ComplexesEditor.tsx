@@ -5,8 +5,8 @@ import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
 import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import {
   COMPLEX_TIMING_FIELDS as TIMING_FIELDS,
-  EMPTY_COMPLEX_DRAFT,
-  NEW_COMPLEX_COMPONENT,
+  emptyComplexDraft,
+  newComplexComponent,
   complexDraftOf,
   complexRequestOf,
   copyComplexDraftOf,
@@ -93,7 +93,7 @@ export default function ComplexesEditor({
   /** Adds an unchosen lift at the end, and focuses it. */
   function addComponent() {
     if (!draft) return;
-    edit({ ...draft, components: [...draft.components, NEW_COMPLEX_COMPONENT] });
+    edit({ ...draft, components: [...draft.components, newComplexComponent()] });
     setFocusTarget(`lift-${draft.components.length}`);
   }
 
@@ -235,7 +235,7 @@ export default function ComplexesEditor({
           className={buttons.button}
           data-focus="new"
           disabled={busy}
-          onClick={() => open(EMPTY_COMPLEX_DRAFT)}
+          onClick={() => open(emptyComplexDraft())}
         >
           New complex
         </button>
