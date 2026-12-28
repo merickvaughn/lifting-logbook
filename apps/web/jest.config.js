@@ -49,6 +49,7 @@ module.exports = {
     '^@lifting-logbook/view-models/physique$': '<rootDir>/../../packages/view-models/src/physique.ts',
     '^@lifting-logbook/view-models/trainingMaxes$': '<rootDir>/../../packages/view-models/src/trainingMaxes.ts',
     '^@lifting-logbook/view-models/importUndo$': '<rootDir>/../../packages/view-models/src/importUndo.ts',
+    '^@lifting-logbook/view-models/programBrowse$': '<rootDir>/../../packages/view-models/src/programBrowse.ts',
     '^@lifting-logbook/view-models/focusWorkout$': '<rootDir>/../../packages/view-models/src/focusWorkout.ts',
     '^@lifting-logbook/view-models/timer$': '<rootDir>/../../packages/view-models/src/timer.ts',
     // Test fixtures shared with view-models' own tests; not a package export (#3149).
