@@ -189,6 +189,6 @@ export function confirmRowValue(max: ComputedMax, method: DiscoveryMethod): { va
   if (valuesAreTrainingMax(method)) {
     return { value: max.trainingMax > 0 ? `TM ${max.trainingMax} lb` : '—', tm: null };
   }
-  if (max.oneRm == null || max.oneRm <= 0) return { value: '—', tm: null };
+  if (!(max.oneRm != null && max.oneRm > 0)) return { value: '—', tm: null };
   return { value: `${max.oneRm} lb`, tm: `(TM ${max.trainingMax} lb)` };
 }

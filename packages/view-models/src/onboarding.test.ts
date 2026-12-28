@@ -114,10 +114,13 @@ describe('computeMaxes and the confirm step', () => {
     expect(confirmRowValue(max, 'manual')).toEqual({ value: '250 lb', tm: '(TM 225 lb)' });
   });
 
-  it('estimates a 1RM from a set', () => {
-    const [max] = computeMaxes([{ lift: 'Deadlift', weight: '300', reps: '5' }], 'estimate');
-    expect(max.oneRm).toBeGreaterThan(300);
-    expect(max.trainingMax).toBeLessThan(max.oneRm ?? 0);
+  it.each(['estimate', 'test'] as const)('%s: estimates a 1RM from a set, training max 90% rounded down', (method) => {
+    const [max] = computeMaxes([{ lift: 'Deadlift', weight: '300', reps: '5' }], method);
+    expect(max).toEqual({ lift: 'Deadlift', oneRm: 337.5, trainingMax: 302.5 });
+  });
+
+  it('shows a dash for a 1RM that is not a number', () => {
+    expect(confirmRowValue({ lift: 'Squat', oneRm: NaN, trainingMax: NaN }, 'estimate')).toEqual({ value: '—', tm: null });
   });
 
   it('shows a dash for a lift with no max, and saves only the lifts with one', () => {
@@ -149,7 +152,8 @@ describe('programs and lifts', () => {
     const available = PROGRAMS.find((p) => p.available);
     const unavailable = PROGRAMS.find((p) => !p.available);
     expect(available && isStartableProgram(available.id)).toBe(true);
-    if (unavailable) expect(isStartableProgram(unavailable.id)).toBe(false);
+    expect(unavailable).toBeDefined();
+    expect(isStartableProgram(unavailable?.id ?? '')).toBe(false);
     expect(isStartableProgram('custom:abc')).toBe(false);
   });
 
