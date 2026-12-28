@@ -1,6 +1,6 @@
 import { STANDARD_DURATIONS } from '@lifting-logbook/core';
 import type { FocusPlacement, FocusPlanGroupResponse } from '@lifting-logbook/types';
-import { focusBlock, planGroup, planItem, poolEntry } from './focusPlanFixture';
+import { focusBlock, planGroup, planItem, poolEntry } from './focusPlanFixture.test-support';
 import {
   deloadGroupNote,
   deloadNote,
@@ -20,7 +20,7 @@ import {
   skipReason,
   timerHint,
   workoutOrder,
-} from '../focusWorkout';
+} from './focusWorkout';
 
 describe('describePrescription', () => {
   it('words a double-progression range, with the last session when there is one', () => {

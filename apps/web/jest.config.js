@@ -47,6 +47,11 @@ module.exports = {
     '^@lifting-logbook/view-models/import$': '<rootDir>/../../packages/view-models/src/import.ts',
     '^@lifting-logbook/view-models/measurements$': '<rootDir>/../../packages/view-models/src/measurements.ts',
     '^@lifting-logbook/view-models/physique$': '<rootDir>/../../packages/view-models/src/physique.ts',
+    '^@lifting-logbook/view-models/programBrowse$': '<rootDir>/../../packages/view-models/src/programBrowse.ts',
+    '^@lifting-logbook/view-models/focusWorkout$': '<rootDir>/../../packages/view-models/src/focusWorkout.ts',
+    '^@lifting-logbook/view-models/timer$': '<rootDir>/../../packages/view-models/src/timer.ts',
+    // Test fixtures shared with view-models' own tests; not a package export (#3149).
+    '^@lifting-logbook/view-models/test-support/(.*)$': '<rootDir>/../../packages/view-models/src/$1.test-support.ts',
     '^@/(.*)$': '<rootDir>/$1',
     // `server-only` throws under Jest; stubbed so server-side lib modules
     // (lib/loadWorkoutPlan.ts, lib/preferences.ts) can be tested directly.

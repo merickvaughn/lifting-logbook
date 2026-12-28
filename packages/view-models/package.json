@@ -25,9 +25,21 @@
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"
     },
+    "./programBrowse": {
+      "types": "./dist/programBrowse.d.ts",
+      "default": "./dist/programBrowse.js"
+    },
     "./proposedAdditions": {
       "types": "./dist/proposedAdditions.d.ts",
       "default": "./dist/proposedAdditions.js"
+    },
+    "./focusWorkout": {
+      "types": "./dist/focusWorkout.d.ts",
+      "default": "./dist/focusWorkout.js"
+    },
+    "./timer": {
+      "types": "./dist/timer.d.ts",
+      "default": "./dist/timer.js"
     },
     "./package.json": "./package.json"
   },
@@ -45,8 +57,17 @@
       "physique": [
         "dist/physique.d.ts"
       ],
+      "programBrowse": [
+        "dist/programBrowse.d.ts"
+      ],
       "proposedAdditions": [
         "dist/proposedAdditions.d.ts"
+      ],
+      "focusWorkout": [
+        "dist/focusWorkout.d.ts"
+      ],
+      "timer": [
+        "dist/timer.d.ts"
       ]
     }
   },

@@ -1,7 +1,7 @@
 import { buildTimerQueue, defaultTimerSettings, phaseSubLabel } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { TIMER_NOTIFICATION_TAG, isTimerNotificationAction, timerNotificationContent } from '../timerNotification';
-import { makeRun } from './support/timerRunFixture';
+import { TIMER_NOTIFICATION_TAG, isTimerNotificationAction, timerNotificationContent } from './timerNotification';
+import { makeRun } from './timerRunFixture.test-support';
 
 const LIFTS: TimerLiftPlan[] = [
   {

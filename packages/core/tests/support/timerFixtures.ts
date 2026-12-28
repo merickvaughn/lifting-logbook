@@ -3,8 +3,9 @@ import type { TimerPresetDurations, TimerRunState, TimerSettings } from '@src/co
 
 /**
  * Shared fixtures for the core timer suites (#1006), so a new field on the persisted run or a
- * preset is added in one place. `apps/web/lib/__tests__/timerRunFixture.ts` keeps a copy of
- * {@link makeRun} for the web suites, which can't import across workspaces; change both together.
+ * preset is added in one place. `packages/view-models/src/timerRunFixture.test-support.ts` keeps a
+ * copy of {@link makeRun} for the view-models and web suites, which can't import core's tests; change
+ * both together.
  */
 
 /**

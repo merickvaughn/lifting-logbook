@@ -2,9 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import type { FocusDayPlanResponse, FocusDayState } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
-import { focusRowIds, plannedRowIds } from '@/lib/focusWorkout';
-import { focusBlock, focusPlan, planGroup, planItem, poolEntry } from '@/lib/__tests__/focusPlanFixture';
-import { toTimerLiftPlans } from '@/lib/timerPlan';
+import { focusRowIds, plannedRowIds } from '@lifting-logbook/view-models/focusWorkout';
+import { focusBlock, focusPlan, planGroup, planItem, poolEntry } from '@lifting-logbook/view-models/test-support/focusPlanFixture';
+import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { LIFT_CATALOG } from '@lifting-logbook/core';
 import type { CustomLiftName } from '@/lib/liftNames';

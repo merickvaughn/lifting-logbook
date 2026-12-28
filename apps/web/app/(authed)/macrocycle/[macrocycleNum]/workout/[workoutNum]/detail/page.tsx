@@ -7,7 +7,7 @@ import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/load
 import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { plannedLiftName, toCustomLiftName } from '@/lib/liftNames';
-import { timerGrouping } from '@/lib/timerPlan';
+import { timerGrouping } from '@lifting-logbook/view-models/timer';
 import { hasLoggedSets, isTimeable, liftDisplayName, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';

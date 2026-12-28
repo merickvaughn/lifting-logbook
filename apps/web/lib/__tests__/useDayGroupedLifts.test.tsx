@@ -3,7 +3,7 @@ import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { WorkoutLiftResponse } from '@lifting-logbook/types';
 import { NO_DAY_EDITS } from '@lifting-logbook/view-models';
 import { buildDayEditsKey, writeDayEdits } from '@/lib/workoutDayEdits';
-import { timerGrouping } from '@/lib/timerPlan';
+import { timerGrouping } from '@lifting-logbook/view-models/timer';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 
 const WORKOUT = { program: '5-3-1', macrocycleNum: 1, workoutNum: 1 };
