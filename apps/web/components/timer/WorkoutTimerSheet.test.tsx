@@ -7,7 +7,7 @@ import { TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import { readWorkoutInProgress } from '@/lib/workoutInProgress';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
-import { toTimerLiftPlans } from '@/lib/timerPlan';
+import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { setAuthTokenGetter } from '@/lib/client-api';
 import { useEffect, useRef } from 'react';
 import WorkoutTimerProvider, { useTimerRowState } from './WorkoutTimerProvider';

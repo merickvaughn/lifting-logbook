@@ -192,7 +192,7 @@ describe('phaseSpeech (#2712)', () => {
     expect(phaseSpeech(phase('prep'), 'full')).toBe('Get ready: Squat, Set 2');
   });
 
-  // The queue writes weight first ("120 lbs × 5", apps/web/lib/timerPlan.ts), which a voice read
+  // The queue writes weight first ("120 lbs × 5", packages/view-models/src/timerPlan.ts), which a voice read
   // as "120 pounds times 5" on the Android emulator.
   it('says the queue’s weight-first prescription without “times”', () => {
     const set = (spec: string) => phaseSpeech({ ...phase('set'), set: { ...phase('set').set, spec } }, 'full');

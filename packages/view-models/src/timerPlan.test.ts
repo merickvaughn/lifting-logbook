@@ -2,11 +2,11 @@ import { buildTimerQueue, defaultTimerSettings, flattenSets } from '@lifting-log
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import type { WorkoutLiftResponse } from '@lifting-logbook/types';
-import { NO_DAY_EDITS, type WorkoutDayEdits } from '@lifting-logbook/view-models';
-import { focusRowIds, plannedRowIds } from '@/lib/focusWorkout';
-import { timerGrouping, timerPositions, toTimerLiftPlans, withDayGroups } from '@/lib/timerPlan';
-import type { TimerPlanInput } from '@/lib/timerPlan';
-import { focusBlock, focusPlan, planGroup, planItem } from './focusPlanFixture';
+import { NO_DAY_EDITS, type WorkoutDayEdits } from './workoutLogger';
+import { focusRowIds, plannedRowIds } from './focusWorkout';
+import { timerGrouping, timerPositions, toTimerLiftPlans, withDayGroups } from './timerPlan';
+import type { TimerPlanInput } from './timerPlan';
+import { focusBlock, focusPlan, planGroup, planItem } from './focusPlanFixture.test-support';
 
 function detail(lift: string, overrides: Partial<TimerPlanInput> = {}): TimerPlanInput {
   return {

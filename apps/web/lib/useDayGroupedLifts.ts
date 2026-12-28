@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { TimerLiftPlan, TimerWorkoutKey } from '@lifting-logbook/core';
 import { NO_DAY_EDITS, type WorkoutDayEdits } from '@lifting-logbook/view-models';
 import { buildDayEditsKey, readDayEdits } from './workoutDayEdits';
-import { withDayGroups, type TimerGrouping } from './timerPlan';
+import { withDayGroups, type TimerGrouping } from '@lifting-logbook/view-models/timer';
 
 /**
  * The timer's lifts grouped as the logger's card groups them (#1744), a pairing made on this device

@@ -20,7 +20,8 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import { isStrengthQuality } from '@lifting-logbook/types/values';
-import { DELOAD_REDUCE_RULE, FOCUS_STYLE_LABELS, FOCUS_STYLE_SHAPES, type PlannedSet } from '@lifting-logbook/view-models';
+import { DELOAD_REDUCE_RULE, FOCUS_STYLE_LABELS, FOCUS_STYLE_SHAPES } from './focusSetup';
+import type { PlannedSet } from './workoutPlan';
 
 export const FOCUS_SELECTION_LABEL: Record<FocusSelection, string> = {
   rules: 'Rules',

@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Seven entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Nine entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -23,8 +23,13 @@ to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's co
 every page that imports anything from the package, including the workout pages (#991). A new
 module that only one screen uses should get its own entry the same way.
 `@lifting-logbook/view-models/trainingMaxes`, built from [`src/trainingMaxes.ts`](src/trainingMaxes.ts),
-re-exports row 25 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
+re-exports row 30 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
 mobile ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)).
+`@lifting-logbook/view-models/timer`, built from [`src/timer.ts`](src/timer.ts), re-exports the
+workout timer's modules, rows 25 to 28, for the web timer and the mobile timer
+([#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149)), and
+`@lifting-logbook/view-models/focusWorkout` is row 29 on its own, which the timer's plan, the
+workout pages and the focus pages use.
 
 | # | Module | What it holds |
 |---|---|---|
@@ -52,7 +57,12 @@ mobile ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)).
 | 22 | [`currentWorkout.ts`](src/currentWorkout.ts) | The two workouts that could be the one to log now, from the dashboard response: the last one logged and Up next (`macrocycleWorkouts`, `currentWorkoutCandidates`). The caller reads the last one's `ended` mark: a logged workout not ended is under way (#2850) ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
 | 23 | [`progressionPlans.ts`](src/progressionPlans.ts) | Each lift's progression plan for a workout, from its row, its lift settings or the lifter's defaults, and which reads that needs (`liftsToPlan`, `liftsToPlanReadToday`, `needsProgressionSettings`, `progressionPlans`); web's `loadProgressionPlans` makes the reads ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
 | 24 | [`liftNames.ts`](src/liftNames.ts) | How a lift's name is shown next to the lifter's custom lifts (`liftListing`, `plannedLiftName`, `toCustomLiftName`); `apps/web/lib/liftNames.ts` re-exports it ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
-| 25 | [`trainingMaxForm.ts`](src/trainingMaxForm.ts), [`missingMax.ts`](src/missingMax.ts), [`maxHistory.ts`](src/maxHistory.ts), [`repMax.ts`](src/repMax.ts), [`importUndo.ts`](src/importUndo.ts) | Settings → Training Maxes ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)): the maxes table's rows, names, checks and save body, and each lift's spinner step (`initialMaxRows`, `maxRowNames`, `checkMaxRows`, `maxesToSave`, `applySavedMaxes`, `trainingMaxLiftName`, `resolveStepIncrements`); the offer to set up a max for a lift with none, also used by the workout and the import (`initialValue`, `rowUnit`, `parseWeight`, `estimateLine`, `loggedLine`, `shortDate`, `missingMaxNotice`); the max history's filters and months (`filterMaxHistory`, `maxHistoryByMonth`, `maxHistoryLifts`, `maxHistoryMarkError`); the rep-max calculator (`repMaxResult`); and an undone import's summary (`undoSummary`, `flaggedReasons`), moved from `apps/web` |
+| 25 | [`timerPlan.ts`](src/timerPlan.ts) | A workout as the timer's plan: each lift's sets, weights and timing, its focus work in the day's order, the day's groups, and each lift's place in the plan (`toTimerLiftPlans`, `timerGrouping`, `timerPositions`, `withDayGroups`); moved from `apps/web/lib` for [#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149) |
+| 26 | [`timerNotification.ts`](src/timerNotification.ts) | The timer's phone notification ([#3081](https://github.com/merickvaughn/lifting-logbook/issues/3081)): its title, body and buttons for a phase (`timerNotificationContent`, `TimerNotificationAction`) |
+| 27 | [`timerSettingsSync.ts`](src/timerSettingsSync.ts) | The timer settings' server copy ([#962](https://github.com/merickvaughn/lifting-logbook/issues/962)), with each app's API client, device copy and error log passed in (`syncTimerSettings`, `saveTimerSettings`) |
+| 28 | [`timerControls.ts`](src/timerControls.ts) | What the timer says (`WORKOUT_FINISHED_LABEL`, `PAUSED_ANNOUNCEMENT`, `RESET_ANNOUNCEMENT` and the rest) and what a settings change does to the running phase (`runningPhaseChange`); the pure parts of web's `useWorkoutTimer` |
+| 29 | [`focusWorkout.ts`](src/focusWorkout.ts) | Focus work on a workout ([#1058](https://github.com/merickvaughn/lifting-logbook/issues/1058)): its prescriptions as text, the day's order of planned and focus lifts, and the notes on overlaps, skips and deloads (`describePrescription`, `setSpec`, `workoutOrder`, `prescribedSet`); moved for [#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149). Its tests' fixture is a copy of web's, [`focusPlanFixture.test-support.ts`](src/focusPlanFixture.test-support.ts), as web's tests still use theirs |
+| 30 | [`trainingMaxForm.ts`](src/trainingMaxForm.ts), [`missingMax.ts`](src/missingMax.ts), [`maxHistory.ts`](src/maxHistory.ts), [`repMax.ts`](src/repMax.ts), [`importUndo.ts`](src/importUndo.ts) | Settings → Training Maxes ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)): the maxes table's rows, names, checks and save body, and each lift's spinner step (`initialMaxRows`, `maxRowNames`, `checkMaxRows`, `maxesToSave`, `applySavedMaxes`, `trainingMaxLiftName`, `resolveStepIncrements`); the offer to set up a max for a lift with none, also used by the workout and the import (`initialValue`, `rowUnit`, `parseWeight`, `estimateLine`, `loggedLine`, `shortDate`, `missingMaxNotice`); the max history's filters and months (`filterMaxHistory`, `maxHistoryByMonth`, `maxHistoryLifts`, `maxHistoryMarkError`); the rep-max calculator (`repMaxResult`); and an undone import's summary (`undoSummary`, `flaggedReasons`), moved from `apps/web` |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
@@ -86,13 +96,11 @@ These modules from #1633's list haven't moved yet:
 
 | # | Module | Why it's still there |
 |---|---|---|
-| 1 | `apps/web/lib/timerPlan.ts`, `apps/web/lib/timerLabels.ts` | Handled by the timer extraction, [#1634](https://github.com/merickvaughn/lifting-logbook/issues/1634) |
-| 2 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
-| 3 | `apps/web/lib/focusWorkout.ts` | Its test fixture, `apps/web/lib/__tests__/focusPlanFixture.ts`, is shared with many web tests, so moving it means deciding where shared fixtures live |
-| 4 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
-| 5 | `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the program builder, which mobile doesn't have yet |
+| 1 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
+| 2 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
+| 3 | `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the program builder, which mobile doesn't have yet |
 
-Rows 3 to 5 are tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
+Rows 2 and 3 are tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
 
 ## Testing
 

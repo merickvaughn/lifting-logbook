@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { FocusDayPlanResponse } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
-import { focusPlan } from '@/lib/__tests__/focusPlanFixture';
+import { focusPlan } from '@lifting-logbook/view-models/test-support/focusPlanFixture';
 
 jest.mock('@/lib/api', () => ({
   fetchWorkout: jest.fn(),
