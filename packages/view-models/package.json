@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./groupsEditor": {
+      "types": "./dist/groupsEditor.d.ts",
+      "default": "./dist/groupsEditor.js"
+    },
     "./import": {
       "types": "./dist/import.d.ts",
       "default": "./dist/import.js"
@@ -33,6 +37,9 @@
   },
   "typesVersions": {
     "*": {
+      "groupsEditor": [
+        "dist/groupsEditor.d.ts"
+      ],
       "import": [
         "dist/import.d.ts"
       ],
