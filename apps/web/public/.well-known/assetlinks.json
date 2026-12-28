@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.merickvaughn.liftinglogbook",
+      "sha256_cert_fingerprints": [
+        "29:2A:60:45:CE:EB:9B:52:61:66:75:CF:8D:2C:C7:CF:48:44:26:B4:8B:AC:93:C9:DE:88:12:F0:52:A7:CE:E6"
+      ]
+    }
+  }
+]
