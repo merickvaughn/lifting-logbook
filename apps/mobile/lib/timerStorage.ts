@@ -6,13 +6,10 @@
 //
 // A file rather than AsyncStorage: the app already has expo-file-system, and the blob is one small
 // JSON file read once per screen. A storage failure reads as no saved timer, as on the web.
-import { createTimerStorage, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
+import { createTimerStorage, hasSavedTimerSettings, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import type { KeyValueStore, TimerSettings } from '@lifting-logbook/core';
 import type { ApiClient } from '@lifting-logbook/api-client';
-import {
-  saveTimerSettings as saveSettings,
-  syncTimerSettings as syncSettings,
-} from '@lifting-logbook/view-models/timer';
+import { syncTimerSettings as syncSettings } from '@lifting-logbook/view-models/timer';
 import { File, Paths } from 'expo-file-system';
 
 function fileFor(key: string): File {
@@ -20,7 +17,7 @@ function fileFor(key: string): File {
 }
 
 /** The port over one file per key in the app's document folder. */
-export const fileKeyValueStore: KeyValueStore = {
+const fileKeyValueStore: KeyValueStore = {
   async getItem(key) {
     const file = fileFor(key);
     return file.exists ? file.text() : null;
@@ -39,14 +36,14 @@ export const fileKeyValueStore: KeyValueStore = {
 /** The one timer storage for the app, so its saves run in order. */
 export const timerStorage = createTimerStorage(fileKeyValueStore);
 
-/** Whether the lifter saved settings on this phone, as opposed to none (read as defaults). */
+/**
+ * Whether the lifter saved settings on this phone, as opposed to none (read as defaults). Read after
+ * the saves queued so far, so one still in flight counts.
+ */
 async function hasSavedSettings(): Promise<boolean> {
+  await timerStorage.loadSettings();
   try {
-    // Behind the storage's queue, so a save still in flight is seen.
-    await timerStorage.loadSettings();
-    const raw = await fileKeyValueStore.getItem(TIMER_STORAGE_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return typeof parsed === 'object' && parsed !== null && (parsed as { settings?: unknown }).settings != null;
+    return hasSavedTimerSettings(await fileKeyValueStore.getItem(TIMER_STORAGE_KEY));
   } catch {
     return false;
   }
@@ -66,9 +63,4 @@ function logUploadError(err: unknown, context?: { action: string }): void {
 /** The settings saved on another device, or null when the phone's stand (`syncTimerSettings`). */
 export function syncTimerSettings(client: ApiClient): Promise<TimerSettings | null> {
   return syncSettings(client, local, logUploadError);
-}
-
-/** Saves on the phone at once, then on the server, best-effort. */
-export function saveTimerSettings(client: ApiClient, settings: TimerSettings): Promise<void> {
-  return saveSettings(settings, client, local, logUploadError);
 }

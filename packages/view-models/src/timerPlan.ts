@@ -305,6 +305,8 @@ export interface TimerWorkoutReads {
 export interface TimerWorkoutPlan {
   lifts: TimerLiftPlan[];
   positions: Record<string, number>;
+  /** How the plan's lifts are grouped, for the web's timer provider. */
+  grouping: TimerGrouping;
 }
 
 /**
@@ -320,8 +322,10 @@ export function timerPlanForWorkout(reads: TimerWorkoutReads): TimerWorkoutPlan 
   const lifts = workout.lifts.filter((_, i) => kept[i]);
   const progressions = reads.progressions.filter((_, i) => kept[i]);
   const details = buildLiftDetails({ ...workout, lifts }, reads.specs, reads.maxes, progressions, reads.complexes, reads.unit);
+  const grouping = timerGrouping(lifts, focus);
   return {
     lifts: toTimerLiftPlans(withBodyweights(details, reads.customLifts, reads.bodyWeight), reads.unit, reads.customLifts, focus),
-    positions: timerPositions(lifts, focus),
+    positions: timerPositions(lifts, focus, grouping),
+    grouping,
   };
 }

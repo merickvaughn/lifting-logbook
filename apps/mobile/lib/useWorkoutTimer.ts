@@ -285,8 +285,9 @@ export function useWorkoutTimer(
     };
   }, [queue, dispatch]);
 
-  // The run keeps settling and alerting while the app is in the background, but the screen only
-  // redraws while it can be seen.
+  // The screen redraws only while it can be seen. In the background the phone may pause this
+  // interval, so nothing is sure to buzz there until the notification work (#3082, #3068); a
+  // phase that ran out meanwhile is settled on coming back (the AppState listener below).
   const active = run !== null && run.pausedAt === null && lifts !== null;
   useEffect(() => {
     if (!active) return;

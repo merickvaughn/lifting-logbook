@@ -492,14 +492,12 @@ describe('timerPlanForWorkout (#3110)', () => {
     const focus = focusPlan({ plannedLifts: ['Bench Press'] });
     const loggedFocus = focus.groups[0]?.items[0]?.lift;
     if (loggedFocus === undefined) throw new Error('the fixture has no focus lift');
-    const { lifts, positions } = timerPlanForWorkout({
+    const kept = [{ lift: 'Bench Press', planned: true, sets: [] }] as WorkoutLiftResponse[];
+    const { lifts, positions, grouping } = timerPlanForWorkout({
       ...reads,
       workout: {
         week: 1,
-        lifts: [
-          { lift: loggedFocus, planned: false, sets: [{ setNum: 1, weight: 20, reps: 12 }] },
-          { lift: 'Bench Press', planned: true, sets: [] },
-        ] as WorkoutLiftResponse[],
+        lifts: [{ lift: loggedFocus, planned: false, sets: [{ setNum: 1, weight: 20, reps: 12 }] }, ...kept] as WorkoutLiftResponse[],
       },
       progressions: [
         undefined,
@@ -514,6 +512,8 @@ describe('timerPlanForWorkout (#3110)', () => {
     expect(lifts.filter((plan) => plan.lift === loggedFocus)).toHaveLength(1);
     expect(work(lifts.find((plan) => plan.lift === 'Bench Press'))).toEqual(['135 lbs × 10', '135 lbs × 9']);
     expect(positions['0:Bench Press']).toBe(lifts.findIndex((plan) => plan.lift === 'Bench Press'));
+    // Grouped from the lifts it kept, not the folded-out one.
+    expect(grouping).toEqual(timerGrouping(kept, focus));
   });
 
   it('gives a bodyweight lift the day’s weigh-in', () => {

@@ -6,7 +6,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import type { ComponentProps } from 'react';
 import { Vibration } from 'react-native';
 
-import { WorkoutTimerEntry, type LoggedSetRef, type SetLogState } from './components/timer/WorkoutTimerEntry';
+import { TIMER_PLAN_STUCK, WorkoutTimerEntry, type LoggedSetRef, type SetLogState } from './components/timer/WorkoutTimerEntry';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
 import { loadTimerPlan, type TimerWorkoutRef } from './lib/timerPlan';
 import { syncTimerSettings, timerStorage } from './lib/timerStorage';
@@ -324,7 +324,17 @@ describe('WorkoutTimerEntry (#3110)', () => {
   function show(loggedSets: LoggedSetRef[], log: Extra = {}) {
     return (
       <ThemeProvider>
-        <WorkoutTimerEntry client={planClient} workout={REF} webPath="/macrocycle/1/workout/1" loggedSets={loggedSets} {...log} />
+        <WorkoutTimerEntry
+          client={planClient}
+          workout={REF}
+          webPath="/macrocycle/1/workout/1"
+          loggedSets={loggedSets}
+          onLogSet={() => {}}
+          logStateOf={() => ({ status: 'idle' })}
+          entryOf={() => undefined}
+          canLog={() => true}
+          {...log}
+        />
       </ThemeProvider>
     );
   }
@@ -438,6 +448,84 @@ describe('WorkoutTimerEntry (#3110)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
     expect(screen.getByText(/^Get ready: Set 2/)).toBeTruthy();
     expect(screen.getByText('Squat')).toBeTruthy();
+  });
+
+  describe('around lifts the Workout tab sends to the web', () => {
+    const threeLifts = {
+      ...planClient,
+      fetchWorkout: jest.fn(() =>
+        Promise.resolve({
+          week: 1,
+          macrocycleNum: 1,
+          lifts: [
+            { lift: 'Bench Press', planned: true, sets: [] },
+            { lift: 'Squat', planned: true, sets: [] },
+            { lift: 'Deadlift', planned: true, sets: [] },
+          ],
+        }),
+      ),
+      fetchTrainingMaxes: jest.fn(() =>
+        Promise.resolve([
+          { lift: 'Bench Press', weight: 200, dateUpdated: '2026-12-01' },
+          { lift: 'Squat', weight: 300, dateUpdated: '2026-12-01' },
+          { lift: 'Deadlift', weight: 350, dateUpdated: '2026-12-01' },
+        ]),
+      ),
+    } as unknown as ApiClient;
+    // Every work set of these lifts, logged on the tab; how many that is comes from the plan.
+    async function allSetsOf(...names: string[]): Promise<LoggedSetRef[]> {
+      const plan = await loadTimerPlan(threeLifts, REF);
+      return plan.lifts
+        .filter((l) => names.includes(l.lift))
+        .flatMap((l) => l.sets.filter((s) => s.type === 'work').map((s) => ({ lift: l.lift, setNum: Number(s.setLabel.replace(/^Set /, '')) })));
+    }
+
+    it('starts at a web lift after the last lift logged, not at the top', async () => {
+      const logged = await allSetsOf('Bench Press', 'Squat');
+      render(show(logged, { client: threeLifts, canLog: (set) => set.lift !== 'Deadlift' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+      await screen.findByRole('button', { name: 'Start' });
+      expect(screen.getByText('Deadlift')).toBeTruthy();
+      expect(screen.queryByText('Bench Press')).toBeNull();
+    });
+
+    it('starts at the web lift, not the untouched lift after it', async () => {
+      const logged = await allSetsOf('Bench Press');
+      render(show(logged, { client: threeLifts, canLog: (set) => set.lift !== 'Squat' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+      await screen.findByRole('button', { name: 'Start' });
+      expect(screen.getByText('Squat')).toBeTruthy();
+      expect(screen.queryByText('Deadlift')).toBeNull();
+    });
+  });
+
+  it('reads a running timer’s plan again when it couldn’t, and says so meanwhile', async () => {
+    const first = render(show([]));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    first.unmount();
+
+    // The app opened again offline: the stored run's plan can't be read.
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchWorkout = jest.fn((): Promise<unknown> => Promise.reject(new Error('offline')));
+    const offline = { ...planClient, fetchWorkout } as unknown as ApiClient;
+    jest.useFakeTimers();
+    try {
+      render(show([], { client: offline }));
+      expect(await screen.findByText(TIMER_PLAN_STUCK)).toBeTruthy();
+
+      // Back online: the next try reads it, and the tab shows the run again.
+      fetchWorkout.mockImplementation(() =>
+        Promise.resolve({ week: 1, macrocycleNum: 1, lifts: [{ lift: 'Bench Press', planned: true, sets: [] }] }),
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(30_000);
+      });
+      await waitFor(() => expect(screen.queryByText(TIMER_PLAN_STUCK)).toBeNull());
+      expect(fetchWorkout.mock.calls.length).toBeGreaterThan(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('moves on for a set logged while the plan is read again', async () => {

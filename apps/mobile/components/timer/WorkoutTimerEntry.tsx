@@ -2,7 +2,7 @@ import type { ApiClient } from '@lifting-logbook/api-client';
 import { liftOccurrenceKey, phaseSubject, signedTime } from '@lifting-logbook/core';
 import type { TimerWorkoutPlan } from '@lifting-logbook/view-models/timer';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 
 import { openWeb } from '../../lib/openWeb';
 import { loadTimerPlan, timerWorkoutKey, type TimerWorkoutRef } from '../../lib/timerPlan';
@@ -18,6 +18,11 @@ export interface LoggedSetRef {
   setNum: number;
 }
 
+/** How often a run whose plan couldn't be read tries again. */
+const PLAN_RETRY_MS = 30_000;
+/** The Workout tab's line while a run waits for its plan. */
+export const TIMER_PLAN_STUCK = 'Timer waiting: couldn’t load its plan. Trying again.';
+
 interface Props {
   client: ApiClient;
   workout: TimerWorkoutRef;
@@ -26,17 +31,16 @@ interface Props {
   /** The sets logged on this screen, in any order. */
   loggedSets: readonly LoggedSetRef[];
   /** Logs a set as the Workout tab shows it, as its Log does; the set then shows in `loggedSets`. */
-  onLogSet?: (set: LoggedSetRef) => void;
+  onLogSet: (set: LoggedSetRef) => void;
   /** Where a set's Log stands, as the Workout tab shows it. */
-  logStateOf?: (set: LoggedSetRef) => SetLogState;
+  logStateOf: (set: LoggedSetRef) => SetLogState;
   /** What a set's Log sends, as its fields on the Workout tab show it: "13 × 135 lbs". */
-  entryOf?: (set: LoggedSetRef) => string | undefined;
+  entryOf: (set: LoggedSetRef) => string | undefined;
   /**
    * Whether the Workout tab logs this set. The timer times every lift, including those the tab sends
-   * to the web; those get no Log here and don't decide where Start begins, since the tab can't say
-   * which of their sets are logged.
+   * to the web; those get no Log here, and the tab can't say which of their sets are logged.
    */
-  canLog?: (set: LoggedSetRef) => boolean;
+  canLog: (set: LoggedSetRef) => boolean;
 }
 
 /** Where a set's Log stands: not sent, on its way, or refused or lost with the reason. */
@@ -84,6 +88,20 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
   useEffect(() => {
     if (plan.status === 'idle' && timer.run !== null) read();
   }, [plan.status, timer.run, read]);
+  // A run whose plan couldn't be read, offline at the gym, is stuck until it is: read again every
+  // 30 seconds, and on coming back to the app.
+  const stuck = plan.status === 'error' && timer.run !== null;
+  useEffect(() => {
+    if (!stuck) return;
+    const id = setInterval(read, PLAN_RETRY_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') read();
+    });
+    return () => {
+      clearInterval(id);
+      subscription.remove();
+    };
+  }, [stuck, read]);
 
   // A set logged since the last render moves the timer on, if it's on that set.
   const seen = useRef<Set<string> | null>(null);
@@ -116,32 +134,41 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
     return refs;
   }, [positions]);
 
-  // Where Start begins, among the lifts the tab logs: at the top while none of their sets is logged;
-  // else at the first such lift with a set left, from its first set (its warm-ups) if none of its
-  // sets is logged yet, else from its first set not logged.
+  // Where Start begins: at the top while no set is logged; else at the first lift with a set left,
+  // from its first set (its warm-ups) if none of its sets is logged yet, else from its first set not
+  // logged. A lift the tab sends to the web says nothing of what is logged, so it counts as left
+  // unless a later lift has a set logged, which shows the lifter is past it.
   const lifts = plan.status === 'ready' ? plan.plan.lifts : null;
   const startSet = useMemo(() => {
     if (lifts === null || loggedSets.length === 0) return null;
     const logged = new Set(loggedSets.map(loggedKey));
     const setNumOf = (label: string) => Number(label.replace(/^Set /, ''));
-    // Whether a lift before this one has sets to time, so Start at this lift skips something.
-    let earlier = false;
-    for (const [liftIndex, lift] of lifts.entries()) {
+    const views = lifts.map((lift, liftIndex) => {
       const ref = refOf.get(liftIndex);
       const work = lift.sets.filter((set) => set.type === 'work');
       const firstWork = work[0];
-      const tracked = ref !== undefined && firstWork !== undefined && (!canLog || canLog({ ...ref, setNum: setNumOf(firstWork.setLabel) }));
-      const isLogged = (label: string) => ref !== undefined && logged.has(loggedKey({ ...ref, setNum: setNumOf(label) }));
-      const open = tracked ? work.find((set) => !isLogged(set.setLabel)) : undefined;
+      const tracked = ref !== undefined && firstWork !== undefined && canLog({ ...ref, setNum: setNumOf(firstWork.setLabel) });
+      const isLogged = (label: string) => tracked && logged.has(loggedKey({ ...ref, setNum: setNumOf(label) }));
+      return { lift, tracked, work, isLogged, anyLogged: work.some((set) => isLogged(set.setLabel)) };
+    });
+    const lastLogged = views.reduce((last, view, i) => (view.anyLogged ? i : last), -1);
+    // Whether a lift before this one has sets to time, so Start at this lift skips something.
+    let earlier = false;
+    for (const [liftIndex, view] of views.entries()) {
+      const open = view.tracked
+        ? view.work.find((set) => !view.isLogged(set.setLabel))
+        : liftIndex > lastLogged
+          ? view.work[0]
+          : undefined;
       if (open === undefined) {
-        earlier ||= lift.sets.length > 0;
+        earlier ||= view.lift.sets.length > 0;
         continue;
       }
-      if (work.some((set) => isLogged(set.setLabel))) return setIndexOf(liftIndex, open.setLabel);
+      if (view.anyLogged) return setIndexOf(liftIndex, open.setLabel);
       // Nothing to time before this lift: Start begins at the top, the workout's activation and all.
       if (!earlier) return null;
       // A warm-up skipped by the settings has no index, so fall back to the open set.
-      const first = lift.sets[0]?.setLabel;
+      const first = view.lift.sets[0]?.setLabel;
       return (first === undefined ? null : setIndexOf(liftIndex, first)) ?? setIndexOf(liftIndex, open.setLabel);
     }
     return null;
@@ -155,7 +182,7 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
     const lift = refOf.get(current.liftIndex);
     if (!Number.isInteger(setNum) || lift === undefined) return null;
     const ref: LoggedSetRef = { ...lift, setNum };
-    if (canLog && !canLog(ref)) return null;
+    if (!canLog(ref)) return null;
     return loggedSets.some((set) => loggedKey(set) === loggedKey(ref)) ? null : ref;
   }, [isRunning, current, positions, refOf, loggedSets, canLog]);
   // The set last logged from here, said once it shows logged, until the next set starts.
@@ -173,13 +200,13 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
   useEffect(() => {
     if (onSet || (!isRunning && !finished)) setConfirmed(null);
   }, [onSet, isRunning, finished, current?.setIndex]);
-  const entry = toLog !== null ? entryOf?.(toLog) : undefined;
+  const entry = toLog !== null ? entryOf(toLog) : undefined;
   const setLabel = current?.set.setLabel ?? 'this set';
   const logSet =
-    toLog !== null && onLogSet !== undefined
+    toLog !== null
       ? {
           label: `Log ${setLabel}${entry !== undefined ? `: ${entry}` : ''}`,
-          state: logStateOf?.(toLog) ?? { status: 'idle' as const },
+          state: logStateOf(toLog),
           onPress: () => {
             setAsked({ ref: toLog, text: `${current?.name ?? current?.lift ?? ''} ${setLabel} logged${entry !== undefined ? `: ${entry}` : ''}`.trim() });
             onLogSet(toLog);
@@ -194,7 +221,11 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
 
   const { phase, running, paused, remaining, overrun } = timer;
   const status =
-    running && phase ? `${paused ? 'Paused · ' : ''}${phase.label} · ${phaseSubject(phase)} · ${signedTime(remaining, overrun)}` : null;
+    running && phase
+      ? `${paused ? 'Paused · ' : ''}${phase.label} · ${phaseSubject(phase)} · ${signedTime(remaining, overrun)}`
+      : stuck
+        ? TIMER_PLAN_STUCK
+        : null;
   return (
     <View style={styles.entry}>
       {status ? (

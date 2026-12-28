@@ -162,6 +162,19 @@ export default function WorkoutScreen() {
   /** The sets as they stand, counted as the web logger counts them (`packages/view-models`). */
   const shownLifts = load.status === 'loaded' && load.result.kind === 'workout' ? load.result.workout.lifts : NO_LIFTS;
   const day = useMemo(() => loggedState(shownLifts, logger.recordOf), [shownLifts, logger.recordOf]);
+  // Whether the timer's Log can log a set: a set of a lift this tab logs, not one sent to the web.
+  // Kept across renders, so typing in a field doesn't make the timer work out where Start begins again.
+  const canLogFromTimer = useCallback(
+    (ref: LoggedSetRef) =>
+      shownLifts.some(
+        (l) =>
+          l.kind === 'sets' &&
+          l.lift === ref.lift &&
+          (l.occurrence ?? 0) === (ref.occurrence ?? 0) &&
+          l.workingSets.some((s) => s.setNum === ref.setNum),
+      ),
+    [shownLifts],
+  );
   // The sets as they stand, logged before or on this screen: one logged moves the timer on to its
   // rest, and Start begins at the first set not logged (#3110). Kept across renders, so typing in a
   // field doesn't hand the timer a new list.
@@ -346,7 +359,6 @@ export default function WorkoutScreen() {
     const { offered, entry } = setEntryOf(lift, set);
     return { lift, set, offered, entry };
   };
-  const canLogFromTimer = (ref: LoggedSetRef) => timerSet(ref) !== undefined;
   const logFromTimer = (ref: LoggedSetRef) => {
     const found = timerSet(ref);
     if (found) void logger.logSet(workout, found.lift, found.set, found.offered.value, found.entry);
