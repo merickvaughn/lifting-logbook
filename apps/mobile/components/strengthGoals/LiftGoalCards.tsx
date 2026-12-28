@@ -11,6 +11,7 @@ import {
   withSavedGoal,
   type GoalDraft,
 } from '@lifting-logbook/view-models/strengthGoals';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -128,7 +129,12 @@ export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateG
     <View style={{ gap: 12 }}>
       <SectionHeading>Lift Goals</SectionHeading>
       {maxes.length === 0 ? (
-        <Text style={{ fontSize: 16, color: theme.colorText }}>No training maxes yet for this program.</Text>
+        <>
+          <Text style={{ fontSize: 16, color: theme.colorText }}>No training maxes yet for this program.</Text>
+          {/* A goal is set per lift with a max, so say where maxes come from (#3165 usability test). */}
+          <Text style={{ fontSize: 16, color: theme.colorTextMuted }}>A lift needs a training max before it can have a goal.</Text>
+          <Button label="Go to Training Maxes" variant="secondary" onPress={() => router.push('/settings/training-maxes')} />
+        </>
       ) : null}
       {maxes.map((m) => {
         const card = cards[m.lift];

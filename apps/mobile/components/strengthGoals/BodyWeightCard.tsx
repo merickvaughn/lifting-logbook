@@ -14,9 +14,9 @@ type Props = {
   /** The lifter's unit: a new weight is recorded in it, and the latest is shown in it. */
   unit: WeightUnit;
   /** The latest body weight, or `null` when none is recorded. */
-  bodyWeight: Pick<BodyWeightResponse, 'weight' | 'unit'> | null;
+  bodyWeight: BodyWeightResponse | null;
   /** Told the weight just recorded, so the goals' progress uses it. */
-  onRecorded: (bodyWeight: Pick<BodyWeightResponse, 'weight' | 'unit'>) => void;
+  onRecorded: (bodyWeight: BodyWeightResponse) => void;
 };
 
 /**
@@ -46,8 +46,9 @@ export function BodyWeightCard({ unit, bodyWeight, onRecorded }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await client.recordBodyWeight({ date: localToday(), weight, unit });
-      onRecorded({ weight, unit });
+      const date = localToday();
+      await client.recordBodyWeight({ date, weight, unit });
+      onRecorded({ date, weight, unit });
       setEditing(false);
     } catch {
       setError('Save failed');
@@ -72,7 +73,15 @@ export function BodyWeightCard({ unit, bodyWeight, onRecorded }: Props) {
             keyboardType="decimal-pad"
             error={error}
             autoFocus
+            // The field opens on the latest weight; typing replaces it rather than adding to it
+            // (#3165 usability test: 180 became 1800).
+            selectTextOnFocus
           />
+          {bodyWeight?.date === localToday() ? (
+            <Text style={{ fontSize: 14, color: theme.colorTextMuted }}>
+              You recorded a weight today. Saving replaces it.
+            </Text>
+          ) : null}
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <View style={{ flex: 1 }}>
               <Button
@@ -90,7 +99,9 @@ export function BodyWeightCard({ unit, bodyWeight, onRecorded }: Props) {
       ) : (
         <>
           <Text style={{ fontSize: 20, fontWeight: '700', color: theme.colorText }}>
-            {bodyWeight !== null ? formatWeight(bodyWeight.weight, bodyWeight.unit, unit) : 'No weight recorded'}
+            {bodyWeight !== null
+              ? `${formatWeight(bodyWeight.weight, bodyWeight.unit, unit)} on ${bodyWeight.date}`
+              : 'No weight recorded'}
           </Text>
           <Button label="Record new weight" variant="secondary" onPress={open} />
         </>

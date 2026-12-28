@@ -41,7 +41,7 @@ export default function StrengthGoalsScreen() {
 }
 
 function StrengthGoalsContent({ program, unit, maxes, goals, bodyWeight, customLifts }: StrengthGoalsData) {
-  const [shownBw, setShownBw] = useState<Pick<BodyWeightResponse, 'weight' | 'unit'> | null>(bodyWeight);
+  const [shownBw, setShownBw] = useState<BodyWeightResponse | null>(bodyWeight);
   // The goals stored now, kept as saves and removals land. The ref holds the latest list before
   // React re-renders, so a handler resuming after its `await` builds on any change another made.
   const [storedGoals, setStoredGoals] = useState(goals);

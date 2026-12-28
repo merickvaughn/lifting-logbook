@@ -101,7 +101,7 @@ describe('Settings → Strength Goals (#3165)', () => {
         String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === 'Strength Goals',
     );
     expect(titles.length).toBeGreaterThan(0);
-    expect(screen.getByText('200 lbs')).toBeTruthy();
+    expect(screen.getByText('200 lbs on 2026-12-20')).toBeTruthy();
     expect(card('Squat').getByText('Current max: 300 lbs')).toBeTruthy();
     expect(card('Squat').getByText('100% of goal (1.5× BW)')).toBeTruthy();
   });
@@ -203,6 +203,10 @@ describe('Settings → Strength Goals (#3165)', () => {
     const bw = within(screen.getByTestId('body-weight-card'));
     fireEvent.press(bw.getByRole('button', { name: 'Record new weight' }));
     expect(bw.getByLabelText('Body weight (lbs)').props.value).toBe('200');
+    // Typing replaces the shown weight rather than adding to it (180 became 1800 on the emulator).
+    expect(bw.getByLabelText('Body weight (lbs)').props.selectTextOnFocus).toBe(true);
+    // The latest weigh-in is from another day, so a save doesn't replace it.
+    expect(bw.queryByText(/Saving replaces it/)).toBeNull();
 
     fireEvent.changeText(bw.getByLabelText('Body weight (lbs)'), '0');
     fireEvent.press(bw.getByRole('button', { name: 'Save body weight' }));
@@ -211,11 +215,27 @@ describe('Settings → Strength Goals (#3165)', () => {
 
     fireEvent.changeText(bw.getByLabelText('Body weight (lbs)'), '250');
     fireEvent.press(bw.getByRole('button', { name: 'Save body weight' }));
-    expect(await bw.findByText('250 lbs')).toBeTruthy();
+    expect(await bw.findByText(`250 lbs on ${localToday()}`)).toBeTruthy();
     expect(writes()).toEqual([{ method: 'PUT', path: `/body-weight/${localToday()}`, body: { weight: 250, unit: 'lbs' } }]);
     // 300 against 1.5 × 250 = 375.
     expect(card('Squat').getByText('80% of goal (1.5× BW)')).toBeTruthy();
     expect(card('Squat').getByText('= 375 lbs')).toBeTruthy();
+  });
+
+  it('says a save replaces a weight recorded today', async () => {
+    bodyWeight = { date: localToday(), weight: 200, unit: 'lbs' } as BodyWeightResponse;
+    await show();
+    const bw = within(screen.getByTestId('body-weight-card'));
+    fireEvent.press(bw.getByRole('button', { name: 'Record new weight' }));
+    expect(bw.getByText('You recorded a weight today. Saving replaces it.')).toBeTruthy();
+  });
+
+  it('with no maxes yet, says a goal needs one and opens Training Maxes', async () => {
+    maxes = [];
+    await show();
+    expect(screen.getByText('A lift needs a training max before it can have a goal.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Go to Training Maxes' }));
+    expect(screen).toHavePathname('/settings/training-maxes');
   });
 
   it('says "Save failed" when the body weight can’t be saved, and shows none without a weigh-in', async () => {
@@ -271,6 +291,7 @@ function route() {
       '(authed)/(tabs)/_layout': TabsLayout,
       '(authed)/(tabs)/index': HomeScreen,
       '(authed)/settings/strength-goals': StrengthGoalsScreen,
+      '(authed)/settings/training-maxes': () => null,
     },
     { initialUrl: '/settings/strength-goals' },
   );
