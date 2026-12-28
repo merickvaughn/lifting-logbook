@@ -1,40 +1,23 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ApiClientError } from '@lifting-logbook/api-client';
-import { GROUP_KIND_LABELS, groupKindOf, lookupLift, savedGroupLiftsProblem } from '@lifting-logbook/core';
 import { SAVED_GROUP_LIMITS } from '@lifting-logbook/types/values';
 import type { SavedGroupResponse } from '@lifting-logbook/types';
+import {
+  emptySavedGroupDraft,
+  newGroupLift,
+  groupSaveError,
+  savedGroupDraftOf,
+  savedGroupKindLabel as kindOf,
+  savedGroupRequestOf,
+  type SavedGroupDraft as Draft,
+  type SavedGroupField as Field,
+} from '@lifting-logbook/view-models/groupsEditor';
 import { createSavedGroup, deleteSavedGroup, updateSavedGroup } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
 import styles from './GroupsEditor.module.css';
 import LiftSelect, { type CustomLiftOption } from './LiftSelect';
-
-/** The group being written: a new one, or an existing one by id. */
-interface Draft {
-  id: string | null;
-  name: string;
-  /** `lift` as stored: a catalog lift's name or a custom lift's id. `name` is what the API showed. */
-  lifts: { lift: string; name: string }[];
-}
-
-const EMPTY_DRAFT: Draft = {
-  id: null,
-  name: '',
-  lifts: [
-    { lift: '', name: '' },
-    { lift: '', name: '' },
-  ],
-};
-
-const draftOf = (g: SavedGroupResponse): Draft => ({ id: g.id, name: g.name, lifts: g.lifts.map((l) => ({ ...l })) });
-
-/** "Superset" for two lifts, "Circuit" for three or more. */
-const kindOf = (lifts: number): string => GROUP_KIND_LABELS[groupKindOf(lifts)];
-
-/** The field a refusal is about, so it can be marked invalid and point at the message. */
-type Field = 'name' | `lift-${number}`;
 
 /**
  * Create, edit and delete saved groups (#1742): a superset or circuit saved by name, beside the
@@ -102,34 +85,16 @@ export default function SavedGroupsEditor({
   /** Adds an unchosen lift at the end, and focuses it. */
   function addLift() {
     if (!draft) return;
-    edit({ ...draft, lifts: [...draft.lifts, { lift: '', name: '' }] });
+    edit({ ...draft, lifts: [...draft.lifts, newGroupLift()] });
     setFocusTarget(`lift-${draft.lifts.length}`);
   }
 
   const invalidProps = (field: Field) =>
     error?.field === field ? { 'aria-invalid': true as const, 'aria-describedby': errorId } : {};
 
-  /** The draft as a request, or what to fix and where. The lift check is the API's and the import's. */
-  function toRequest(d: Draft): { name: string; lifts: string[] } | { message: string; field?: Field } {
-    const name = d.name.trim();
-    if (name === '') return { message: 'Give the group a name.', field: 'name' };
-    const unchosen = d.lifts.findIndex((l) => l.lift === '');
-    if (unchosen !== -1) return { message: `Choose lift ${unchosen + 1}.`, field: `lift-${unchosen}` };
-    const lifts = d.lifts.map((l) => l.lift);
-    // A custom lift by its name, a catalog lift as chosen, and a stale stored lift as the API showed it.
-    const label = (lift: string) => {
-      const { builtIn, custom } = lookupLift(lift, customLifts);
-      return custom?.name ?? (builtIn ? lift : d.lifts.find((l) => l.lift === lift)?.name || lift);
-    };
-    const problem = savedGroupLiftsProblem(lifts, label);
-    if (problem === undefined) return { name, lifts };
-    const repeat = lifts.findIndex((lift, i) => lifts.indexOf(lift) !== i);
-    return repeat === -1 ? { message: problem } : { message: problem, field: `lift-${repeat}` };
-  }
-
   async function save() {
     if (!draft) return;
-    const body = toRequest(draft);
+    const body = savedGroupRequestOf(draft, customLifts);
     if ('message' in body) {
       setError(body);
       if (body.field) setFocusTarget(body.field);
@@ -152,17 +117,14 @@ export default function SavedGroupsEditor({
       logClientError(draft.id === null ? 'createSavedGroup' : 'updateSavedGroup', err, {
         ...(draft.id !== null && { groupId: draft.id }),
       });
-      if (draft.id !== null && err instanceof ApiClientError && err.status === 404) {
+      const { message, gone } = groupSaveError(err, 'group', draft.id !== null);
+      if (gone) {
         // Deleted elsewhere, such as another tab: a retry can't succeed, so it leaves the list.
-        const gone = draft.id;
-        setGroups((list) => list.filter((g) => g.id !== gone));
+        const id = draft.id;
+        setGroups((list) => list.filter((g) => g.id !== id));
         close();
-        setError({ message: 'That group was deleted elsewhere, so it wasn’t saved.' });
-        return;
       }
-      setError({
-        message: err instanceof ApiClientError && err.status === 400 ? err.message : 'Couldn’t save the group. Try again.',
-      });
+      setError({ message });
     } finally {
       setBusy(false);
     }
@@ -206,7 +168,7 @@ export default function SavedGroupsEditor({
                 <strong>{g.name}</strong> <span>{kindOf(g.lifts.length)}: {g.lifts.map((l) => l.name).join(', ')}</span>
               </span>
               <span className={styles.actions}>
-                <button type="button" className={buttons.button} disabled={busy} onClick={() => open(draftOf(g))}>
+                <button type="button" className={buttons.button} disabled={busy} onClick={() => open(savedGroupDraftOf(g))}>
                   Edit {g.name}
                 </button>
                 {confirmingDelete === g.id ?
@@ -253,7 +215,7 @@ export default function SavedGroupsEditor({
       }
 
       {draft === null ?
-        <button type="button" className={buttons.button} data-focus="new" disabled={busy} onClick={() => open(EMPTY_DRAFT)}>
+        <button type="button" className={buttons.button} data-focus="new" disabled={busy} onClick={() => open(emptySavedGroupDraft())}>
           New group
         </button>
       : <form

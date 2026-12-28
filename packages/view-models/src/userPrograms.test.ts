@@ -1,5 +1,5 @@
-import { PROGRAMS } from '@lifting-logbook/view-models';
-import { userPrograms } from './user-programs';
+import { PROGRAMS } from './programs';
+import { userPrograms } from './userPrograms';
 
 const custom = {
   id: '0b5c1f3e-8a2d-4c6b-9e7f-1a2b3c4d5e6f',

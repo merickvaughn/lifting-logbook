@@ -11,7 +11,6 @@ import {
 } from '@/lib/api';
 import { getMidThighDistanceCm, getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
 import { readUserPrograms } from '@/lib/read-user-programs';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyMeasurementResponse,
   CustomLiftResponse,
@@ -20,10 +19,8 @@ import type {
   MacrocycleSummaryResponse,
   PhaseStretchResponse,
   TrainingMaxHistoryEntryResponse,
-  WeightUnit,
 } from '@lifting-logbook/types';
-import { liftListing } from '@/lib/liftNames';
-import { buildTmAtTimeIndex, loggedTotalLoad } from '@lifting-logbook/view-models';
+import { enrichLiftRecords } from '@lifting-logbook/view-models/history';
 import FinishedNotice from '@/components/FinishedNotice';
 import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import HistoryTabs from './HistoryTabs';
@@ -34,12 +31,7 @@ import { pageTitle } from '@/lib/page-title';
 
 export const metadata: Metadata = { title: pageTitle('Lift History') };
 
-export type EnrichedRecord = LiftRecordResponse & {
-  tmAtTime: number | null;
-  tmUnit: WeightUnit | null;
-  tmPercent: number | null;
-  isPR: boolean;
-};
+export type { EnrichedRecord } from '@lifting-logbook/view-models/history';
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ program?: string | string[]; tab?: string | string[]; [FINISHED_PARAM]?: string | string[] }> }) {
   // Wrap the API calls so a transient failure (expired session token, API
@@ -125,50 +117,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     }),
   ]);
 
-  const records = [...programRecords, ...nonCycleRecords];
-  const sortedRecords = records.slice().sort((a, b) => b.date.localeCompare(a.date));
-
   // A record stored by catalog id shares its lift's PR with a record under the lift's name (#1135),
   // and one stored by custom lift id with a record under the custom lift's name (#1503).
   const liftNames = customLifts.map(({ id, name }) => ({ id, name }));
-  const listing = liftListing(sortedRecords.map((r) => r.lift), liftNames);
-  // A bodyweight lift's set counts as its total load, body weight included (#2976).
-  const maxByLift = new Map<string, number>();
-  for (const r of sortedRecords) {
-    const lift = listing(r.lift);
-    maxByLift.set(lift, Math.max(maxByLift.get(lift) ?? 0, loggedTotalLoad(r)));
-  }
-
-  // Walk oldest→newest; first record per lift that equals the max is the PR. The sort is stable,
-  // so sets within a day keep their order and the earlier set at the best weight wins (#1897).
-  const chronological = records.slice().sort((a, b) => a.date.localeCompare(b.date));
-  const prRecordIds = new Set<string>();
-  const prSeenLifts = new Set<string>();
-  for (const r of chronological) {
-    const lift = listing(r.lift);
-    if (!prSeenLifts.has(lift) && loggedTotalLoad(r) >= (maxByLift.get(lift) ?? 0)) {
-      prRecordIds.add(r.id);
-      prSeenLifts.add(lift);
-    }
-  }
-
-  // Built once: the per-record lookup used to filter and sort the whole history
-  // again for every record (issue #981).
-  const tmAtTime = buildTmAtTimeIndex(tmEntries);
-  const enriched: EnrichedRecord[] = sortedRecords.map((r) => {
-    // A non-cycle set wasn't done against any program's max, so it shows none (decision 23).
-    const tm = r.program === NON_CYCLE_PROGRAM ? null : tmAtTime.find(r.lift, r.date);
-    // A bodyweight lift's max is total load, so its set is weighed against it as a total (#2976).
-    const tmPercent =
-      tm !== null ? Math.round((loggedTotalLoad(r) / tm.weight) * 1000) / 10 : null;
-    return {
-      ...r,
-      tmAtTime: tm?.weight ?? null,
-      tmUnit: tm?.unit ?? null,
-      tmPercent,
-      isPR: prRecordIds.has(r.id),
-    };
-  });
+  const enriched = enrichLiftRecords([...programRecords, ...nonCycleRecords], tmEntries, liftNames);
 
   return (
     <main className={styles.pageContainer}>

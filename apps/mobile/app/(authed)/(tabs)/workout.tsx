@@ -1,37 +1,40 @@
-import { ApiClientError } from '@lifting-logbook/api-client';
-import { formatWeight, localToday, withOccurrence } from '@lifting-logbook/core';
-import type { CreateLiftRecordRequest } from '@lifting-logbook/types';
+import { formatWeight, localToday } from '@lifting-logbook/core';
 import {
+  allSetsLogged,
   formatLoggedWeight,
   formatWarmUpWeight,
   formatWorkingWeight,
   initialSetEntry,
-  parseSetEntry,
+  loggedSetCount,
   setKey,
   type LoggedSet,
-  type WorkingSetData,
 } from '@lifting-logbook/view-models/logger';
-import { randomUUID } from 'expo-crypto';
 import { usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { Screen } from '../../../components/Screen';
-import { SetRow, type SendState } from '../../../components/SetRow';
+import { SetRow } from '../../../components/SetRow';
 import { WorkoutTimerEntry, type LoggedSetRef } from '../../../components/timer/WorkoutTimerEntry';
 import { openWeb } from '../../../lib/openWeb';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
+import { macrocycleChanged, refusal, useSetLogger, type SetEntryText } from '../../../lib/useSetLogger';
 import { useTheme, type Theme } from '../../../theme';
 import {
   loadCurrentWorkout,
+  loggedState,
+  pastPlan,
+  shownSets,
+  storedKeys,
   workoutWebPath,
   type CurrentWorkoutResult,
   type CurrentWorkoutView,
   type LoggableLift,
   type WebOnlyReason,
+  type WorkoutLift,
 } from '../../../workout';
 
 /** Why a lift's card sends the lifter to the web, in the card's words. */
@@ -44,14 +47,26 @@ const WEB_ONLY: Record<WebOnlyReason, string> = {
   extra: 'An extra lift outside your program. Log it on the web for now.',
 };
 
-/** The refusals that mean the workout's macrocycle changed since it was read (`checkMacrocycleId`). */
-const MACROCYCLE_CHANGED = new Set(['macrocycle-id-required', 'macrocycle-not-found', 'macrocycle-moved', 'macrocycle-not-current']);
+/** No lifts, while no workout is shown; one array, so the counts below aren't recomputed for it. */
+const NO_LIFTS: readonly WorkoutLift[] = [];
+
+/** Space left above the set the screen opens at, so its lift's card edge shows (#3121). */
+const SCROLL_MARGIN = 16;
 
 type Load =
   | { status: 'loading' }
   | { status: 'error' }
   /** `stale` once a read again failed: the workout stays, with a note and a Retry. */
   | { status: 'loaded'; result: CurrentWorkoutResult; stale?: true };
+
+/**
+ * Where marking the workout ended stands. A refusal because the workout changed keeps the workout
+ * it was refused for (`from`), so whichever read first shows the changed workout doesn't clear it.
+ */
+type Finish = { status: 'idle' } | { status: 'sending' } | { status: 'failed'; message: string; from?: string };
+
+/** The workout just finished here, and whether the workout after it is shown, which says so (#3108). */
+type Finished = { num: number; shownNext?: true };
 
 /** Which workout a result shows, so state typed against one workout isn't shown on another. */
 function identity(result: CurrentWorkoutResult): string {
@@ -63,39 +78,56 @@ function identity(result: CurrentWorkoutResult): string {
 }
 
 /**
+ * An edit's typed values as the Log fields take them. A bodyweight set stored as the total (no body
+ * weight beside it) is edited as the total; its Log field is the added load, so the day's body
+ * weight comes off, never below 0. Anything else, or a weight that doesn't parse, stays as typed.
+ */
+function asLogEntry(entry: SetEntryText, bodyweightLift: boolean, record: LoggedSet, bodyWeight: number | null): SetEntryText {
+  const total = Number(entry.weight.replace(',', '.'));
+  if (!bodyweightLift || record.loggedBodyWeight !== undefined || bodyWeight === null || entry.weight.trim() === '' || !Number.isFinite(total)) {
+    return entry;
+  }
+  return { ...entry, weight: String(Math.max(0, Math.round((total - bodyWeight) * 100) / 100)) };
+}
+
+const setsText = (n: number) => (n === 1 ? '1 set' : `${n} sets`);
+
+/**
  * The current workout on the phone (#3054): the one under way, else the one the web dashboard's Up
  * next card offers (`loadCurrentWorkout`), with each lift's warm-ups and working sets as the web
- * logger plans them (`packages/view-models`).
- * A set logs online, as on the web; a failed Log stays on screen with its reason and a Retry, which
- * sends it under the same idempotency key, so a Log whose answer was lost isn't stored twice.
- * Typed values stay while the screen is open, through a read again. What the phone can't log yet
- * (complexes, groups, modifications, drop sets, extra lifts outside the program) opens the workout on the web.
+ * logger plans them (`packages/view-models`). It opens at the first set still to log (#3121).
+ * A set logs online, as on the web, through `useSetLogger`; a logged set can be edited or removed
+ * (#3109). Finish workout, or End workout with sets left, marks the workout ended as the web does
+ * and moves on to the next (#3108). Typed values stay while the screen is open, through a read
+ * again. What the phone can't log yet (complexes, groups, modifications, drop sets, extra lifts
+ * outside the program) opens the workout on the web.
  */
 export default function WorkoutScreen() {
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
-  /**
-   * Sets logged on this screen since the last read, by `setKey`, each with the newest read sent when
-   * it was stored. A read's own records replace those stored before it was sent.
-   */
-  const [logged, setLogged] = useState<Record<string, { record: LoggedSet; read: number }>>({});
   /** Typed weight and reps, by `setKey`; a set with none shows its plan. */
-  const [entries, setEntries] = useState<Record<string, { weight: string; reps: string }>>({});
-  const [sends, setSends] = useState<Record<string, SendState>>({});
-  /** Set when a Log was refused because the workout's macrocycle changed elsewhere, until a set logs. */
-  const [changed, setChanged] = useState(false);
+  const [entries, setEntries] = useState<Record<string, SetEntryText>>({});
   /**
-   * Each set's idempotency key and the request it was made for, kept across retries of that request.
-   * Unlike the web's, which outlive the page (#1662), these last until the app closes (the tab
-   * stays mounted): an outbox that keeps a set through that is #2809.
+   * A logged set's fields while they're open to change it, by the record's id (#3109), so a draft
+   * doesn't come back on a set removed and logged again under the same number.
    */
-  const keys = useRef(new Map<string, { body: string; key: string }>());
+  const [editing, setEditing] = useState<Record<string, SetEntryText>>({});
+  const [finish, setFinish] = useState<Finish>({ status: 'idle' });
+  const [finished, setFinished] = useState<Finished | null>(null);
   // Only the newest read may set state.
   const requests = useLatestRequest();
-  /** The workout on screen, by {@link identity}. */
-  const shown = useRef<string | undefined>(undefined);
+  // The set writes read the workout again through this, which keeps one identity across renders.
+  const readRef = useRef<() => void>(() => undefined);
+  const readAgain = useCallback(() => readRef.current(), []);
+  const logger = useSetLogger(client, readAgain, requests.latest);
+  const scroll = useRef<ScrollView>(null);
+  /** Where each lift's card and each set's row sit, for opening at the next set (#3121). */
+  const cardY = useRef<Record<number, number>>({});
+  const rowY = useRef<Record<string, number>>({});
+  /** The workout the screen has already opened at its next set, so a later change doesn't move it. */
+  const scrolledFor = useRef<string | undefined>(undefined);
 
   const read = useCallback(() => {
     const id = requests.begin();
@@ -103,23 +135,33 @@ export default function WorkoutScreen() {
     loadCurrentWorkout(client).then(
       (result) => {
         if (!requests.isLatest(id)) return;
-        // The read holds every set stored before it was sent, so it wins over those logged here: one
-        // edited or removed on the web shows as it now is. A set stored while it was on its way is
-        // kept. Another workout starts clean.
-        if (identity(result) !== shown.current) {
-          shown.current = identity(result);
-          setLogged({});
+        const before = logger.showingNow();
+        const now = identity(result);
+        if (logger.shown(now, id, storedKeys(result))) {
+          // Another workout: what was typed, opened or said for the last one goes.
           setEntries({});
-          setSends({});
-          keys.current.clear();
-        } else {
-          setLogged((l) => Object.fromEntries(Object.entries(l).filter(([, set]) => set.read >= id)));
+          setEditing({});
+          setFinish((f) => (f.status === 'failed' && f.from !== undefined && f.from === before ? f : { status: 'idle' }));
+          // The finished workout's banner shows on the workout after it, and goes with it.
+          setFinished((f) => (f && !f.shownNext ? { ...f, shownNext: true } : null));
+          cardY.current = {};
+          rowY.current = {};
+          if (before !== undefined) scroll.current?.scrollTo({ y: 0, animated: false });
         }
         setLoad({ status: 'loaded', result });
       },
       () => requests.isLatest(id) && setLoad((l) => (l.status === 'loaded' ? { ...l, stale: true } : { status: 'error' })),
     );
-  }, [client, requests]);
+    // The two writer calls never change; the whole `logger` does with every write, and the read on
+    // coming to this tab below would run again with it.
+  }, [client, requests, logger.shown, logger.showingNow]);
+  useEffect(() => {
+    readRef.current = read;
+  }, [read]);
+
+  /** The sets as they stand, counted as the web logger counts them (`packages/view-models`). */
+  const shownLifts = load.status === 'loaded' && load.result.kind === 'workout' ? load.result.workout.lifts : NO_LIFTS;
+  const day = useMemo(() => loggedState(shownLifts, logger.recordOf), [shownLifts, logger.recordOf]);
 
   // Read again on coming back to this tab, which stays mounted under the others: Physique records
   // the weigh-in a bodyweight lift needs. While another tab is shown, nothing reads.
@@ -142,90 +184,67 @@ export default function WorkoutScreen() {
     };
   }, [onScreen, read, requests]);
 
-  /** Logs a set as its fields show it (`entry`, the typed values or the plan they open at). */
-  async function logSet(
-    workout: CurrentWorkoutView,
-    lift: LoggableLift,
-    set: WorkingSetData,
-    plannedWeight: number,
-    entry: { weight: string; reps: string },
-  ) {
-    const key = setKey(lift, set.setNum);
-    const parsed = parseSetEntry(entry.weight.replace(',', '.'), entry.reps);
-    if (!parsed) {
-      setSends((s) => ({ ...s, [key]: { status: 'failed', message: 'Enter a weight of 0 or more and reps above 0.' } }));
-      return;
-    }
-    const body: CreateLiftRecordRequest = {
-      program: workout.program,
-      macrocycleNum: workout.macrocycleNum,
-      workoutNum: workout.workoutNum,
-      date: workout.date,
-      lift: lift.lift,
-      ...withOccurrence(lift.occurrence),
-      // The slot a swapped lift stands in, which the workout's first set keeps (#2288, #2533).
-      ...(lift.replaces !== undefined && {
-        replaces: lift.replaces,
-        ...(lift.replacesOccurrence !== undefined && { replacesOccurrence: lift.replacesOccurrence }),
-      }),
-      setNum: set.setNum,
-      weight: parsed.weight,
-      reps: parsed.reps,
-      // An added lift's sets move no max (#1579); a planned set says what it was offered at (#1609).
-      ...(lift.added ? { holdsMax: true } : { plannedWeight }),
-      // A bodyweight lift logs the added load with the body weight it took off (#1613).
-      ...(lift.isBodyweightComponent && workout.bodyWeight !== null && { loggedBodyWeight: workout.bodyWeight }),
-    };
-    const json = JSON.stringify(body);
-    const held = keys.current.get(key);
-    // A key per request, from the device's secure random source (#2878).
-    const idempotencyKey = held?.body === json ? held.key : randomUUID();
-    keys.current.set(key, { body: json, key: idempotencyKey });
-    setSends((s) => ({ ...s, [key]: { status: 'sending' } }));
-    // A read may change the workout on screen while the Log is on its way; its answer is then for a
-    // workout no longer shown, whose set keys can name another workout's sets.
-    const showing = shown.current;
+  /** Marks the workout ended (#2851), as the web's Finish and End workout do, then reads the next. */
+  async function endWorkout(workout: CurrentWorkoutView) {
+    setFinish({ status: 'sending' });
+    const at = logger.showingNow();
     try {
-      const record = await client.createLiftRecord(workout.program, body, workout.macrocycleId, idempotencyKey);
-      if (shown.current !== showing) return;
-      keys.current.delete(key);
-      setLogged((l) => ({ ...l, [key]: { record, read: requests.latest() } }));
-      setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
-      setChanged(false);
+      await client.endWorkout(workout.program, workout.macrocycleNum, workout.workoutNum, workout.macrocycleId);
+      if (logger.showingNow() !== at) return;
+      // Idle now, not when the next workout shows: a read that fails leaves this one on screen.
+      setFinish({ status: 'idle' });
+      setFinished({ num: workout.workoutNum });
+      read();
     } catch (e) {
-      if (shown.current !== showing) return;
-      // The first request under this key is still running: keep the key, so Retry resends under it.
-      if (e instanceof ApiClientError && e.status === 409 && e.body?.code === 'idempotency-key-in-use') {
-        setSends((s) => ({ ...s, [key]: { status: 'failed', message: 'This set is still being logged. Try again in a moment.' } }));
-        return;
-      }
-      // The set is already stored (an earlier Log whose answer was lost, then a changed entry): the
-      // controller's own 409, the only one with no code. Read the workout again, which shows it as
-      // stored. Every other 409 (a busy or read-only macrocycle) stored nothing and says why below.
-      if (e instanceof ApiClientError && e.status === 409 && e.body?.code === undefined) {
-        keys.current.delete(key);
-        setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
+      if (logger.showingNow() !== at) return;
+      if (macrocycleChanged(e)) {
+        // Kept through the first read that shows the workout as it now is.
+        setFinish({
+          status: 'failed',
+          message: 'This workout changed since you opened it, so it’s shown again. Check it and finish again.',
+          ...(at !== undefined && { from: at }),
+        });
         read();
         return;
       }
-      // The workout's macrocycle changed since this screen read it (deleted, renumbered, no longer
-      // current, or read with no id during an import, #1200): a resend carries the same stale ids and
-      // the API's text says to reload a page the phone doesn't have. Read again and say so.
-      if (e instanceof ApiClientError && typeof e.body?.code === 'string' && MACROCYCLE_CHANGED.has(e.body.code)) {
-        keys.current.delete(key);
-        setSends((s) => ({ ...s, [key]: { status: 'idle' } }));
-        setChanged(true);
-        read();
-        return;
-      }
-      // The API's own words for a set it refuses; otherwise the connection. A refused request
-      // stored nothing, so its key goes: a retry is a new request (one replayed under a reused key
-      // would be refused again).
-      const refused = e instanceof ApiClientError && e.status >= 400 && e.status < 500 && e.body?.message !== undefined;
-      if (refused) keys.current.delete(key);
-      const message = refused ? e.message : 'Couldn’t log this set. Check your connection and try again.';
-      setSends((s) => ({ ...s, [key]: { status: 'failed', message } }));
+      setFinish({ status: 'failed', message: refusal(e) ?? 'Couldn’t finish the workout. Check your connection and try again.' });
     }
+  }
+
+  /** Ends the workout with sets left unlogged (#2051), once the lifter confirms, as the web asks. */
+  function endEarly(workout: CurrentWorkoutView, left: number, webLifts: number) {
+    const sets = left > 0 ? `${setsText(left)} unlogged` : null;
+    // Whether the web has them logged, the phone can't tell.
+    const lifts = webLifts > 0 ? `${webLifts === 1 ? '1 lift' : `${webLifts} lifts`} only the web logs` : null;
+    Alert.alert(
+      'End workout?',
+      `End the workout with ${[sets, lifts].filter(Boolean).join(' and ')}? Anything unlogged stays unlogged, and you can still log it later.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'End workout', style: 'destructive', onPress: () => void endWorkout(workout) },
+      ],
+    );
+  }
+
+  /**
+   * Removes a logged set once the lifter confirms. The set stays in the plan to log again; only what
+   * was logged goes, which a usability test showed "This can't be undone" alone didn't say.
+   */
+  function confirmRemove(workout: CurrentWorkoutView, key: string, name: string, record: LoggedSet) {
+    Alert.alert('Remove set?', `Remove what you logged for ${name}? The set stays in your workout to log again.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () =>
+          void logger.removeSet(workout, key, record).then((done) => {
+            if (!done) return;
+            setEditing(({ [record.id]: _closed, ...rest }) => rest);
+            // The set comes back as the plan offers it, as on the web (#2502).
+            setEntries(({ [key]: _typed, ...rest }) => rest);
+          }),
+      },
+    ]);
   }
 
   if (load.status === 'loading') {
@@ -267,6 +286,11 @@ export default function WorkoutScreen() {
           };
     return (
       <Screen testID="workout-screen">
+        {finished !== null ? (
+          <Text accessibilityLiveRegion="polite" style={styles.success}>
+            Workout {finished.num} finished.
+          </Text>
+        ) : null}
         <Text accessibilityRole="header" style={styles.title}>
           No workout to log
         </Text>
@@ -284,20 +308,64 @@ export default function WorkoutScreen() {
   const today = localToday();
   const when =
     workout.status === 'partial' ? 'Under way' : workout.status === 'missed' ? 'Missed' : workout.date === today ? 'Today' : 'Upcoming';
-  const loggable = workout.lifts.filter((l): l is LoggableLift => l.kind === 'sets');
-  const allLogged =
-    loggable.length > 0 &&
-    loggable.every((l) => l.workingSets.every((s) => s.existing !== undefined || logged[setKey(l, s.setNum)] !== undefined));
-  // The sets logged, before or on this screen: one logged here moves the timer on to its rest, and
-  // Start begins at the first set not logged (#3110).
-  const loggedSets: LoggedSetRef[] = loggable.flatMap((l) =>
+  const id = identity(result);
+  // Lifts only the web logs, which finishing waits on as the web does. An extra lift outside the
+  // program doesn't: the web logger counts no focus lift either (`loggedSetCount`).
+  const webLifts = workout.lifts.filter((l) => l.kind === 'web' && l.reason !== 'extra').length;
+  const { lifts: liftData, state, next } = day;
+
+  // The sets as they stand, logged before or on this screen: one logged moves the timer on to its
+  // rest, and Start begins at the first set not logged (#3110).
+  const loggedSets: LoggedSetRef[] = liftData.flatMap((l) =>
     l.workingSets
-      .filter((s) => s.existing !== undefined || logged[setKey(l, s.setNum)] !== undefined)
+      .filter((s) => state.loggedSets.has(setKey(l, s.setNum)))
       .map((s) => ({ lift: l.lift, ...(l.occurrence !== undefined && { occurrence: l.occurrence }), setNum: s.setNum })),
   );
+  // The timer's Log, for a set still to log: as the set's own Log sends it, with the values its
+  // fields show (#3110).
+  const loggableLift = (ref: LoggedSetRef) =>
+    workout.lifts.find((l): l is LoggableLift => l.kind === 'sets' && l.lift === ref.lift && (l.occurrence ?? 0) === (ref.occurrence ?? 0));
+  const logFromTimer = (ref: LoggedSetRef) => {
+    const lift = loggableLift(ref);
+    const set = lift?.workingSets.find((s) => s.setNum === ref.setNum);
+    if (!lift || !set) return;
+    const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
+    const entry = entries[setKey(lift, set.setNum)] ?? initialSetEntry(null, undefined, set, offered.value);
+    void logger.logSet(workout, lift, set, offered.value, entry);
+  };
+  const timerLogState = (ref: LoggedSetRef) => {
+    const lift = loggableLift(ref);
+    return lift ? logger.sendOf(setKey(lift, ref.setNum)) : ({ status: 'idle' } as const);
+  };
+  const everyLogged = allSetsLogged(liftData, state);
+  const count = loggedSetCount(liftData, state);
+  const finishing = finish.status === 'sending';
+  // Finish once every set is logged; End workout with sets left, once one is (#2051).
+  const canFinish = everyLogged && webLifts === 0;
+  const canEnd = !canFinish && count.logged > 0;
+
+  // Opens at the first set still to log (#3121), once its card and row are laid out.
+  const openAtNext = () => {
+    if (scrolledFor.current === id) return;
+    // Nothing logged yet, or nothing left: the top is the place to open.
+    if (!next || count.logged === 0) {
+      scrolledFor.current = id;
+      return;
+    }
+    const card = cardY.current[next.index];
+    const row = rowY.current[next.key];
+    if (card === undefined || row === undefined) return;
+    scrolledFor.current = id;
+    scroll.current?.scrollTo({ y: Math.max(0, card + row - SCROLL_MARGIN), animated: false });
+  };
 
   return (
-    <Screen testID="workout-screen">
+    <Screen testID="workout-screen" align="start" scrollRef={scroll}>
+      {finished !== null && finished.num !== workout.workoutNum ? (
+        <Text accessibilityLiveRegion="polite" style={styles.success}>
+          Workout {finished.num} finished. Here’s your next one.
+        </Text>
+      ) : null}
       <Text accessibilityRole="header" style={styles.title}>
         Workout {workout.workoutNum} · Week {workout.week}
       </Text>
@@ -305,6 +373,13 @@ export default function WorkoutScreen() {
         {workout.dayNumber !== undefined ? `Day ${workout.dayNumber} · ` : ''}
         {when} · {workout.date}
       </Text>
+      {/* Finish and End workout sit below the last lift; this reaches them from the top, as the
+          web's "Overview and finish" does (#2176). */}
+      {canFinish || canEnd ? (
+        <View style={styles.goToFinish}>
+          <Button label="Go to finish" variant="secondary" onPress={() => scroll.current?.scrollToEnd({ animated: true })} />
+        </View>
+      ) : null}
       {load.stale ? (
         <View style={styles.card}>
           <Text accessibilityRole="alert" style={styles.error}>
@@ -313,19 +388,27 @@ export default function WorkoutScreen() {
           <Button label="Retry" variant="secondary" onPress={read} />
         </View>
       ) : null}
-      {changed ? (
+      {logger.changed ? (
         <Text accessibilityRole="alert" style={styles.error}>
           This workout changed since you opened it, so it’s shown again. Check your set and log it again.
         </Text>
       ) : null}
-      <WorkoutTimerEntry client={client} workout={workout} webPath={workoutWebPath(workout)} loggedSets={loggedSets} />
+      <WorkoutTimerEntry
+        client={client}
+        workout={workout}
+        webPath={workoutWebPath(workout)}
+        loggedSets={loggedSets}
+        onLogSet={logFromTimer}
+        logStateOf={timerLogState}
+      />
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (
         <Text style={styles.muted}>Body weight for the day: {formatWeight(bodyWeight, 'lbs', unit)}</Text>
       ) : null}
+      {/* Keyed by the workout too, so another workout's cards lay out afresh to open at (#3121). */}
       {workout.lifts.map((lift, i) =>
         lift.kind === 'web' ? (
-          <View key={`${lift.lift}-${i}`} style={styles.card}>
+          <View key={`${id}-${lift.lift}-${i}`} style={styles.card}>
             <Text accessibilityRole="header" style={styles.liftName}>
               {lift.name}
             </Text>
@@ -333,7 +416,15 @@ export default function WorkoutScreen() {
             <Button label={`Log ${lift.name} on the web`} variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
           </View>
         ) : (
-          <View key={`${lift.lift}-${i}`} style={styles.card}>
+          <View
+            key={`${id}-${lift.lift}-${i}`}
+            testID={`lift-card-${lift.name}`}
+            style={styles.card}
+            onLayout={(e) => {
+              cardY.current[i] = e.nativeEvent.layout.y;
+              openAtNext();
+            }}
+          >
             <Text accessibilityRole="header" style={styles.liftName}>
               {lift.name}
             </Text>
@@ -350,45 +441,105 @@ export default function WorkoutScreen() {
               </View>
             ) : null}
             {lift.workingSets.length === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
-            {lift.workingSets.map((set) => {
+            {shownSets(lift, logger.recordOf).map((set) => {
               const key = setKey(lift, set.setNum);
+              const label = `Set ${set.setNum}`;
               const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
-              const record = logged[key]?.record ?? set.existing;
-              const entry = entries[key] ?? initialSetEntry(null, undefined, set, offered.value);
+              const record = logger.recordOf(key, set.existing);
+              const edit = record ? editing[record.id] : undefined;
+              const entry = edit ?? entries[key] ?? initialSetEntry(null, undefined, set, offered.value);
+              // A bodyweight lift with no weigh-in for the day shows here only once fully logged; one
+              // removed would log again with no body weight, so changing it is the web's (#1613).
+              const changeable = !(lift.isBodyweightComponent && bodyWeight === null);
               return (
                 <SetRow
                   key={key}
-                  label={`Set ${set.setNum}`}
+                  label={label}
+                  liftName={lift.name}
                   planned={`${set.reps}${set.amrap ? '+' : ''} × ${offered.display}`}
                   amrap={set.amrap}
-                  addsLoad={lift.isBodyweightComponent}
+                  // A bodyweight set stored as the total, with no body weight beside it, is edited as
+                  // the total, as the web edits it.
+                  addsLoad={lift.isBodyweightComponent && !(edit !== undefined && record?.loggedBodyWeight === undefined)}
                   {...(record && {
                     logged: `${record.reps} × ${formatLoggedWeight(record, bodyWeight, lift.isBodyweightComponent, unit)}`,
                   })}
+                  editing={edit !== undefined}
                   weight={entry.weight}
                   reps={entry.reps}
                   onChange={(field, value) => {
-                    setEntries((e) => ({ ...e, [key]: { ...(e[key] ?? entry), [field]: value } }));
-                    setSends((s) => (s[key]?.status === 'failed' ? { ...s, [key]: { status: 'idle' } } : s));
+                    if (edit && record) setEditing((e) => ({ ...e, [record.id]: { ...entry, [field]: value } }));
+                    else setEntries((e) => ({ ...e, [key]: { ...(e[key] ?? entry), [field]: value } }));
+                    logger.clearFailure(key);
                   }}
-                  onLog={() => void logSet(workout, lift, set, offered.value, entry)}
-                  send={sends[key] ?? { status: 'idle' }}
+                  onLog={() => void logger.logSet(workout, lift, set, offered.value, entry)}
+                  {...(record &&
+                    changeable && {
+                    // The form opens at the set as logged, as the web's Edit does.
+                    onEdit: () => setEditing((e) => ({ ...e, [record.id]: { weight: String(record.weight), reps: String(record.reps) } })),
+                    onSave: () =>
+                      void logger.editSet(workout, key, record, entry).then((outcome) => {
+                        if (outcome === 'failed') return;
+                        setEditing(({ [record.id]: _closed, ...rest }) => rest);
+                        // Removed elsewhere: the values typed stay, to log the set again with them, as
+                        // the Log field takes them: a total edited for a set stored as the total becomes
+                        // the load added to the day's body weight, which Log sends beside it (#1613).
+                        if (outcome !== 'removed') return;
+                        // A set past the plan goes with its record, and only the web logger adds one.
+                        if (pastPlan(lift, set)) {
+                          Alert.alert(
+                            'Set removed',
+                            `${lift.lift} set ${set.setNum} was removed elsewhere. Only the web logger adds a set past the plan, so log it there to keep these values.`,
+                          );
+                          return;
+                        }
+                        setEntries((e) => ({ ...e, [key]: asLogEntry(entry, lift.isBodyweightComponent, record, bodyWeight) }));
+                      }),
+                    onCancel: () => {
+                      setEditing(({ [record.id]: _closed, ...rest }) => rest);
+                      logger.clearFailure(key);
+                    },
+                    onRemove: () => confirmRemove(workout, key, `${lift.name} ${label.toLowerCase()}`, record),
+                  })}
+                  send={logger.sendOf(key)}
+                  onLayout={(e) => {
+                    rowY.current[key] = e.nativeEvent.layout.y;
+                    openAtNext();
+                  }}
                 />
               );
             })}
           </View>
         ),
       )}
-      {allLogged ? (
-        <Text accessibilityLiveRegion="polite" style={styles.body}>
-          {loggable.length === workout.lifts.length
-            ? 'Every set here is logged. Finish the workout on the web to update your training maxes.'
-            : 'Every set the app can log is logged. Log the lifts above on the web, then finish the workout there.'}
-        </Text>
-      ) : null}
       <View style={styles.links}>
+        {canFinish || canEnd ? (
+          <Text style={styles.body} accessibilityLiveRegion="polite">
+            {count.logged} of {setsText(count.planned)} logged
+            {webLifts > 0 ? `, ${webLifts === 1 ? '1 lift' : `${webLifts} lifts`} for the web` : ''}.
+          </Text>
+        ) : null}
+        {finish.status === 'failed' ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {finish.message}
+          </Text>
+        ) : null}
+        {canFinish ? (
+          <Button label={finishing ? 'Finishing…' : 'Finish workout'} disabled={finishing} onPress={() => void endWorkout(workout)} />
+        ) : null}
+        {canEnd ? (
+          <>
+            <Text style={styles.muted}>End workout finishes now and leaves the rest unlogged; you can still log them later.</Text>
+            <Button
+              label={finishing ? 'Finishing…' : 'End workout'}
+              variant="secondary"
+              disabled={finishing}
+              onPress={() => endEarly(workout, count.planned - count.logged, webLifts)}
+            />
+          </>
+        ) : null}
         <Text style={styles.muted}>
-          Finishing the workout and extra lifts outside your program are on the web for now.
+          Training-max changes after a workout and extra lifts outside your program are on the web for now.
         </Text>
         <Button label="Open this workout on the web" variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
       </View>
@@ -415,6 +566,8 @@ function makeStyles(theme: Theme) {
     },
     warmUps: { gap: 2 },
     error: { fontSize: 14, color: theme.colorErrorText },
+    success: { fontSize: 16, fontWeight: '600', color: theme.colorSuccessText, marginBottom: 8 },
     links: { gap: 8, marginTop: 24, marginBottom: 12 },
+    goToFinish: { marginTop: 12 },
   });
 }

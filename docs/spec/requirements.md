@@ -1688,6 +1688,16 @@ The mobile app's Today tab records today's weigh-in from its Latest weigh-in car
 weight unit, and then shows the saved weigh-in as the latest. Until the app knows the lifter's unit,
 the card offers no weigh-in field, and says so with a Retry when that read fails.
 
+### requirement-287
+
+**Status:** accepted · **Authority:** [#3001][i-3001] (2026-12-27)
+
+The mobile app's weigh-in form records a weigh-in for today or for an earlier day, which the lifter
+reaches by stepping back a day at a time, with no second sign-in. It never records a day after
+today. For the day shown it says what is already recorded, which a save replaces, or, for an
+earlier day, that nothing is. A weight typed but not saved is cleared when the day changes, so it is
+never saved to another day.
+
 ### requirement-279
 
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
@@ -2044,15 +2054,47 @@ lifter who is signed out signs in first and then lands on that page. No
 other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
 browser, and a staging build claims no link.
 
+### requirement-285
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27): full feature parity with the web app; [#3151][i-3151]
+
+The mobile app's Programs screen, opened from More, lists the built-in programs as the web's
+Browse Programs does: filtered by experience level and goal, "coming soon" programs hidden until
+the lifter shows them, grouped by level when every level is shown, and an empty list saying why.
+Each program shows its details, and the lifter can switch to an available one after confirming;
+the screen then says the switch went through and, when the lifter has a workout schedule, the
+schedule the workouts were spread by.
+
 ### requirement-286
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (mobile parity); [#3148][i-3148]
+
+The mobile app's History tab shows, in the app, the web History page's Lift History, TM Timeline
+and Macrocycles views, with the same values: each set's weight × reps, training max at the time,
+% of that max, PR badge, context, tags, notes and phase tag, searchable and filterable by lift;
+each lift's training maxes newest first; and the program's macrocycles newest first. With more
+than one program, the lifter chooses which to show.
+
+### requirement-288
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3108][i-3108], [#3109][i-3109], [#3121][i-3121]
+
+The mobile Workout tab opens at the first set still to log, and names its lift on every set row. A
+logged set can be edited or removed, removal after a confirmation. Once every set is logged the
+lifter can finish the workout; with some sets logged and others not, they can end it after a
+confirmation that says how many are left. Either marks the workout ended, as the web's Finish and
+End workout do, and the tab then shows the next workout.
+
+### requirement-293
 
 **Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [ADR-050][adr-050] decision 6
 
 The mobile app's Workout tab runs the workout timer for the workout it shows, with the web timer's
-phases, lengths, words and controls, and a dial in the web's phase colours. A set logged on the tab
-moves the timer on to that set's rest. A run is kept on the phone, so it carries on when the app
-closes and opens again. Its alerts vibrate; sounds, the spoken phase, the timer's settings and the
-phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
+phases, lengths, words and controls, and a dial in the web's phase colours. A work set logs from the
+timer as from the tab, and a set logged either way moves the timer on to that set's rest. Start
+begins at the first set still to log. A run is kept on the phone, so it carries on when the app
+closes and opens again, and the screen stays on while it runs. Its alerts vibrate; sounds, voice
+cues, the timer's settings and the phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
 
 ## Operations
 
@@ -2289,8 +2331,10 @@ rest of that proposal does.
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
 [i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
+[i-3001]: https://github.com/merickvaughn/lifting-logbook/issues/3001
 [i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
 [i-3117]: https://github.com/merickvaughn/lifting-logbook/issues/3117
+[i-3148]: https://github.com/merickvaughn/lifting-logbook/issues/3148
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
@@ -2317,6 +2361,10 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
+[i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
+[i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
+[i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3068]: https://github.com/merickvaughn/lifting-logbook/issues/3068
 [i-3082]: https://github.com/merickvaughn/lifting-logbook/issues/3082
 [i-3110]: https://github.com/merickvaughn/lifting-logbook/issues/3110

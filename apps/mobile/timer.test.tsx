@@ -83,7 +83,7 @@ beforeEach(() => {
   jest.mocked(Vibration.vibrate).mockClear?.();
 });
 
-// spec: requirement-286
+// spec: requirement-293
 describe('useWorkoutTimer (#3110)', () => {
   it('starts at the first phase and ends', async () => {
     const { result } = await hydrated();
