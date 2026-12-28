@@ -1,6 +1,6 @@
 import { localToday } from '@lifting-logbook/core';
 import type { TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
-import { undoSummary } from '@lifting-logbook/view-models/trainingMaxes';
+import { undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 

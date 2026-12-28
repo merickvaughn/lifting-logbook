@@ -7,7 +7,7 @@ import type {
 } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import { toCustomLiftName, type CustomLiftName } from '@lifting-logbook/view-models/trainingMaxes';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useApiClient } from '../api';
 import { DEFAULT_PROGRAM } from '../workout';
@@ -43,15 +43,22 @@ export function useTrainingMaxes(): TrainingMaxesState & { reload: () => void; r
   const client = useApiClient();
   const requests = useLatestRequest();
   const [state, setState] = useState<TrainingMaxesState>({ status: 'loading' });
+  // The full read in flight, if any. A maxes-only read started meanwhile would supersede it and drop
+  // what it brings (after an undo, the restored maxes and the shorter import list), so it reads all
+  // again instead (#1405).
+  const fullRead = useRef<number | null>(null);
 
   const failed = useCallback(
-    (id: number) => () =>
-      requests.isLatest(id) && setState((s) => (s.status === 'loaded' ? { ...s, stale: true } : { status: 'error' })),
+    (id: number) => () => {
+      if (fullRead.current === id) fullRead.current = null;
+      if (requests.isLatest(id)) setState((s) => (s.status === 'loaded' ? { ...s, stale: true } : { status: 'error' }));
+    },
     [requests],
   );
 
   const reload = useCallback(() => {
     const id = requests.begin();
+    fullRead.current = id;
     setState((s) => (s.status === 'loaded' ? s : { status: 'loading' }));
     client.fetchUserSettings().then((settings) => {
       if (!requests.isLatest(id)) return;
@@ -72,6 +79,7 @@ export function useTrainingMaxes(): TrainingMaxesState & { reload: () => void; r
         // section is an offer, so the rest of the page shows without it.
         client.fetchMissingTrainingMaxes(program).catch(() => null),
       ]).then(([maxes, history, imports, customLifts, missing]) => {
+        if (fullRead.current === id) fullRead.current = null;
         if (!requests.isLatest(id)) return;
         setState({
           status: 'loaded',
@@ -92,6 +100,10 @@ export function useTrainingMaxes(): TrainingMaxesState & { reload: () => void; r
 
   const reloadMaxes = useCallback(() => {
     if (state.status !== 'loaded') return;
+    if (fullRead.current !== null) {
+      reload();
+      return;
+    }
     const id = requests.begin();
     const { program } = state.data;
     client.fetchTrainingMaxes(program).then((maxes) => {
@@ -99,7 +111,7 @@ export function useTrainingMaxes(): TrainingMaxesState & { reload: () => void; r
       // Leaves `stale` as it is: only a full read clears it, since only that restarts the table.
       setState((s) => (s.status === 'loaded' ? { ...s, data: { ...s.data, maxes } } : s));
     }, failed(id));
-  }, [client, requests, failed, state]);
+  }, [client, requests, failed, state, reload]);
 
   useEffect(() => {
     reload();
