@@ -16,7 +16,8 @@
       "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"],
       "@lifting-logbook/view-models/logger": ["../../packages/view-models/src/logger.ts"],
       "@lifting-logbook/view-models/proposedAdditions": ["../../packages/view-models/src/proposedAdditions.ts"],
-      "@lifting-logbook/view-models/settingsSections": ["../../packages/view-models/src/settingsSections.ts"]
+      "@lifting-logbook/view-models/settingsSections": ["../../packages/view-models/src/settingsSections.ts"],
+      "@lifting-logbook/view-models/unitSettings": ["../../packages/view-models/src/unitSettings.ts"]
     }
   }
 }

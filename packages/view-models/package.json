@@ -41,6 +41,10 @@
       "types": "./dist/settingsSections.d.ts",
       "default": "./dist/settingsSections.js"
     },
+    "./unitSettings": {
+      "types": "./dist/unitSettings.d.ts",
+      "default": "./dist/unitSettings.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -68,6 +72,9 @@
       ],
       "settingsSections": [
         "dist/settingsSections.d.ts"
+      ],
+      "unitSettings": [
+        "dist/unitSettings.d.ts"
       ]
     }
   },

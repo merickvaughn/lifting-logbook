@@ -11,6 +11,9 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import MoreScreen from './app/(authed)/(tabs)/more';
 import SettingsScreen from './app/(authed)/settings';
+import AppearanceScreen from './app/(authed)/settings/appearance';
+import UnitsScreen from './app/(authed)/settings/units';
+import WeightRoundingScreen from './app/(authed)/settings/weight-rounding';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { IN_APP_SETTINGS, settingsHubRows } from './lib/settings';
@@ -28,6 +31,9 @@ const ROUTES = {
   '(authed)/(tabs)/index': HomeScreen,
   '(authed)/(tabs)/more': MoreScreen,
   '(authed)/settings': SettingsScreen,
+  '(authed)/settings/units': UnitsScreen,
+  '(authed)/settings/weight-rounding': WeightRoundingScreen,
+  '(authed)/settings/appearance': AppearanceScreen,
 };
 
 const realFetch = global.fetch;
@@ -39,15 +45,21 @@ beforeEach(() => {
         : new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
     ),
   ) as typeof fetch;
-  jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  // React Native's jest setup already makes openURL a mock, which restoreAllMocks leaves holding
+  // its calls, so clear them or one test's call shows up in the next.
+  jest.spyOn(Linking, 'openURL').mockClear().mockResolvedValue(true);
 });
 afterEach(() => {
   global.fetch = realFetch;
   jest.restoreAllMocks();
 });
 
-/** The hub's web rows as a screen reader names them, top to bottom. */
-const rowNames = () => screen.getAllByRole('link').map((n) => String(n.props.accessibilityLabel));
+/** The hub's rows as a screen reader names them, top to bottom, with their roles. */
+const rows = () =>
+  screen
+    .getByTestId('settings-screen')
+    .findAll((n: { props: Record<string, unknown> }) => typeof n.props.accessibilityLabel === 'string' && (n.props.accessibilityRole === 'link' || n.props.accessibilityRole === 'button') && typeof n.props.onPress === 'function')
+    .map((n: { props: Record<string, unknown> }) => `${String(n.props.accessibilityRole)}: ${String(n.props.accessibilityLabel)}`);
 
 // spec: requirement-288
 describe('the Settings hub (#3160)', () => {
@@ -62,15 +74,31 @@ describe('the Settings hub (#3160)', () => {
     renderRouter(ROUTES, { initialUrl: '/settings' });
     await screen.findByTestId('settings-screen');
     expect(SETTINGS_SECTIONS).toHaveLength(13);
-    expect(rowNames()).toEqual(SETTINGS_SECTIONS.map((s) => `${s.label}, ${s.description} · on the web for now`));
+    expect(rows()).toEqual(
+      SETTINGS_SECTIONS.map((s) =>
+        IN_APP_SETTINGS.has(s.href) ? `button: ${s.label}, ${s.description}` : `link: ${s.label}, ${s.description} · on the web for now`,
+      ),
+    );
   });
 
   it('opens a section the app doesn’t have yet on the web, signed in, and says so before the tap', async () => {
     renderRouter(ROUTES, { initialUrl: '/settings' });
-    const units = await screen.findByRole('link', { name: /^Units, .* · on the web for now$/ });
-    expect(units.props.accessibilityHint).toBe('Opens in your browser');
-    fireEvent.press(units);
-    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/units')));
+    const schedule = await screen.findByRole('link', { name: /^Schedule, .* · on the web for now$/ });
+    expect(schedule.props.accessibilityHint).toBe('Opens in your browser');
+    fireEvent.press(schedule);
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/schedule')));
+  });
+
+  it.each([
+    ['Units', '/settings/units', 'settings-units'],
+    ['Weight Rounding', '/settings/weight-rounding', 'settings-weight-rounding'],
+    ['Appearance', '/settings/appearance', 'settings-appearance'],
+  ])('opens %s in the app (#3179)', async (label, path, testID) => {
+    const router = renderRouter(ROUTES, { initialUrl: '/settings' });
+    fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^${label}, `) }));
+    expect(await screen.findByTestId(testID)).toBeTruthy();
+    expect(router.getPathname()).toBe(path);
+    expect(Linking.openURL).not.toHaveBeenCalled();
   });
 });
 

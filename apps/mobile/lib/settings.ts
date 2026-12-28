@@ -5,7 +5,11 @@ import { SETTINGS_SECTIONS, type SettingsSection } from '@lifting-logbook/view-m
  * `app/(authed)/settings/`; every other section's row in the Settings hub opens its web page,
  * signed in. A stream that builds a section adds its path here with the screen.
  */
-export const IN_APP_SETTINGS: ReadonlySet<SettingsSection['href']> = new Set<string>();
+export const IN_APP_SETTINGS: ReadonlySet<SettingsSection['href']> = new Set<string>([
+  '/settings/weight-rounding',
+  '/settings/units',
+  '/settings/appearance',
+]);
 
 export type HubRow = SettingsSection & { inApp: boolean };
 
