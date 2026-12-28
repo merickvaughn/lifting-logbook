@@ -1680,6 +1680,14 @@ The physique page always offers a weigh-in, whether or not one is missing. On th
 the weigh-in form, beside its link to the body measurement form. On mobile it records today's
 weigh-in in the app, with no second sign-in, in its first section, above the findings.
 
+### requirement-284
+
+**Status:** accepted · **Authority:** [#2998][i-2998] (2026-12-27)
+
+The mobile app's Today tab records today's weigh-in from its Latest weigh-in card, in the lifter's
+weight unit, and then shows the saved weigh-in as the latest. Until the app knows the lifter's unit,
+the card offers no weigh-in field, and says so with a Retry when that read fails.
+
 ### requirement-279
 
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
@@ -2270,6 +2278,7 @@ rest of that proposal does.
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
+[i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
 [i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
 [i-3117]: https://github.com/merickvaughn/lifting-logbook/issues/3117
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878

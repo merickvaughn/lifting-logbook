@@ -115,7 +115,7 @@ export default function PhysiqueScreen() {
         {view === null ? (
           loading && <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading your physique findings" />
         ) : (
-          <Loaded view={view} unit={unit} onSaved={load} styles={styles} />
+          <Loaded view={view} unit={unit} onSaved={load} onScreen={onScreen} styles={styles} />
         )}
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -136,13 +136,25 @@ function Section({ title, styles, children }: { title: string; styles: Styles; c
   );
 }
 
-function Loaded({ view, unit, onSaved, styles }: { view: PhysiqueView; unit: WeightUnit; onSaved: () => void; styles: Styles }) {
+function Loaded({
+  view,
+  unit,
+  onSaved,
+  onScreen,
+  styles,
+}: {
+  view: PhysiqueView;
+  unit: WeightUnit;
+  onSaved: () => void;
+  onScreen: boolean;
+  styles: Styles;
+}) {
   const openWeb = useOpenWeb();
   return (
     <>
       {/* First, so a weigh-in doesn't wait behind five screens of findings (#2882). */}
       <Section title="Record" styles={styles}>
-        <WeighInForm unit={unit} onSaved={onSaved} />
+        <WeighInForm unit={unit} onSaved={onSaved} active={onScreen} />
         <Button label="Record measurements" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_RECORD_PATH)} />
         <Button label="Physique settings" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
       </Section>

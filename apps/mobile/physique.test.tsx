@@ -211,14 +211,19 @@ describe('the Physique screen (#2277)', () => {
     renderRouter(TAB_ROUTES, { initialUrl: '/' });
     expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Physique' }));
-    fireEvent.changeText(await screen.findByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
+    // Today stays mounted under the tab, with its own form (#2998): this one is Physique's.
+    const physiqueTab = within(await screen.findByTestId('physique-screen'));
+    fireEvent.changeText(await physiqueTab.findByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
     const dismiss = jest.spyOn(Keyboard, 'dismiss');
-    fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    fireEvent.press(physiqueTab.getByRole('button', { name: 'Save weigh-in' }));
     expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
     // The keyboard closes, so the tab bar it hides is there to tap (#3128).
     expect(dismiss).toHaveBeenCalled();
     fireEvent.press(screen.getByRole('button', { name: 'Today' }));
     expect(await screen.findByText(`181.4 lbs on ${localToday()}`)).toBeTruthy();
+    // Today's own form reads today's weigh-in again, so it says what a save there replaces (#2998).
+    const card = within(screen.getByTestId('weigh-in-card'));
+    expect(await card.findByText('Recorded today: 181.4 lbs. Saving again replaces it.')).toBeTruthy();
   });
 
   it('shows the shared view-model’s findings in its order, for the phone’s own date and the lifter’s length unit', async () => {
