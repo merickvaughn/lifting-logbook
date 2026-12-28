@@ -11,7 +11,7 @@ import { TIMER_RUN_SHAPE, TIMER_STORAGE_KEY, provisionalWorkoutKey } from '@lift
 import { timerStorage } from '../timerSettings';
 import { settleTimerStorage } from './support/settleTimerStorage';
 import { makeRun } from './support/timerRunFixture';
-import { TIMER_ACTION_MESSAGE } from '../timerNotification';
+import { TIMER_ACTION_MESSAGE } from '@lifting-logbook/view-models/timer';
 
 // The alert wrappers reach for AudioContext / navigator.vibrate / wakeLock, none of
 // which jsdom implements. Mocked at the module boundary so the tests assert on the

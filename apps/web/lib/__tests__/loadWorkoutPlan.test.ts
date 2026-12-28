@@ -36,7 +36,7 @@ import {
   fetchUserSettings,
   fetchWorkout,
 } from '@/lib/api';
-import { CUSTOM_LIFTS_TIMEOUT_MS } from '@/lib/timerPlan';
+import { CUSTOM_LIFTS_TIMEOUT_MS } from '@lifting-logbook/view-models/timer';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import {
   FOCUS_PLAN_TIMEOUT_MS,

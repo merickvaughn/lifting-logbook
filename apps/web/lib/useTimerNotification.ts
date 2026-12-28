@@ -6,8 +6,8 @@ import {
   TIMER_NOTIFICATION_TAG,
   isTimerNotificationAction,
   timerNotificationContent,
-} from './timerNotification';
-import type { TimerNotificationAction } from './timerNotification';
+} from '@lifting-logbook/view-models/timer';
+import type { TimerNotificationAction } from '@lifting-logbook/view-models/timer';
 
 /**
  * The workout timer's phone notification (#3081): shows it while a run is active, replaces it at

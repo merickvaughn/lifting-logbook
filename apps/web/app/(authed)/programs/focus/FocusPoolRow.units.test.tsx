@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { buildMuscleTargetResolver, defaultPoolEntry, prescribe } from '@lifting-logbook/core';
 import type { FocusBlock, FocusPoolEntry, FocusPrescriptionResponse } from '@lifting-logbook/types';
-import { describePrescription } from '@/lib/focusWorkout';
+import { describePrescription } from '@lifting-logbook/view-models/focusWorkout';
 import { newFocusBlock } from '@lifting-logbook/view-models';
 import FocusPoolRow from './FocusPoolRow';
 

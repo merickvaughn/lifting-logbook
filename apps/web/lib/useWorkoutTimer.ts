@@ -36,8 +36,16 @@ import { cueSeconds } from './timerAlerts';
 import { cancelSpeech, speak, willSpeak } from './timerSpeech';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerSettings';
 import { webTimerAlerts } from './webTimerAlerts';
-import type { TimerNotificationAction } from './timerNotification';
+import type { TimerNotificationAction } from '@lifting-logbook/view-models/timer';
 import { useTimerNotification } from './useTimerNotification';
+import {
+  PAUSED_ANNOUNCEMENT,
+  RESET_ANNOUNCEMENT,
+  RESUMED_ANNOUNCEMENT,
+  runningPhaseChange,
+  WORKOUT_FINISHED_LABEL,
+  type RunningPhaseChange,
+} from '@lifting-logbook/view-models/timer';
 import type { TimerNotificationControls } from './useTimerNotification';
 
 /**
@@ -142,11 +150,20 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
   finished: boolean;
 }
 
-/** What both surfaces say once the last timed set is behind the lifter (#1921). */
-export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
-
-/** What both surfaces say when the current countdown is reset (#2187), before the phase. */
-export const RESET_ANNOUNCEMENT = 'Countdown reset';
+// The timer's words and `runningPhaseChange` moved to packages/view-models, which the mobile timer
+// uses too (#3149); re-exported here for web's importers.
+export {
+  LOG_YOUR_SETS_LABEL,
+  PAUSED_ANNOUNCEMENT,
+  RESET_ANNOUNCEMENT,
+  RESUMED_ANNOUNCEMENT,
+  runningPhaseChange,
+  TIMER_LOGS_NOTHING,
+  TIMER_LOGS_NOTHING_HERE,
+  TIMER_LOGS_NOTHING_HINT,
+  WORKOUT_FINISHED_LABEL,
+  type RunningPhaseChange,
+} from '@lifting-logbook/view-models/timer';
 
 /**
  * Whether the phase a run moves to is said aloud (#2712): `'now'` for the lifter's own tap,
@@ -154,53 +171,6 @@ export const RESET_ANNOUNCEMENT = 'Countdown reset';
  * ended (a catch-up tick, a rebuilt queue).
  */
 type TimerVoice = 'silent' | 'now' | { after: TimerCue };
-
-/** What both surfaces say on a pause or a resume (#2310), before the phase. */
-export const PAUSED_ANNOUNCEMENT = 'Paused';
-export const RESUMED_ANNOUNCEMENT = 'Resumed';
-
-/** A settings change that changed the length of the phase running at the time (#2633). */
-export interface RunningPhaseChange {
-  /** The running phase's label, such as "Rest". */
-  label: string;
-  /** Its seconds left under the new settings; zero or less once the change has used them up. */
-  remaining: number;
-}
-
-/**
- * What changing `before` to `after` does to the run's current phase: `undefined` when nothing is
- * running, the phase can't be found in either queue, or its length is unchanged.
- */
-export function runningPhaseChange(
-  lifts: readonly TimerLiftPlan[],
-  before: TimerSettings,
-  after: TimerSettings,
-  run: TimerRunState | null,
-  now: number,
-): RunningPhaseChange | undefined {
-  if (!run) return undefined;
-  const phaseIn = (settings: TimerSettings) => {
-    const queue = buildTimerQueue(lifts, settings);
-    const at = reanchorIndex(queue, run.on);
-    return at.exact ? queue[at.index] : undefined;
-  };
-  const was = phaseIn(before);
-  const is = phaseIn(after);
-  if (!was || !is || phaseDuration(was, run) === phaseDuration(is, run)) return undefined;
-  return { label: is.label, remaining: phaseRemaining(is, run, now) };
-}
-
-/**
- * Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). Start Logging
- * opens the logger, where the timer runs beside each set's Log (#2709); on the logger itself the
- * sets are on the screen (#3067).
- */
-export const TIMER_LOGS_NOTHING = 'Timing a set doesn’t record it';
-export const TIMER_LOGS_NOTHING_HINT = `${TIMER_LOGS_NOTHING}: log each set’s reps with Start Logging`;
-export const TIMER_LOGS_NOTHING_HERE = `${TIMER_LOGS_NOTHING}: log each set’s reps below`;
-
-/** The timer sheet's way back to the sets once every timed set is done (#3067). */
-export const LOG_YOUR_SETS_LABEL = 'Log your sets';
 
 /**
  * Drives a timed workout session.

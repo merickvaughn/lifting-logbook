@@ -20,7 +20,7 @@
 
 /* global self */
 
-// Keep in step with TIMER_ACTION_MESSAGE in apps/web/lib/timerNotification.ts.
+// Keep in step with TIMER_ACTION_MESSAGE in packages/view-models/src/timerNotification.ts.
 const TIMER_MESSAGE = 'll-timer-action';
 // Under the second Firefox allows `focus()` and `openWindow()` after a click.
 const ANSWER_MS = 800;

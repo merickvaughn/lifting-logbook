@@ -1,5 +1,7 @@
 // Builders for focus-plan API responses (#1058), shared by the focus helper and
 // workout-details tests so each spells out only what it is about.
+// `packages/view-models/src/focusPlanFixture.test-support.ts` is a copy for the moved focus and
+// timer-plan tests (#3149); a change to the focus-plan response goes in both.
 import type {
   FocusBlockResponse,
   FocusDayPlanResponse,
