@@ -25,7 +25,7 @@ to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's co
 every page that imports anything from the package, including the workout pages (#991). A new
 module that only one screen uses should get its own entry the same way.
 `@lifting-logbook/view-models/trainingMaxes`, built from [`src/trainingMaxes.ts`](src/trainingMaxes.ts),
-re-exports row 30 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
+re-exports row 34 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
 mobile ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)).
 `@lifting-logbook/view-models/importUndo`, built from [`src/importUndo.ts`](src/importUndo.ts),
 is the import-undo summary (`undoSummary`, `flaggedReasons`) on its own, for the history and
