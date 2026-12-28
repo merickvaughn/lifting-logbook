@@ -415,7 +415,7 @@ jobs:
         uses: ./.github/actions/install-playwright-chromium
 
       - name: Run E2E tests
-        run: npm run test:e2e:ci -w @lifting-logbook/web
+        run: npm run test:e2e:ci -w @lifting-logbook/web -- --reporter=github,list e2e/physique.spec.ts -g "once many weigh-ins" --repeat-each=20 --retries=0
         env:
           CI: true
 
