@@ -2,6 +2,7 @@ import type { ApiClient } from '@lifting-logbook/api-client';
 import type { TimerLiftPlan, TimerWorkoutKey } from '@lifting-logbook/core';
 import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Vibration } from 'react-native';
 
 import { WorkoutTimerEntry, type LoggedSetRef } from './components/timer/WorkoutTimerEntry';
@@ -36,6 +37,10 @@ jest.mock('expo-file-system', () => {
   }
   return { File: MockFile, Paths: { document: 'document' }, files: mockFiles };
 });
+jest.mock('expo-keep-awake', () => ({
+  activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+  deactivateKeepAwake: jest.fn(() => Promise.resolve()),
+}));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { files } = require('expo-file-system') as { files: Map<string, string> };
 
@@ -72,6 +77,8 @@ async function hydrated() {
 
 beforeEach(() => {
   files.clear();
+  jest.mocked(activateKeepAwakeAsync).mockClear();
+  jest.mocked(deactivateKeepAwake).mockClear();
   jest.mocked(Vibration.vibrate).mockClear?.();
 });
 
@@ -105,6 +112,17 @@ describe('useWorkoutTimer (#3110)', () => {
 
     act(() => result.current.finishSet(set1));
     expect(result.current.phase?.kind).toBe('rest');
+  });
+
+  it('keeps the screen on while a run is going, and lets it go when the run ends', async () => {
+    const { result } = await hydrated();
+    expect(activateKeepAwakeAsync).not.toHaveBeenCalled();
+
+    act(() => result.current.next());
+    expect(activateKeepAwakeAsync).toHaveBeenCalledWith('workout-timer');
+
+    act(() => result.current.end());
+    expect(deactivateKeepAwake).toHaveBeenCalledWith('workout-timer');
   });
 
   it('pauses and resumes', async () => {

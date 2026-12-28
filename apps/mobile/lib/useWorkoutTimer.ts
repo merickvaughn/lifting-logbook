@@ -4,8 +4,7 @@
 // the web does; this hook only owns the clock, the storage and the alerts.
 //
 // Not yet here, each its own follow-up of #3127: sounds and the spoken phase (they need expo-audio
-// and expo-speech), the screen kept awake (expo-keep-awake), and the phone notification with its
-// buttons (#3082, #3068). Until then a tick alerts by vibrating, and a run left in the background
+// and expo-speech), and the phone notification with its buttons (#3082, #3068). Until then a tick alerts by vibrating, and a run left in the background
 // catches up when the app comes back, as a hidden web tab does.
 import type { ApiClient } from '@lifting-logbook/api-client';
 import {
@@ -38,6 +37,7 @@ import {
   RESUMED_ANNOUNCEMENT,
   WORKOUT_FINISHED_LABEL,
 } from '@lifting-logbook/view-models/timer';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Vibration } from 'react-native';
 
@@ -88,6 +88,9 @@ function buzz(mode: TimerSettings['behavior']['alert'], pattern: number | number
   if (mode !== 'Both' && mode !== 'Vibrate') return;
   Vibration.vibrate(typeof pattern === 'number' ? pattern : [0, ...pattern]);
 }
+
+/** Names this timer's hold on the screen, so releasing it frees no one else's. */
+const KEEP_AWAKE_TAG = 'workout-timer';
 
 /**
  * Drives a timed workout. `lifts` is null until the plan is read; `workout` must be stable for one
@@ -283,6 +286,17 @@ export function useWorkoutTimer(
     }, TICK_MS);
     return () => clearInterval(id);
   }, [active]);
+
+  // The screen stays on while a run is going, as the web's wake lock does, unless the lifter turned
+  // that off in the timer's settings.
+  const wantsAwake = run !== null && settings.behavior.awake;
+  useEffect(() => {
+    if (!wantsAwake) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch((err: unknown) => console.warn('[timer] keep awake failed', err));
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch((err: unknown) => console.warn('[timer] keep awake release failed', err));
+    };
+  }, [wantsAwake]);
 
   // Back in the app: settle what ran out meanwhile at once, rather than on the next tick.
   useEffect(() => {
