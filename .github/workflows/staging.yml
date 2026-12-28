@@ -75,6 +75,8 @@ jobs:
       should_run: ${{ steps.check.outputs.should_run }}
       ar_repo: ${{ steps.check.outputs.ar_repo }}
       image_affecting: ${{ steps.filter.outputs.image_affecting }}
+      # 'false' only for a pull_request run whose diff staging doesn't run (#3215); see the deploy step.
+      deploy_staging: ${{ steps.deploy.outputs.deploy_staging }}
     steps:
       - id: check
         env:
@@ -144,6 +146,63 @@ jobs:
               - '!infra/terraform/**'
               - '!infra/kubernetes/**'
 
+      # Does this PR change anything staging runs (#3215)? staging_affecting=false only when every
+      # changed file is in the Android app or is docs or journal text: neither staging image ships
+      # apps/mobile (only its install inputs reach a build; see mobile-install-filter below),
+      # Terraform reads none of these, and the integration tests don't either. Such a
+      # pull_request run then leaves staging alone, so it doesn't reset the PR database under an
+      # emulator test, and its jobs are skipped, which GitHub reports as passing a required check.
+      # The merge-queue run still deploys and tests the merge. `every` makes a file count only when
+      # it matches all the negated patterns, i.e. none of the excluded paths; the default `some`
+      # would count nearly every file. A failed or empty filter deploys, the safe fallback.
+      - id: staging-filter
+        uses: dorny/paths-filter@v3
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          predicate-quantifier: every
+          filters: |
+            staging_affecting:
+              - '!apps/mobile/**'
+              - '!docs/**'
+              - '!sessions/**'
+              - '!.claude/**'
+              - '!*.md'
+      # The exception to excluding apps/mobile: both images run `npm ci` over every workspace, which
+      # reads apps/mobile/package.json and runs its postinstall, patch-package, over
+      # apps/mobile/patches/. A change there can break an image build, so it deploys. A separate
+      # step, since `every` above would need a file to match both of these patterns.
+      - id: mobile-install-filter
+        uses: dorny/paths-filter@v3
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          filters: |
+            mobile_install:
+              - 'apps/mobile/package.json'
+              - 'apps/mobile/patches/**'
+      - id: deploy
+        env:
+          EVENT: ${{ github.event_name }}
+          FILTER_OUTCOME: ${{ steps.staging-filter.outcome }}
+          AFFECTING: ${{ steps.staging-filter.outputs.staging_affecting }}
+          INSTALL_OUTCOME: ${{ steps.mobile-install-filter.outcome }}
+          MOBILE_INSTALL: ${{ steps.mobile-install-filter.outputs.mobile_install }}
+          # GitHub's PR files API, which the filters read on pull_request, lists at most 3000 files,
+          # so a larger PR deploys whatever they said.
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files || 0 }}
+        run: |
+          if [[ "$EVENT" == "pull_request" && "$FILTER_OUTCOME" == "success" && "$AFFECTING" == "false" \
+                && "$INSTALL_OUTCOME" == "success" && "$MOBILE_INSTALL" == "false" && "$CHANGED_FILES" -lt 3000 ]]; then
+            echo "deploy_staging=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Staging left alone::Every changed file is in apps/mobile/ (but not its package.json or patches/), docs/, sessions/ or .claude/, or is a root *.md file, so this run doesn't deploy staging or reset its PR database; the merge-queue run deploys and tests the merge (#3215)."
+          else
+            echo "deploy_staging=true" >> "$GITHUB_OUTPUT"
+            echo "Deploying staging ($EVENT run, filters $FILTER_OUTCOME/$INSTALL_OUTCOME, staging_affecting=${AFFECTING:-unset}, mobile_install=${MOBILE_INSTALL:-unset}, $CHANGED_FILES files)."
+          fi
+
   # ── 2. Build and push Docker images ──────────────────────────────────────
   build-images:
     name: Build & Push Images
@@ -154,8 +213,10 @@ jobs:
     # skipped for it — merge-queue entries are always same-repo branches per
     # GitHub's merge-queue design, and this repo has no fork-PR contribution
     # pattern in practice (#694).
+    # A skipped build skips the lock, Terraform and both deploys, which need it (#3215).
     if: |
       needs.preflight.outputs.should_run == 'true' &&
+      needs.preflight.outputs.deploy_staging != 'false' &&
       (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
     permissions:
       contents: read
@@ -447,6 +508,7 @@ jobs:
     outputs:
       clerk_configured: ${{ steps.clerk-check.outputs.configured }}
       cloud_run_api_deployed: ${{ steps.deploy-api.outcome == 'success' }}
+      test_account_seeded: ${{ steps.seed-check.outputs.seeded }}
 
     steps:
       - uses: actions/checkout@v5
@@ -554,6 +616,23 @@ jobs:
             KNOWN="$KNOWN ${FAILED%%:*}"
             sleep 30
           done
+
+      # The -migrate-pr job seeds the mobile test account after its reset, and a failed seed doesn't
+      # fail the job (#3215). Read its log so a failure shows here and in the PR comment, not only
+      # in Cloud Run's log. Never fails the job.
+      - name: Check the test account was seeded
+        id: seed-check
+        if: github.event_name == 'pull_request' && steps.migrate.outcome == 'success'
+        continue-on-error: true
+        run: |
+          if WHY=$(python3 scripts/staging-migrate-unreachable.py --seeded --job="$STAGING_MIGRATE_JOB" \
+                     --region="${{ env.REGION }}" --project="${{ vars.GCP_STAGING_PROJECT_ID }}" 2>&1); then
+            echo "seeded=true" >> "$GITHUB_OUTPUT"
+            echo "$WHY"
+          else
+            echo "seeded=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Test account not seeded::${WHY//$'\n'/ }. The mobile test account in apps/mobile/README.md has no data on staging until the next run that seeds it (#3215)."
+          fi
 
       - name: Set up GKE credentials
         if: needs.terraform-staging.outputs.gke_enabled == 'true'
@@ -974,7 +1053,9 @@ jobs:
     # needs job hard-fails (e.g. GCP auth failure in deploy-api/deploy-web) —
     # without it GitHub Actions auto-skips dependents on failure, which branch
     # protection treats as passing and silently bypasses the merge gate. See #345.
-    if: always() && needs.preflight.outputs.should_run == 'true'
+    # A pull_request run that leaves staging alone (deploy_staging 'false', #3215) skips this on
+    # purpose; only the literal 'false' does, so a Preflight that set nothing still runs it.
+    if: always() && needs.preflight.outputs.should_run == 'true' && needs.preflight.outputs.deploy_staging != 'false'
     permissions:
       contents: read
       id-token: write
@@ -1227,8 +1308,11 @@ jobs:
             // outputs are empty strings, so we surface the upstream state explicitly
             // rather than mis-reporting it as a Clerk-secret misconfiguration —
             // see #398 / PR #395.
+            const deployStaging = '${{ needs.preflight.outputs.deploy_staging }}' !== 'false';
             if (!shouldRun) {
               body = '⚪ **Staging skipped** — `GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER` is not configured.';
+            } else if (!deployStaging) {
+              body = '⚪ **Staging skipped** — every changed file is in `apps/mobile/` (but not its `package.json` or `patches/`), `docs/`, `sessions/` or `.claude/`, or is a root `*.md` file, none of which staging runs, so this run left staging and its PR database alone. The merge-queue run deploys and tests the merge ([#3215](https://github.com/${{ github.repository }}/issues/3215)).';
             } else if (buildResult === 'success' && lockResult !== 'success') {
               body = `⚠️ **Staging integration tests did not run** — \`lock-staging\` result was \`${lockResult}\`, so this run never deployed staging. In the [workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}), a "Staging lock timeout" annotation names the run that held staging past ${{ env.STAGING_LOCK_TIMEOUT_MIN }} minutes (re-run failed jobs once it finishes); a "Staging lock error" annotation is a GCS or GitHub API failure (#1208).`;
             } else if (lockResult === 'success' && terraformResult !== 'success') {
@@ -1248,6 +1332,10 @@ jobs:
               body = `❌ **Staging integration tests failed** — see the [Playwright report artifact](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.\n\n🔗 [Staging environment](${webUrl})`;
             } else {
               body = `⚠️ **Staging integration tests did not run** (status: ${testResult})`;
+            }
+            // The seed after the PR database reset only warns when it fails (#3215).
+            if ('${{ needs.deploy-api.outputs.test_account_seeded }}' === 'false') {
+              body += `\n\n⚠️ **Mobile test account not seeded** — this run reset the PR database but the seed didn't confirm, so the account in \`apps/mobile/README.md\` has no data on staging. The "Check the test account was seeded" step in the [workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}) says why.`;
             }
 
             // Find and update an existing bot comment, or create a new one.
