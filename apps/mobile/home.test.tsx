@@ -86,7 +86,7 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
     expect(await screen.findByText(`82.3 kg on ${localToday()}`)).toBeTruthy();
   });
 
-  // spec: requirement-288
+  // spec: requirement-287
   it('steps back to an earlier day and saves that day’s weigh-in with PUT /body-weight/<that date> (#3001)', async () => {
     const yesterday = toIsoDate(addDaysUTC(parseIsoDate(localToday()), -1));
     const twoDaysAgo = toIsoDate(addDaysUTC(parseIsoDate(localToday()), -2));

@@ -226,7 +226,7 @@ describe('the Physique screen (#2277)', () => {
     expect(await card.findByText('Recorded today: 181.4 lbs. Saving again replaces it.')).toBeTruthy();
   });
 
-  // spec: requirement-288
+  // spec: requirement-287
   it('puts the weigh-in form back on today once its tab is left (#3001)', async () => {
     mockPath = undefined;
     renderRouter(TAB_ROUTES, { initialUrl: '/' });

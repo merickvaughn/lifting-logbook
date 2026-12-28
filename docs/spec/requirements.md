@@ -1688,7 +1688,7 @@ The mobile app's Today tab records today's weigh-in from its Latest weigh-in car
 weight unit, and then shows the saved weigh-in as the latest. Until the app knows the lifter's unit,
 the card offers no weigh-in field, and says so with a Retry when that read fails.
 
-### requirement-288
+### requirement-287
 
 **Status:** accepted · **Authority:** [#3001][i-3001] (2026-12-27)
 
