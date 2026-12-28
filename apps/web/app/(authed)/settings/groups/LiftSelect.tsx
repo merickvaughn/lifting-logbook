@@ -1,10 +1,9 @@
 'use client';
 
-import type { CustomLiftName } from '@lifting-logbook/view-models';
-import { groupLiftOptions, storedLiftLabel } from '@lifting-logbook/view-models/groupsEditor';
+import { groupLiftOptions, storedLiftLabel, type GroupCustomLift } from '@lifting-logbook/view-models/groupsEditor';
 
 /** A custom lift as Settings → Groups offers it: stored by id, shown by name; `archived` when deleted (#1293). */
-export type CustomLiftOption = CustomLiftName;
+export type CustomLiftOption = GroupCustomLift;
 
 /**
  * The lift `<select>` of a complex's or saved group's form in Settings → Groups (#1495, #1742): the

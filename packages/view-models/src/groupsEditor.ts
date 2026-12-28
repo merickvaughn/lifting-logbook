@@ -14,7 +14,7 @@ import type {
   ComplexInterval,
   SavedGroupResponse,
 } from '@lifting-logbook/types';
-import type { CustomLiftName } from './liftNames';
+import { toCustomLiftName, type CustomLiftName } from './liftNames';
 import { describeInterval } from './workoutPlan';
 
 /**
@@ -30,11 +30,17 @@ export { describeInterval };
 // The lifts a complex or group can name
 // ---------------------------------------------------------------------------------------------
 
+/** A custom lift as the editors name it: by id and name, `archived` when deleted (#1293). */
+export type GroupCustomLift = CustomLiftName;
+
+/** A custom lift from the API as the editors take it; deleted ones too, to name a stored member. */
+export const toGroupCustomLift = toCustomLiftName;
+
 /** A lift a form offers: stored as `value` (a catalog lift's name or a custom lift's id), shown as `label`. */
 export type GroupLiftOption = { value: string; label: string };
 
 /** The catalog's lifts by name, then the lifter's custom lifts by id; a deleted one is never offered (#1293). */
-export function groupLiftOptions(customLifts: readonly CustomLiftName[]): GroupLiftOption[] {
+export function groupLiftOptions(customLifts: readonly GroupCustomLift[]): GroupLiftOption[] {
   return [
     ...LIFT_CATALOG.map((l) => ({ value: l.name as string, label: l.name as string })),
     ...customLifts.filter((l) => !l.archived).map((l) => ({ value: l.id, label: l.name })),
@@ -46,7 +52,7 @@ export function groupLiftOptions(customLifts: readonly CustomLiftName[]): GroupL
  * "(deleted)", or "(no longer a lift)" when it names no lift at all. `storedName` is what the API
  * showed for it.
  */
-export function storedLiftLabel(value: string, storedName: string, customLifts: readonly CustomLiftName[]): string {
+export function storedLiftLabel(value: string, storedName: string, customLifts: readonly GroupCustomLift[]): string {
   const { builtIn, custom } = lookupLift(value, customLifts);
   if (builtIn === undefined && custom === undefined) return `${storedName} (no longer a lift)`;
   if (custom?.archived) return `${custom.name} (deleted)`;
@@ -257,7 +263,7 @@ export type SavedGroupField = 'name' | `lift-${number}`;
 /** The draft as a request, or what to fix and where. The lift check is the API's and the import's. */
 export function savedGroupRequestOf(
   d: SavedGroupDraft,
-  customLifts: readonly CustomLiftName[],
+  customLifts: readonly GroupCustomLift[],
 ): { name: string; lifts: string[] } | { message: string; field?: SavedGroupField } {
   const name = d.name.trim();
   if (name === '') return { message: 'Give the group a name.', field: 'name' };
