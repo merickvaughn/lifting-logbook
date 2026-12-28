@@ -21,6 +21,7 @@
         }
       ],
       "./plugins/with-release-signing",
+      "./plugins/with-app-links",
       [
         "expo-splash-screen",
         {
