@@ -316,8 +316,8 @@ test.describe('once many weigh-ins have loaded above the body form', () => {
   /**
    * Opens the form on a phone with the weigh-ins held back, as a slow connection would. Returns
    * once the page's script has asked for them, which it does only after React has hydrated the page.
-   * A press that comes earlier makes React hydrate there and then, which sets the date field's value
-   * again under the pointer, so the press focuses nothing (#3224).
+   * A press that comes earlier makes React hydrate there and then, and on a slow runner that press
+   * focuses nothing; most likely hydrating sets the date field's value again under the pointer (#3224).
    */
   async function openForm(page: Page, request: APIRequestContext) {
     await request.get(`${MOCK_API}/__reset?withPhysique=true`);
