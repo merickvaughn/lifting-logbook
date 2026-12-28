@@ -61,6 +61,8 @@ export interface WorkoutApi {
   specs: LiftingProgramSpecResponse[];
   /** More lifts on workout 1, after Squat and Pull-up. */
   extraLifts: WorkoutLiftResponse[];
+  /** Whether workout 1 plans the grouped Pull-up the phone sends to the web; true by default. */
+  pullUp: boolean;
   /** Workout 2's lifts; a Deadlift by default. */
   nextLifts: WorkoutLiftResponse[];
   /** Makes the lift-settings read fail, which plans by the row and the catalog. */
@@ -69,6 +71,16 @@ export interface WorkoutApi {
   metadata: unknown[];
   /** The workout day's weigh-in in lbs, or none; `'fails'` makes the read fail. */
   weighIn: number | null | 'fails';
+  /** Each workout ended (`PUT …/end`), by number, with the macrocycle id it carried (#3108). */
+  ends: { workoutNum: number; macrocycleId: string | null }[];
+  /** How the next end answers: stored (the workout then reads ended and logged) or a lost connection. */
+  endAnswer: 'ok' | 'offline';
+  /** Each edit (`PATCH …/lift-records/:id`), its id and parsed body (#3109). */
+  edits: { id: string; body: Record<string, unknown> }[];
+  /** Each removal (`DELETE …/lift-records/:id`), by id (#3109). */
+  deletes: string[];
+  /** How the next edits and removals answer: stored, a lost connection, or refused with the API's words. */
+  changeAnswer: 'ok' | 'offline' | 'refused';
 }
 
 const json = (body: unknown, status = 200) =>
@@ -89,10 +101,16 @@ export function install(): WorkoutApi {
     squatSets: [],
     specs: SPECS,
     extraLifts: [],
+    pullUp: true,
     nextLifts: [{ lift: 'Deadlift', sets: [], planned: true }],
     metadataFails: false,
     metadata: [],
     weighIn: null,
+    ends: [],
+    endAnswer: 'ok',
+    edits: [],
+    deletes: [],
+    changeAnswer: 'ok',
   };
   const today = localToday();
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
@@ -117,6 +135,25 @@ export function install(): WorkoutApi {
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
       return json(['Squat', 'Pull-up', 'Deadlift'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
     }
+    if (url.includes(`/programs/${PROGRAM}/macrocycles/1/workouts/`) && url.endsWith('/end') && init?.method === 'PUT') {
+      const workoutNum = Number(url.split('/').slice(-2)[0]);
+      api.ends.push({ workoutNum, macrocycleId: new Headers(init.headers).get('X-Macrocycle-Id') });
+      if (api.endAnswer === 'offline') return Promise.reject(new TypeError('Network request failed'));
+      api.ended = [...api.ended, workoutNum];
+      api.completed = [...api.completed, workoutNum];
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (url.includes(`/programs/${PROGRAM}/lift-records/`) && (init?.method === 'PATCH' || init?.method === 'DELETE')) {
+      const id = decodeURIComponent(url.split('/').pop() ?? '');
+      if (init.method === 'PATCH') api.edits.push({ id, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+      else api.deletes.push(id);
+      if (api.changeAnswer === 'offline') return Promise.reject(new TypeError('Network request failed'));
+      if (api.changeAnswer === 'refused') {
+        return json({ statusCode: 400, error: 'Bad Request', code: 'invalid-input', message: 'Reps must be at most 100.' }, 400);
+      }
+      if (init.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
+      return json({ id, notes: '', lift: 'Squat', setNum: 1, ...api.edits[api.edits.length - 1]?.body });
+    }
     if (url.includes(`/programs/${PROGRAM}/workouts/`)) {
       if (api.readFails) return json({ code: 'internal-error', message: 'x' }, 500);
       const workoutNum = Number(url.split('/').pop());
@@ -134,7 +171,7 @@ export function install(): WorkoutApi {
           workoutNum === 1
             ? [
                 { lift: 'Squat', sets: api.squatSets, planned: api.squatSets.length === 0 },
-                { lift: 'Pull-up', sets: [], planned: true, group: 'A' },
+                ...(api.pullUp ? [{ lift: 'Pull-up', sets: [], planned: true, group: 'A' }] : []),
                 ...api.extraLifts,
               ]
             : api.nextLifts,

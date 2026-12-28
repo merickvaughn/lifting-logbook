@@ -9,11 +9,16 @@ import {
   liftSpecsForWorkout,
   liftsToPlan,
   needsProgressionSettings,
+  NO_DAY_EDITS,
   planLoggerLift,
   programDayNumber,
   progressionPlans,
   sessionDateOf,
+  setKey,
   toCustomLiftName,
+  type DayState,
+  type LiftData,
+  type LoggedSet,
   type WarmUpSetData,
   type WorkingSetData,
   type WorkoutStatus,
@@ -214,6 +219,39 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
       lifts,
     },
   };
+}
+
+/**
+ * The lifts the phone logs as the web logger's rules read them (`LiftData`), with each set as it
+ * stands on screen (`recordOf`), so finishing counts sets as the web does (#3108).
+ */
+export function loggedState(
+  lifts: readonly WorkoutLift[],
+  recordOf: (key: string, existing: LoggedSet | undefined) => LoggedSet | undefined,
+): { lifts: LiftData[]; state: DayState } {
+  const data = lifts.flatMap((l): LiftData[] =>
+    l.kind === 'sets'
+      ? [
+          {
+            lift: l.lift,
+            ...(l.occurrence !== undefined && { occurrence: l.occurrence }),
+            isBodyweightComponent: l.isBodyweightComponent,
+            warmUpSets: l.warmUpSets,
+            workingSets: l.workingSets,
+            ...(l.added && { added: true as const }),
+          },
+        ]
+      : [],
+  );
+  const loggedSets = new Map<string, LoggedSet>();
+  for (const l of data) {
+    for (const s of l.workingSets) {
+      const key = setKey(l, s.setNum);
+      const record = recordOf(key, s.existing);
+      if (record) loggedSets.set(key, record);
+    }
+  }
+  return { lifts: data, state: { loggedSets, dayEdits: NO_DAY_EDITS } };
 }
 
 /**
