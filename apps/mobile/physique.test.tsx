@@ -115,8 +115,9 @@ describe('the Physique screen (#2277)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Physique' }));
     expect(await screen.findByTestId('physique-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/physique');
-    // The tab's own header, its title growing with the system font size (#2544).
-    expect(screen.getByRole('heading', { name: 'Physique' }).props.allowFontScaling).toBe(true);
+    // The tab's own header, its title left to grow with the system font size: since #3128 the
+    // header scales unless told not to (#2544).
+    expect(screen.getByRole('heading', { name: 'Physique' }).props.allowFontScaling).not.toBe(false);
   });
 
   it('says what it compares in plain words, and where its links and pointers go (#3074)', async () => {
@@ -219,6 +220,7 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.queryByText(PHYSIQUE_PROFESSIONAL_NOTE)).toBeNull();
   });
 
+  // spec: requirement-163
   it('gives every area the map draws a labelled button saying its state, and hides the figures from a screen reader (#2529)', async () => {
     await show();
     const { regions } = physiqueView(res, 'in');
@@ -292,11 +294,19 @@ describe('the Physique screen (#2277)', () => {
     /** Where the opened area sits in the scrolled content: 600 dp down, 160 dp tall. */
     const AREA = { top: 600, height: 160 };
     let scrollTo: jest.SpyInstance;
+    /** The test ID of each view the screen measured. */
+    let measured: (string | undefined)[];
     beforeEach(() => {
       scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
-      jest
-        .spyOn(View.prototype, 'measureLayout')
-        .mockImplementation((_relative, onSuccess) => onSuccess(0, AREA.top, 320, AREA.height));
+      measured = [];
+      jest.spyOn(View.prototype, 'measureLayout').mockImplementation(function (
+        this: { props: { testID?: string } },
+        _relative,
+        onSuccess,
+      ) {
+        measured.push(this.props.testID);
+        onSuccess(0, AREA.top, 320, AREA.height);
+      });
     });
 
     async function choose(viewport: number) {
@@ -306,14 +316,14 @@ describe('the Physique screen (#2277)', () => {
       scroll.props.innerViewRef.current = {};
       fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: viewport } } });
       fireEvent.press(screen.getByRole('button', { name: 'Calf, left: not measured yet' }));
-      // The opened area is laid out again with its answer, which is when the screen measures it.
-      fireEvent(screen.getByTestId('area-calf_left'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height: AREA.height } } });
     }
 
     it('scrolls just enough when the answer would be below the bottom edge, clear of the navigation bar', async () => {
       await choose(500);
-      // 600 + 160 - (500 - 48): the answer's bottom 48 dp above the edge.
-      expect(scrollTo).toHaveBeenCalledWith({ y: 308, animated: true });
+      // The opened area, with its answer, is what is measured.
+      expect(measured).toEqual(['area-calf_left']);
+      // 600 + 160 - (500 - 16): the answer's bottom 16 dp above the edge (no inset under Jest).
+      expect(scrollTo).toHaveBeenCalledWith({ y: 276, animated: true });
     });
 
     it('doesn’t move when the answer is already in view', async () => {

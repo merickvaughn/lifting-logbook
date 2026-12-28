@@ -1,7 +1,15 @@
 import { createContext, useCallback, useContext, useRef, type ReactNode, type Ref, type RefObject } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, type View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  ScrollView,
+  StyleSheet,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type View,
+} from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import { offsetToShow } from '../lib/showInScroll';
+import { offsetToShow, SHOW_MARGIN } from '../lib/showInScroll';
 import { useTheme } from '../theme';
 
 type Props = {
@@ -44,6 +52,8 @@ export const useShowView = () => useContext(ShowViewContext);
  */
 export function Screen({ children, testID, top, align = 'center', scrollRef }: Props) {
   const { theme } = useTheme();
+  // The device's bottom inset, which the edge-to-edge app draws under; none outside a provider.
+  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const scroll = useRef<ScrollView | null>(null);
   const offset = useRef(0);
   const viewport = useRef(0);
@@ -59,18 +69,36 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
     [scrollRef],
   );
 
-  const show = useCallback((view: View) => {
-    if (content.current === null) return;
-    // Its place in the content, which doesn't change as the content scrolls.
-    view.measureLayout(
-      content.current,
-      (_x, y, _width, height) => {
-        const to = offsetToShow({ top: y, height, offset: offset.current, viewport: viewport.current });
-        if (to !== null) scroll.current?.scrollTo({ y: to, animated: true });
-      },
-      () => {},
-    );
-  }, []);
+  const show = useCallback(
+    (view: View) => {
+      // Nothing to measure against before the content mounts and the frame is laid out.
+      if (content.current === null || viewport.current <= 0) return;
+      // Its place in the content, which doesn't change as the content scrolls.
+      view.measureLayout(
+        content.current,
+        (_x, y, _width, height) => {
+          const to = offsetToShow({
+            top: y,
+            height,
+            offset: offset.current,
+            viewport: viewport.current,
+            gap: bottomInset + SHOW_MARGIN,
+          });
+          if (to === null) return;
+          offset.current = to;
+          scroll.current?.scrollTo({ y: to, animated: true });
+        },
+        () => console.warn('[screen] showView: the view could not be measured'),
+      );
+    },
+    [bottomInset],
+  );
+
+  // Where the content has come to rest; read only when a view asks to be shown, so the screen
+  // doesn't take a scroll event on every frame.
+  const atRest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = e.nativeEvent.contentOffset.y;
+  };
 
   return (
     <KeyboardAvoidingView
@@ -88,10 +116,8 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
         onLayout={(e) => {
           viewport.current = e.nativeEvent.layout.height;
         }}
-        onScroll={(e) => {
-          offset.current = e.nativeEvent.contentOffset.y;
-        }}
-        scrollEventThrottle={16}
+        onScrollEndDrag={atRest}
+        onMomentumScrollEnd={atRest}
       >
         <ShowViewContext.Provider value={show}>{children}</ShowViewContext.Provider>
       </ScrollView>

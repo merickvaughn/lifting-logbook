@@ -27,8 +27,6 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: theme.colorSurface },
         headerTintColor: theme.colorTextHeading,
-        // The page's name grows with the system font size, as the rest of the page does (#2544).
-        headerTitleAllowFontScaling: true,
         tabBarStyle: { backgroundColor: theme.colorSurface, borderTopColor: theme.colorBorderStrong },
         // The accent's text shade keeps 4.5:1 on the surface in every theme; muted text does too.
         tabBarActiveTintColor: theme.colorAccentText,

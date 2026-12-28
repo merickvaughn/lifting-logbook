@@ -5,7 +5,7 @@ import {
   type PhysiqueRegionId,
   type PhysiqueRegionView,
 } from '@lifting-logbook/view-models/physique';
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
@@ -33,14 +33,13 @@ export function PhysiqueBodyMap({
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [selected, setSelected] = useState<PhysiqueRegionId | null>(null);
   const showView = useShowView();
-  /** The area just chosen, whose answer is shown once it has been laid out open. */
-  const toShow = useRef<PhysiqueRegionId | null>(null);
+  /** The open area, with its answer. */
   const open = useRef<View>(null);
-  const toggle = (id: PhysiqueRegionId) => {
-    const next = selected === id ? null : id;
-    toShow.current = next;
-    setSelected(next);
-  };
+  const toggle = (id: PhysiqueRegionId) => setSelected(selected === id ? null : id);
+  // Once a chosen area is laid out open, scroll it into sight with its answer.
+  useLayoutEffect(() => {
+    if (selected !== null && open.current !== null) showView(open.current);
+  }, [selected, showView]);
 
   const figure = (view: 'front' | 'back') => (
     <View style={styles.figureColumn}>
@@ -107,12 +106,6 @@ export function PhysiqueBodyMap({
             key={region.id}
             testID={`area-${region.id}`}
             ref={isOpen ? open : undefined}
-            // Laid out again once it opens, which is when its answer can be measured to show it.
-            onLayout={() => {
-              if (!isOpen || toShow.current !== region.id || open.current === null) return;
-              toShow.current = null;
-              showView(open.current);
-            }}
           >
             <Pressable
               accessibilityRole="button"

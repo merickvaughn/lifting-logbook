@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, type View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
@@ -14,6 +15,7 @@ jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/' }
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
+afterEach(() => jest.restoreAllMocks());
 
 // #2102: a form's buttons stay above the keyboard because the screen pads its content up by the
 // keyboard's height and scrolls. Kept outside app/, where Expo Router would treat a test file as a route.
@@ -64,6 +66,34 @@ describe('Screen', () => {
       return <Text>Answer</Text>;
     }
     render(
+      <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom: 32, left: 0 }}>
+        <ThemeProvider>
+          <Screen>
+            <Child />
+          </Screen>
+        </ThemeProvider>
+      </SafeAreaInsetsContext.Provider>,
+    );
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    // Jest's ScrollView doesn't render the content view the real one hands its `innerViewRef`.
+    scroll.props.innerViewRef.current = inner;
+    fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 600 } } });
+    fireEvent(scroll, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 100 } } });
+    act(() => ask?.({ measureLayout } as unknown as View));
+    expect(measureLayout.mock.calls[0]?.[0]).toBe(inner);
+    // 900 + 100 - (600 - (32 + 16)): clear of the 32 dp inset and a 16 dp margin.
+    expect(scrollTo).toHaveBeenCalledWith({ y: 448, animated: true });
+  });
+
+  it('measures nothing before it is laid out, and says when a view can’t be measured', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const measureLayout = jest.fn((_relative: unknown, _onSuccess: unknown, onFail: () => void) => onFail());
+    let ask: ((view: View) => void) | undefined;
+    function Child() {
+      ask = useShowView();
+      return <Text>Answer</Text>;
+    }
+    render(
       <ThemeProvider>
         <Screen>
           <Child />
@@ -71,15 +101,12 @@ describe('Screen', () => {
       </ThemeProvider>,
     );
     const scroll = screen.UNSAFE_getByType(ScrollView);
-    // Jest's ScrollView doesn't render the content view the real one hands its `innerViewRef`.
-    scroll.props.innerViewRef.current = inner;
-    fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 600 } } });
-    fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 100 } } });
+    scroll.props.innerViewRef.current = {};
     act(() => ask?.({ measureLayout } as unknown as View));
-    expect(measureLayout.mock.calls[0]?.[0]).toBe(inner);
-    // 900 + 100 - (600 - 48).
-    expect(scrollTo).toHaveBeenCalledWith({ y: 448, animated: true });
-    jest.restoreAllMocks();
+    expect(measureLayout).not.toHaveBeenCalled();
+    fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 600 } } });
+    act(() => ask?.({ measureLayout } as unknown as View));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[screen\] showView/));
   });
 
   it('still hands a screen its scroll view (#3121)', () => {
