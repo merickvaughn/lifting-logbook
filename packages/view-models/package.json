@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./history": {
+      "types": "./dist/history.d.ts",
+      "default": "./dist/history.js"
+    },
     "./import": {
       "types": "./dist/import.d.ts",
       "default": "./dist/import.js"
@@ -21,6 +25,10 @@
       "types": "./dist/measurements.d.ts",
       "default": "./dist/measurements.js"
     },
+    "./phases": {
+      "types": "./dist/phases.d.ts",
+      "default": "./dist/phases.js"
+    },
     "./physique": {
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"
@@ -32,6 +40,10 @@
     "./proposedAdditions": {
       "types": "./dist/proposedAdditions.d.ts",
       "default": "./dist/proposedAdditions.js"
+    },
+    "./userPrograms": {
+      "types": "./dist/userPrograms.d.ts",
+      "default": "./dist/userPrograms.js"
     },
     "./focusWorkout": {
       "types": "./dist/focusWorkout.d.ts",
@@ -49,6 +61,9 @@
   },
   "typesVersions": {
     "*": {
+      "history": [
+        "dist/history.d.ts"
+      ],
       "import": [
         "dist/import.d.ts"
       ],
@@ -58,6 +73,9 @@
       "measurements": [
         "dist/measurements.d.ts"
       ],
+      "phases": [
+        "dist/phases.d.ts"
+      ],
       "physique": [
         "dist/physique.d.ts"
       ],
@@ -66,6 +84,9 @@
       ],
       "proposedAdditions": [
         "dist/proposedAdditions.d.ts"
+      ],
+      "userPrograms": [
+        "dist/userPrograms.d.ts"
       ],
       "focusWorkout": [
         "dist/focusWorkout.d.ts"

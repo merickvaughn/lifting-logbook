@@ -5,7 +5,7 @@ signs in with Clerk and reads from the API: the sign-in screen, [`app/sign-in.ts
 signs in with a link sent by email. Signed in, five bottom tabs
 ([`app/(authed)/(tabs)/_layout.tsx`](app/(authed)/(tabs)/_layout.tsx), #3128) hold Today (the latest
 weigh-in), the current Workout, History, Physique and More, which lists the rest and Sign out.
-History and most places in More are placeholders until their mobile parity stream builds them;
+History shows Lift History, TM Timeline and Macrocycles (#3148); its Measurements view and most places in More are placeholders until their mobile parity stream builds them;
 Settings is a hub whose sections open their web page until each is built (#3160)
 ([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)). The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
@@ -42,6 +42,8 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 23 | [`app/(authed)/proposed-additions.tsx`](app/(authed)/proposed-additions.tsx) | The Proposed additions screen ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881)), opened from the More tab: the lifter's proposed additions under the custom program each names, then those naming none, grouped by `@lifting-logbook/view-models/proposedAdditions` as the web lists them. Adding, editing and removing an entry is kept at once, as on web; removing asks first. Promoting an entry into a program and moving a lift out of one wait for a mobile program editor ([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)), so a button opens the web program editor, and coming back to the app reads the list again |
 | 24 | [`components/ProposedAdditionForm.tsx`](components/ProposedAdditionForm.tsx) | Adding or editing a proposed addition: a lift found by typing part of its name (the catalog and the lifter's custom lifts), a program or none, one of that program's saved days or any day, and a note |
 | 25 | [`plugins/with-app-links.js`](plugins/with-app-links.js) | The App Link ([#3117](https://github.com/merickvaughn/lifting-logbook/issues/3117)): a production build opens `https://liftinglogbook.com/physique` in the app; a staging build claims no link, since both builds share the package and key. A new path joins `APP_LINK_PATHS` only once its screen no longer sends lifters to that page on the web, or the button would reopen the app. The web app serves the matching `/.well-known/assetlinks.json`, which names the release key's SHA-256 fingerprint |
+| 26 | [`app/(authed)/(tabs)/history.tsx`](app/(authed)/(tabs)/history.tsx), [`lib/useHistory.ts`](lib/useHistory.ts) | The History tab ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148)): Lift History with search and a lift filter, TM Timeline and Macrocycles for a chosen program, shaped by `@lifting-logbook/view-models/history` as on web. `useHistory` makes the reads; a failed optional read or refresh keeps what is shown and says so. Measurements opens the web page for now |
+| 27 | [`components/ChoiceSheet.tsx`](components/ChoiceSheet.tsx), [`components/history/HistoryItems.tsx`](components/history/HistoryItems.tsx) | `ChoiceSheet`: a button that opens a bottom sheet of radio choices, for a list too long for a segmented control. `HistoryItems`: the History tab's set, training-max and macrocycle cards, and the PR badge |
 
 ## Environments
 

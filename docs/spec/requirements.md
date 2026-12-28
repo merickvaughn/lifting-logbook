@@ -2055,6 +2055,16 @@ Each program shows its details, and the lifter can switch to an available one af
 the screen then says the switch went through and, when the lifter has a workout schedule, the
 schedule the workouts were spread by.
 
+### requirement-286
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (mobile parity); [#3148][i-3148]
+
+The mobile app's History tab shows, in the app, the web History page's Lift History, TM Timeline
+and Macrocycles views, with the same values: each set's weight × reps, training max at the time,
+% of that max, PR badge, context, tags, notes and phase tag, searchable and filterable by lift;
+each lift's training maxes newest first; and the program's macrocycles newest first. With more
+than one program, the lifter chooses which to show.
+
 ### requirement-289
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
@@ -2301,6 +2311,7 @@ rest of that proposal does.
 [i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
 [i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
 [i-3117]: https://github.com/merickvaughn/lifting-logbook/issues/3117
+[i-3148]: https://github.com/merickvaughn/lifting-logbook/issues/3148
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
