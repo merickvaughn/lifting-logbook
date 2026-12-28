@@ -97,19 +97,34 @@ jobs:
       # checkout needed) but needs a real git checkout + explicit base for any
       # other event, including merge_group (#694). Scoped to merge_group only —
       # pull_request needs no checkout at all per the action's own docs, so
-      # this avoids paying a full-history fetch on every ordinary PR push.
-      - if: github.event_name == 'merge_group'
+      # this avoids paying a checkout on every ordinary PR push.
+      #
+      # One commit is enough: `base` below is a SHA, so paths-filter diffs the two trees and
+      # fetches the base commit itself at depth 1. The checkout used to fetch every branch and tag
+      # with full history (fetch-depth: 0), and once that fetch hung silently for the job's whole
+      # 10 minutes, which failed a merge-queue run (#3193). So the checkout gets a short step
+      # timeout and one retry, and a stalled fetch costs two minutes rather than the queue entry.
+      - id: checkout
+        if: github.event_name == 'merge_group'
         uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
+        timeout-minutes: 2
+        continue-on-error: true
+      - name: Retry checkout
+        if: github.event_name == 'merge_group' && steps.checkout.outcome != 'success'
+        uses: actions/checkout@v5
+        timeout-minutes: 3
 
       # Classify the PR diff: image_affecting=false only when every changed file
       # matches one of the skip patterns below. Anything else (including
       # package.json, lockfiles, Dockerfiles, app/package source) forces rebuild.
       # `.github/**` is intentionally NOT in the skip list — workflow changes
       # can affect build context and should rebuild to be safe.
+      # The filter fetches the base commit itself, so it gets a step timeout too. If it stalls or
+      # fails, image_affecting is empty, and build-images rebuilds unless it reads "false" (#3193).
       - id: filter
         uses: dorny/paths-filter@v3
+        timeout-minutes: 3
+        continue-on-error: true
         with:
           base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           filters: |
