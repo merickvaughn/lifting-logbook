@@ -19,12 +19,16 @@ type Props<T extends string> = {
  */
 export function SegmentedControl<T extends string>({ label, options, value, onChange }: Props<T>) {
   const { theme } = useTheme();
+  // Four or more segments go two to a row: four in one row leave each about 80 dp on a phone, so
+  // "Measurements" broke mid-word (#3148).
+  const columns = options.length > 3 ? 2 : options.length;
   return (
     <View
       accessibilityRole="tablist"
       accessibilityLabel={label}
       style={{
         flexDirection: 'row',
+        flexWrap: 'wrap',
         borderWidth: 1,
         borderColor: theme.colorBorderStrong,
         borderRadius: 8,
@@ -41,12 +45,15 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
             accessibilityState={{ selected }}
             onPress={() => onChange(option.value)}
             style={({ pressed }) => ({
-              flex: 1,
+              width: `${100 / columns}%`,
+              // An odd last segment fills its row rather than leaving a gap.
+              flexGrow: 1,
               minHeight: 48,
               paddingHorizontal: 8,
               alignItems: 'center',
               justifyContent: 'center',
-              borderLeftWidth: i === 0 ? 0 : 1,
+              borderLeftWidth: i % columns === 0 ? 0 : 1,
+              borderTopWidth: i < columns ? 0 : 1,
               borderColor: theme.colorBorderStrong,
               backgroundColor: selected ? (pressed ? theme.colorAccentHover : theme.colorAccent) : pressed ? theme.colorSurfaceAlt : 'transparent',
             })}
