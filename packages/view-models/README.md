@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Sixteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Seventeen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -26,10 +26,10 @@ to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's co
 every page that imports anything from the package, including the workout pages (#991). A new
 module that only one screen uses should get its own entry the same way.
 `@lifting-logbook/view-models/trainingMaxes`, built from [`src/trainingMaxes.ts`](src/trainingMaxes.ts),
-re-exports row 38 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
+re-exports row 39 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
 mobile ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)).
 `@lifting-logbook/view-models/strengthGoals`, built from [`src/strengthGoals.ts`](src/strengthGoals.ts),
-is row 39 on its own, for Settings → Strength Goals on web and mobile, and the macrocycle form's
+is row 40 on its own, for Settings → Strength Goals on web and mobile, and the macrocycle form's
 goal list on web ([#3165](https://github.com/merickvaughn/lifting-logbook/issues/3165)).
 `@lifting-logbook/view-models/importUndo`, built from [`src/importUndo.ts`](src/importUndo.ts),
 is the import-undo summary (`undoSummary`, `flaggedReasons`) on its own, for the history and
@@ -47,6 +47,8 @@ picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 35
 ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)).
 `@lifting-logbook/view-models/programBrowse` is row 36 on its own, for browsing and switching
 programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)).
+`@lifting-logbook/view-models/onboarding` is row 38 on its own, for the Get Started flow on web
+and mobile ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)).
 
 | # | Module | What it holds |
 |---|---|---|
@@ -87,8 +89,9 @@ programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logb
 | 35 | [`writeFailure.ts`](src/writeFailure.ts) | What a failed write says: the API's own message for the codes written for the lifter, else the screen's fallback (`writeFailureMessage`); moved from web's `macrocycleUrl.ts` for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
 | 36 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
 | 37 | [`settingsSections.ts`](src/settingsSections.ts) | The settings sections in display order, each with its route, label and one-line description (`SETTINGS_SECTIONS`); the web settings sub-nav and hub and the mobile Settings hub read it, moved from `apps/web/app/(authed)/settings/sections.ts` ([#3160](https://github.com/merickvaughn/lifting-logbook/issues/3160)) |
-| 38 | [`trainingMaxForm.ts`](src/trainingMaxForm.ts), [`missingMax.ts`](src/missingMax.ts), [`maxHistory.ts`](src/maxHistory.ts), [`repMax.ts`](src/repMax.ts), [`importUndo.ts`](src/importUndo.ts) | Settings → Training Maxes ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)): the maxes table's rows, names, checks and save body, and each lift's spinner step (`initialMaxRows`, `maxRowNames`, `checkMaxRows`, `maxesToSave`, `applySavedMaxes`, `trainingMaxLiftName`, `resolveStepIncrements`); the offer to set up a max for a lift with none, also used by the workout and the import (`initialValue`, `rowUnit`, `parseWeight`, `estimateLine`, `loggedLine`, `shortDate`, `missingMaxNotice`); the max history's filters and months (`filterMaxHistory`, `maxHistoryByMonth`, `maxHistoryLifts`, `maxHistoryMarkError`); the rep-max calculator (`repMaxResult`); and an undone import's summary (`undoSummary`, `flaggedReasons`), moved from `apps/web` |
-| 39 | [`strengthGoals.ts`](src/strengthGoals.ts) | Settings → Strength Goals ([#3165](https://github.com/merickvaughn/lifting-logbook/issues/3165)), moved from web's `StrengthGoalsForm.tsx`: a lift card's goal as typed and its progress toward the goal across units (`GoalDraft`, `goalDraftOf`, `computeProgress`), a goal as text (`goalText`), the goal a card reaches under another spelling and which cards reach a goal (#1135: `findGoal`, `sameGoal`, `cardsOfGoal`), the cards' names (`goalNames`), the goals no card reaches (`uncardedGoals`), the unsaved check (`goalsUnsaved`), the body-weight check (`bodyWeightToSave`), the save body and its messages (`goalToSave`, `RATIO_ERROR`, `TARGET_ERROR`, `withSavedGoal`), the field's hints (`goalHints`) and a card after its goal is removed (`afterRemoval`) |
+| 38 | [`onboarding.ts`](src/onboarding.ts) | The Get Started flow ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)), moved from `apps/web/app/(authed)/onboarding/lib.ts` and its steps: the ways to find maxes and what each takes, the lifts a program seeds, the tier the program step opens on and the programs it can start, the lifts step's hint and its advance check, each lift's 1RM and training max, the maxes Start My Program saves and the confirm step's words (`METHOD_OPTIONS`, `isWeightOnly`, `valuesAreTrainingMax`, `getSeedLiftsByProgramId`, `FIRST_TIER`, `isStartableProgram`, `isDumbbell`, `liftsStepHint`, `canAdvanceFromLifts`, `computeMaxes`, `maxesToSave`, `confirmHint`, `confirmRowValue`) |
+| 39 | [`trainingMaxForm.ts`](src/trainingMaxForm.ts), [`missingMax.ts`](src/missingMax.ts), [`maxHistory.ts`](src/maxHistory.ts), [`repMax.ts`](src/repMax.ts), [`importUndo.ts`](src/importUndo.ts) | Settings → Training Maxes ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)): the maxes table's rows, names, checks and save body, and each lift's spinner step (`initialMaxRows`, `maxRowNames`, `checkMaxRows`, `maxesToSave`, `applySavedMaxes`, `trainingMaxLiftName`, `resolveStepIncrements`); the offer to set up a max for a lift with none, also used by the workout and the import (`initialValue`, `rowUnit`, `parseWeight`, `estimateLine`, `loggedLine`, `shortDate`, `missingMaxNotice`); the max history's filters and months (`filterMaxHistory`, `maxHistoryByMonth`, `maxHistoryLifts`, `maxHistoryMarkError`); the rep-max calculator (`repMaxResult`); and an undone import's summary (`undoSummary`, `flaggedReasons`), moved from `apps/web` |
+| 40 | [`strengthGoals.ts`](src/strengthGoals.ts) | Settings → Strength Goals ([#3165](https://github.com/merickvaughn/lifting-logbook/issues/3165)), moved from web's `StrengthGoalsForm.tsx`: a lift card's goal as typed and its progress toward the goal across units (`GoalDraft`, `goalDraftOf`, `computeProgress`), a goal as text (`goalText`), the goal a card reaches under another spelling and which cards reach a goal (#1135: `findGoal`, `sameGoal`, `cardsOfGoal`), the cards' names (`goalNames`), the goals no card reaches (`uncardedGoals`), the unsaved check (`goalsUnsaved`), the body-weight check (`bodyWeightToSave`), the save body and its messages (`goalToSave`, `RATIO_ERROR`, `TARGET_ERROR`, `withSavedGoal`), the field's hints (`goalHints`) and a card after its goal is removed (`afterRemoval`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.

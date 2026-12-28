@@ -1,40 +1,7 @@
 'use client';
 
 import styles from '../onboarding.module.css';
-import type { DiscoveryMethod } from '../lib';
-
-const METHOD_OPTIONS: { id: DiscoveryMethod; title: string; description: string }[] = [
-  {
-    id: 'estimate',
-    title: 'Estimate from a recent lift',
-    description:
-      'Enter a recent set (weight × reps) and we’ll calculate your 1RM with the Brzycki formula.',
-  },
-  {
-    id: 'test',
-    title: 'Run a Test Week',
-    description:
-      'Spend a week working up to heavy singles in each lift. Best accuracy for experienced lifters.',
-  },
-  {
-    id: 'manual',
-    title: 'Enter manually',
-    description:
-      'You already know your 1RMs. Enter them directly and we’ll set training maxes at 90%.',
-  },
-  {
-    id: 'tm',
-    title: 'Enter training maxes',
-    description:
-      'You already train off fixed training maxes. Enter them directly — we’ll use them as-is, no 90% adjustment.',
-  },
-  {
-    id: 'import',
-    title: 'Import from a file',
-    description:
-      'Upload a training-maxes CSV (exported from a spreadsheet or another app) and we’ll fill these in for you.',
-  },
-];
+import { METHOD_OPTIONS, type DiscoveryMethod } from '@lifting-logbook/view-models/onboarding';
 
 type Props = {
   method: DiscoveryMethod;

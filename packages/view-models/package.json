@@ -41,6 +41,10 @@
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"
     },
+    "./onboarding": {
+      "types": "./dist/onboarding.d.ts",
+      "default": "./dist/onboarding.js"
+    },
     "./programBrowse": {
       "types": "./dist/programBrowse.d.ts",
       "default": "./dist/programBrowse.js"
