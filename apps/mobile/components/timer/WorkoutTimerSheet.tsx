@@ -69,8 +69,9 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
   const counting = running && remaining > 0 && remaining <= countdown;
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      {/* Clear of the status bar and the gesture bar, which the app draws under (edge to edge). */}
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      {/* Under the screen's own status bar, whose icons follow the theme, and clear of it and the
+          gesture bar. */}
       <SafeAreaView style={styles.sheet}>
         <ScrollView style={styles.sheet} contentContainerStyle={styles.content} testID="workout-timer-sheet">
           <Button label="Back to workout" variant="secondary" onPress={onClose} />
