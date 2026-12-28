@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Nine entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Thirteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
