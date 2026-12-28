@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Fourteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Fifteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -28,12 +28,14 @@ module that only one screen uses should get its own entry the same way.
 workout timer's modules, rows 25 to 28, for the web timer and the mobile timer
 ([#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149)), and
 `@lifting-logbook/view-models/focusWorkout` is row 29 on its own, which the timer's plan, the
-workout pages and the focus pages use.
-`@lifting-logbook/view-models/manageLifts` is row 33 on its own, for Manage Lifts and the lift
-picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 34, which web's
+workout pages and the focus pages use. `@lifting-logbook/view-models/groupsEditor` is row 33, for
+Settings → Groups on web and mobile ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)), and re-exports
+`describeInterval` from row 1 and `toCustomLiftName` from row 24 for the mobile screen.
+`@lifting-logbook/view-models/manageLifts` is row 34 on its own, for Manage Lifts and the lift
+picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 35, which web's
 `writeFailureMessage` and the mobile screens use
 ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)).
-`@lifting-logbook/view-models/programBrowse` is row 35 on its own, for browsing and switching
+`@lifting-logbook/view-models/programBrowse` is row 36 on its own, for browsing and switching
 programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)).
 
 | # | Module | What it holds |
@@ -70,9 +72,10 @@ programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logb
 | 30 | [`history.ts`](src/history.ts) | History's tabs and lists, shared by web and mobile ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148)): each set with the training max in effect, its percent of it and the PR mark (`enrichLiftRecords`), the search and lift filter (`filterLiftHistory`, `historyLifts`, `noHistoryMatches`), the TM Timeline groups (`tmTimeline`, `tmSourceLabel`), macrocycle status and origin labels, and the complex and set-structure tags (`complexTag`, `setStructureTags`) |
 | 31 | [`phases.ts`](src/phases.ts) | Training-phase stretches and the phase a date falls in; moved from `apps/web/lib` for #3148 |
 | 32 | [`userPrograms.ts`](src/userPrograms.ts) | The lifter's programs: catalog, custom and recorded, in the order the program pickers list them; moved from `apps/web/lib/user-programs.ts` for #3148 |
-| 33 | [`manageLifts.ts`](src/manageLifts.ts) | Manage Lifts and the lift picker ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)): the picker's list, matched by any spelling with the lifts the lifter's equipment allows first and what each other one needs; a workout's rows, each named, with "(2 of 2)" when the day lists a lift twice and whether it can be edited; and the request body a pick sends, an add or a replace of one occurrence (`liftPickerOptions`, `manageLiftRows`, `pickBody`) |
-| 34 | [`writeFailure.ts`](src/writeFailure.ts) | What a failed write says: the API's own message for the codes written for the lifter, else the screen's fallback (`writeFailureMessage`); moved from web's `macrocycleUrl.ts` for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
-| 35 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
+| 33 | [`groupsEditor.ts`](src/groupsEditor.ts) | Settings → Groups' two editors ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)), moved from `apps/web` by [#3170](https://github.com/merickvaughn/lifting-logbook/issues/3170) for the mobile screen ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)): a complex's draft, its copy from a built-in one, its timing bounds and its request (`complexDraftOf`, `copyComplexDraftOf`, `COMPLEX_TIMING_FIELDS`, `complexRequestOf`, `describeComplexComponents`); a saved superset or circuit's draft, kind and request (`savedGroupDraftOf`, `savedGroupKindLabel`, `savedGroupRequestOf`); the lifts either can name (`groupLiftOptions`, `storedLiftLabel`) and what a failed save says (`groupSaveError`) |
+| 34 | [`manageLifts.ts`](src/manageLifts.ts) | Manage Lifts and the lift picker ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)): the picker's list, matched by any spelling with the lifts the lifter's equipment allows first and what each other one needs; a workout's rows, each named, with "(2 of 2)" when the day lists a lift twice and whether it can be edited; and the request body a pick sends, an add or a replace of one occurrence (`liftPickerOptions`, `manageLiftRows`, `pickBody`) |
+| 35 | [`writeFailure.ts`](src/writeFailure.ts) | What a failed write says: the API's own message for the codes written for the lifter, else the screen's fallback (`writeFailureMessage`); moved from web's `macrocycleUrl.ts` for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
+| 36 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
