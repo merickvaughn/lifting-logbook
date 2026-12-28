@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { TIMER_ACTION_MESSAGE } from '../timerNotification';
+import { TIMER_ACTION_MESSAGE } from '@lifting-logbook/view-models/timer';
 
 /**
  * `public/sw.js` (#3081), run against a stand-in for the service worker's global: what a tap on the

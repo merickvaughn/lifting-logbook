@@ -2,8 +2,10 @@ import { formatWeight, liftClassificationFor, liftOccurrenceKey } from '@lifting
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
 import type { ComplexInterval, GroupTiming, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
 import { describePrescription, setSpec, workoutOrder } from './focusWorkout';
-import { dayGroupLetters, formatPlannedWeight, slotName } from '@lifting-logbook/view-models';
-import type { GroupingLift, PlannedSet, WorkoutDayEdits, WorkoutLiftDetail } from '@lifting-logbook/view-models';
+import { dayGroupLetters } from './workoutLogger';
+import type { GroupingLift, WorkoutDayEdits } from './workoutLogger';
+import { formatPlannedWeight, slotName } from './workoutPlan';
+import type { PlannedSet, WorkoutLiftDetail } from './workoutPlan';
 import { plannedLiftName } from './liftNames';
 
 /**
@@ -50,7 +52,7 @@ export interface TimerPlanInput {
    */
   complex?: { name: string; interval?: ComplexInterval };
   /** Set for a bodyweight-component lift (#1326): its sets show as added weight. */
-  bodyweight?: WorkoutLiftDetail['bodyweight'];
+  bodyweight?: NonNullable<WorkoutLiftDetail['bodyweight']>;
   /** The group the workout plans the lift in (#1744), which the timer runs round by round. */
   group?: string;
   /** How that group is timed (#2066): an interval group's rounds start every so many seconds. */

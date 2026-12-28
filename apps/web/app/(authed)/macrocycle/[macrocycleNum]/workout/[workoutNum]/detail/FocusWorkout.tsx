@@ -39,7 +39,7 @@ import {
   timerHint,
   toMinutes,
   workoutOrder,
-} from '@/lib/focusWorkout';
+} from '@lifting-logbook/view-models/focusWorkout';
 import { focusAreaKey } from '@/lib/focusDisplay';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import type { SlotEquipment } from '@/lib/loadEquipmentMarker';

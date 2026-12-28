@@ -2892,7 +2892,7 @@ from the first tap that starts a run, never when a page loads, and again when th
 setting on. Where the site's notifications are blocked, the switch reads Blocked and the setting says
 how to allow them. The service worker that shows it caches nothing.
 
-Code: `apps/web/lib/timerNotification.ts`, `apps/web/lib/useTimerNotification.ts`,
+Code: `packages/view-models/src/timerNotification.ts`, `apps/web/lib/useTimerNotification.ts`,
 `apps/web/public/sw.js`; `packages/core/src/timer/settings.ts` (`notify`)
 
 ### rule-279
