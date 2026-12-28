@@ -55,7 +55,7 @@ import {
   type OwnLift,
 } from '@lifting-logbook/view-models';
 import { focusAreaKey, focusPeriodName, focusTargetOptions } from '@/lib/focusDisplay';
-import { sharedWork } from '@/lib/focusWorkout';
+import { sharedWork } from '@lifting-logbook/view-models/focusWorkout';
 import ConfirmRemove from './ConfirmRemove';
 import FocusPoolRow, { type WaveIncrements } from './FocusPoolRow';
 import styles from './focus.module.css';

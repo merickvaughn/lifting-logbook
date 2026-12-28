@@ -23,7 +23,7 @@ import {
 import { liftListing, toCustomLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
-import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
+import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, sessionDateOf, statusOf, type WorkoutLiftDetail, type WorkoutStatus } from '@lifting-logbook/view-models';

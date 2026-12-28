@@ -41,6 +41,14 @@
       "types": "./dist/userPrograms.d.ts",
       "default": "./dist/userPrograms.js"
     },
+    "./focusWorkout": {
+      "types": "./dist/focusWorkout.d.ts",
+      "default": "./dist/focusWorkout.js"
+    },
+    "./timer": {
+      "types": "./dist/timer.d.ts",
+      "default": "./dist/timer.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -68,6 +76,12 @@
       ],
       "userPrograms": [
         "dist/userPrograms.d.ts"
+      ],
+      "focusWorkout": [
+        "dist/focusWorkout.d.ts"
+      ],
+      "timer": [
+        "dist/timer.d.ts"
       ]
     }
   },
