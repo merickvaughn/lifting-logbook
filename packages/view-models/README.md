@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Ten entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Eleven entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -31,6 +31,8 @@ workout pages and the focus pages use.
 picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 31, which web's
 `writeFailureMessage` and the mobile screens use
 ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)).
+`@lifting-logbook/view-models/programBrowse` is row 32 on its own, for browsing and switching
+programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)).
 
 | # | Module | What it holds |
 |---|---|---|
@@ -65,6 +67,7 @@ picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 31
 | 29 | [`focusWorkout.ts`](src/focusWorkout.ts) | Focus work on a workout ([#1058](https://github.com/merickvaughn/lifting-logbook/issues/1058)): its prescriptions as text, the day's order of planned and focus lifts, and the notes on overlaps, skips and deloads (`describePrescription`, `setSpec`, `workoutOrder`, `prescribedSet`); moved for [#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149). Its tests' fixture is a copy of web's, [`focusPlanFixture.test-support.ts`](src/focusPlanFixture.test-support.ts), as web's tests still use theirs |
 | 30 | [`manageLifts.ts`](src/manageLifts.ts) | Manage Lifts and the lift picker ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)): the picker's list, matched by any spelling with the lifts the lifter's equipment allows first and what each other one needs; a workout's rows, each named, with "(2 of 2)" when the day lists a lift twice and whether it can be edited; and the request body a pick sends, an add or a replace of one occurrence (`liftPickerOptions`, `manageLiftRows`, `pickBody`) |
 | 31 | [`writeFailure.ts`](src/writeFailure.ts) | What a failed write says: the API's own message for the codes written for the lifter, else the screen's fallback (`writeFailureMessage`); moved from web's `macrocycleUrl.ts` for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
+| 32 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
