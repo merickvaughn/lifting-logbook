@@ -22,6 +22,7 @@ export const APP_REACT_NATIVE_IMPORTS = [
   'Linking',
   'Pressable',
   'ScrollView',
+  'StatusBar',
   'StyleSheet',
   'Text',
   'TextInput',
