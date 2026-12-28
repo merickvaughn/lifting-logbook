@@ -1,5 +1,6 @@
 import type { StrengthGoalResponse } from '@lifting-logbook/types';
 import {
+  bodyWeightToSave,
   afterRemoval,
   computeProgress,
   findGoal,
@@ -10,7 +11,7 @@ import {
   goalText,
   goalToSave,
   RATIO_ERROR,
-  rowsOfGoal,
+  cardsOfGoal,
   sameGoal,
   TARGET_ERROR,
   uncardedGoals,
@@ -97,9 +98,9 @@ describe('two spellings of one lift (#1135)', () => {
   it('finds a goal stored under the other spelling, and every card that reaches it', () => {
     const goals = [relative('bench-press', 1.5)];
     expect(findGoal(goals)('Bench Press')?.lift).toBe('bench-press');
-    expect(rowsOfGoal('bench-press', ['Bench Press', 'bench-press', 'Squat'], goals)).toEqual(['Bench Press', 'bench-press']);
+    expect(cardsOfGoal('bench-press', ['Bench Press', 'bench-press', 'Squat'], goals)).toEqual(['Bench Press', 'bench-press']);
     // A new goal, not stored yet, is reached by every spelling of its lift.
-    expect(rowsOfGoal('Squat', ['back-squat', 'Squat', 'Deadlift'], [])).toEqual(['back-squat', 'Squat']);
+    expect(cardsOfGoal('Squat', ['back-squat', 'Squat', 'Deadlift'], [])).toEqual(['back-squat', 'Squat']);
   });
 
   it('lists the goals no card reaches', () => {
@@ -179,5 +180,12 @@ describe('a card after its goal is removed', () => {
     const next = afterRemoval([absolute('bench-press', 300, 'kg')]);
     expect(next('Bench Press')).toEqual({ goalType: 'absolute', target: '300', unit: 'kg', ratio: '' });
     expect(next('Squat')).toEqual({ target: '', ratio: '' });
+  });
+});
+
+describe('bodyWeightToSave', () => {
+  it('takes a positive number and refuses anything else with the web form’s message', () => {
+    expect(bodyWeightToSave('182.5')).toEqual({ weight: 182.5 });
+    for (const bad of ['0', '-5', '', 'abc']) expect(bodyWeightToSave(bad)).toEqual({ error: 'Enter a positive number' });
   });
 });

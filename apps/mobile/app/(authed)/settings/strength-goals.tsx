@@ -1,8 +1,8 @@
 import type { BodyWeightResponse, StrengthGoalResponse } from '@lifting-logbook/types';
 import { goalNames, uncardedGoals } from '@lifting-logbook/view-models/strengthGoals';
-import { Stack } from 'expo-router';
+import { Stack, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { LoadState } from '../../../components/LoadState';
@@ -21,6 +21,16 @@ import { useTheme } from '../../../theme';
 export default function StrengthGoalsScreen() {
   const { scheme } = useTheme();
   const state = useStrengthGoals();
+  // Read again when the screen is shown again, as after Go to Training Maxes: a max added there
+  // brings its card (#3191 review). The first focus is the initial load.
+  const shown = useRef(false);
+  const { reload } = state;
+  useFocusEffect(
+    useCallback(() => {
+      if (shown.current) reload();
+      shown.current = true;
+    }, [reload]),
+  );
 
   return (
     <Screen testID="strength-goals-screen" align={state.status === 'loaded' ? 'start' : 'center'}>
@@ -52,6 +62,11 @@ function StrengthGoalsContent({ program, unit, maxes, goals, bodyWeight, customL
     return goalsRef.current;
   }
 
+  // While a removal in one part runs, the other part's buttons wait (#3191 review): a removal and a
+  // save or another removal landing in either order could leave a card showing a goal that's gone.
+  const [cardsBusy, setCardsBusy] = useState(false);
+  const [otherBusy, setOtherBusy] = useState(false);
+
   const maxLifts = maxes.map((m) => m.lift);
   const nameOf = goalNames(maxLifts, storedGoals.map((g) => g.lift), customLifts);
   const uncarded = uncardedGoals(maxLifts, storedGoals);
@@ -67,6 +82,8 @@ function StrengthGoalsContent({ program, unit, maxes, goals, bodyWeight, customL
         goals={storedGoals}
         updateGoals={updateGoals}
         nameOf={nameOf}
+        locked={otherBusy}
+        onBusyChange={setCardsBusy}
       />
       {uncarded.length > 0 ? (
         <OtherGoalsCard
@@ -75,6 +92,8 @@ function StrengthGoalsContent({ program, unit, maxes, goals, bodyWeight, customL
           unit={unit}
           nameOf={nameOf}
           onRemoved={(goalLift) => updateGoals((prev) => prev.filter((g) => g.lift !== goalLift))}
+          locked={cardsBusy}
+          onBusyChange={setOtherBusy}
         />
       ) : null}
     </View>

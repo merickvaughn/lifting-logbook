@@ -1,6 +1,6 @@
 import type { StrengthGoalResponse, WeightUnit } from '@lifting-logbook/types';
 import { goalText } from '@lifting-logbook/view-models/strengthGoals';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
@@ -17,16 +17,22 @@ type Props = {
   nameOf: (lift: string) => string;
   /** Told the lift a goal was stored under, once it's removed. */
   onRemoved: (goalLift: string) => void;
+  /** While a card saves or removes, Remove waits: removing here can change what that card reaches. */
+  locked: boolean;
+  /** Told whether a removal here is running, so the cards can wait the same way. */
+  onBusyChange: (busy: boolean) => void;
 };
 
 /**
  * The goals no card above reaches, each with Remove, as the web's Other Goals (#1179, #3165): its
  * lift has no training max, or the card reads a goal stored under another spelling of the lift.
  */
-export function OtherGoalsCard({ program, goals, unit, nameOf, onRemoved }: Props) {
+export function OtherGoalsCard({ program, goals, unit, nameOf, onRemoved, locked, onBusyChange }: Props) {
   const { theme } = useTheme();
   const client = useApiClient();
   const [listed, setListed] = useState<Record<string, { removing: boolean; error: string | null }>>({});
+  const busy = Object.values(listed).some((s) => s.removing);
+  useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
 
   async function remove(goalLift: string) {
     setListed((prev) => ({ ...prev, [goalLift]: { removing: true, error: null } }));
@@ -58,7 +64,7 @@ export function OtherGoalsCard({ program, goals, unit, nameOf, onRemoved }: Prop
               variant="secondary"
               accessibilityLabel={`Remove goal for ${name}`}
               onPress={() => remove(g.lift)}
-              disabled={state?.removing ?? false}
+              disabled={(state?.removing ?? false) || locked}
             />
             {state?.error ? (
               <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>

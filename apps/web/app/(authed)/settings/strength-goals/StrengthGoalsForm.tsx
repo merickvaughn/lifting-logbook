@@ -12,7 +12,8 @@ import {
   goalsUnsaved,
   goalText,
   goalToSave,
-  rowsOfGoal as cardsOfGoal,
+  bodyWeightToSave,
+  cardsOfGoal,
   sameGoal,
   uncardedGoals,
   withSavedGoal,
@@ -170,12 +171,6 @@ export default function StrengthGoalsForm({
     setRows((prev) => ({ ...prev, [lift]: { ...prev[lift], note: '', ...patch } }));
   }
 
-  // Two rows can reach one goal (`Bench Press` and `bench-press`), so a save or delete updates
-  // both. Otherwise the other row keeps old values, and saving it writes them back.
-  function rowsOfGoal(goalLift: string): string[] {
-    return cardsOfGoal(goalLift, maxLifts, storedGoals);
-  }
-
   function updateRows(lifts: readonly string[], patchFor: (lift: string) => Partial<GoalRowState>) {
     setRows((prev) => ({
       ...prev,
@@ -184,11 +179,12 @@ export default function StrengthGoalsForm({
   }
 
   async function handleSaveBw() {
-    const w = parseFloat(bwInput);
-    if (isNaN(w) || w <= 0) {
-      setBwError('Enter a positive number');
+    const checked = bodyWeightToSave(bwInput);
+    if ('error' in checked) {
+      setBwError(checked.error);
       return;
     }
+    const w = checked.weight;
     setSavingBw(true);
     setBwError(null);
     try {
@@ -212,7 +208,7 @@ export default function StrengthGoalsForm({
       return;
     }
     const goalLift = goalFor(lift)?.lift ?? lift;
-    const lifts = rowsOfGoal(goalLift);
+    const lifts = cardsOfGoal(goalLift, maxLifts, storedGoals);
     updateRows(lifts, () => ({ saving: true }));
     updateRow(lift, { error: null });
     try {
@@ -237,7 +233,7 @@ export default function StrengthGoalsForm({
 
   async function handleDelete(lift: string) {
     const goalLift = goalFor(lift)?.lift ?? lift;
-    const lifts = rowsOfGoal(goalLift);
+    const lifts = cardsOfGoal(goalLift, maxLifts, storedGoals);
     updateRows(lifts, () => ({ saving: true }));
     updateRow(lift, { error: null });
     try {

@@ -7,12 +7,12 @@ import {
   goalDraftOf,
   goalHints,
   goalToSave,
-  rowsOfGoal,
+  cardsOfGoal,
   withSavedGoal,
   type GoalDraft,
 } from '@lifting-logbook/view-models/strengthGoals';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
@@ -36,6 +36,10 @@ type Props = {
   /** Changes the stored goals and returns them, so a handler resuming after a save builds on the latest. */
   updateGoals: (update: (prev: StrengthGoalResponse[]) => StrengthGoalResponse[]) => StrengthGoalResponse[];
   nameOf: (lift: string) => string;
+  /** While Other Goals removes a goal, Save and Remove wait: its removal can change what a card reaches. */
+  locked: boolean;
+  /** Told whether any card is saving or removing, so Other Goals can wait the same way. */
+  onBusyChange: (busy: boolean) => void;
 };
 
 const GOAL_TYPES = [
@@ -53,7 +57,7 @@ const UNITS = [
  * Save and Remove. A goal saves and removes under the lift spelling it is stored by (#1135), and
  * every card reaching that goal changes with it.
  */
-export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateGoals, nameOf }: Props) {
+export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateGoals, nameOf, locked, onBusyChange }: Props) {
   const { theme } = useTheme();
   const client = useApiClient();
   const lifts = maxes.map((m) => m.lift);
@@ -63,6 +67,9 @@ export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateG
       lifts.map((lift) => [lift, { ...goalDraftOf(goalFor(lift), unit), saving: false, error: null, note: '' }]),
     ),
   );
+
+  const busy = Object.values(cards).some((c) => c.saving);
+  useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
 
   function update(lift: string, patch: Partial<CardState>) {
     setCards((prev) => {
@@ -91,14 +98,20 @@ export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateG
       return;
     }
     const goalLift = goalFor(lift)?.lift ?? lift;
-    const reaching = rowsOfGoal(goalLift, lifts, goals);
+    const reaching = cardsOfGoal(goalLift, lifts, goals);
     updateAll(reaching, () => ({ saving: true }));
     update(lift, { error: null });
     try {
       await client.upsertStrengthGoal(program, goalLift, checked.body);
       const { goalType, target, unit: goalUnit, ratio } = card;
-      updateAll(reaching, () => ({ goalType, target, unit: goalUnit, ratio }));
-      updateGoals((prev) => withSavedGoal(prev, { ...checked.body, lift: goalLift, updatedAt: new Date().toISOString() }));
+      const saved = updateGoals((prev) =>
+        withSavedGoal(prev, { ...checked.body, lift: goalLift, updatedAt: new Date().toISOString() }),
+      );
+      // Work out the reaching cards again: a removal that landed during the save can have moved
+      // another card onto this goal, and it must show the saved values too, or saving it would
+      // write the old ones back.
+      const reachingNow = cardsOfGoal(goalLift, lifts, saved);
+      updateAll(reachingNow, () => ({ goalType, target, unit: goalUnit, ratio, saving: false }));
       update(lift, { note: 'Goal saved.' });
     } catch {
       update(lift, { error: 'Save failed' });
@@ -109,7 +122,7 @@ export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateG
 
   async function remove(lift: string) {
     const goalLift = goalFor(lift)?.lift ?? lift;
-    const reaching = rowsOfGoal(goalLift, lifts, goals);
+    const reaching = cardsOfGoal(goalLift, lifts, goals);
     updateAll(reaching, () => ({ saving: true }));
     update(lift, { error: null });
     try {
@@ -212,7 +225,7 @@ export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateG
               label={card.saving ? 'Saving…' : 'Save'}
               accessibilityLabel={`Save goal for ${name}`}
               onPress={() => save(m.lift)}
-              disabled={card.saving}
+              disabled={card.saving || locked}
             />
             {hasGoal ? (
               <Button
@@ -220,7 +233,7 @@ export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateG
                 variant="secondary"
                 accessibilityLabel={`Remove goal for ${name}`}
                 onPress={() => remove(m.lift)}
-                disabled={card.saving}
+                disabled={card.saving || locked}
               />
             ) : null}
             {card.error ? (

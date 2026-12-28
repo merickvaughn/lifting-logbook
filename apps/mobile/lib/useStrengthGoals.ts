@@ -23,8 +23,8 @@ export type StrengthGoalsState = { status: 'loading' } | { status: 'error' } | {
  * Everything Settings → Strength Goals shows, for the active program, as the web page reads it
  * (#3165): the maxes, the goals, the latest body weight and the custom lifts' names. The names only
  * label a custom lift's card, so a failed read of them leaves the rest usable. Once loaded, the
- * screen keeps its own copy as goals and weights are saved, as the web form does, so `reload` is
- * only the load error's Retry.
+ * screen keeps its own copy as goals and weights are saved, as the web form does; `reload` is the
+ * load error's Retry and the read when the screen is shown again.
  */
 export function useStrengthGoals(): StrengthGoalsState & { reload: () => void } {
   const client = useApiClient();

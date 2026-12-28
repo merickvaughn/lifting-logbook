@@ -1,5 +1,6 @@
 import { convertWeight, formatWeight, localToday, roundToDisplay } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
+import { bodyWeightToSave } from '@lifting-logbook/view-models/strengthGoals';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -38,11 +39,12 @@ export function BodyWeightCard({ unit, bodyWeight, onRecorded }: Props) {
   }
 
   async function save() {
-    const weight = parseFloat(input);
-    if (isNaN(weight) || weight <= 0) {
-      setError('Enter a positive number');
+    const checked = bodyWeightToSave(input);
+    if ('error' in checked) {
+      setError(checked.error);
       return;
     }
+    const { weight } = checked;
     setSaving(true);
     setError(null);
     try {

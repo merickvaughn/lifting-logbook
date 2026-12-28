@@ -1,7 +1,9 @@
 import { localToday } from '@lifting-logbook/core';
 import type { BodyWeightResponse, StrengthGoalResponse, TrainingMaxResponse } from '@lifting-logbook/types';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
+import { Text } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -27,6 +29,8 @@ let customLifts: { id: string; name: string }[];
 let customLiftsFail: boolean;
 let settingsFail: boolean;
 let failWrites: boolean;
+/** A goal write by method waits for this, when set, so a test can land writes in a chosen order. */
+let hold: Partial<Record<'PUT' | 'DELETE', Promise<void>>>;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -54,6 +58,7 @@ beforeEach(() => {
   customLiftsFail = false;
   settingsFail = false;
   failWrites = false;
+  hold = {};
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -64,6 +69,7 @@ beforeEach(() => {
     if (url.endsWith('/programs/5-3-1/training-maxes')) return json(maxes);
     if (url.endsWith('/programs/5-3-1/strength-goals')) return json(goals);
     const goalLift = /\/strength-goals\/([^/?]+)$/.exec(url)?.[1];
+    if (goalLift && (method === 'PUT' || method === 'DELETE')) await hold[method];
     if (goalLift && method === 'PUT') {
       const saved = { ...JSON.parse(String(init?.body)), lift: decodeURIComponent(goalLift), updatedAt: '2026-12-27T00:00:00.000Z' };
       return json(saved);
@@ -198,6 +204,59 @@ describe('Settings → Strength Goals (#3165)', () => {
     expect(other.getByText('Goal: 250 lbs')).toBeTruthy();
   });
 
+  it('a removal landing during a save leaves no card with the old values (#3191 review)', async () => {
+    maxes = [max('Bench Press', 200), max('bench-press', 210)];
+    goals = [relative('Bench Press', 1.5), absolute('bench-press', 300)];
+    await show();
+    let release = () => {};
+    hold.PUT = new Promise((resolve) => (release = resolve));
+    fireEvent.changeText(card('Bench Press').getByLabelText('Body weight ratio for Bench Press'), '2');
+    fireEvent.press(card('Bench Press').getByRole('button', { name: 'Save goal for Bench Press' }));
+    // While the save runs, removing the other spelling's goal moves its card onto the goal being saved.
+    fireEvent.press(card('bench-press').getByRole('button', { name: 'Remove goal for bench-press' }));
+    expect(await card('bench-press').findByText('Goal removed.')).toBeTruthy();
+    expect(card('bench-press').getByLabelText('Body weight ratio for bench-press').props.value).toBe('1.5');
+
+    await act(async () => release());
+    expect(await card('Bench Press').findByText('Goal saved.')).toBeTruthy();
+    // Saving it now sends the saved ratio, not the old one.
+    expect(card('bench-press').getByLabelText('Body weight ratio for bench-press').props.value).toBe('2');
+  });
+
+  it('while a card removes a goal, Other goals’ Remove waits, and the other way round (#3191 review)', async () => {
+    // Either removal landing first could leave a card showing a goal the other just deleted.
+    goals = [relative('Squat', 1.5), absolute('Deadlift', 500), absolute('Front Squat', 250)];
+    await show();
+    const other = () => within(screen.getByTestId('other-goals-card'));
+    let release = () => {};
+
+    hold.DELETE = new Promise((resolve) => (release = resolve));
+    fireEvent.press(other().getByRole('button', { name: 'Remove goal for Deadlift' }));
+    await waitFor(() => expect(card('Squat').getByRole('button', { name: 'Remove goal for Squat' })).toBeDisabled());
+    expect(card('Squat').getByRole('button', { name: 'Save goal for Squat' })).toBeDisabled();
+    await act(async () => release());
+    await waitFor(() => expect(card('Squat').getByRole('button', { name: 'Remove goal for Squat' })).toBeEnabled());
+
+    hold.DELETE = new Promise((resolve) => (release = resolve));
+    fireEvent.press(card('Squat').getByRole('button', { name: 'Remove goal for Squat' }));
+    await waitFor(() => expect(other().getByRole('button', { name: 'Remove goal for Front Squat' })).toBeDisabled());
+    await act(async () => release());
+    expect(await card('Squat').findByText('Goal removed.')).toBeTruthy();
+    expect(other().getByRole('button', { name: 'Remove goal for Front Squat' })).toBeEnabled();
+  });
+
+  it('reads again when shown again, so a max added in Training Maxes brings its card (#3191 review)', async () => {
+    maxes = [];
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Go to Training Maxes' }));
+    expect(await screen.findByTestId('training-maxes-screen')).toBeTruthy();
+    maxes = [max('Squat', 300)];
+    act(() => router.back());
+    expect(await screen.findByTestId('goal-card-Squat')).toBeTruthy();
+    // 300 against 1.5 × 200 = 300.
+    expect(card('Squat').getByText('100% of goal (1.5× BW)')).toBeTruthy();
+  });
+
   it('records today’s body weight in the lifter’s unit, and progress uses it', async () => {
     await show();
     const bw = within(screen.getByTestId('body-weight-card'));
@@ -235,7 +294,7 @@ describe('Settings → Strength Goals (#3165)', () => {
     await show();
     expect(screen.getByText('A lift needs a training max before it can have a goal.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Go to Training Maxes' }));
-    expect(screen).toHavePathname('/settings/training-maxes');
+    expect(await screen.findByTestId('training-maxes-screen')).toBeTruthy();
   });
 
   it('says "Save failed" when the body weight can’t be saved, and shows none without a weigh-in', async () => {
@@ -291,7 +350,7 @@ function route() {
       '(authed)/(tabs)/_layout': TabsLayout,
       '(authed)/(tabs)/index': HomeScreen,
       '(authed)/settings/strength-goals': StrengthGoalsScreen,
-      '(authed)/settings/training-maxes': () => null,
+      '(authed)/settings/training-maxes': () => <Text testID="training-maxes-screen">Training Maxes</Text>,
     },
     { initialUrl: '/settings/strength-goals' },
   );

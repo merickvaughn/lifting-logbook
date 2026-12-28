@@ -143,7 +143,7 @@ export function goalsUnsaved(
  * Press` and `bench-press`), so a save or delete updates both. Otherwise the other card keeps old
  * values, and saving it writes them back.
  */
-export function rowsOfGoal(goalLift: string, maxLifts: readonly string[], goals: readonly StrengthGoalResponse[]): string[] {
+export function cardsOfGoal(goalLift: string, maxLifts: readonly string[], goals: readonly StrengthGoalResponse[]): string[] {
   const goalFor = findGoal(goals);
   const reaches = lookupByStoredId([[goalLift, goalLift] as const]);
   return maxLifts.filter((lift) => (goalFor(lift)?.lift ?? reaches(lift)) === goalLift);
@@ -151,6 +151,12 @@ export function rowsOfGoal(goalLift: string, maxLifts: readonly string[], goals:
 
 export const RATIO_ERROR = 'Enter a positive ratio (e.g. 1.75)';
 export const TARGET_ERROR = 'Enter a positive target weight';
+
+/** The body weight typed for Record new weight, or the message when it isn't a positive number. */
+export function bodyWeightToSave(input: string): { weight: number } | { error: string } {
+  const weight = parseFloat(input);
+  return isNaN(weight) || weight <= 0 ? { error: 'Enter a positive number' } : { weight };
+}
 
 /** What Save sends for a card, or the message for a value that isn't a positive number. */
 export function goalToSave(draft: GoalDraft): { body: UpsertStrengthGoalRequest } | { error: string } {
