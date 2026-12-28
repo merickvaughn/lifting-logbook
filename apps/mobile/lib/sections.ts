@@ -30,7 +30,7 @@ export const MORE_SECTIONS: readonly Section[] = [
   { path: '/calendar', title: 'Calendar', detail: 'Your training calendar', webOnly: true },
   { path: '/supplements', title: 'Supplements', detail: 'What you take and when', webOnly: true },
   { path: '/import', title: 'Import', detail: 'Bring in a training log', webOnly: true },
-  { path: '/settings', title: 'Settings', detail: 'Units, maxes, schedule and more', webOnly: true },
+  { path: '/settings', title: 'Settings', detail: 'Units, maxes, schedule and more' },
   { path: '/glossary', title: 'Glossary', detail: 'What the training words mean', webOnly: true },
 ];
 
