@@ -1,0 +1,100 @@
+import { convertWeight, formatWeight, localToday, roundToDisplay } from '@lifting-logbook/core';
+import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+
+import { useApiClient } from '../../api';
+import { useTheme } from '../../theme';
+import { Button } from '../Button';
+import { Card } from '../Card';
+import { TextField } from '../TextField';
+import { SectionHeading } from '../trainingMaxes/SectionHeading';
+
+type Props = {
+  /** The lifter's unit: a new weight is recorded in it, and the latest is shown in it. */
+  unit: WeightUnit;
+  /** The latest body weight, or `null` when none is recorded. */
+  bodyWeight: Pick<BodyWeightResponse, 'weight' | 'unit'> | null;
+  /** Told the weight just recorded, so the goals' progress uses it. */
+  onRecorded: (bodyWeight: Pick<BodyWeightResponse, 'weight' | 'unit'>) => void;
+};
+
+/**
+ * The latest body weight, with **Record new weight** opening a field in the card, as on the web
+ * (#3165). The weight is saved for the phone's date, as the weigh-in form does.
+ */
+export function BodyWeightCard({ unit, bodyWeight, onRecorded }: Props) {
+  const { theme } = useTheme();
+  const client = useApiClient();
+  const [editing, setEditing] = useState(false);
+  const [input, setInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function open() {
+    setEditing(true);
+    setError(null);
+    setInput(bodyWeight !== null ? String(roundToDisplay(convertWeight(bodyWeight.weight, bodyWeight.unit, unit))) : '');
+  }
+
+  async function save() {
+    const weight = parseFloat(input);
+    if (isNaN(weight) || weight <= 0) {
+      setError('Enter a positive number');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await client.recordBodyWeight({ date: localToday(), weight, unit });
+      onRecorded({ weight, unit });
+      setEditing(false);
+    } catch {
+      setError('Save failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card testID="body-weight-card">
+      <SectionHeading>Body Weight</SectionHeading>
+      {editing ? (
+        <>
+          <TextField
+            label={`Body weight (${unit})`}
+            value={input}
+            // A comma-decimal keypad types "81,5"; the check reads a point.
+            onChangeText={(text) => {
+              setInput(text.replace(',', '.'));
+              setError(null);
+            }}
+            keyboardType="decimal-pad"
+            error={error}
+            autoFocus
+          />
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={saving ? 'Saving…' : 'Save'}
+                accessibilityLabel={saving ? 'Saving body weight' : 'Save body weight'}
+                onPress={save}
+                disabled={saving}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="Cancel" variant="secondary" onPress={() => setEditing(false)} disabled={saving} />
+            </View>
+          </View>
+        </>
+      ) : (
+        <>
+          <Text style={{ fontSize: 20, fontWeight: '700', color: theme.colorText }}>
+            {bodyWeight !== null ? formatWeight(bodyWeight.weight, bodyWeight.unit, unit) : 'No weight recorded'}
+          </Text>
+          <Button label="Record new weight" variant="secondary" onPress={open} />
+        </>
+      )}
+    </Card>
+  );
+}

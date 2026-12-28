@@ -17,6 +17,7 @@
       "@lifting-logbook/view-models/logger": ["../../packages/view-models/src/logger.ts"],
       "@lifting-logbook/view-models/proposedAdditions": ["../../packages/view-models/src/proposedAdditions.ts"],
       "@lifting-logbook/view-models/trainingMaxes": ["../../packages/view-models/src/trainingMaxes.ts"],
+      "@lifting-logbook/view-models/strengthGoals": ["../../packages/view-models/src/strengthGoals.ts"],
       "@lifting-logbook/view-models/importUndo": ["../../packages/view-models/src/importUndo.ts"]
     }
   }

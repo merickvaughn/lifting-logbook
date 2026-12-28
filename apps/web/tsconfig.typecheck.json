@@ -29,6 +29,7 @@
       "@lifting-logbook/view-models/measurements": ["../../packages/view-models/src/measurements.ts"],
       "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"],
       "@lifting-logbook/view-models/trainingMaxes": ["../../packages/view-models/src/trainingMaxes.ts"],
+      "@lifting-logbook/view-models/strengthGoals": ["../../packages/view-models/src/strengthGoals.ts"],
       "@lifting-logbook/view-models/importUndo": ["../../packages/view-models/src/importUndo.ts"],
       "@lifting-logbook/view-models/focusWorkout": ["../../packages/view-models/src/focusWorkout.ts"],
       "@lifting-logbook/view-models/timer": ["../../packages/view-models/src/timer.ts"],

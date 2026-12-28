@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Ten entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Eleven entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -25,6 +25,9 @@ module that only one screen uses should get its own entry the same way.
 `@lifting-logbook/view-models/trainingMaxes`, built from [`src/trainingMaxes.ts`](src/trainingMaxes.ts),
 re-exports row 30 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
 mobile ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)).
+`@lifting-logbook/view-models/strengthGoals`, built from [`src/strengthGoals.ts`](src/strengthGoals.ts),
+is row 31 on its own, for Settings → Strength Goals on web and mobile, and the macrocycle form's
+goal list on web ([#3165](https://github.com/merickvaughn/lifting-logbook/issues/3165)).
 `@lifting-logbook/view-models/importUndo`, built from [`src/importUndo.ts`](src/importUndo.ts),
 is the import-undo summary (`undoSummary`, `flaggedReasons`) on its own, for the history and
 import pages, which need nothing else of the training-max screen.
@@ -66,6 +69,7 @@ workout pages and the focus pages use.
 | 28 | [`timerControls.ts`](src/timerControls.ts) | What the timer says (`WORKOUT_FINISHED_LABEL`, `PAUSED_ANNOUNCEMENT`, `RESET_ANNOUNCEMENT` and the rest) and what a settings change does to the running phase (`runningPhaseChange`); the pure parts of web's `useWorkoutTimer` |
 | 29 | [`focusWorkout.ts`](src/focusWorkout.ts) | Focus work on a workout ([#1058](https://github.com/merickvaughn/lifting-logbook/issues/1058)): its prescriptions as text, the day's order of planned and focus lifts, and the notes on overlaps, skips and deloads (`describePrescription`, `setSpec`, `workoutOrder`, `prescribedSet`); moved for [#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149). Its tests' fixture is a copy of web's, [`focusPlanFixture.test-support.ts`](src/focusPlanFixture.test-support.ts), as web's tests still use theirs |
 | 30 | [`trainingMaxForm.ts`](src/trainingMaxForm.ts), [`missingMax.ts`](src/missingMax.ts), [`maxHistory.ts`](src/maxHistory.ts), [`repMax.ts`](src/repMax.ts), [`importUndo.ts`](src/importUndo.ts) | Settings → Training Maxes ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)): the maxes table's rows, names, checks and save body, and each lift's spinner step (`initialMaxRows`, `maxRowNames`, `checkMaxRows`, `maxesToSave`, `applySavedMaxes`, `trainingMaxLiftName`, `resolveStepIncrements`); the offer to set up a max for a lift with none, also used by the workout and the import (`initialValue`, `rowUnit`, `parseWeight`, `estimateLine`, `loggedLine`, `shortDate`, `missingMaxNotice`); the max history's filters and months (`filterMaxHistory`, `maxHistoryByMonth`, `maxHistoryLifts`, `maxHistoryMarkError`); the rep-max calculator (`repMaxResult`); and an undone import's summary (`undoSummary`, `flaggedReasons`), moved from `apps/web` |
+| 31 | [`strengthGoals.ts`](src/strengthGoals.ts) | Settings → Strength Goals ([#3165](https://github.com/merickvaughn/lifting-logbook/issues/3165)), moved from web's `StrengthGoalsForm.tsx`: a lift card's goal as typed and its progress toward the goal across units (`GoalDraft`, `goalDraftOf`, `computeProgress`), a goal as text (`goalText`), the goal a card reaches under another spelling and which cards reach a goal (#1135: `findGoal`, `sameGoal`, `rowsOfGoal`), the cards' names (`goalNames`), the goals no card reaches (`uncardedGoals`), the unsaved check (`goalsUnsaved`), the save body and its messages (`goalToSave`, `RATIO_ERROR`, `TARGET_ERROR`, `withSavedGoal`), the field's hints (`goalHints`) and a card after its goal is removed (`afterRemoval`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
