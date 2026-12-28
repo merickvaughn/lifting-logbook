@@ -609,15 +609,16 @@ suite.** A diff is mobile-only when every file `git diff --name-only origin/main
 `packages/design-tokens/`. Run, in the background:
 
 ```bash
-py -3 ~/.claude/scripts/test-slot.py -- npx turbo run test --concurrency=1 --filter=@lifting-logbook/mobile --filter=@lifting-logbook/view-models -- --maxWorkers=4
+py -3 ~/.claude/scripts/test-slot.py -- npx turbo run test --concurrency=1 --filter=@lifting-logbook/mobile --filter=@lifting-logbook/view-models
 npx turbo run typecheck --concurrency=2
 ```
 
-When `packages/view-models/` changed, add `--filter=@lifting-logbook/web` before the `--`, since
-`apps/web` imports it. When `packages/design-tokens/` changed, also run guard 10 below; the package
-has no tests of its own, and the mobile tests load its source. Keep the worker caps: without them
-the same test run peaked at 9.4 GB and took this machine to 99% memory; with them it peaked at
-2.6 GB and finished in half the time. These commands leave Docker stopped: the full suite starts it
+When `packages/view-models/` changed, add `--filter=@lifting-logbook/web`, since `apps/web` imports
+it. When `packages/design-tokens/` changed, also run guard 10 below; the package has no tests of its
+own, and the mobile tests load its source. Keep `--concurrency=1`, and keep the win32
+`maxWorkers: 4` in the mobile and view-models Jest configs: without them the same test run peaked
+at 9.4 GB and took this machine to 99% memory; with them it peaked at 2.6 GB and finished in half
+the time ([#3227](https://github.com/merickvaughn/lifting-logbook/issues/3227)). These commands leave Docker stopped: the full suite starts it
 for the API database tests (4.7 GB on this machine), and the `docker_test_commands` patterns in
 `.claude/hook-config.json` don't match a filtered run. CI still runs the full suite on every PR
 ([#3217](https://github.com/merickvaughn/lifting-logbook/issues/3217)).
