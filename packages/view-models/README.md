@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Nine entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Ten entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -25,6 +25,9 @@ module that only one screen uses should get its own entry the same way.
 `@lifting-logbook/view-models/trainingMaxes`, built from [`src/trainingMaxes.ts`](src/trainingMaxes.ts),
 re-exports row 30 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
 mobile ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)).
+`@lifting-logbook/view-models/importUndo`, built from [`src/importUndo.ts`](src/importUndo.ts),
+is the import-undo summary (`undoSummary`, `flaggedReasons`) on its own, for the history and
+import pages, which need nothing else of the training-max screen.
 `@lifting-logbook/view-models/timer`, built from [`src/timer.ts`](src/timer.ts), re-exports the
 workout timer's modules, rows 25 to 28, for the web timer and the mobile timer
 ([#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149)), and

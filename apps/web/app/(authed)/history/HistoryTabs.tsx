@@ -24,7 +24,7 @@ import { phaseTag, type PhaseTagText } from '@/lib/phases';
 import { fetchBodyWeights, undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
-import { undoSummary } from '@lifting-logbook/view-models/trainingMaxes';
+import { undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { logClientError } from '@/lib/log-client-error';
 import { formatDay, supplementsOnHref } from '@/lib/supplementHistory';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';

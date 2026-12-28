@@ -41,6 +41,10 @@
       "types": "./dist/trainingMaxes.d.ts",
       "default": "./dist/trainingMaxes.js"
     },
+    "./importUndo": {
+      "types": "./dist/importUndo.d.ts",
+      "default": "./dist/importUndo.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -68,6 +72,9 @@
       ],
       "trainingMaxes": [
         "dist/trainingMaxes.d.ts"
+      ],
+      "importUndo": [
+        "dist/importUndo.d.ts"
       ]
     }
   },

@@ -29,7 +29,7 @@ export function RepMaxCard({ unit }: { unit: WeightUnit }) {
   return (
     <Card testID="rep-max-card">
       <SectionHeading>Rep max calculator</SectionHeading>
-      <TextField label={`Weight (${unit})`} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" error={weightError} />
+      <TextField label={`Weight (${unit})`} value={weight} onChangeText={(text) => setWeight(text.replace(',', '.'))} keyboardType="decimal-pad" error={weightError} />
       <TextField label="Reps" value={reps} onChangeText={setReps} keyboardType="number-pad" error={repsError} />
       <SegmentedControl
         label="Round down to"

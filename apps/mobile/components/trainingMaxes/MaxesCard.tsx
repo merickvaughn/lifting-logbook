@@ -28,6 +28,11 @@ type Props = {
    * stay in the max's stored unit (docs/standards/training-max-precision.md).
    */
   unit: WeightUnit;
+  /**
+   * The last re-read failed, so `maxes` may be out of date (after an undo, the values from before
+   * it). Save stays off until a read succeeds, so it can't write stale values back (#1405).
+   */
+  stale: boolean;
 };
 
 /**
@@ -35,7 +40,7 @@ type Props = {
  * Training Maxes table. A max set up under "Lifts without a training max" adds its row on the next
  * read, and the other rows keep what was typed.
  */
-export function MaxesCard({ program, maxes, customLifts, unit }: Props) {
+export function MaxesCard({ program, maxes, customLifts, unit, stale }: Props) {
   const { theme } = useTheme();
   const client = useApiClient();
   const lifts = maxes.map((m) => m.lift);
@@ -96,7 +101,8 @@ export function MaxesCard({ program, maxes, customLifts, unit }: Props) {
               <TextField
                 label={`${name} (${row.unit})`}
                 value={row.value}
-                onChangeText={(text) => change(lift, text)}
+                // A comma-decimal keypad types "102,5"; the shared checks read a point.
+                onChangeText={(text) => change(lift, text.replace(',', '.'))}
                 keyboardType="decimal-pad"
                 placeholder="—"
                 error={row.error}
@@ -117,7 +123,7 @@ export function MaxesCard({ program, maxes, customLifts, unit }: Props) {
       <View accessibilityLiveRegion="polite">
         {saved ? <Text style={{ fontSize: 14, color: theme.colorText }}>Training maxes saved.</Text> : null}
       </View>
-      {lifts.length > 0 ? <Button label={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving} /> : null}
+      {lifts.length > 0 ? <Button label={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving || stale} /> : null}
     </Card>
   );
 }

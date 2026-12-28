@@ -88,7 +88,8 @@ export function MissingMaxRow({ entry, program, preferredUnit, onSetUp, onDismis
         label={`${entry.name} training max (${unit})`}
         value={value}
         onChangeText={(text) => {
-          setValue(text);
+          // A comma-decimal keypad types "102,5"; parseWeight reads a point.
+          setValue(text.replace(',', '.'));
           setError(null);
         }}
         keyboardType="decimal-pad"

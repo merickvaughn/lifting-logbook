@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 
-import { LoadState } from '../../../components/LoadState';
+import { ErrorRetry, LoadState } from '../../../components/LoadState';
 import { RepMaxCard } from '../../../components/RepMaxCard';
 import { Screen } from '../../../components/Screen';
 import { MaxesCard } from '../../../components/trainingMaxes/MaxesCard';
@@ -41,7 +41,9 @@ export default function TrainingMaxesScreen() {
 
 function TrainingMaxesContent({
   data,
+  stale,
   reload,
+  reloadMaxes,
 }: Extract<ReturnType<typeof useTrainingMaxes>, { status: 'loaded' }>) {
   const { program, unit, maxes, history, imports, missing, customLifts } = data;
   // The cards copy what they show into their own state. An undo removes its import from the list,
@@ -51,10 +53,16 @@ function TrainingMaxesContent({
   const importsKey = (imports ?? []).map((b) => b.id).join(',');
   return (
     <View style={{ gap: 16 }}>
-      {missing ? (
-        <MissingMaxesCard key={`missing:${importsKey}`} program={program} missing={missing} preferredUnit={unit} onSetUp={reload} />
+      {stale ? (
+        <ErrorRetry
+          message="Couldn’t refresh your training maxes, so what’s shown may be out of date. Saving is off until they refresh."
+          onRetry={reload}
+        />
       ) : null}
-      <MaxesCard key={`maxes:${importsKey}`} program={program} maxes={maxes} customLifts={customLifts} unit={unit} />
+      {missing ? (
+        <MissingMaxesCard key={`missing:${importsKey}`} program={program} missing={missing} preferredUnit={unit} onSetUp={reloadMaxes} />
+      ) : null}
+      <MaxesCard key={`maxes:${importsKey}`} program={program} maxes={maxes} customLifts={customLifts} unit={unit} stale={stale} />
       <MaxImportsCard imports={imports} onUndone={reload} />
       <MaxHistoryCard key={`history:${importsKey}`} program={program} entries={history} unit={unit} />
       <RepMaxCard unit={unit} />

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { ImportCommitResponse, ImportKind } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import { CappedList } from '@/components/CappedList';
-import { flaggedReasons, undoSummary } from '@lifting-logbook/view-models/trainingMaxes';
+import { flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
 import ImportMissingMaxes from '../ImportMissingMaxes';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';

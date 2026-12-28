@@ -7,7 +7,7 @@ import type { WeightUnit } from '@lifting-logbook/types';
  */
 
 /** The rep counts the table estimates a weight for. */
-export const REP_MAX_REP_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const REP_MAX_REP_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 /** What the lifter can round estimates down to, in their preferred unit. */
 export const REP_MAX_ROUNDING_OPTIONS = [1.25, 2.5, 5, 10] as const;
@@ -15,9 +15,9 @@ export const REP_MAX_ROUNDING_OPTIONS = [1.25, 2.5, 5, 10] as const;
 /** Past this, a weight is a typing slip, such as a stray exponent. */
 const MAX_WEIGHT = 9999;
 
-export const REP_MAX_UNREADABLE = 'Enter a number.';
+const REP_MAX_UNREADABLE = 'Enter a number.';
 
-export function repMaxWeightMessage(text: string, unit: WeightUnit): string | null {
+function repMaxWeightMessage(text: string, unit: WeightUnit): string | null {
   if (text === '') return null;
   const weight = Number(text);
   if (!(weight > 0)) return 'Enter a weight above 0.';
@@ -25,7 +25,7 @@ export function repMaxWeightMessage(text: string, unit: WeightUnit): string | nu
   return null;
 }
 
-export function repMaxRepsMessage(text: string): string | null {
+function repMaxRepsMessage(text: string): string | null {
   if (text === '') return null;
   const reps = Number(text);
   if (!Number.isFinite(reps) || reps <= 0) return 'Enter at least 1 rep.';

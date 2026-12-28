@@ -13,7 +13,7 @@ export type MissingMaxEntry = Pick<MissingTrainingMaxResponse, 'lift' | 'name' |
  * `2026-11-03` → `3 Nov`, with the year when it isn't this year's (`6 Jan 2025`), so an old
  * estimate doesn't read as a recent one. The date is a calendar day, so it is read as UTC.
  */
-export function shortDate(iso: string, now: Date = new Date()): string {
+export function missingMaxDate(iso: string, now: Date = new Date()): string {
   const sameYear = Number(iso.slice(0, 4)) === now.getFullYear();
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -47,14 +47,14 @@ export function estimateLine(entry: MissingMaxEntry): string {
   const { estimate } = entry;
   if (!estimate) return 'No set to estimate from: enter a training max';
   const { from } = estimate;
-  return `Estimated from ${from.weight} ${estimate.unit} × ${from.reps} on ${shortDate(from.date)}`;
+  return `Estimated from ${from.weight} ${estimate.unit} × ${from.reps} on ${missingMaxDate(from.date)}`;
 }
 
 /** How much of the lift is logged, beside its name, when the entry says. */
 export function loggedLine(entry: MissingMaxEntry): string | null {
   if (entry.setCount === undefined || entry.lastLoggedDate === undefined) return null;
   const sets = `${entry.setCount} ${entry.setCount === 1 ? 'set' : 'sets'}`;
-  return `${sets}, last on ${shortDate(entry.lastLoggedDate)}`;
+  return `${sets}, last on ${missingMaxDate(entry.lastLoggedDate)}`;
 }
 
 /** What the status line says after a lift is set up, hidden or asked about again (#1290). */

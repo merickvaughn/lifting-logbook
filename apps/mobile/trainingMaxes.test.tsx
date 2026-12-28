@@ -104,16 +104,7 @@ afterEach(() => {
 });
 
 async function show() {
-  renderRouter(
-    {
-      _layout: RootLayout,
-      '(authed)/_layout': { default: AuthedLayout, unstable_settings },
-      '(authed)/(tabs)/_layout': TabsLayout,
-      '(authed)/(tabs)/index': HomeScreen,
-      '(authed)/settings/training-maxes': TrainingMaxesScreen,
-    },
-    { initialUrl: '/settings/training-maxes' },
-  );
+  route();
   await screen.findByTestId('maxes-card');
 }
 
@@ -180,6 +171,7 @@ describe('Settings → Training Maxes (#3163)', () => {
     await show();
     const card = within(screen.getByTestId('missing-maxes-card'));
     expect(card.getByText('3 sets, last on 10 Dec')).toBeTruthy();
+    const settingsReads = reads('/users/me/settings');
     fireEvent.press(card.getByRole('button', { name: 'Set up Front Squat' }));
     expect(await card.findByText('Training max set up for Front Squat.')).toBeTruthy();
     expect(writes()[0]).toEqual({
@@ -188,6 +180,10 @@ describe('Settings → Training Maxes (#3163)', () => {
       body: { maxes: [{ lift: 'Front Squat', weight: 225, unit: 'lbs' }] },
     });
     expect(await within(screen.getByTestId('maxes-card')).findByLabelText('Front Squat (lbs)')).toBeTruthy();
+    // Only the maxes are read again, not the whole page.
+    expect(reads('/users/me/settings')).toBe(settingsReads);
+    expect(reads('/training-maxes/history')).toBe(1);
+    expect(reads('/training-maxes')).toBe(2);
   });
 
   it('hides a lift from prompts, and asks again about a hidden one', async () => {
@@ -260,22 +256,85 @@ describe('Settings → Training Maxes (#3163)', () => {
     expect(writes()).toEqual([]);
   });
 
-  it('shows an error with Retry when the maxes can’t be read', async () => {
-    const ok = global.fetch;
-    global.fetch = jest.fn(async (input: unknown, init?: RequestInit) =>
-      String(input).endsWith('/training-maxes/history') ? json({ code: 'internal-error', message: 'x' }, 500) : ok(input as RequestInfo, init),
-    ) as typeof fetch;
-    renderRouter(
-      {
-        _layout: RootLayout,
-        '(authed)/_layout': { default: AuthedLayout, unstable_settings },
-        '(authed)/(tabs)/_layout': TabsLayout,
-        '(authed)/(tabs)/index': HomeScreen,
-        '(authed)/settings/training-maxes': TrainingMaxesScreen,
-      },
-      { initialUrl: '/settings/training-maxes' },
-    );
+  it('shows an error with Retry when the maxes can’t be read, and Retry loads them', async () => {
+    let historyFails = true;
+    failReads((url) => historyFails && url.endsWith('/training-maxes/history'));
+    route();
     expect(await screen.findByText('Couldn’t load your training maxes. Check your connection and try again.')).toBeTruthy();
     expect(reads('/training-maxes')).toBe(1);
+    historyFails = false;
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('maxes-card')).toBeTruthy();
+  });
+
+  it('reads a comma decimal as a point in every weight field', async () => {
+    await show();
+    const card = within(screen.getByTestId('maxes-card'));
+    fireEvent.changeText(card.getByLabelText('Back Squat (lbs)'), '142,5');
+    fireEvent.press(card.getByRole('button', { name: 'Save' }));
+    expect(await card.findByText('Training maxes saved.')).toBeTruthy();
+    expect(writes()[0].body.maxes[0]).toEqual({ lift: 'back-squat', weight: 142.5, unit: 'lbs' });
+    const missingCard = within(screen.getByTestId('missing-maxes-card'));
+    fireEvent.changeText(missingCard.getByLabelText('Front Squat training max (lbs)'), '102,5');
+    expect(missingCard.getByDisplayValue('102.5')).toBeTruthy();
+    const repMax = within(screen.getByTestId('rep-max-card'));
+    fireEvent.changeText(repMax.getByLabelText('Weight (lbs)'), '102,5');
+    fireEvent.changeText(repMax.getByLabelText('Reps'), '3');
+    expect(repMax.getByText(/Estimated one-rep max/)).toBeTruthy();
+  });
+
+  it('after an undo whose re-read fails, says so and keeps Save off until a read succeeds (#1405)', async () => {
+    await show();
+    let readsFail = false;
+    failReads((url) => readsFail && url.endsWith('/users/me/settings'));
+    readsFail = true;
+    fireEvent.press(within(screen.getByTestId('max-imports-card')).getByRole('button', { name: 'Undo the import of 2026-12-20 14:05 UTC' }));
+    confirm('Undo import');
+    expect(await screen.findByText(/Couldn’t refresh your training maxes/)).toBeTruthy();
+    const save = within(screen.getByTestId('maxes-card')).getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    readsFail = false;
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(within(screen.getByTestId('maxes-card')).getByDisplayValue('300')).toBeTruthy());
+    expect(within(screen.getByTestId('maxes-card')).getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.queryByText(/Couldn’t refresh your training maxes/)).toBeNull();
+  });
+
+  it('labels a custom lift by its id when the custom lifts can’t be read', async () => {
+    maxes = [...maxes, max('cl-42', 135)];
+    failReads((url) => url.includes('/lifts/custom'));
+    await show();
+    expect(within(screen.getByTestId('maxes-card')).getByLabelText('cl-42 (lbs)')).toBeTruthy();
+  });
+
+  it('leaves out the lifts without a max when they can’t be read, and shows the rest', async () => {
+    failReads((url) => url.endsWith('/training-maxes/missing'));
+    await show();
+    expect(screen.queryByTestId('missing-maxes-card')).toBeNull();
+    expect(screen.getByTestId('max-history-card')).toBeTruthy();
   });
 });
+
+/** Renders the screen without waiting for it to load. */
+function route() {
+  renderRouter(
+    {
+      _layout: RootLayout,
+      '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+      '(authed)/(tabs)/_layout': TabsLayout,
+      '(authed)/(tabs)/index': HomeScreen,
+      '(authed)/settings/training-maxes': TrainingMaxesScreen,
+    },
+    { initialUrl: '/settings/training-maxes' },
+  );
+}
+
+/** Makes the GET reads that `fails` picks answer 500; the rest answer as before. */
+function failReads(fails: (url: string) => boolean) {
+  const ok = global.fetch;
+  global.fetch = jest.fn(async (input: unknown, init?: RequestInit) =>
+    (init?.method ?? 'GET') === 'GET' && fails(String(input))
+      ? json({ code: 'internal-error', message: 'x' }, 500)
+      : ok(input as RequestInfo, init),
+  ) as typeof fetch;
+}

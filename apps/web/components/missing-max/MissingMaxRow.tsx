@@ -27,7 +27,7 @@ import { logClientError } from '@/lib/log-client-error';
 import styles from './MissingMaxRow.module.css';
 
 // The row's rules are shared with the mobile app (#3163); the workout dialog reads them from here.
-export { initialValue, parseWeight, rowUnit, shortDate, type MissingMaxEntry } from '@lifting-logbook/view-models/trainingMaxes';
+export { initialValue, parseWeight, rowUnit, missingMaxDate, type MissingMaxEntry } from '@lifting-logbook/view-models/trainingMaxes';
 
 /** What every place that asks passes to the row, besides the entry itself. */
 export interface MissingMaxRowOptions {

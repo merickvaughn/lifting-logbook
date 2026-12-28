@@ -19,7 +19,7 @@ import {
   parseWeight,
   repMaxResult,
   rowUnit,
-  shortDate,
+  missingMaxDate,
   trainingMaxLiftName,
   undoSummary,
   type MaxRow,
@@ -100,7 +100,7 @@ describe('the missing-max row', () => {
   });
 
   it('says where the estimate came from, with the year when it is not this year', () => {
-    expect(shortDate('2025-01-06', new Date('2026-06-01T12:00:00Z'))).toBe('6 Jan 2025');
+    expect(missingMaxDate('2025-01-06', new Date('2026-06-01T12:00:00Z'))).toBe('6 Jan 2025');
     expect(estimateLine(entry)).toContain('Estimated from 180 kg × 5 on 6 Jan');
     expect(estimateLine({ ...entry, estimate: null })).toBe('No set to estimate from: enter a training max');
     expect(loggedLine(entry)).toMatch(/^1 set, last on 6 Jan/);
