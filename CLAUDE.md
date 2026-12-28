@@ -603,6 +603,27 @@ unwrapped: the slot is for whole suites. How it works and its limits: dev-env
 [ADR-169](https://github.com/brownm09/dev-env/blob/main/docs/adr/169-machine-wide-test-slot-limit.md)
 ([#1674](https://github.com/merickvaughn/lifting-logbook/issues/1674)).
 
+**A mobile-only diff runs the mobile workspaces' tests and the typecheck locally, not the full
+suite.** A diff is mobile-only when every file `git diff --name-only origin/main...HEAD` lists
+(plus any uncommitted file) is under `apps/mobile/`, `packages/view-models/` or
+`packages/design-tokens/`, or is a Markdown file. Run, in the background:
+
+```bash
+py -3 ~/.claude/scripts/test-slot.py -- npx turbo run test --concurrency=1 --filter=@lifting-logbook/mobile --filter=@lifting-logbook/view-models -- --maxWorkers=4
+npx turbo run typecheck --concurrency=2
+```
+
+Add `--filter=@lifting-logbook/web` when `packages/view-models/` changed, since `apps/web` imports
+it, and run guard 10 below when `packages/design-tokens/` changed. Keep the worker caps: without
+them the same test run peaked at 9.4 GB and took this machine to 99% memory; with them it peaked
+at 2.6 GB and finished in half the time. These commands leave Docker
+stopped: the full suite starts it for the API database tests (4.7 GB on this machine), and the
+`docker_test_commands` patterns in `.claude/hook-config.json` don't match a filtered run. CI still
+runs the full suite on every PR. Run the full suite locally when any other file changed, including
+the root `package.json`, `package-lock.json`, `turbo.json`, `jest.config.base.js`,
+`tsconfig.base.json`, anything under `packages/core`, `packages/types` or `packages/api-client`, or
+a CI workflow ([#3217](https://github.com/merickvaughn/lifting-logbook/issues/3217)).
+
 Type-checking runs as a separate Turbo task. ts-jest runs **transpile-only** for speed (see
 [#651](https://github.com/merickvaughn/lifting-logbook/issues/651)), so a dedicated `tsc --noEmit` gate
 owns type-checking for `core` and `web`. It is a **blocking CI gate** (CI runs
