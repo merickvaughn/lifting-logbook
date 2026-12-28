@@ -3,16 +3,23 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
+import { formatWeight, replacedSides } from '@lifting-logbook/core';
 import { DEFAULT_MID_THIGH_DISTANCE_CM, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
+import {
+  filterLiftHistory,
+  historyLifts,
+  noHistoryMatches,
+  ORIGIN_LABEL,
+  tmSourceLabel,
+  tmTimeline,
+} from '@lifting-logbook/view-models/history';
 import { addedLoadNote, loggedTotalLoad } from '@lifting-logbook/view-models';
 import type {
   BodyMeasurementResponse,
   BodyMeasurementValue,
   BodyWeightResponse,
   ImportBatchSummary,
-  MacrocycleOrigin,
   MacrocycleSummaryResponse,
   LengthUnit,
   PhaseStretchResponse,
@@ -357,13 +364,6 @@ function measurementsNotShown(
   return held.size === recorded.size ? recorded : held;
 }
 
-const ORIGIN_LABEL: Record<MacrocycleOrigin, string> = {
-  imported: 'Imported',
-  live: 'Logged here',
-  legacy: 'Earlier records',
-  'non-cycle': 'Outside a macrocycle',
-};
-
 /**
  * Every macrocycle of the program, newest first (ADR-042), each with an Undo for the newest import
  * that touched it (#1257). An import is undone as a whole, so it asks first, and one undo runs at a
@@ -586,11 +586,8 @@ function UndoResult({
  * clear both (#2281).
  */
 function NoMatches({ search, lift, onClear }: { search: string; lift: string; onClear: () => void }) {
-  if (!search && !lift) return <p className={styles.empty}>No records match the current filters.</p>;
-  // A search of spaces alone still filters (it is matched as typed), so it is named too.
-  const term = search.trim() ? `“${search.trim()}”` : 'the search';
-  const message = search ? `No ${lift ? `${lift} ` : ''}records match ${term}.` : `No ${lift} records.`;
-  const clear = search && lift ? 'Clear search and lift filter' : search ? 'Clear search' : 'Clear lift filter';
+  const { message, clear } = noHistoryMatches(search, lift);
+  if (clear === null) return <p className={styles.empty}>{message}</p>;
   return (
     <div className={styles.noMatches}>
       <p className={styles.empty}>{message}</p>
@@ -687,30 +684,19 @@ function LiftHistoryTab({
   };
 
   const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
-  const lifts = useMemo(
-    () => Array.from(new Set(records.map((r) => listing(r.lift)))).sort(),
-    [records, listing],
-  );
+  const lifts = useMemo(() => historyLifts(records.map((r) => r.lift), listing), [records, listing]);
   // From every record, so a filter that hides a partner's sets still names it.
   const partners = useMemo(() => groupPartners(records, listing), [records, listing]);
 
-  const visible = useMemo(() => {
-    const q = search.toLowerCase();
-    return records.filter((r) => {
-      if (deleted.has(r.id)) return false;
-      if (liftFilter && listing(r.lift) !== liftFilter) return false;
-      if (q) {
-        const matchesLift = [r.lift, listing(r.lift), liftIdFor(r.lift)].some((name) =>
-          name.toLowerCase().includes(q),
-        );
-        const matchesDate = r.date.includes(q);
-        const matchesNotes = r.notes.toLowerCase().includes(q);
-        const matchesComplex = r.complex?.toLowerCase().includes(q) ?? false;
-        if (!matchesLift && !matchesDate && !matchesNotes && !matchesComplex) return false;
-      }
-      return true;
-    });
-  }, [records, deleted, search, liftFilter, listing]);
+  const visible = useMemo(
+    () =>
+      filterLiftHistory(
+        records.filter((r) => !deleted.has(r.id)),
+        { search, lift: liftFilter },
+        listing,
+      ),
+    [records, deleted, search, liftFilter, listing],
+  );
 
   // When the rows no longer hold the saved or deleted set, its Edit button took focus with it:
   // hand focus to the search box, which is what hid the set, or, for a deleted set with no other
@@ -903,29 +889,9 @@ function TmTimelineTab({
   const [liftFilter, setLiftFilter] = useState('');
 
   const listing = useMemo(() => liftListing(entries.map((e) => e.lift), customLifts), [entries, customLifts]);
-  const lifts = useMemo(
-    () => Array.from(new Set(entries.map((e) => listing(e.lift)))).sort(),
-    [entries, listing],
-  );
+  const lifts = useMemo(() => historyLifts(entries.map((e) => e.lift), listing), [entries, listing]);
 
-  const byLift = useMemo(() => {
-    const filtered = liftFilter
-      ? entries.filter((e) => listing(e.lift) === liftFilter)
-      : entries;
-    const groups = new Map<string, TrainingMaxHistoryEntryResponse[]>();
-    for (const e of filtered) {
-      const lift = listing(e.lift);
-      const group = groups.get(lift) ?? [];
-      group.push(e);
-      groups.set(lift, group);
-    }
-    return Array.from(groups.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([lift, es]) => ({
-        lift,
-        entries: es.slice().sort((a, b) => b.date.localeCompare(a.date)),
-      }));
-  }, [entries, liftFilter, listing]);
+  const byLift = useMemo(() => tmTimeline(entries, liftFilter, listing), [entries, liftFilter, listing]);
 
   return (
     <div>
@@ -967,7 +933,7 @@ function TmTimelineTab({
                         {formatWeight(e.weight, e.unit, unit)}
                       </td>
                       <td>
-                        {e.source === 'test' ? 'Test Week' : 'Program'}
+                        {tmSourceLabel(e.source)}
                       </td>
                       <td>
                         {e.isPR && (
