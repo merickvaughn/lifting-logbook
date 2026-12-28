@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Eight entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Thirteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -28,7 +28,9 @@ module that only one screen uses should get its own entry the same way.
 workout timer's modules, rows 25 to 28, for the web timer and the mobile timer
 ([#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149)), and
 `@lifting-logbook/view-models/focusWorkout` is row 29 on its own, which the timer's plan, the
-workout pages and the focus pages use.
+workout pages and the focus pages use. `@lifting-logbook/view-models/groupsEditor` is row 33, for
+Settings → Groups on web and mobile ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)), and re-exports
+`describeInterval` from row 1 and `toCustomLiftName` from row 24 for the mobile screen.
 
 | # | Module | What it holds |
 |---|---|---|
@@ -64,6 +66,7 @@ workout pages and the focus pages use.
 | 30 | [`history.ts`](src/history.ts) | History's tabs and lists, shared by web and mobile ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148)): each set with the training max in effect, its percent of it and the PR mark (`enrichLiftRecords`), the search and lift filter (`filterLiftHistory`, `historyLifts`, `noHistoryMatches`), the TM Timeline groups (`tmTimeline`, `tmSourceLabel`), macrocycle status and origin labels, and the complex and set-structure tags (`complexTag`, `setStructureTags`) |
 | 31 | [`phases.ts`](src/phases.ts) | Training-phase stretches and the phase a date falls in; moved from `apps/web/lib` for #3148 |
 | 32 | [`userPrograms.ts`](src/userPrograms.ts) | The lifter's programs: catalog, custom and recorded, in the order the program pickers list them; moved from `apps/web/lib/user-programs.ts` for #3148 |
+| 33 | [`groupsEditor.ts`](src/groupsEditor.ts) | Settings → Groups' two editors ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)), moved from `apps/web` by [#3170](https://github.com/merickvaughn/lifting-logbook/issues/3170) for the mobile screen ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)): a complex's draft, its copy from a built-in one, its timing bounds and its request (`complexDraftOf`, `copyComplexDraftOf`, `COMPLEX_TIMING_FIELDS`, `complexRequestOf`, `describeComplexComponents`); a saved superset or circuit's draft, kind and request (`savedGroupDraftOf`, `savedGroupKindLabel`, `savedGroupRequestOf`); the lifts either can name (`groupLiftOptions`, `storedLiftLabel`) and what a failed save says (`groupSaveError`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
