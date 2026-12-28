@@ -1,3 +1,6 @@
+import { existsSync } from 'fs';
+import { join } from 'path';
+
 import { SETTINGS_SECTIONS } from '@lifting-logbook/view-models/settingsSections';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
@@ -10,7 +13,7 @@ import MoreScreen from './app/(authed)/(tabs)/more';
 import SettingsScreen from './app/(authed)/settings';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
-import { settingsHubRows } from './lib/settings';
+import { IN_APP_SETTINGS, settingsHubRows } from './lib/settings';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
@@ -68,6 +71,20 @@ describe('the Settings hub (#3160)', () => {
     expect(units.props.accessibilityHint).toBe('Opens in your browser');
     fireEvent.press(units);
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/units')));
+  });
+});
+
+describe('IN_APP_SETTINGS', () => {
+  // The hub pushes these paths with a cast to a typed route, so the compiler can't see a missing
+  // screen: this test does. A section's screen sits beside the hub, at settings/<slug>.tsx.
+  it('has a screen in app/(authed)/settings/ for each path', () => {
+    const missing = [...IN_APP_SETTINGS].filter((href) => !existsSync(join(__dirname, 'app', '(authed)', `${href.slice(1)}.tsx`)));
+    expect(missing).toEqual([]);
+  });
+
+  it('names only sections the web has', () => {
+    const webPaths = new Set(SETTINGS_SECTIONS.map((s) => s.href));
+    expect([...IN_APP_SETTINGS].filter((href) => !webPaths.has(href))).toEqual([]);
   });
 });
 
