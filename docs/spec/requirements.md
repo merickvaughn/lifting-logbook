@@ -2026,6 +2026,16 @@ Glossary), each opening over the tabs with a header that goes back, and Sign out
 the web page's path. A place the app doesn't have yet says so, names the work that will build it,
 and opens the same page on the web.
 
+### requirement-283
+
+**Status:** accepted · **Authority:** owner decisions, [#3117][i-3117] (2026-12-26 and 2026-12-27); [ADR-050][adr-050] (#3117 amendment)
+
+On an Android phone with a production build of the mobile app installed, a
+`https://liftinglogbook.com/physique` link opens the app's Physique page instead of the browser; a
+lifter who is signed out signs in first and then lands on that page. No
+other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
+browser, and a staging build claims no link.
+
 ## Operations
 
 ### requirement-204
@@ -2261,6 +2271,7 @@ rest of that proposal does.
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
 [i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
+[i-3117]: https://github.com/merickvaughn/lifting-logbook/issues/3117
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898

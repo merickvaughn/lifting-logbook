@@ -167,6 +167,30 @@ asked for it, or a "Continue as" confirmation).
 tab, a 494-line settings form and about 2,000 lines of focus setup, and leave every later web link
 with the same problem; and an in-app web view, which has no session either.
 
+**Amendment (#3117, 2026-12-27): `liftinglogbook.com/physique` opens the app.** The owner asked
+that site links open the app when it is installed. A production build declares a verified Android
+App Link ([Android: verify App Links](https://developer.android.com/training/app-links/verify-android-applinks))
+for `https://liftinglogbook.com/physique` only, through the `plugins/with-app-links.js` config
+plugin, and the web app serves the matching Digital Asset Links file at
+`/.well-known/assetlinks.json`, public in its middleware, naming the package and the release key's
+SHA-256 fingerprint ([Google: Digital Asset Links](https://developers.google.com/digital-asset-links/v1/getting-started)).
+Expo Router routes the incoming path to the screen of the same name. A signed-out visit to a
+signed-in screen now goes to sign-in with the page in `to`, and sign-in returns there, following
+only a path inside the app (`lib/return-path.ts`); before, it always landed on Today, which lost the
+link's page (found in the #3117 emulator check). The app claims only paths it
+shows and never opens in the browser itself: it sends lifters to the web home page to set up a
+program and to the web workout page for lifts it can't log, so claiming `/` or the workout pages
+would loop those buttons back into the app (owner decision). A path joins the list when its screen
+no longer sends lifters to the same page on the web. Only a production build declares the link:
+staging and production release builds share the package name and signing key, so a staging build
+would otherwise verify too and open production links on staging data (owner decision). A new
+signing key means a new fingerprint in the web file and a web deploy. If verification fails,
+Android opens the link in the browser, as before.
+**Rejected:** claiming `/` and the workout pages, with the app's own web buttons opening a Chrome
+Custom Tab, which App Links don't intercept (more links open the app, but every web page the app
+opens sits in an in-app tab); letting both builds claim the link; and a route handler for the
+file, whose content never changes per request.
+
 ### 3. Local storage: AsyncStorage, behind an async key-value port
 
 Non-secret local state (timer settings, the in-flight timer run, an unsubmitted workout draft) goes
@@ -302,6 +326,8 @@ screens, so they would make core change for every UI tweak.
 
 ## References
 
+- [Android — Verify Android App Links](https://developer.android.com/training/app-links/verify-android-applinks) — the verified link that opens `/physique` in the app (#3117 amendment).
+- [Google — Digital Asset Links: getting started](https://developers.google.com/digital-asset-links/v1/getting-started) — the `assetlinks.json` file the web app serves to verify it (#3117 amendment).
 - [Clerk Backend API — Sign-in Tokens](https://clerk.com/docs/reference/backend-api/tag/Sign-in-Tokens) — the one-time token the app's web pages are opened with (#2997 amendment).
 - [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) — file-based routing in `app/`, and every screen deep-linkable by default (decision 1).
 - [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) — the navigation library configured in code, the option rejected (decision 1).
