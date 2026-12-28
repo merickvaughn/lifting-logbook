@@ -1,6 +1,291 @@
-import { Placeholder } from '../../components/Placeholder';
+import type { UserWorkoutSchedule } from '@lifting-logbook/types';
+import {
+  EXPERIENCE_LEVELS,
+  GOAL_OPTIONS,
+  PURPOSE_COLORS,
+  browsePrograms,
+  experienceLabel,
+  formatSchedule,
+  switchProgramBody,
+  switchProgramError,
+  workoutsPerWeekLabel,
+  type Experience,
+  type Goal,
+  type Program,
+} from '@lifting-logbook/view-models/programBrowse';
+import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useMemo, useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
-/** Programs, opened from More: a placeholder until its stream builds it (#3127). */
+import { useApiClient } from '../../api';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
+import { Chip } from '../../components/Chip';
+import { ErrorRetry } from '../../components/LoadState';
+import { Screen } from '../../components/Screen';
+import { useOpenWeb } from '../../open-web';
+import { useUserSettings } from '../../lib/useUserSettings';
+import { useTheme, type Theme } from '../../theme';
+
+/** A switch that went through: the program now active, and the schedule its dates were spread by. */
+type Switched = { program: Program; schedule: UserWorkoutSchedule | null };
+
+/**
+ * Programs, from More (#3151): the built-in programs to browse, filtered by level and goal as on
+ * the web's Programs → Browse Programs, each with its details and a way to switch to it. The
+ * lifter's own programs and focus work are still built on the web, so they open there.
+ *
+ * The web's switch dialog becomes a confirm alert, and what it said after a switch is said on
+ * this screen instead: the lifter stays on the list they chose from, with a way to their workout,
+ * where the web went on to the macrocycle page the app doesn't have yet.
+ */
 export default function ProgramsScreen() {
-  return <Placeholder path="/programs" />;
+  const { theme, scheme } = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const client = useApiClient();
+  const settings = useUserSettings();
+  const openWeb = useOpenWeb();
+  const [experience, setExperience] = useState<Experience | 'all'>('all');
+  const [goal, setGoal] = useState<Goal | 'all'>('all');
+  const [showUnavailable, setShowUnavailable] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  // The program a switch is on its way to, if any: every Choose waits for it.
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [switched, setSwitched] = useState<Switched | null>(null);
+  const [error, setError] = useState<{ programId: string; message: string } | null>(null);
+
+  const { programs, tiers, emptyMessage } = useMemo(
+    () => browsePrograms({ experience, goal, showUnavailable }),
+    [experience, goal, showUnavailable],
+  );
+  const active = switched?.program.id ?? settings.settings?.activeProgram ?? null;
+
+  function choose(p: Program) {
+    setError(null);
+    Alert.alert(`Switch to ${p.name}?`, switchProgramBody(p.name, active), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Confirm switch', onPress: () => void runSwitch(p) },
+    ]);
+  }
+
+  async function runSwitch(p: Program) {
+    setSwitching(p.id);
+    setSwitched(null);
+    try {
+      await client.switchProgram(p.id);
+      setSwitched({ program: p, schedule: settings.settings?.workoutSchedule ?? null });
+      settings.reload();
+    } catch (e) {
+      setError({ programId: p.id, message: switchProgramError(e) });
+    } finally {
+      setSwitching(null);
+    }
+  }
+
+  function renderProgram(p: Program) {
+    const isActive = p.id === active;
+    const open = expanded === p.id;
+    return (
+      <Card key={p.id} testID={`program-${p.id}`} style={isActive ? styles.activeCard : undefined}>
+        <View style={styles.cardHeader}>
+          <Text accessibilityRole="header" style={styles.name}>
+            {p.name}
+          </Text>
+          {isActive ? <Text style={styles.currentBadge}>Current</Text> : null}
+        </View>
+        <Text style={styles.muted}>{p.meta}</Text>
+        <Button
+          label={open ? 'Hide details' : 'View details'}
+          accessibilityLabel={`${open ? 'Hide' : 'View'} details of ${p.name}`}
+          variant="secondary"
+          onPress={() => setExpanded(open ? null : p.id)}
+        />
+        {!isActive && p.available ? (
+          <Button
+            label={switching === p.id ? 'Switching…' : 'Choose this program'}
+            accessibilityLabel={`Choose ${p.name}`}
+            disabled={switching !== null}
+            onPress={() => choose(p)}
+          />
+        ) : null}
+        {!p.available ? <Text style={styles.comingSoon}>⏳ Coming soon</Text> : null}
+        {error?.programId === p.id ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error.message}
+          </Text>
+        ) : null}
+        {open ? <ProgramDetails program={p} styles={styles} /> : null}
+      </Card>
+    );
+  }
+
+  return (
+    <Screen testID="programs-screen" align="start">
+      <View style={styles.page}>
+        <Text style={styles.text}>A program sets your lifts, sets and reps. Choose a built-in one, or build your own on the web.</Text>
+        {switched ? (
+          <Card testID="switched">
+            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.heading}>
+              {switched.schedule ? `Schedule applied to ${switched.program.name}` : `You’re now on ${switched.program.name}`}
+            </Text>
+            {switched.schedule ? (
+              <>
+                <Text style={styles.text}>Workout dates have been distributed using your schedule.</Text>
+                <Text style={styles.text}>
+                  {formatSchedule(switched.schedule)} · {workoutsPerWeekLabel(switched.schedule)}
+                </Text>
+              </>
+            ) : null}
+            <Button label="Go to your workout" onPress={() => router.navigate('/workout')} />
+          </Card>
+        ) : null}
+        {settings.status === 'error' ? (
+          <ErrorRetry
+            message="Couldn’t load which program you’re on. Check your connection and try again."
+            onRetry={settings.reload}
+          />
+        ) : null}
+
+        <Text accessibilityRole="header" style={styles.heading}>
+          Browse programs
+        </Text>
+        <View accessibilityLabel="Experience level" style={styles.chips}>
+          <Chip label="All Levels" on={experience === 'all'} onPress={() => setExperience('all')} />
+          {EXPERIENCE_LEVELS.map((level) => (
+            <Chip key={level} label={experienceLabel(level)} on={experience === level} onPress={() => setExperience(level)} />
+          ))}
+        </View>
+        <View accessibilityLabel="Goal" style={styles.chips}>
+          {GOAL_OPTIONS.map(({ label, value }) => (
+            <Chip key={value} label={label} on={goal === value} onPress={() => setGoal(value)} />
+          ))}
+        </View>
+        <View style={styles.chips}>
+          <Chip label="Show coming soon" on={showUnavailable} onPress={() => setShowUnavailable((v) => !v)} />
+        </View>
+
+        {programs.length === 0 ? (
+          <Text style={styles.text}>{emptyMessage}</Text>
+        ) : tiers ? (
+          tiers.map(({ level, programs: inTier }) => (
+            <View key={level} style={styles.tier}>
+              <Text accessibilityRole="header" style={styles.tierLabel}>
+                {experienceLabel(level)}
+              </Text>
+              {inTier.map(renderProgram)}
+            </View>
+          ))
+        ) : (
+          <View style={styles.tier}>{programs.map(renderProgram)}</View>
+        )}
+
+        <Text accessibilityRole="header" style={styles.heading}>
+          On the web for now
+        </Text>
+        <Button label="Program editor" variant="secondary" opensBrowser onPress={() => openWeb('/programs')} />
+        <Button label="Focus work" variant="secondary" opensBrowser onPress={() => openWeb('/programs/focus')} />
+      </View>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+    </Screen>
+  );
+}
+
+/** What a program is: its description, purposes, length, progression, deloads, lifts and a sample week. */
+function ProgramDetails({ program: p, styles }: { program: Program; styles: ReturnType<typeof makeStyles> }) {
+  return (
+    <View testID={`program-details-${p.id}`} style={styles.details}>
+      <Text style={styles.text}>{p.description}</Text>
+      <View style={styles.tags}>
+        {p.purposes.map((tag) => (
+          <Text key={tag} style={[styles.purpose, { backgroundColor: PURPOSE_COLORS[tag] }]}>
+            {tag}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.metaRow}>
+        <View style={styles.metaCell}>
+          <Text style={styles.metaLabel}>Duration</Text>
+          <Text style={styles.metaValue}>{p.weeks}w</Text>
+        </View>
+        <View style={styles.metaCell}>
+          <Text style={styles.metaLabel}>Frequency</Text>
+          <Text style={styles.metaValue}>{p.daysPerWeek}×/week</Text>
+        </View>
+      </View>
+      <Text accessibilityRole="header" style={styles.section}>
+        Progression
+      </Text>
+      <Text style={styles.text}>{p.progression}</Text>
+      <Text accessibilityRole="header" style={styles.section}>
+        Deload Strategy
+      </Text>
+      <Text style={styles.text}>{p.deloads}</Text>
+      <Text accessibilityRole="header" style={styles.section}>
+        Core Lifts
+      </Text>
+      <View style={styles.tags}>
+        {p.lifts.map((l) => (
+          <Text key={l} style={styles.lift}>
+            {l}
+          </Text>
+        ))}
+      </View>
+      <Text accessibilityRole="header" style={styles.section}>
+        Sample Schedule
+      </Text>
+      {p.schedule.map((day) => (
+        <Text key={day.day} style={styles.text}>
+          <Text style={styles.bold}>{day.day}: </Text>
+          {day.lifts.join(' · ')}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+function makeStyles(theme: Theme) {
+  return StyleSheet.create({
+    page: { gap: 16 },
+    text: { fontSize: 16, color: theme.colorText },
+    muted: { fontSize: 14, color: theme.colorTextMuted },
+    bold: { fontWeight: '600' },
+    error: { fontSize: 14, color: theme.colorErrorText },
+    heading: { fontSize: 18, fontWeight: 'bold', color: theme.colorTextHeading },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    tier: { gap: 12 },
+    tierLabel: { fontSize: 16, fontWeight: 'bold', color: theme.colorTextMuted, textTransform: 'uppercase' },
+    activeCard: { borderColor: theme.colorAccentMark, backgroundColor: theme.colorAccentSoft },
+    cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    name: { flex: 1, fontSize: 18, fontWeight: '600', color: theme.colorTextHeading },
+    currentBadge: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 4,
+      overflow: 'hidden',
+      fontSize: 12,
+      fontWeight: '600',
+      backgroundColor: theme.colorAccent,
+      color: theme.colorOnAccent,
+    },
+    comingSoon: { fontSize: 14, fontStyle: 'italic', color: theme.colorTextMuted },
+    details: { gap: 8 },
+    tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    // White on each purpose color reaches 4.5:1 (scripts/check-theme-contrast.test.mjs).
+    purpose: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, overflow: 'hidden', fontSize: 13, fontWeight: '600', color: '#ffffff' },
+    metaRow: { flexDirection: 'row', gap: 8 },
+    metaCell: { flex: 1, padding: 8, borderRadius: 6, backgroundColor: theme.colorSurfaceAlt },
+    metaLabel: { fontSize: 12, color: theme.colorTextMuted },
+    metaValue: { fontSize: 16, fontWeight: '600', color: theme.colorText },
+    section: { marginTop: 4, fontSize: 15, fontWeight: '600', color: theme.colorTextHeading },
+    lift: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderWidth: 1,
+      borderColor: theme.colorBorderStrong,
+      borderRadius: 4,
+      fontSize: 13,
+      color: theme.colorText,
+    },
+  });
 }
