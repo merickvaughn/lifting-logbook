@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
@@ -122,7 +122,8 @@ describe('the home screen', () => {
       </ThemeProvider>,
     );
     expect(await screen.findByText(/Couldn’t load your latest weigh-in/)).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    // The macrocycle below the weigh-in offers its own Retry (#3195).
+    fireEvent.press(within(screen.getByTestId('weigh-in-card')).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('82.3 kg on 2026-12-10')).toBeTruthy();
   });
 
