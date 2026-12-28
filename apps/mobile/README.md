@@ -3,8 +3,8 @@
 The Lifting Logbook mobile app: React Native on Expo (SDK 55, React Native 0.83, React 19.2). It
 signs in with Clerk and reads from the API: the sign-in screen, [`app/sign-in.tsx`](app/sign-in.tsx),
 signs in with a link sent by email. Signed in, five bottom tabs
-([`app/(authed)/(tabs)/_layout.tsx`](app/(authed)/(tabs)/_layout.tsx), #3128) hold Today (the latest
-weigh-in), the current Workout, History, Physique and More, which lists the rest and Sign out.
+([`app/(authed)/(tabs)/_layout.tsx`](app/(authed)/(tabs)/_layout.tsx), #3128) hold Today (the Up next workout,
+the latest weigh-in and the macrocycle's weeks), the current Workout, History, Physique and More, which lists the rest and Sign out.
 History shows Lift History, TM Timeline and Macrocycles (#3148); its Measurements view and the places in More are placeholders until their mobile parity stream builds them
 ([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)). The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
@@ -47,6 +47,7 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 29 | [`components/LiftPicker.tsx`](components/LiftPicker.tsx) | The reusable lift picker: a search over the lifts given, matching any spelling, with the lifts the lifter's equipment allows first and what each other one needs. Its `onPick` saves; while it runs the rows are disabled, and a failure is shown with the rows open to pick again. It knows nothing about workouts, so another screen can pass its own `onPick` |
 | 30 | [`lib/manageLifts.ts`](lib/manageLifts.ts) | Manage Lifts' reads (the active program, the workout and the complexes and custom lifts it names, the lift catalog and the lifter's equipment) and the macrocycle-changed answers a write can get |
 | 31 | [`lib/idempotencyKeys.ts`](lib/idempotencyKeys.ts) | Idempotency keys for writes a lifter may retry (#1662), as web's `lib/idempotencyKeys.ts`: one per whole request, kept for the app's life so a retry from a screen opened again sends the same key, dropped on success or a 422, and ignored after 10 minutes. A closed app forgets them |
+| 32 | [`lib/dashboard.ts`](lib/dashboard.ts), [`components/UpNextCard.tsx`](components/UpNextCard.tsx), [`components/MacrocycleGrid.tsx`](components/MacrocycleGrid.tsx), [`components/WorkoutStatusBadge.tsx`](components/WorkoutStatusBadge.tsx) | The Today tab's dashboard ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)): `loadDashboard` reads the current macrocycle, its program and the lifter's maxes and shapes them with `@lifting-logbook/view-models/dashboard`, as web does. The Up next card names the Workout tab's workout, the one under way or else the next, and its Start opens that tab; the grid lists the weeks, and every other workout's Details opens on the web until the Workout tab can open any workout ([#3199](https://github.com/merickvaughn/lifting-logbook/issues/3199)). Weekly volume and the quick links are on the web for now ([#3198](https://github.com/merickvaughn/lifting-logbook/issues/3198)) |
 
 ## Environments
 

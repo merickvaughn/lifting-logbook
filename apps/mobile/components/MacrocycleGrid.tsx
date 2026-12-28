@@ -39,7 +39,8 @@ function cardWeight(weight: number, bodyweight: boolean, unit: WeightUnit): stri
  * weeks under their mesocycles, each opening to its workouts' days, statuses and planned sets. The
  * open week is the current one, or the first with a missed workout (#2926). The phone logs only the
  * Workout tab's workout, so the Up next card's workout opens it and every other workout opens on the
- * web. The web's weekly volume counts and its quick links aren't here yet (#3196).
+ * web until the tab can open any workout (#3199). The web's weekly volume counts and its quick links
+ * aren't here yet (#3198).
  */
 export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upNextWorkoutNum, onStart }: Props) {
   const { theme } = useTheme();

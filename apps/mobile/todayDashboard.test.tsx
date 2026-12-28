@@ -9,6 +9,7 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import { MacrocycleGrid } from './components/MacrocycleGrid';
 import { ThemeProvider } from './theme';
 
+// spec: requirement-294
 // The Today tab's Up next card and macrocycle grid (#3195).
 
 // Home reads only while its path is shown; outside a router, say it is.
