@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
+import { openWeb } from '../../lib/openWeb';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { Card } from '../Card';
@@ -87,7 +88,19 @@ export function MaxesCard({ program, maxes, customLifts, unit, stale }: Props) {
     <Card testID="maxes-card">
       <SectionHeading>Training Maxes</SectionHeading>
       {lifts.length === 0 ? (
-        <Text style={{ fontSize: 16, color: theme.colorText }}>No training maxes yet for this program.</Text>
+        <View style={{ gap: 12 }}>
+          <Text style={{ fontSize: 16, color: theme.colorText }}>No training maxes yet for this program.</Text>
+          {/* The app can't set a first max (#3163 usability test): starting a macrocycle does, on the web. */}
+          <Text style={{ fontSize: 16, color: theme.colorTextMuted }}>
+            Your maxes are set when you start a macrocycle. You can do that on the web for now.
+          </Text>
+          <Button
+            label="Start a macrocycle on the web"
+            variant="secondary"
+            opensBrowser
+            onPress={() => openWeb('/macrocycle')}
+          />
+        </View>
       ) : (
         lifts.map((lift) => {
           const row = rows[lift];
