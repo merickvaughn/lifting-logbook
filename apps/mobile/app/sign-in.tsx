@@ -37,9 +37,9 @@ export default function SignInScreen() {
       </View>
       <View style={styles.footer}>
         <Text style={styles.hint}>
-          We email you a sign-in link. Open it on this phone to come back signed in. New to Lifting
-          Logbook? Enter your email to make an account: you choose a password and type a code we
-          email you.
+          New to Lifting Logbook? Enter your email above to make an account: you choose a password,
+          then type a code we email you. Already have an account? We email you a sign-in link; open
+          it on this phone.
         </Text>
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

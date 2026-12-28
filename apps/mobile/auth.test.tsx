@@ -186,9 +186,11 @@ describe('the sign-in screen', () => {
 
   it('says the link comes by email to open on this phone, and makes an account for a new email', () => {
     renderSignIn();
-    expect(screen.getByText(/We email you a sign-in link\. Open it on this phone/)).toBeTruthy();
+    // The new-account sentence comes first and each half says who it is for (#3207 usability test).
     expect(
-      screen.getByText(/New to Lifting Logbook\? Enter your email to make an account: you choose a password and type a code we email you\./),
+      screen.getByText(
+        /^New to Lifting Logbook\? Enter your email above to make an account: you choose a password, then type a code we email you\. Already have an account\? We email you a sign-in link; open it on this phone\.$/,
+      ),
     ).toBeTruthy();
   });
 
