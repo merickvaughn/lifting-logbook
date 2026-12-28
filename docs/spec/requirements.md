@@ -2075,6 +2075,16 @@ and Macrocycles views, with the same values: each set's weight × reps, training
 each lift's training maxes newest first; and the program's macrocycles newest first. With more
 than one program, the lifter chooses which to show.
 
+### requirement-288
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3108][i-3108], [#3109][i-3109], [#3121][i-3121]
+
+The mobile Workout tab opens at the first set still to log, and names its lift on every set row. A
+logged set can be edited or removed, removal after a confirmation. Once every set is logged the
+lifter can finish the workout; with some sets logged and others not, they can end it after a
+confirmation that says how many are left. Either marks the workout ended, as the web's Finish and
+End workout do, and the tab then shows the next workout.
+
 ## Operations
 
 ### requirement-204
@@ -2340,5 +2350,8 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
+[i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
+[i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
