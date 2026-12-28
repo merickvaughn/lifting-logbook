@@ -31,7 +31,7 @@ jest.mock('./OnboardingFlow', () => ({
 
 import { fetchEquipment, fetchLiftCatalog, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/api';
 import OnboardingPage from './page';
-import { DEFAULT_LIFTS } from './lib';
+import { DEFAULT_LIFTS } from '@lifting-logbook/view-models/onboarding';
 
 const mockedFetch = fetchLiftCatalog as unknown as jest.Mock;
 const mockedFetchDashboard = fetchMacrocycleDashboard as unknown as jest.Mock;

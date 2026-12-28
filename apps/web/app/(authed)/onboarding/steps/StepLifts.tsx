@@ -3,7 +3,13 @@
 import { useId, useState } from 'react';
 import { liftMatchesQuery } from '@/lib/liftNames';
 import styles from '../onboarding.module.css';
-import { isWeightOnly, type DiscoveryMethod, type LiftRow } from '../lib';
+import {
+  isDumbbell,
+  isWeightOnly,
+  liftsStepHint,
+  type DiscoveryMethod,
+  type LiftRow,
+} from '@lifting-logbook/view-models/onboarding';
 
 type Props = {
   method: DiscoveryMethod;
@@ -13,9 +19,6 @@ type Props = {
   onAdd: (lift: string) => void;
   onRemove: (index: number) => void;
 };
-
-/** A dumbbell lift's weight is one dumbbell's, and its input says so (#1859). */
-export const isDumbbell = (lift: string) => /\b(dumbbells?|db)\b/i.test(lift);
 
 export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }: Props) {
   const [query, setQuery] = useState('');
@@ -41,12 +44,7 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }:
   }
 
   const weightOnly = isWeightOnly(method);
-  const hint =
-    method === 'tm'
-      ? 'Enter your current training max for each lift.'
-      : method === 'manual'
-        ? 'Enter your current 1-rep max for each lift.'
-        : 'Enter a recent heavy set (weight × reps) for each lift.';
+  const hint = liftsStepHint(method);
 
   return (
     <>
