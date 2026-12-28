@@ -5,6 +5,7 @@
  * order, `fwPlannedSec`), so the component stays about rendering and each rule is tested
  * on its own. See docs/proposals/2026-10-24-focus-work-accessory-blocks.md.
  */
+import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES, FOCUS_STYLES } from '@lifting-logbook/types/values';
 import { FOCUS_STYLE_SPECS, formatWeight, liftIdFor, STANDARD_DURATIONS, WAVE_RAISE_WEEK } from '@lifting-logbook/core';
 import type {
   FocusDayPlanResponse,
@@ -574,4 +575,22 @@ export function isLoggedFocusLift(
  */
 function isStoredIdOf(stored: string, focusLift: string, lifts: readonly { lift: string }[]): boolean {
   return liftIdFor(focusLift) === stored && !lifts.some((lift) => lift.lift === focusLift);
+}
+
+/**
+ * Whether every value the pages switch on is one this build knows. The API ships before
+ * the apps, so a newer placement or progression would otherwise throw while rendering
+ * (`workoutOrder`, `describePrescription`) instead of falling back to the planned lifts.
+ */
+export function isKnownFocusShape(plan: FocusDayPlanResponse): boolean {
+  return (
+    FOCUS_PLACEMENTS.includes(plan.dayState.placement) &&
+    plan.groups.every((group) =>
+      group.items.every(({ prescription }) =>
+        prescription.progression === 'style' ?
+          FOCUS_STYLES.includes(prescription.style)
+        : FOCUS_PROGRESSION_TYPES.includes(prescription.progression),
+      ),
+    )
+  );
 }

@@ -21,6 +21,7 @@ import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { Screen } from '../../../components/Screen';
 import { SetRow, type SendState } from '../../../components/SetRow';
+import { WorkoutTimerEntry, type LoggedSetRef } from '../../../components/timer/WorkoutTimerEntry';
 import { openWeb } from '../../../lib/openWeb';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { useTheme, type Theme } from '../../../theme';
@@ -287,6 +288,12 @@ export default function WorkoutScreen() {
   const allLogged =
     loggable.length > 0 &&
     loggable.every((l) => l.workingSets.every((s) => s.existing !== undefined || logged[setKey(l, s.setNum)] !== undefined));
+  // The sets logged on this screen, which move the timer on to their rest (#3110).
+  const loggedSets: LoggedSetRef[] = loggable.flatMap((l) =>
+    l.workingSets
+      .filter((s) => logged[setKey(l, s.setNum)] !== undefined)
+      .map((s) => ({ lift: l.lift, ...(l.occurrence !== undefined && { occurrence: l.occurrence }), setNum: s.setNum })),
+  );
 
   return (
     <Screen testID="workout-screen">
@@ -310,6 +317,7 @@ export default function WorkoutScreen() {
           This workout changed since you opened it, so it’s shown again. Check your set and log it again.
         </Text>
       ) : null}
+      <WorkoutTimerEntry client={client} workout={workout} webPath={workoutWebPath(workout)} loggedSets={loggedSets} />
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (
         <Text style={styles.muted}>Body weight for the day: {formatWeight(bodyWeight, 'lbs', unit)}</Text>
@@ -379,7 +387,7 @@ export default function WorkoutScreen() {
       ) : null}
       <View style={styles.links}>
         <Text style={styles.muted}>
-          Finishing the workout, timers and extra lifts outside your program are on the web for now.
+          Finishing the workout and extra lifts outside your program are on the web for now.
         </Text>
         <Button label="Open this workout on the web" variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
       </View>

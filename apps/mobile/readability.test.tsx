@@ -1,4 +1,5 @@
-import { localToday } from '@lifting-logbook/core';
+import { buildTimerQueue, defaultTimerSettings, localToday } from '@lifting-logbook/core';
+import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { themes } from '@lifting-logbook/design-tokens';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text, useColorScheme } from 'react-native';
@@ -7,6 +8,8 @@ import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import MoreScreen from './app/(authed)/(tabs)/more';
 import { clerkTheme } from './clerk-theme';
 import { Button } from './components/Button';
+import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
+import type { WorkoutTimer } from './lib/useWorkoutTimer';
 import { ThemeProvider } from './theme';
 import { install as installWorkoutApi } from './workoutApi.stub';
 
@@ -128,12 +131,82 @@ describe.each([
       expect([text, contrast(color(text), theme.colorSurface) >= 4.5]).toEqual([text, true]);
     }
     // On the screen.
-    expect(contrast(color('Finishing the workout, timers and extra lifts outside your program are on the web for now.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color('Finishing the workout and extra lifts outside your program are on the web for now.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color(`Day 1 · Today · ${localToday()}`), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
     const field = StyleSheet.flatten(screen.getByLabelText('Set 3 weight (lbs)').props.style);
     expect(field.borderWidth).toBeGreaterThanOrEqual(1);
     expect(contrast(field.borderColor, field.backgroundColor)).toBeGreaterThanOrEqual(3);
     expect(contrast(field.borderColor, theme.colorSurface)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// #3110: the timer sheet's words sit on the screen's background, whatever phase it is on (SC 1.4.3).
+describe.each([
+  ['light', 'navy'],
+  ['dark', 'navy-dark'],
+] as const)('the timer sheet on the %s theme', (scheme, themeName) => {
+  const settings = defaultTimerSettings();
+  const queue = buildTimerQueue(
+    toTimerLiftPlans(
+      [{ lift: 'Bench Press', tm: 200, activationMovement: undefined, plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 150, reps: 5 }] }],
+      'lbs',
+      [],
+      null,
+    ),
+    settings,
+  );
+  const phase = queue.find((p) => p.kind === 'set') ?? null;
+  const noop = () => {};
+  const timer = {
+    queue,
+    phase,
+    run: null,
+    running: true,
+    paused: false,
+    remaining: 42,
+    progress: 0.3,
+    overrun: false,
+    setOrdinal: { current: 1, total: 1 },
+    settings,
+    hydrated: true,
+    finished: false,
+    setIndexOf: () => null,
+    next: noop,
+    skipStayPaused: noop,
+    previous: noop,
+    restartSet: noop,
+    finishSet: noop,
+    togglePause: noop,
+    nudge: noop,
+    reset: noop,
+    end: noop,
+  } satisfies WorkoutTimer;
+
+  it('keeps the phase, time, lift and notes readable, and the plan’s error', () => {
+    jest.mocked(useColorScheme).mockReturnValue(scheme);
+    const theme = themes[themeName];
+    const view = render(
+      <ThemeProvider>
+        <WorkoutTimerSheet visible timer={timer} plan="ready" onRetry={noop} onClose={noop} onOpenSettings={noop} />
+      </ThemeProvider>,
+    );
+    const color = (text: string | RegExp) => StyleSheet.flatten(screen.getAllByText(text)[0]?.props.style).color;
+    for (const text of [
+      'Working set',
+      '0:42',
+      'Bench Press',
+      'Sounds, the spoken phase and the timer’s settings are on the web for now.',
+      /^Workout set/,
+    ]) {
+      expect([String(text), contrast(color(text), theme.colorBg) >= 4.5]).toEqual([String(text), true]);
+    }
+
+    view.rerender(
+      <ThemeProvider>
+        <WorkoutTimerSheet visible timer={timer} plan="error" onRetry={noop} onClose={noop} onOpenSettings={noop} />
+      </ThemeProvider>,
+    );
+    expect(contrast(color(/Couldn’t load the timer’s plan/), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

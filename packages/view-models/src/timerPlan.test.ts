@@ -4,7 +4,7 @@ import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import type { WorkoutLiftResponse } from '@lifting-logbook/types';
 import { NO_DAY_EDITS, type WorkoutDayEdits } from './workoutLogger';
 import { focusRowIds, plannedRowIds } from './focusWorkout';
-import { timerGrouping, timerPositions, toTimerLiftPlans, withDayGroups } from './timerPlan';
+import { timerGrouping, timerPlanForWorkout, timerPositions, toTimerLiftPlans, withDayGroups } from './timerPlan';
 import type { TimerPlanInput } from './timerPlan';
 import { focusBlock, focusPlan, planGroup, planItem } from './focusPlanFixture.test-support';
 
@@ -468,5 +468,63 @@ describe('toTimerLiftPlans', () => {
     it('is the planned lifts alone for a day with no focus work', () => {
       expect(order(toTimerLiftPlans(planned, 'lbs', [], null))).toEqual(['Squat', 'Bench Press']);
     });
+  });
+});
+
+describe('timerPlanForWorkout (#3110)', () => {
+  const reads = {
+    workout: { week: 1, lifts: [] as WorkoutLiftResponse[] },
+    specs: [],
+    maxes: [{ lift: 'Bench Press', weight: 135, dateUpdated: '2026-10-01' }],
+    progressions: [],
+    complexes: [],
+    unit: 'lbs' as const,
+    customLifts: [],
+    bodyWeight: null,
+    focus: null,
+  };
+  const work = (plan: TimerLiftPlan | undefined) =>
+    plan?.sets.filter((s) => s.type === 'work').map((s) => s.spec);
+
+  it('folds a logged focus lift back out, taking its progression with it', () => {
+    // The focus lift's logged sets come first, as an extra lift; Bench Press plans by the double
+    // progression at index 1, which must stay with it once the extra lift is folded out.
+    const focus = focusPlan({ plannedLifts: ['Bench Press'] });
+    const loggedFocus = focus.groups[0]?.items[0]?.lift;
+    if (loggedFocus === undefined) throw new Error('the fixture has no focus lift');
+    const { lifts, positions } = timerPlanForWorkout({
+      ...reads,
+      workout: {
+        week: 1,
+        lifts: [
+          { lift: loggedFocus, planned: false, sets: [{ setNum: 1, weight: 20, reps: 12 }] },
+          { lift: 'Bench Press', planned: true, sets: [] },
+        ] as WorkoutLiftResponse[],
+      },
+      progressions: [
+        undefined,
+        {
+          rule: { type: 'double', repsLow: 8, repsHigh: 12, increment: 5 },
+          lastSession: { date: '2026-10-20', reps: [10, 9] },
+        },
+      ],
+      focus,
+    });
+
+    expect(lifts.filter((plan) => plan.lift === loggedFocus)).toHaveLength(1);
+    expect(work(lifts.find((plan) => plan.lift === 'Bench Press'))).toEqual(['135 lbs × 10', '135 lbs × 9']);
+    expect(positions['0:Bench Press']).toBe(lifts.findIndex((plan) => plan.lift === 'Bench Press'));
+  });
+
+  it('gives a bodyweight lift the day’s weigh-in', () => {
+    const { lifts } = timerPlanForWorkout({
+      ...reads,
+      workout: { week: 1, lifts: [{ lift: 'Dip', planned: true, sets: [] }] as WorkoutLiftResponse[] },
+      maxes: [{ lift: 'Dip', weight: 225, dateUpdated: '2026-10-01' }],
+      progressions: [{ rule: { type: 'double', repsLow: 8, repsHigh: 12, increment: 5 } }],
+      bodyWeight: 180,
+    });
+    // 225 total on a 180 lb lifter is 45 added, which a lift without the weigh-in can't say.
+    expect(work(lifts[0])?.[0]).toContain('45');
   });
 });

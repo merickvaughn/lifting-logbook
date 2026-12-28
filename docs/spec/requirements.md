@@ -2036,6 +2036,16 @@ lifter who is signed out signs in first and then lands on that page. No
 other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
 browser, and a staging build claims no link.
 
+### requirement-286
+
+**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [ADR-050][adr-050] decision 6
+
+The mobile app's Workout tab runs the workout timer for the workout it shows, with the web timer's
+phases, lengths, words and controls, and a dial in the web's phase colours. A set logged on the tab
+moves the timer on to that set's rest. A run is kept on the phone, so it carries on when the app
+closes and opens again. Its alerts vibrate; sounds, the spoken phase, the timer's settings and the
+phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
+
 ## Operations
 
 ### requirement-204
@@ -2298,4 +2308,7 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3068]: https://github.com/merickvaughn/lifting-logbook/issues/3068
+[i-3082]: https://github.com/merickvaughn/lifting-logbook/issues/3082
+[i-3110]: https://github.com/merickvaughn/lifting-logbook/issues/3110
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067

@@ -30,8 +30,8 @@ import { lifterDemoUrlFor } from '@/lib/lifterDemoUrl';
 import { workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { loadComplexes, loadFocusPlan, loadLiftModifications, withBodyweights, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
-import { timerGrouping, timerPositions, toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
+import { loadComplexes, loadFocusPlan, loadLiftModifications, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
+import { timerGrouping, timerPlanForWorkout, timerPositions } from '@lifting-logbook/view-models/timer';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { TIMER_PARAM, timerAskOf, withTimerAsk } from '@/lib/timerParam';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
@@ -41,7 +41,6 @@ import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
 import FinishedNotice from '@/components/FinishedNotice';
 import {
   bodyweightLift,
-  buildLiftDetails,
   effectiveDateOf,
   liftSpecsForWorkout,
   planComplex,
@@ -388,12 +387,17 @@ export default async function WorkoutLoggingPage({
   // keeps going after the last set is logged, until the lifter ends it.
   const timerLifts =
     timerAvailable
-      ? toTimerLiftPlans(
-          withBodyweights(buildLiftDetails(timerWorkout, specs, maxes, progressions, complexList, unit), customLifts, initialBodyWeight),
+      ? timerPlanForWorkout({
+          workout,
+          specs,
+          maxes,
+          progressions,
+          complexes: complexList,
           unit,
           customLifts,
-          focus.plan,
-        )
+          bodyWeight: initialBodyWeight,
+          focus: focus.plan,
+        }).lifts
       : null;
   if (positions) props.timerPositions = positions;
   const logger = <WorkoutLogger {...props} />;

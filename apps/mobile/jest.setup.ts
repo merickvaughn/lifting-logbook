@@ -14,17 +14,20 @@ import * as ReactNative from 'react-native';
  * 0.5 s warm). Read here, it is paid while the test file loads, which has no time limit.
  */
 export const APP_REACT_NATIVE_IMPORTS = [
+  'AccessibilityInfo',
   'ActivityIndicator',
   'Alert',
   'AppState',
   'Keyboard',
   'KeyboardAvoidingView',
   'Linking',
+  'Modal',
   'Pressable',
   'ScrollView',
   'StyleSheet',
   'Text',
   'TextInput',
+  'Vibration',
   'View',
   'useColorScheme',
 ] as const;
