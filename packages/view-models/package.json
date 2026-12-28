@@ -25,6 +25,10 @@
       "types": "./dist/logger.d.ts",
       "default": "./dist/logger.js"
     },
+    "./manageLifts": {
+      "types": "./dist/manageLifts.d.ts",
+      "default": "./dist/manageLifts.js"
+    },
     "./measurements": {
       "types": "./dist/measurements.d.ts",
       "default": "./dist/measurements.js"
@@ -69,6 +73,10 @@
       "types": "./dist/importUndo.d.ts",
       "default": "./dist/importUndo.js"
     },
+    "./writeFailure": {
+      "types": "./dist/writeFailure.d.ts",
+      "default": "./dist/writeFailure.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -84,6 +92,9 @@
       ],
       "logger": [
         "dist/logger.d.ts"
+      ],
+      "manageLifts": [
+        "dist/manageLifts.d.ts"
       ],
       "measurements": [
         "dist/measurements.d.ts"
@@ -117,6 +128,9 @@
       ],
       "importUndo": [
         "dist/importUndo.d.ts"
+      ],
+      "writeFailure": [
+        "dist/writeFailure.d.ts"
       ]
     }
   },

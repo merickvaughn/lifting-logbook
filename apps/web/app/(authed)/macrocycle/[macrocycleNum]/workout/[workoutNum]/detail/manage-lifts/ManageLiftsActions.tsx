@@ -3,12 +3,11 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { complexIdOf, liftOccurrenceKey } from '@lifting-logbook/core';
+import { manageLiftRows } from '@lifting-logbook/view-models/manageLifts';
 import { upsertLiftOverride } from '@/lib/client-api';
-import { NO_CUSTOM_LIFTS, plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
+import { NO_CUSTOM_LIFTS, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, withMacrocycleId, writeFailureMessage } from '@/lib/macrocycleUrl';
-import { liftDisplayName } from '@lifting-logbook/view-models';
 import type { BarbellComplexResponse, WorkoutLiftResponse } from '@lifting-logbook/types';
 import styles from './ManageLiftsActions.module.css';
 
@@ -37,9 +36,8 @@ export default function ManageLiftsActions({
   const router = useRouter();
   // A row can store a custom lift's id or a catalog id (#1807); the row's writes and links keep
   // the stored `lift`.
-  const liftName = plannedLiftName(lifts, customLifts);
-  const nameOf = (lift: string) =>
-    complexIdOf(lift) === undefined ? liftName(lift) : liftDisplayName(lift, complexes);
+  const rows = manageLiftRows(lifts, complexes, customLifts);
+  const nameOf = (lift: string) => rows.find((row) => row.lift === lift)?.name ?? lift;
   // The row being removed, by its occurrence key: a day can plan one lift twice (#1027).
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,23 +84,19 @@ export default function ManageLiftsActions({
         Remove takes a lift out of this workout only. To bring it back, add it again with Add Lift.
       </p>
       <ul className={styles.liftList}>
-        {lifts.map(({ lift, planned, occurrence }, index) => {
-          const rowKey = liftOccurrenceKey(lift, occurrence);
-          // A lift planned twice gets its place in the buttons' names, so each row's Replace and
-          // Remove name a different thing (#1868).
-          const count = lifts.filter((l) => l.lift === lift).length;
-          const place = lifts.slice(0, index + 1).filter((l) => l.lift === lift).length;
-          const rowName = count > 1 ? `${nameOf(lift)} (${place} of ${count})` : nameOf(lift);
+        {rows.map(({ key: rowKey, lift, planned, occurrence, name, rowName, editable }) => {
+          // A lift planned twice gets its place in the buttons' names (`rowName`), so each row's
+          // Replace and Remove name a different thing (#1868).
           return (
             <li key={rowKey} className={styles.liftItem}>
               <span className={styles.liftName}>
-                {nameOf(lift)}
+                {name}
                 {planned && <span className={styles.plannedBadge}>planned</span>}
               </span>
               <span className={styles.actions}>
                 {/* A complex has no lift metadata to edit; its lifts are edited in Settings. */}
-                {complexIdOf(lift) === undefined && (
-                  <Link href={editUrl(lift)} className={styles.btnSecondary} aria-label={`Edit ${nameOf(lift)}`}>
+                {editable && (
+                  <Link href={editUrl(lift)} className={styles.btnSecondary} aria-label={`Edit ${name}`}>
                     Edit
                   </Link>
                 )}
