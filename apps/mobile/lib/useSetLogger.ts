@@ -93,12 +93,18 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
     [send],
   );
 
-  /** Logs a set as its fields show it (`entry`, the typed values or the plan they open at). */
+  /**
+   * Logs a set as its fields show it (`entry`, the typed values or the plan they open at). Resolves
+   * true once the set is stored, so the timer can move on to the rest (#2709, #3110).
+   */
   const logSet = useCallback(
-    async (workout: Workout, lift: LoggableLift, set: WorkingSetData, plannedWeight: number, entry: SetEntryText) => {
+    async (workout: Workout, lift: LoggableLift, set: WorkingSetData, plannedWeight: number, entry: SetEntryText): Promise<boolean> => {
       const key = setKey(lift, set.setNum);
       const parsed = parseSetEntry(entry.weight.replace(',', '.'), entry.reps);
-      if (!parsed) return send(key, { status: 'failed', message: UNPARSED });
+      if (!parsed) {
+        send(key, { status: 'failed', message: UNPARSED });
+        return false;
+      }
       const body: CreateLiftRecordRequest = {
         program: workout.program,
         macrocycleNum: workout.macrocycleNum,
@@ -130,14 +136,16 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
       const at = showing.current;
       try {
         const record = await client.createLiftRecord(workout.program, body, workout.macrocycleId, idempotencyKey);
-        if (showing.current !== at) return;
+        if (showing.current !== at) return false;
         keys.current.delete(key);
         stored(key, record);
+        return true;
       } catch (e) {
-        if (showing.current !== at) return;
+        if (showing.current !== at) return false;
         // The first request under this key is still running: keep the key, so Retry resends under it.
         if (e instanceof ApiClientError && e.status === 409 && e.body?.code === 'idempotency-key-in-use') {
-          return send(key, { status: 'failed', message: 'This set is still being logged. Try again in a moment.' });
+          send(key, { status: 'failed', message: 'This set is still being logged. Try again in a moment.' });
+          return false;
         }
         // The set is already stored (an earlier Log whose answer was lost, then a changed entry): the
         // controller's own 409, the only one with no code. Read the workout again, which shows it as
@@ -146,9 +154,10 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
           keys.current.delete(key);
           send(key, { status: 'idle' });
           again.current();
-          return;
+          return false;
         }
         failed(key, e, 'Couldn’t log this set. Check your connection and try again.');
+        return false;
       }
     },
     [client, failed, send, stored],
