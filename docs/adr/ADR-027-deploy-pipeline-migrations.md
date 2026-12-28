@@ -280,9 +280,12 @@ idle waiting for a quiet window.
 
 **Change, in two parts:**
 1. *A pull_request run whose files are all in `apps/mobile/`, `docs/`, `sessions/`, `.claude/` or
-   are root `*.md` files leaves staging alone.* Neither staging image contains them, Terraform reads
-   none of them, and the integration tests don't either. Preflight's `staging-filter` classifies the
-   diff and sets `deploy_staging=false`; `build-images` and `staging-integration-tests` are then
+   are root `*.md` files leaves staging alone.* Neither staging image ships them, Terraform reads
+   none of them, and the integration tests don't either. The exception is `apps/mobile/package.json`
+   and `apps/mobile/patches/`: both images run `npm ci` over every workspace, which reads them and
+   runs mobile's `patch-package` postinstall, so a change there deploys (`mobile-install-filter`).
+   A PR of 3000 or more files deploys too, since the PR files API the filters read lists no more.
+   Preflight's `staging-filter` classifies the diff and sets `deploy_staging=false`; `build-images` and `staging-integration-tests` are then
    skipped, which GitHub reports as passing the required check, and the lock, Terraform and deploy
    jobs are skipped with `build-images`. A failed or empty filter deploys, and every `merge_group`
    run deploys, so the merge itself is always deployed and tested. Most of the day's resets came
@@ -293,7 +296,9 @@ idle waiting for a quiet window.
    (`apps/api/src/seed/seed-plan.ts`: two finished macrocycles, one under way, maxes, history and
    goals) for that user. The job refuses any database not named `*_pr`. A failed seed only warns,
    since the reset database still serves the PR's own tests; the seed plan's database test runs in
-   CI, so a schema change that breaks it fails there first.
+   CI, so a schema change that breaks it fails there first. The deploy job then reads the
+   execution's log (`staging-migrate-unreachable.py --seeded`), and a seed that didn't confirm gets
+   a workflow warning and a line in the PR comment, so it isn't visible only in Cloud Run's log.
 
 So an API or web PR still resets the PR database, but the account comes back with a macrocycle
 under way within the same run; data an emulator test added by hand is lost at that point.
