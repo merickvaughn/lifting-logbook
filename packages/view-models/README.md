@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Sixteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Seventeen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -38,7 +38,9 @@ picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 35
 ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)).
 `@lifting-logbook/view-models/programBrowse` is row 36 on its own, for browsing and switching
 programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)).
-`@lifting-logbook/view-models/dashboard` is row 37 on its own, for the macrocycle dashboard on web
+`@lifting-logbook/view-models/onboarding` is row 38 on its own, for the Get Started flow on web
+and mobile ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)).
+`@lifting-logbook/view-models/dashboard` is row 39 on its own, for the macrocycle dashboard on web
 and the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)), and re-exports the week rows and
 macrocycle progress from row 1 that its callers need.
 
@@ -81,7 +83,8 @@ macrocycle progress from row 1 that its callers need.
 | 35 | [`writeFailure.ts`](src/writeFailure.ts) | What a failed write says: the API's own message for the codes written for the lifter, else the screen's fallback (`writeFailureMessage`); moved from web's `macrocycleUrl.ts` for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
 | 36 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
 | 37 | [`settingsSections.ts`](src/settingsSections.ts) | The settings sections in display order, each with its route, label and one-line description (`SETTINGS_SECTIONS`); the web settings sub-nav and hub and the mobile Settings hub read it, moved from `apps/web/app/(authed)/settings/sections.ts` ([#3160](https://github.com/merickvaughn/lifting-logbook/issues/3160)) |
-| 38 | [`dashboard.ts`](src/dashboard.ts) | The macrocycle dashboard's weeks, moved from web's dashboard page for the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)): each week's workouts with their dates, statuses and planned sets, and its planned and done slots for the volume counts (`buildDashboardWeeks`); a program's mesocycle length (`dashboardMesocycleWeeks`); the weeks grouped into mesocycles (`groupWeeksIntoBlocks`); and the current week, the week the grid opens and the Up next workout (`findCurrentWeek`, `findOpenWeek`, `findUpNext`) |
+| 38 | [`onboarding.ts`](src/onboarding.ts) | The Get Started flow ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)), moved from `apps/web/app/(authed)/onboarding/lib.ts` and its steps: the ways to find maxes and what each takes, the lifts a program seeds, the tier the program step opens on and the programs it can start, the lifts step's hint and its advance check, each lift's 1RM and training max, the maxes Start My Program saves and the confirm step's words (`METHOD_OPTIONS`, `isWeightOnly`, `valuesAreTrainingMax`, `getSeedLiftsByProgramId`, `FIRST_TIER`, `isStartableProgram`, `isDumbbell`, `liftsStepHint`, `canAdvanceFromLifts`, `computeMaxes`, `maxesToSave`, `confirmHint`, `confirmRowValue`) |
+| 39 | [`dashboard.ts`](src/dashboard.ts) | The macrocycle dashboard's weeks, moved from web's dashboard page for the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)): each week's workouts with their dates, statuses and planned sets, and its planned and done slots for the volume counts (`buildDashboardWeeks`); a program's mesocycle length (`dashboardMesocycleWeeks`); the weeks grouped into mesocycles (`groupWeeksIntoBlocks`); and the current week, the week the grid opens and the Up next workout (`findCurrentWeek`, `findOpenWeek`, `findUpNext`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
