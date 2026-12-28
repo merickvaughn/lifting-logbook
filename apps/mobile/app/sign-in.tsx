@@ -10,13 +10,14 @@ import { returnPath } from '../lib/return-path';
 import { useTheme, type Theme } from '../theme';
 
 /**
- * Sign-in, and sign-up, with a link sent by email (#3104, #3207): the lifter types their email in
+ * Sign-in with a link sent by email, and sign-up (#3104, #3207): the lifter types their email in
  * Clerk's native view and taps the link Clerk emails. An email with no account makes one, so a
- * lifter who finds the app first can start here rather than on the web (#3073). Clerk's JavaScript
- * custom flows can't take an email link on native, so the view is Clerk's own (`AuthView`,
- * imported from `@clerk/expo/native-components` and backed by the `@clerk/expo-native-components`
- * native module), coloured from the app's tokens through `clerk-theme.json`. No password is typed
- * or kept on the device.
+ * lifter who finds the app first can start here rather than on the web (#3073); Clerk's sign-up
+ * settings, the same as the web's, ask for a password and confirm the email with a typed code.
+ * Clerk's JavaScript custom flows can't take an email link on native, so the view is Clerk's own
+ * (`AuthView`, imported from `@clerk/expo/native-components` and backed by the
+ * `@clerk/expo-native-components` native module), coloured from the app's tokens through
+ * `clerk-theme.json`. No password is kept on the device.
  *
  * Clerk's view doesn't say what its email holds, so the footer does (the #3104 usability run).
  */
@@ -37,7 +38,8 @@ export default function SignInScreen() {
       <View style={styles.footer}>
         <Text style={styles.hint}>
           We email you a sign-in link. Open it on this phone to come back signed in. New to Lifting
-          Logbook? The same link makes your account.
+          Logbook? Enter your email to make an account: you choose a password and type a code we
+          email you.
         </Text>
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

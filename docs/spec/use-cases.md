@@ -1142,9 +1142,9 @@ phone.
 
 **Alternate and failure paths:**
 
-- 1a. The address has no account yet: the sign-in view makes one, asking for anything else the
-  account needs, and the link in step 2 signs the new account in. The account is the same one the
-  web app signs in to.
+- 1a. The address has no account yet: the sign-in view makes one. It asks for a password and
+  emails a code, which the lifter types to confirm the address, and they are signed in. The
+  account is the same kind the web app makes, and later sign-ins take the link as in step 2.
 - 2a. The link doesn't arrive or has expired (after 10 minutes): the lifter asks for another, or
   chooses to have a code sent instead and enters it.
 - 2b. The address is refused: the sign-in view says why, and the lifter can try a different email.

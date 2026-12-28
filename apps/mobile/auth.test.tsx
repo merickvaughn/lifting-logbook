@@ -187,7 +187,9 @@ describe('the sign-in screen', () => {
   it('says the link comes by email to open on this phone, and makes an account for a new email', () => {
     renderSignIn();
     expect(screen.getByText(/We email you a sign-in link\. Open it on this phone/)).toBeTruthy();
-    expect(screen.getByText(/New to Lifting Logbook\? The same link makes your account\./)).toBeTruthy();
+    expect(
+      screen.getByText(/New to Lifting Logbook\? Enter your email to make an account: you choose a password and type a code we email you\./),
+    ).toBeTruthy();
   });
 
   it('no longer sends a new lifter to the web to make an account', () => {

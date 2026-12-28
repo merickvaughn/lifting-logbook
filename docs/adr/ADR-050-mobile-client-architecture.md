@@ -139,10 +139,13 @@ footer, which the app can theme but not rewrite.
 
 **Amendment (#3207, 2026-12-28): the sign-in view makes accounts too.** For parity with the web,
 whose Clerk `<SignIn />` offers sign-up, the native view now runs in `signInOrUp` mode: an email
-with no account makes one, and the same email link signs it in, so a new lifter can start in the
-app (#3073). Both Clerk instances already have sign-up mode `public` (read 2026-12-28), so this
-opens no door the web doesn't. The footer's link to the web's sign-in page goes, and its words say
-a new email makes an account. **Rejected:** a separate sign-up screen in `signUp` mode, which makes
+with no account makes one, so a new lifter can start in the app (#3073). Both Clerk instances
+already have sign-up mode `public` (read 2026-12-28), so this opens no door the web doesn't. Their
+sign-up settings, shared with the web, require a password and confirm the address with an emailed
+code only (`auth_password.required`, `auth_email.verification_strategies: ["email_code"]`), so a
+new account types a password once in Clerk's view; Clerk keeps it, the phone doesn't, and later
+sign-ins take the link. A link-only sign-up would need both instances changed, for the web too.
+The footer's link to the web's sign-in page goes, and its words say what a new email asks for. **Rejected:** a separate sign-up screen in `signUp` mode, which makes
 a lifter choose before Clerk can tell them whether the address has an account; and keeping the web
 link, which sends a new lifter out of the app and back.
 
