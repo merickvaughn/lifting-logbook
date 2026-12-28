@@ -39,7 +39,8 @@
       "@lifting-logbook/view-models/focusWorkout": ["../../packages/view-models/src/focusWorkout.ts"],
       "@lifting-logbook/view-models/groupsEditor": ["../../packages/view-models/src/groupsEditor.ts"],
       "@lifting-logbook/view-models/timer": ["../../packages/view-models/src/timer.ts"],
-      "@lifting-logbook/view-models/test-support/*": ["../../packages/view-models/src/*.test-support.ts"]
+      "@lifting-logbook/view-models/test-support/*": ["../../packages/view-models/src/*.test-support.ts"],
+      "@lifting-logbook/view-models/settingsSections": ["../../packages/view-models/src/settingsSections.ts"]
     }
   },
   "exclude": ["node_modules", "e2e"]
