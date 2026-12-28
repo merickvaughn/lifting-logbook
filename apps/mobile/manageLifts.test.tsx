@@ -271,6 +271,14 @@ describe('Manage Lifts on the phone (#3168)', () => {
     expect(screen.queryByText('Yoke Walk')).toBeNull();
   });
 
+  it('still lists a complex when the complexes can’t be read', async () => {
+    // The stub has no complexes route, so the read fails; the row is still listed and can be removed, as on the web.
+    lifts = [...lifts, { lift: 'complex:cx1', sets: [], planned: false }];
+    await openManageLifts();
+    expect(jest.mocked(global.fetch).mock.calls.some(([url]) => String(url).endsWith('/lifts/complexes'))).toBe(true);
+    expect(screen.getByRole('button', { name: 'Remove Unknown complex from this workout' })).toBeTruthy();
+  });
+
   it('lists every lift as it comes when the equipment can’t be read', async () => {
     equipmentFails = true;
     await openManageLifts();
