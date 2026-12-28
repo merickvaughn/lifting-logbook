@@ -31,7 +31,7 @@ import { workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan, loadLiftModifications, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
-import { timerGrouping, timerPlanForWorkout, timerPositions } from '@lifting-logbook/view-models/timer';
+import { timerGrouping, timerPlanForWorkout } from '@lifting-logbook/view-models/timer';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { TIMER_PARAM, timerAskOf, withTimerAsk } from '@/lib/timerParam';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
@@ -48,7 +48,8 @@ import {
   programDayNumber,
   sessionDateOf,
 } from '@lifting-logbook/view-models';
-import { hasLoggedFocusWork, isLoggedFocusLift, withFocusLifts } from './focusLifts';
+import { isLoggedFocusLift } from '@lifting-logbook/view-models/focusWorkout';
+import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import styles from './WorkoutLogger.module.css';
 import type { ComplexSlot, LiftData, WorkoutLoggerProps } from './types';
@@ -200,8 +201,25 @@ export default async function WorkoutLoggingPage({
     ? { ...workout, lifts: workout.lifts.filter((lift) => !isLoggedFocusLift(lift, plan, workout.lifts)) }
     : workout;
   const grouping = timerGrouping(timerWorkout.lifts, focus.plan);
+  // The timer runs here as on the details page (#2709), so a lifter logs each set's reps beside
+  // its countdown. Its plan is built as `loadWorkoutPlan` builds it, from this page's reads, and
+  // the run is stored per workout, so one started on either page carries over to the other. A run
+  // keeps going after the last set is logged, until the lifter ends it.
+  const timerPlan = timerAvailable
+    ? timerPlanForWorkout({
+        workout,
+        specs,
+        maxes,
+        progressions,
+        complexes: complexList,
+        unit,
+        customLifts,
+        bodyWeight: initialBodyWeight,
+        focus: focus.plan,
+      })
+    : null;
   // Each lift's place in the timer's plan.
-  const positions = timerAvailable ? timerPositions(timerWorkout.lifts, focus.plan, grouping) : undefined;
+  const positions = timerPlan?.positions;
   workout.lifts.forEach((wl, liftIndex) => {
     const spec = liftSpecs[liftIndex];
     const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList, unit);
@@ -381,24 +399,7 @@ export default async function WorkoutLoggingPage({
     ...(movedIn !== undefined && { askMaxesOnOpen: true }),
   };
 
-  // The timer runs here as on the details page (#2709), so a lifter logs each set's reps beside
-  // its countdown. Its plan is built as `loadWorkoutPlan` builds it, from this page's reads, and
-  // the run is stored per workout, so one started on either page carries over to the other. A run
-  // keeps going after the last set is logged, until the lifter ends it.
-  const timerLifts =
-    timerAvailable
-      ? timerPlanForWorkout({
-          workout,
-          specs,
-          maxes,
-          progressions,
-          complexes: complexList,
-          unit,
-          customLifts,
-          bodyWeight: initialBodyWeight,
-          focus: focus.plan,
-        }).lifts
-      : null;
+  const timerLifts = timerPlan?.lifts ?? null;
   if (positions) props.timerPositions = positions;
   const logger = <WorkoutLogger {...props} />;
 

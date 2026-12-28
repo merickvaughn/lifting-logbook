@@ -1,5 +1,5 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
-import type { TimerLiftPlan, TimerWorkoutKey } from '@lifting-logbook/core';
+import { defaultTimerSettings, formatDuration, type TimerLiftPlan, type TimerWorkoutKey } from '@lifting-logbook/core';
 import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -9,6 +9,7 @@ import { Vibration } from 'react-native';
 import { WorkoutTimerEntry, type LoggedSetRef, type SetLogState } from './components/timer/WorkoutTimerEntry';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
 import { loadTimerPlan, type TimerWorkoutRef } from './lib/timerPlan';
+import { syncTimerSettings, timerStorage } from './lib/timerStorage';
 import { useWorkoutTimer } from './lib/useWorkoutTimer';
 import { ThemeProvider } from './theme';
 
@@ -138,6 +139,14 @@ describe('useWorkoutTimer (#3110)', () => {
     expect(hook.result.current.run).toBeNull();
   });
 
+  it('uploads settings the phone is still saving when the server has none', async () => {
+    const putTimerSettings = jest.fn(() => Promise.resolve());
+    const server = { fetchTimerSettings: () => Promise.resolve({ settings: null }), putTimerSettings } as unknown as ApiClient;
+    void timerStorage.saveSettings(defaultTimerSettings());
+    await syncTimerSettings(server);
+    expect(putTimerSettings).toHaveBeenCalled();
+  });
+
   it('pauses and resumes', async () => {
     const { result } = await hydrated();
     act(() => result.current.next());
@@ -246,10 +255,12 @@ describe('WorkoutTimerSheet (#3110)', () => {
       [],
       null,
     );
-    let queue: readonly { kind: string; setIndex: number }[] = [];
+    let queue: readonly { kind: string; setIndex: number; dur: number }[] = [];
+    let start: number | null = null;
     function Later() {
       const timer = useWorkoutTimer(client, lifts, WORKOUT);
       queue = timer.queue;
+      start = timer.setIndexOf(1, 'Set 1');
       return (
         <WorkoutTimerSheet
           visible
@@ -268,10 +279,13 @@ describe('WorkoutTimerSheet (#3110)', () => {
       </ThemeProvider>,
     );
     await screen.findByText('Ready');
-    // The plan has Squat's activation before its set, which Start at that set skips.
-    expect(queue.some((p) => p.kind === 'activation')).toBe(true);
-    expect(screen.getByText('Squat')).toBeTruthy();
-    expect(screen.queryByText(/Hip Airplane/)).toBeNull();
+    // Squat's set has an activation and a lift change before it, which Start at that set skips:
+    // the preview shows the time of the Prepare it begins with.
+    const activation = queue.find((p) => p.setIndex === start && p.kind === 'activation');
+    const prep = queue.find((p) => p.setIndex === start && p.kind === 'prep');
+    if (!activation || !prep) throw new Error('the plan has no activation or Prepare for Squat');
+    expect(screen.getByText(formatDuration(prep.dur))).toBeTruthy();
+    expect(screen.queryByText(formatDuration(activation.dur))).toBeNull();
   });
 
   it('says why the plan is missing, with a retry', () => {

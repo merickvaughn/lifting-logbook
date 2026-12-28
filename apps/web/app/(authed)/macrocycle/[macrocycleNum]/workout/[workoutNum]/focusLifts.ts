@@ -3,9 +3,6 @@ import type { FocusDayPlanResponse, FocusPlanGroupResponse, FocusPlanItemRespons
 import { describePrescription, isLoggedFocusLift, prescribedSet, workoutOrder } from '@lifting-logbook/view-models/focusWorkout';
 import type { LiftData, WorkingSetData } from './types';
 
-// Moved to packages/view-models for the mobile timer (#3110); re-exported for this page's importers.
-export { isLoggedFocusLift };
-
 /** Every set of one focus lift: its prescription, plus any already logged beyond it. */
 function focusLift(
   group: FocusPlanGroupResponse,

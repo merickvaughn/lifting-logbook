@@ -42,6 +42,8 @@ export const timerStorage = createTimerStorage(fileKeyValueStore);
 /** Whether the lifter saved settings on this phone, as opposed to none (read as defaults). */
 async function hasSavedSettings(): Promise<boolean> {
   try {
+    // Behind the storage's queue, so a save still in flight is seen.
+    await timerStorage.loadSettings();
     const raw = await fileKeyValueStore.getItem(TIMER_STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
     return typeof parsed === 'object' && parsed !== null && (parsed as { settings?: unknown }).settings != null;
