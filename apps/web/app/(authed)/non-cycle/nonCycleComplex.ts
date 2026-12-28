@@ -1,6 +1,6 @@
 import { complexLift, MAX_SET_OCCURRENCE, type TimerLiftPlan } from '@lifting-logbook/core';
 import type { BarbellComplexResponse, LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
-import { toTimerLiftPlans, type TimerPlanInput } from '@/lib/timerPlan';
+import { toTimerLiftPlans, type TimerPlanInput } from '@lifting-logbook/view-models/timer';
 import { intervalRounds } from '@lifting-logbook/view-models';
 import type { ComplexSlot } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/types';
 

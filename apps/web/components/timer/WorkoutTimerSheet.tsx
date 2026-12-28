@@ -20,7 +20,8 @@ import {
 } from '@lifting-logbook/core';
 import LiveStatus from '@/components/LiveStatus';
 import { useFocusTrap } from '@/lib/useFocusTrap';
-import { LOG_YOUR_SETS_LABEL, TIMER_LOGS_NOTHING, WORKOUT_FINISHED_LABEL, playStartChime } from '@/lib/useWorkoutTimer';
+import { LOG_YOUR_SETS_LABEL, TIMER_LOGS_NOTHING, WORKOUT_FINISHED_LABEL } from '@lifting-logbook/view-models/timer';
+import { playStartChime } from '@/lib/useWorkoutTimer';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import { rovingKeyDown } from '@/lib/rovingKeys';
 import SessionQueue from './SessionQueue';

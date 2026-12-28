@@ -6,7 +6,7 @@ import {
   syncTimerSettings,
   timerStorage,
 } from '../timerSettings';
-import { makeRun } from './support/timerRunFixture';
+import { makeRun } from '@lifting-logbook/view-models/test-support/timerRunFixture';
 
 jest.mock('../client-api', () => ({
   fetchTimerSettings: jest.fn(),

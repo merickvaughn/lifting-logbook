@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
-import { moveRow, plannedRowIds } from '@/lib/focusWorkout';
+import { moveRow, plannedRowIds } from '@lifting-logbook/view-models/focusWorkout';
 import CollapsibleLiftList, { type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
 
 jest.mock('@/lib/timerAlerts', () => ({

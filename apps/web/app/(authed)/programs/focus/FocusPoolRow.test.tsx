@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { buildMuscleTargetResolver, defaultPoolEntry, prescribe } from '@lifting-logbook/core';
 import type { FocusBlock, FocusPoolEntry, FocusPrescriptionResponse } from '@lifting-logbook/types';
-import { describePrescription } from '@/lib/focusWorkout';
+import { describePrescription } from '@lifting-logbook/view-models/focusWorkout';
 import { focusLiftOptions, newFocusBlock } from '@lifting-logbook/view-models';
 import FocusPoolRow, { WAVE_PLATE_NOTE } from './FocusPoolRow';
 

@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
-import { toTimerLiftPlans } from '@/lib/timerPlan';
+import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import WorkoutTimerProvider, { useTimerRowState } from './WorkoutTimerProvider';
 import { seedSettingsWithoutLiftChange } from '../../lib/__tests__/support/seedSettingsWithoutLiftChange';
 
