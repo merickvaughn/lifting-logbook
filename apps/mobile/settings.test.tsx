@@ -61,7 +61,7 @@ const rows = () =>
     .findAll((n: { props: Record<string, unknown> }) => typeof n.props.accessibilityLabel === 'string' && (n.props.accessibilityRole === 'link' || n.props.accessibilityRole === 'button') && typeof n.props.onPress === 'function')
     .map((n: { props: Record<string, unknown> }) => `${String(n.props.accessibilityRole)}: ${String(n.props.accessibilityLabel)}`);
 
-// spec: requirement-288
+// spec: requirement-289
 describe('the Settings hub (#3160)', () => {
   it('opens from More, no longer marked as on the web', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/more' });
