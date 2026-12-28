@@ -307,6 +307,31 @@ describe('Settings → Training Maxes (#3163)', () => {
     expect(within(screen.getByTestId('maxes-card')).getByLabelText('cl-42 (lbs)')).toBeTruthy();
   });
 
+  it('a Set up during the read after an undo still shows the restored maxes (#1405)', async () => {
+    await show();
+    // Hold the settings read that starts the post-undo refresh until Set up has been pressed.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let holding = false;
+    const ok = global.fetch;
+    global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
+      if (holding && String(input).endsWith('/users/me/settings')) await held;
+      return ok(input as RequestInfo, init);
+    }) as typeof fetch;
+    holding = true;
+    fireEvent.press(within(screen.getByTestId('max-imports-card')).getByRole('button', { name: 'Undo the import of 2026-12-20 14:05 UTC' }));
+    confirm('Undo import');
+    expect(await screen.findByText('Undo complete: 1 restored.')).toBeTruthy();
+    fireEvent.press(within(screen.getByTestId('missing-maxes-card')).getByRole('button', { name: 'Set up Front Squat' }));
+    expect(await screen.findByText('Training max set up for Front Squat.')).toBeTruthy();
+    holding = false;
+    act(() => release());
+    // The undo restarts the table (a new card), so look it up again.
+    await waitFor(() => expect(within(screen.getByTestId('maxes-card')).getByDisplayValue('300')).toBeTruthy());
+    expect(within(screen.getByTestId('maxes-card')).getByLabelText('Front Squat (lbs)')).toBeTruthy();
+    expect(within(screen.getByTestId('max-imports-card')).queryByRole('button', { name: /^Undo the import/ })).toBeNull();
+  });
+
   it('leaves out the lifts without a max when they can’t be read, and shows the rest', async () => {
     failReads((url) => url.endsWith('/training-maxes/missing'));
     await show();
