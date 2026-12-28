@@ -29,6 +29,14 @@
       "types": "./dist/proposedAdditions.d.ts",
       "default": "./dist/proposedAdditions.js"
     },
+    "./focusWorkout": {
+      "types": "./dist/focusWorkout.d.ts",
+      "default": "./dist/focusWorkout.js"
+    },
+    "./timer": {
+      "types": "./dist/timer.d.ts",
+      "default": "./dist/timer.js"
+    },
     "./settingsSections": {
       "types": "./dist/settingsSections.d.ts",
       "default": "./dist/settingsSections.js"
@@ -51,6 +59,12 @@
       ],
       "proposedAdditions": [
         "dist/proposedAdditions.d.ts"
+      ],
+      "focusWorkout": [
+        "dist/focusWorkout.d.ts"
+      ],
+      "timer": [
+        "dist/timer.d.ts"
       ],
       "settingsSections": [
         "dist/settingsSections.d.ts"

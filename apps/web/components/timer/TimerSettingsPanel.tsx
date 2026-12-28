@@ -35,7 +35,7 @@ import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
 import { onVoicesChanged, speak, supportsSpeech } from '@/lib/timerSpeech';
-import type { RunningPhaseChange } from '@/lib/useWorkoutTimer';
+import type { RunningPhaseChange } from '@lifting-logbook/view-models/timer';
 import type { TimerNotificationControls, TimerNotificationPermission } from '@/lib/useTimerNotification';
 import { rovingKeyDown } from '@/lib/rovingKeys';
 import styles from './WorkoutTimerSheet.module.css';

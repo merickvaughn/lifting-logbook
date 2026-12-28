@@ -591,7 +591,7 @@ a program deload week says nothing about it, and the lifter set those times on t
    nothing there.
 2. **The plan is in performance order.** `toTimerLiftPlans` takes the day's focus plan and emits
    planned and focus lifts in the order the details page shows them (`workoutOrder` in
-   `apps/web/lib/focusWorkout.ts`): focus work before, after, or interleaved. A planned lift's
+   `packages/view-models/src/focusWorkout.ts`): focus work before, after, or interleaved. A planned lift's
    `liftIndex` is therefore its place in the day, not its place in `workout.lifts`. The details page
    maps each row to its queue position through the same function, from the day state the server
    built the queue with, so a reorder that hasn't re-planned yet still starts the right sets.
@@ -625,7 +625,7 @@ a program deload week says nothing about it, and the lifter set those times on t
   and fall through per field.
 - `packages/core/tests/core/timer/anchor.test.ts`: a shorter lift reordered into the key's position
   ends the run instead of advancing onto another lift.
-- `apps/web/lib/__tests__/timerPlan.test.ts`: placement order, focus block order, and per-block timing
+- `packages/view-models/src/timerPlan.test.ts`: placement order, focus block order, and per-block timing
   in the built queue.
 - `apps/web/e2e/timer.spec.ts`: the timer page queues focus lifts after the planned lifts on 0:45 /
   1:00, and a focus lift's ▶ starts its set.

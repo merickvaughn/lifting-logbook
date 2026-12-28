@@ -31,7 +31,7 @@ import { workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan, loadLiftModifications, withBodyweights, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
-import { timerGrouping, timerPositions, toTimerLiftPlans } from '@/lib/timerPlan';
+import { timerGrouping, timerPositions, toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { TIMER_PARAM, timerAskOf, withTimerAsk } from '@/lib/timerParam';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';

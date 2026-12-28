@@ -1,6 +1,6 @@
 import { liftIdFor } from '@lifting-logbook/core';
 import type { FocusDayPlanResponse, FocusPlanGroupResponse, FocusPlanItemResponse, WeightUnit } from '@lifting-logbook/types';
-import { describePrescription, prescribedSet, workoutOrder } from '@/lib/focusWorkout';
+import { describePrescription, prescribedSet, workoutOrder } from '@lifting-logbook/view-models/focusWorkout';
 import type { LiftData, WorkingSetData } from './types';
 
 /** Every set of one focus lift: its prescription, plus any already logged beyond it. */

@@ -23,7 +23,7 @@
     "build": {
       "dependsOn": ["^build", "db:generate"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "inputs": ["src/**", "app/**", "lib/**", "components/**", "middleware.ts", "instrumentation.ts", "instrumentation-client.ts", "public/**", "!src/**/*.test.ts", "!src/**/*.spec.ts", "!src/**/__tests__/**", "tsconfig.json", "tsconfig.build.json", "nest-cli.json", "package.json", "next.config.*"]
+      "inputs": ["src/**", "app/**", "lib/**", "components/**", "middleware.ts", "instrumentation.ts", "instrumentation-client.ts", "public/**", "!src/**/*.test.ts", "!src/**/*.spec.ts", "!src/**/*.test-support.ts", "!src/**/__tests__/**", "tsconfig.json", "tsconfig.build.json", "nest-cli.json", "package.json", "next.config.*"]
     },
     // Base test task stays uncached: apps/api's suite includes Testcontainers-backed DB E2E
     // (external state), and apps/web / apps/mobile are left uncached by default. Only the

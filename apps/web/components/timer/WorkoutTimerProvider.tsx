@@ -10,7 +10,7 @@ import {
   queueSummary,
 } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import type { TimerGrouping } from '@/lib/timerPlan';
+import type { TimerGrouping } from '@lifting-logbook/view-models/timer';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 import { playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
 import { usePublishWorkoutInProgress } from '@/lib/workoutInProgress';
