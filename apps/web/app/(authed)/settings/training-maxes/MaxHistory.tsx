@@ -3,12 +3,21 @@
 import { useState, useMemo } from 'react';
 import { formatWeight, storedIdListing } from '@lifting-logbook/core';
 import type { TrainingMaxHistoryEntryResponse, WeightUnit } from '@lifting-logbook/types';
+import {
+  filterMaxHistory,
+  MAX_HISTORY_EMPTY,
+  MAX_HISTORY_FILTERS,
+  maxHistoryByMonth,
+  maxHistoryLifts,
+  maxHistoryMarkError,
+  maxHistorySource,
+  type MaxHistoryFilter as Filter,
+} from '@lifting-logbook/view-models/trainingMaxes';
 import buttons from '@/components/button.module.css';
 import { logClientError } from '@/lib/log-client-error';
 import { toggleHistoryPR, toggleHistoryGoalMet } from './actions';
 
 type View = 'timeline' | 'list';
-type Filter = 'pr' | 'test' | 'goalMet';
 
 export default function MaxHistory({
   initialEntries,
@@ -27,19 +36,12 @@ export default function MaxHistory({
   const [error, setError] = useState<string | null>(null);
 
   const listing = useMemo(() => storedIdListing(entries.map((e) => e.lift)), [entries]);
-  const lifts = useMemo(
-    () => Array.from(new Set(entries.map((e) => listing(e.lift)))).sort(),
-    [entries, listing],
-  );
+  const lifts = useMemo(() => maxHistoryLifts(entries, listing), [entries, listing]);
 
-  const visible = useMemo(() => {
-    let list = [...entries];
-    if (liftFilter) list = list.filter((e) => listing(e.lift) === liftFilter);
-    if (filters.has('pr')) list = list.filter((e) => e.isPR);
-    if (filters.has('test')) list = list.filter((e) => e.source === 'test');
-    if (filters.has('goalMet')) list = list.filter((e) => e.goalMet);
-    return list;
-  }, [entries, filters, liftFilter, listing]);
+  const visible = useMemo(
+    () => filterMaxHistory(entries, filters, liftFilter, listing),
+    [entries, filters, liftFilter, listing],
+  );
 
   function toggleFilter(f: Filter) {
     setFilters((prev) => {
@@ -59,8 +61,7 @@ export default function MaxHistory({
     } catch (err) {
       // A failed mark used to leave the button unchanged with no word of why (#1889).
       logClientError('toggleHistoryPR', err, { entryId: entry.id });
-      const which = `${listing(entry.lift)} on ${entry.date}`;
-      setError(entry.isPR ? `Couldn't remove the PR flag from ${which}. Try again.` : `Couldn't mark ${which} as a PR. Try again.`);
+      setError(maxHistoryMarkError(entry, listing(entry.lift), 'pr'));
     } finally {
       setPending((p) => {
         const next = new Set(p);
@@ -78,7 +79,7 @@ export default function MaxHistory({
       setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
     } catch (err) {
       logClientError('toggleHistoryGoalMet', err, { entryId: entry.id });
-      setError(`Couldn't ${entry.goalMet ? 'unmark goal met for' : 'mark goal met for'} ${listing(entry.lift)} on ${entry.date}. Try again.`);
+      setError(maxHistoryMarkError(entry, listing(entry.lift), 'goalMet'));
     } finally {
       setPending((p) => {
         const next = new Set(p);
@@ -92,9 +93,7 @@ export default function MaxHistory({
     return (
       <section style={{ marginTop: '2rem' }}>
         <h2>Training Max History</h2>
-        <p style={{ color: 'var(--color-text-muted, #888)' }}>
-          No history yet. History entries are recorded each time a new macrocycle starts or maxes are recalculated.
-        </p>
+        <p style={{ color: 'var(--color-text-muted, #888)' }}>{MAX_HISTORY_EMPTY}</p>
       </section>
     );
   }
@@ -129,14 +128,14 @@ export default function MaxHistory({
         >
           All
         </button>
-        {(['pr', 'test', 'goalMet'] as Filter[]).map((f) => (
+        {MAX_HISTORY_FILTERS.map(({ filter: f, label }) => (
           <button
             key={f}
             className={buttons.button}
             onClick={() => toggleFilter(f)}
             aria-pressed={filters.has(f)}
           >
-            {f === 'pr' ? 'PRs' : f === 'test' ? 'Test Week' : 'Goal Met'}
+            {label}
           </button>
         ))}
         <select
@@ -223,16 +222,7 @@ function TimelineView({
   entries,
   ...handlers
 }: { entries: TrainingMaxHistoryEntryResponse[] } & EntryHandlers) {
-  const byMonth = useMemo(() => {
-    const groups = new Map<string, TrainingMaxHistoryEntryResponse[]>();
-    for (const e of entries) {
-      const key = e.date.slice(0, 7); // YYYY-MM
-      const group = groups.get(key) ?? [];
-      group.push(e);
-      groups.set(key, group);
-    }
-    return Array.from(groups.entries()).sort((a, b) => b[0].localeCompare(a[0]));
-  }, [entries]);
+  const byMonth = useMemo(() => maxHistoryByMonth(entries), [entries]);
 
   return (
     <div>
@@ -272,7 +262,7 @@ function EntryRow({
       </td>
       <td style={{ textAlign: 'center' }}>
         <span title={entry.source === 'test' ? 'Test week' : 'New macrocycle'}>
-          {entry.source === 'test' ? 'Test' : 'Program'}
+          {maxHistorySource(entry)}
         </span>
       </td>
       <td style={{ textAlign: 'center' }}>

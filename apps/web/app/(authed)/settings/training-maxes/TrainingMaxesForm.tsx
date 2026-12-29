@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
-import { trainingMaxLiftName } from '@/lib/trainingMaxLiftName';
 import type { CustomLiftName } from '@/lib/liftNames';
 import type {
   TrainingMaxResponse,
@@ -11,34 +10,17 @@ import type {
 import {
   DEFAULT_WEIGHT_INCREMENT,
 } from '@lifting-logbook/types/values';
+import {
+  applySavedMaxes,
+  checkMaxRows,
+  initialMaxRows,
+  maxesToSave,
+  maxRowNames,
+  type MaxRow,
+} from '@lifting-logbook/view-models/trainingMaxes';
 import GlossaryLink from '@/components/GlossaryLink';
 import { saveTrainingMaxes } from './actions';
 import styles from './TrainingMaxesForm.module.css';
-
-type RowState = {
-  value: string;
-  unit: WeightUnit;
-  dateUpdated: string | null;
-  error: string | null;
-};
-
-function buildInitialState(
-  lifts: string[],
-  maxes: TrainingMaxResponse[],
-): Record<string, RowState> {
-  const maxMap = new Map(maxes.map((m) => [m.lift, m]));
-  const state: Record<string, RowState> = {};
-  for (const lift of lifts) {
-    const m = maxMap.get(lift);
-    state[lift] = {
-      value: m ? String(m.weight) : '',
-      unit: m?.unit ?? 'lbs',
-      dateUpdated: m?.dateUpdated ?? null,
-      error: null,
-    };
-  }
-  return state;
-}
 
 export default function TrainingMaxesForm({
   program,
@@ -65,8 +47,8 @@ export default function TrainingMaxesForm({
    */
   unit?: WeightUnit;
 }) {
-  const [rows, setRows] = useState<Record<string, RowState>>(() =>
-    buildInitialState(lifts, maxes),
+  const [rows, setRows] = useState<Record<string, MaxRow>>(() =>
+    initialMaxRows(lifts, maxes),
   );
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -75,19 +57,13 @@ export default function TrainingMaxesForm({
   // Give it a row, and keep any unsaved edits in the others.
   const newLifts = lifts.filter((lift) => !Object.hasOwn(rows, lift));
   if (newLifts.length > 0) {
-    setRows((prev) => ({ ...buildInitialState(newLifts, maxes), ...prev }));
+    setRows((prev) => ({ ...initialMaxRows(newLifts, maxes), ...prev }));
     return null;
   }
 
-  // The row shows a stored lift id's name and saves under the id (#1291).
-  const nameOf = (lift: string) => trainingMaxLiftName(lift, customLifts);
-
-  // Stored maxes can mix a lift's spellings (#1135), so two rows can name the same lift. Those
-  // rows add their stored value, so neither they nor their inputs' labels read the same.
-  function rowName(lift: string): string {
-    const name = nameOf(lift);
-    return lifts.some((other) => other !== lift && nameOf(other) === name) ? `${name} (${lift})` : name;
-  }
+  // The row shows a stored lift id's name and saves under the id (#1291); two spellings of one
+  // lift add their stored value (#1135).
+  const names = maxRowNames(lifts, customLifts);
 
   function handleChange(lift: string, value: string) {
     setRows((prev) => ({
@@ -96,36 +72,16 @@ export default function TrainingMaxesForm({
     }));
   }
 
-  function validate(): boolean {
-    let valid = true;
-    setRows((prev) => {
-      const next = { ...prev };
-      for (const lift of lifts) {
-        const { value } = prev[lift];
-        if (value === '') continue; // skip empty rows
-        const n = Number(value);
-        if (isNaN(n) || n <= 0) {
-          next[lift] = { ...prev[lift], error: 'Enter a positive number' };
-          valid = false;
-        }
-      }
-      return next;
-    });
-    return valid;
-  }
-
   async function handleSave() {
-    if (!validate()) return;
+    const checked = checkMaxRows(lifts, rows);
+    if (!checked.valid) {
+      setRows(checked.rows);
+      return;
+    }
     setSaveError(null);
     setSaving(true);
 
-    const changed = lifts
-      .filter((lift) => rows[lift].value !== '')
-      .map((lift) => ({
-        lift: lift as TrainingMaxResponse['lift'],
-        weight: Number(rows[lift].value),
-        unit: rows[lift].unit,
-      }));
+    const changed = maxesToSave(lifts, rows);
 
     if (changed.length === 0) {
       setSaving(false);
@@ -134,22 +90,7 @@ export default function TrainingMaxesForm({
 
     try {
       const updated = await saveTrainingMaxes(program, { maxes: changed });
-      const updatedMap = new Map(updated.map((m) => [m.lift, m]));
-      setRows((prev) => {
-        const next = { ...prev };
-        for (const lift of lifts) {
-          const m = updatedMap.get(lift);
-          if (m) {
-            next[lift] = {
-              value: String(m.weight),
-              unit: m.unit,
-              dateUpdated: m.dateUpdated,
-              error: null,
-            };
-          }
-        }
-        return next;
-      });
+      setRows((prev) => applySavedMaxes(lifts, prev, updated));
     } catch {
       setSaveError('Save failed. Please try again.');
     } finally {
@@ -176,7 +117,7 @@ export default function TrainingMaxesForm({
           <tbody>
             {lifts.map((lift) => {
               const row = rows[lift];
-              const name = rowName(lift);
+              const name = names[lift];
               return (
                 <tr key={lift} className={row.error ? styles.rowError : undefined}>
                   <td className={styles.liftName} data-label="Lift">{name}</td>

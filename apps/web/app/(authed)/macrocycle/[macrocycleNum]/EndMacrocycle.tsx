@@ -16,7 +16,7 @@ import { fetchTrainingMaxes } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import type { ProgramChoice } from '@/lib/programChoices';
-import { trainingMaxLiftName } from '@/lib/trainingMaxLiftName';
+import { trainingMaxLiftName } from '@lifting-logbook/view-models/trainingMaxes';
 import NextMacrocycleForm from '../NextMacrocycleForm';
 import styles from './EndMacrocycle.module.css';
 

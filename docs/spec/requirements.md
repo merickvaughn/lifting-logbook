@@ -2094,6 +2094,16 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-291
+
+**Status:** accepted · **Authority:** [#3163][i-3163] (2026-12-27); [#3127][i-3127]
+
+The mobile app has Settings → Training Maxes, at `/settings/training-maxes`, with what the web page
+has, read and saved the same way: the lifts without a training max (set up, hide from prompts, ask
+again), the active program's maxes saved in each max's stored unit, unrounded, the training-max
+imports with an Undo asked before it runs, the max history with its filters and PR and goal-met
+marks, and the rep-max calculator, which saves nothing.
+
 ### requirement-308
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
@@ -2381,6 +2391,7 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
