@@ -37,10 +37,11 @@ export interface WorkoutApi {
   /** Each Log's request, its body parsed, and the idempotency key and macrocycle id it carried. */
   logs: { body: Record<string, unknown>; key: string | null; macrocycleId: string | null }[];
   /**
-   * How the next Logs answer: stored, a lost connection, refused with the API's words, a 409 for
+   * How the next Logs answer: stored, a lost connection, refused with the API's words, an uncoded
+   * 400 for a modification that isn't the lifter's any more, a 409 for
    * the set already stored, a 409 for its key still in use, or a 409 for a busy macrocycle.
    */
-  logAnswer: 'ok' | 'offline' | 'refused' | 'conflict' | 'in-use' | 'busy' | MacrocycleChange;
+  logAnswer: 'ok' | 'offline' | 'refused' | 'no-such-modification' | 'conflict' | 'in-use' | 'busy' | MacrocycleChange;
   /** When set, each Log waits for it before answering, for a Log still on its way during a read. */
   logGate: Promise<void> | null;
   /** Makes the workout read fail, for the screen's read-again path. */
@@ -93,6 +94,8 @@ export interface WorkoutApi {
   modifications: Record<string, LiftModificationResponse[]>;
   /** Makes the modifications read fail, which hides the toggles. */
   modificationsFail: boolean;
+  /** Lifts the modifications read leaves out of its answer, which reads as failed for them. */
+  modificationsLeftOut: string[];
   /** Modifications' own maxes (#1153). */
   ownMaxes: { modificationId: string; weight: number }[];
   /** Each modification added (`POST /lifts/modifications`), its parsed body. */
@@ -143,6 +146,7 @@ export function install(): WorkoutApi {
     changeGate: null,
     modifications: {},
     modificationsFail: false,
+    modificationsLeftOut: [],
     ownMaxes: [],
     created: [],
   };
@@ -215,7 +219,7 @@ export function install(): WorkoutApi {
     }
     if (url.includes('/lifts/modifications/by-lift?')) {
       if (api.modificationsFail) return json({ code: 'internal-error', message: 'x' }, 500);
-      const lifts = new URL(url).searchParams.getAll('lift');
+      const lifts = new URL(url).searchParams.getAll('lift').filter((lift) => !api.modificationsLeftOut.includes(lift));
       return json(Object.fromEntries(lifts.map((lift) => [lift, api.modifications[lift] ?? []])));
     }
     if (url.endsWith('/lifts/modifications') && init?.method === 'POST') {
@@ -286,6 +290,9 @@ function logResponse(answer: WorkoutApi['logAnswer'], body: Record<string, unkno
       return Promise.reject(new TypeError('Network request failed'));
     case 'refused':
       return json({ statusCode: 400, error: 'Bad Request', code: 'invalid-input', message: 'Reps must be at most 100.' }, 400);
+    case 'no-such-modification':
+      // The API's uncoded 400 for a modification that isn't the lifter's any more (#1152).
+      return json({ statusCode: 400, error: 'Bad Request', message: 'Unknown lift modification.' }, 400);
     case 'conflict':
       // The controller's own 409 for a set stored with other values: Nest's, with no code.
       return json({ statusCode: 409, error: 'Conflict', message: 'A lift record already exists for Squat.' }, 409);

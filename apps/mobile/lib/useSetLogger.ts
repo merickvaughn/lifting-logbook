@@ -2,6 +2,8 @@ import { ApiClientError, type ApiClient } from '@lifting-logbook/api-client';
 import { withOccurrence } from '@lifting-logbook/core';
 import type { CreateLiftRecordRequest, UpdateLiftRecordRequest } from '@lifting-logbook/types';
 import {
+  modificationIds,
+  modificationsAdded,
   parseSetEntry,
   parseStageEntries,
   setKey,
@@ -68,11 +70,15 @@ function stagesToSend(stages: StageEntries | undefined, weight: number) {
 
 /**
  * Whether a refusal may be for a modification removed elsewhere since the toggles were read: an
- * uncoded 400 for a write that sent modifications (a coded one has its own reason), as the web
- * reads it (`staleModificationMessage`).
+ * uncoded 400 for a write that sent one the set doesn't carry (a coded one has its own reason), as
+ * the web reads it (`staleModificationMessage`). The web then reads the lift's list again; the
+ * phone reads the whole workout again on purpose, as its toggles and the plan they make come from
+ * that read.
  */
-function maybeStaleModification(e: unknown, sent: readonly string[] | undefined): boolean {
-  return (sent?.length ?? 0) > 0 && e instanceof ApiClientError && e.status === 400 && e.body?.code === undefined;
+function maybeStaleModification(e: unknown, sent: readonly string[] | undefined, known: readonly string[] = []): boolean {
+  return (
+    modificationsAdded(sent ?? [], known).length > 0 && e instanceof ApiClientError && e.status === 400 && e.body?.code === undefined
+  );
 }
 
 /** The workout a write is for: what its request names. */
@@ -286,7 +292,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
           send(key, { status: 'failed', op: 'log', message: 'This set was removed elsewhere. Log it again to keep these values.' });
           return 'removed';
         }
-        if (maybeStaleModification(e, options.modifications?.filter((id) => !record.modifications?.some((m) => m.id === id)))) readAgain();
+        if (maybeStaleModification(e, options.modifications, modificationIds(record))) readAgain();
         failed(key, 'save', e, 'Couldn’t save this set. Check your connection and try again.');
         return 'failed';
       }

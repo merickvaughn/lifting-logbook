@@ -277,3 +277,12 @@ export function editedModifications(
   const changed = !sameIds(chosen, before);
   return { before, changed, sent: changed ? chosen : [] };
 }
+
+/**
+ * The modifications a write sends that the set doesn't already carry (`known`, on an edit): the
+ * only ones an uncoded 400 can be about having been removed elsewhere (#1152). The API accepts a
+ * set's own even when archived, and an archived one is never in the list.
+ */
+export function modificationsAdded(sent: readonly string[], known: readonly string[] = []): string[] {
+  return sent.filter((id) => !known.includes(id));
+}

@@ -11,6 +11,13 @@ import type { LoggedSet } from './types';
 // `setStructureProblem` names them (`stageName`, #2637). Weights are in the terms the set's weight
 // input takes: lbs, and a bodyweight lift's added load.
 
+/**
+ * What a drop and a rest-pause are, said beside the stage buttons and read as their description
+ * (#2183, #2673): the web logger, the non-cycle page and the phone say it in the same words (#3107).
+ */
+export const STAGE_HINT =
+  'Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. A set takes drops or rest-pauses, not both. For a saved set, use its Edit.';
+
 /** One stage row of a set's form, as typed. */
 export interface StageEntry {
   /** Stable across adding and removing stages, so a form can key its rows and keep focus by it. */

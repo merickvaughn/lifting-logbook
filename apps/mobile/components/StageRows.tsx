@@ -1,18 +1,11 @@
 import { stageName, stageRestText } from '@lifting-logbook/core';
 import type { SetStyle } from '@lifting-logbook/types';
 import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
-import { addStage, type StageEntries, type StageEntry } from '@lifting-logbook/view-models/logger';
+import { addStage, STAGE_HINT, type StageEntries, type StageEntry } from '@lifting-logbook/view-models/logger';
 import { useMemo } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
-
-/**
- * What a drop and a rest-pause are, said when the lifter adds one, in the web's words
- * (`STAGE_HINT`, #2183, #2673).
- */
-export const STAGE_HINT =
-  'A drop is more reps at a lighter weight; a rest-pause is more reps at the same weight after a short rest. A set takes drops or rest-pauses, not both.';
 
 type Props = {
   /** The set the stages belong to, lift first: "Squat set 3", which names every control. */

@@ -130,6 +130,40 @@ describe('modifications (#1152)', () => {
     expect(lastLog()).not.toHaveProperty('modifications');
   });
 
+  it('reads a lift left out of the answer as not loaded, not as one with none', async () => {
+    api.specs = [row('Squat', 0, { amrap: true, modifications: ['m1'] }), ...SPECS.slice(1)];
+    api.modifications = { Squat: [PAUSED] };
+    api.modificationsLeftOut = ['Squat'];
+    await show();
+    expect(squatCard().getByText('Modifications didn’t load, so sets log without them.')).toBeTruthy();
+  });
+
+  it('counts two quick taps, each on the toggles as the one before left them', async () => {
+    api.modifications = { Squat: [PAUSED, VEST] };
+    await show();
+    // Both in one go, before the screen draws again.
+    act(() => {
+      fireEvent.press(squatCard().getByRole('togglebutton', { name: 'Paused' }));
+      fireEvent.press(squatCard().getByRole('togglebutton', { name: 'Vest' }));
+    });
+    for (const name of ['Paused', 'Vest']) {
+      expect(squatCard().getByRole('togglebutton', { name }).props.accessibilityState).toMatchObject({ checked: true });
+    }
+  });
+
+  it('drops one added on the phone once a later read leaves it out', async () => {
+    await show();
+    fireEvent.press(squatCard().getByRole('button', { name: 'Add a Squat modification' }));
+    fireEvent.changeText(squatCard().getByLabelText('New Squat modification'), 'Tempo');
+    fireEvent.press(squatCard().getByRole('button', { name: 'Save modification' }));
+    await squatCard().findByRole('togglebutton', { name: 'Tempo' });
+    // Removed elsewhere: the Log is refused, and the read after it no longer has it.
+    api.modifications = { Squat: [] };
+    api.logAnswer = 'no-such-modification';
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
+    await waitFor(() => expect(squatCard().queryByRole('togglebutton', { name: 'Tempo' })).toBeNull(), { timeout: 5000 });
+  });
+
   it('changes a logged set’s modifications from its Edit', async () => {
     api.modifications = { Squat: [PAUSED] };
     api.squatSets = [{ id: 's1', setNum: 1, weight: 300, reps: 5, amrap: false, notes: '', modifications: [{ id: 'm1', name: 'Paused' }] }];
@@ -209,6 +243,32 @@ describe('drop and rest-pause sets (#1741)', () => {
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
     await squatSet(1).findByText('✓ Logged 5 × 300 lbs');
     expect(lastLog()).not.toHaveProperty('setStyle');
+  });
+
+  it('keeps a planned drop’s fields in place while another set logs', async () => {
+    api.specs = [row('Squat', 0, { amrap: true, lastSet: DROP }), ...SPECS.slice(1)];
+    await show();
+    const reps = squatSet(3).getByLabelText('Squat set 3 drop 1 reps');
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
+    await squatSet(1).findByText('✓ Logged 5 × 300 lbs');
+    // The same field, not one made again, so one the lifter is in keeps its focus and keyboard.
+    expect(squatSet(3).getByLabelText('Squat set 3 drop 1 reps')).toBe(reps);
+  });
+
+  it('keeps an edit’s stages to log again when the set was removed elsewhere', async () => {
+    api.squatSets = [
+      { id: 's1', setNum: 1, weight: 300, reps: 5, amrap: false, notes: '', setStyle: 'drop', stages: [{ weight: 240, reps: 8 }] },
+    ];
+    await show();
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Edit Squat set 1' }));
+    fireEvent.changeText(squatSet(1).getByLabelText('Squat set 1 drop 1 reps'), '7');
+    api.changeAnswer = 'gone';
+    api.squatSets = [];
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Save Squat set 1' }));
+    expect(await squatSet(1).findByText('This set was removed elsewhere. Log it again to keep these values.')).toBeTruthy();
+    await waitFor(() => expect(squatSet(1).queryByText(/Logged/)).toBeNull());
+    expect(squatSet(1).getByLabelText('Squat set 1 drop 1 reps').props.value).toBe('7');
+    expect(squatSet(1).getByLabelText('Squat set 1 drop 1 weight in lbs').props.value).toBe('240');
   });
 
   it('edits a logged drop set’s stages, and removing them all clears them', async () => {

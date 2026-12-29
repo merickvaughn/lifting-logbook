@@ -22,7 +22,7 @@ import {
   type StageEntries,
   type WorkingSetData,
 } from '@lifting-logbook/view-models/logger';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import type { CurrentWorkoutView, LoggableLift } from '../workout';
 import type { EditOptions, SetOptions } from './useSetLogger';
@@ -58,12 +58,17 @@ export interface LiftOptions {
 export function useSetOptions(client: ApiClient) {
   const [toggled, setToggled] = useState<Record<string, string[]>>({});
   const [typed, setTyped] = useState<Record<string, Record<string, string>>>({});
-  const [added, setAdded] = useState<Record<string, LiftModificationResponse[]>>({});
+  // By lift, with the read they were added after.
+  const [added, setAdded] = useState<Record<string, { read: CurrentWorkoutView['modifications']; list: LiftModificationResponse[] }>>({});
   const [stageDrafts, setStageDrafts] = useState<Record<string, StageEntries>>({});
   const [editStages, setEditStages] = useState<Record<string, StageEntries>>({});
   const [editMods, setEditMods] = useState<Record<string, string[]>>({});
 
+  // Counts resets, so an add that answers after one leaves the new workout's toggles alone.
+  const generation = useRef(0);
+
   const reset = useCallback(() => {
+    generation.current += 1;
     setToggled({});
     setTyped({});
     setAdded({});
@@ -75,10 +80,15 @@ export function useSetOptions(client: ApiClient) {
   /** The lift's modifications as its card offers them, and what turning them on plans. */
   function forLift(workout: CurrentWorkoutView, lift: LoggableLift, data: LiftData, loggedSets: ReadonlyMap<string, LoggedSet>): LiftOptions {
     const read = workout.modifications;
-    const listed =
-      read === null ? null : (added[lift.lift] ?? []).reduce((list, m) => withModificationAdded(list, m), read[lift.lift] ?? []);
+    // A lift missing from the answer reads as a failed read, not as one with none, as on the web.
+    const fromRead = read?.[lift.lift] ?? null;
+    // Those added here since this read; a later read has them, and drops any removed elsewhere.
+    const here = added[lift.lift];
+    const sinceRead = here?.read === read ? here.list : [];
+    const listed = fromRead === null ? null : sinceRead.reduce((list, m) => withModificationAdded(list, m), fromRead);
     const occ = occurrenceKey(data);
-    const active = activeModifications(listed, toggled[occ] ?? startingModifications(data, null, loggedSets));
+    const starting = startingModifications(data, null, loggedSets);
+    const active = activeModifications(listed, toggled[occ] ?? starting);
     const amounts: Record<string, string> = {};
     for (const m of listed ?? []) if (m.takesAmount) amounts[m.id] = typed[occ]?.[m.id] ?? startingAmount(data, m, loggedSets);
     const ownMax = ownMaxFor(listed, active, workout.ownMaxes, true);
@@ -86,25 +96,32 @@ export function useSetOptions(client: ApiClient) {
       listed,
       active,
       amounts,
-      planned: ownMax === undefined ? data : replanLift(data, ownMax),
+      // With the day's body weight, so a bodyweight lift's drops come off its added load, as on the web.
+      planned: ownMax === undefined ? data : replanLift(data, ownMax, workout.bodyWeight),
       note: ownMaxNote(data, ownModification(listed, active), workout.ownMaxes, lift.name),
-      toggle: (id) => setToggled((t) => ({ ...t, [occ]: toggleModification(active, id, listed ?? []) })),
+      // From the toggles as they now stand, so two quick taps both count.
+      toggle: (id) =>
+        setToggled((t) => ({ ...t, [occ]: toggleModification(activeModifications(listed, t[occ] ?? starting), id, listed ?? []) })),
       setAmount: (id, value) => setTyped((t) => ({ ...t, [occ]: { ...amounts, ...t[occ], [id]: value } })),
       add: async (name) => {
+        const shownFor = generation.current;
         try {
           const result = await client.createLiftModification({ lift: lift.lift, name });
           if (!result.ok) return result.conflictMessage;
+          // Another workout is showing now: this one's toggles are gone, so nothing turns on there.
+          if (generation.current !== shownFor) return null;
           const modification = result.data;
-          setAdded((a) => ({ ...a, [lift.lift]: [...(a[lift.lift] ?? []), modification] }));
-          // Turned on for this occurrence, as the web's + Modification does.
-          setToggled((t) => ({
-            ...t,
-            [occ]: toggleModification(
-              active.filter((id) => id !== modification.id),
-              modification.id,
-              [...(listed ?? []), modification],
-            ),
-          }));
+          const withIt = withModificationAdded(listed ?? [], modification);
+          setAdded((a) => {
+            const was = a[lift.lift];
+            const before = was?.read === read ? was.list : [];
+            return { ...a, [lift.lift]: { read, list: [...before, modification] } };
+          });
+          // Turned on for this occurrence, as the web's + Modification does, beside any tapped while it saved.
+          setToggled((t) => {
+            const now = activeModifications(withIt, t[occ] ?? starting).filter((id) => id !== modification.id);
+            return { ...t, [occ]: toggleModification(now, modification.id, withIt) };
+          });
           return null;
         } catch {
           return 'Couldn’t add the modification. Check your connection and try again.';
@@ -119,16 +136,23 @@ export function useSetOptions(client: ApiClient) {
    * a planned stage's total load into what the weight field takes.
    */
   const stagesOf = (key: string, stagePlan: WorkingSetData['stagePlan'], toInput: (totalLoad: number) => number): StageEntries =>
-    stageDrafts[key] ?? initialStageEntries(undefined, stagePlan, toInput);
+    stageDrafts[key] ?? steady(key, initialStageEntries(undefined, stagePlan, toInput));
+
+  // Rows not typed in yet come from the plan, or the set as logged, on every render. Each call numbers
+  // its rows afresh, and the rows are keyed by number, so the last rows made for the same values are
+  // kept: a focused field then stays mounted when the screen draws again.
+  const madeRows = useRef(new Map<string, { values: string; entries: StageEntries }>());
+  function steady(key: string, fresh: StageEntries): StageEntries {
+    const values = JSON.stringify([fresh.setStyle, fresh.stages.map(({ id: _id, ...rest }) => rest)]);
+    const made = madeRows.current.get(key);
+    if (made?.values === values) return made.entries;
+    madeRows.current.set(key, { values, entries: fresh });
+    return fresh;
+  }
   const setStages = useCallback((key: string, entries: StageEntries) => setStageDrafts((d) => ({ ...d, [key]: entries })), []);
   /** Once a set is logged its rows go, so one removed and logged again starts from the plan. */
   const logged = useCallback((key: string) => setStageDrafts(({ [key]: _logged, ...rest }) => rest), []);
 
-  /** Opens a logged set's stages and modifications to change, as logged. */
-  const openEdit = useCallback((record: LoggedSet) => {
-    setEditStages((e) => ({ ...e, [record.id]: initialStageEntries(record, undefined, (w) => w) }));
-    setEditMods((e) => ({ ...e, [record.id]: modificationIds(record) }));
-  }, []);
   const closeEdit = useCallback((record: LoggedSet) => {
     setEditStages(({ [record.id]: _closed, ...rest }) => rest);
     setEditMods(({ [record.id]: _closed, ...rest }) => rest);
@@ -138,13 +162,15 @@ export function useSetOptions(client: ApiClient) {
   function editOf(record: LoggedSet, listed: LiftModificationResponse[] | null) {
     const choices: EditChoice[] = editChoices(listed, record);
     const chosen = editMods[record.id] ?? modificationIds(record);
-    const stages = editStages[record.id] ?? initialStageEntries(record, undefined, (w) => w);
+    // Until changed, an edit opens at the set as logged.
+    const stages = editStages[record.id] ?? steady(`edit ${record.id}`, initialStageEntries(record, undefined, (w) => w));
     return {
       stages,
       setStages: (entries: StageEntries) => setEditStages((e) => ({ ...e, [record.id]: entries })),
       choices,
       chosen,
-      toggle: (id: string) => setEditMods((e) => ({ ...e, [record.id]: toggleModification(chosen, id, listed ?? []) })),
+      toggle: (id: string) =>
+        setEditMods((e) => ({ ...e, [record.id]: toggleModification(e[record.id] ?? modificationIds(record), id, listed ?? []) })),
       options: (): EditOptions => {
         const { changed, sent } = editedModifications(listed, chosen, choices, record);
         return { ...(changed && { modifications: sent }), stages };
@@ -152,5 +178,5 @@ export function useSetOptions(client: ApiClient) {
     };
   }
 
-  return { reset, forLift, stagesOf, setStages, logged, openEdit, closeEdit, editOf };
+  return { reset, forLift, stagesOf, setStages, logged, closeEdit, editOf };
 }

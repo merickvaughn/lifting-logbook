@@ -1,7 +1,7 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
 import { complexIdOf, convertWeight, currentMaxLookup, localToday } from '@lifting-logbook/core';
 import type { LiftModificationsByLiftResponse, WeightUnit, WorkoutLiftResponse, WorkoutResponse } from '@lifting-logbook/types';
-import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
+import { DEFAULT_WEIGHT_INCREMENT, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
   bodyweightLift,
   currentWorkoutCandidates,
@@ -30,9 +30,6 @@ import {
  * `DEFAULT_PROGRAM`, which a phone build can't read; change both together.
  */
 export const DEFAULT_PROGRAM = '5-3-1';
-
-/** The step a drop added to a lift with no row starts under the stage before by, in lbs. */
-const DEFAULT_INCREMENT = 5;
 
 /**
  * Why the phone can't log a lift yet (#3054, "core sets first"): its card links to the workout on
@@ -235,7 +232,7 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
       ...(spec && { plan: { spec, liftMax, unit, ...(progression && { progression }) } }),
       // A modification belongs to one lift, so a swap's replacement doesn't take the slot's (#1155).
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
-      increment: spec?.increment ?? progression?.rule.increment ?? DEFAULT_INCREMENT,
+      increment: spec?.increment ?? progression?.rule.increment ?? DEFAULT_WEIGHT_INCREMENT,
     };
   });
 

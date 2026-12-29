@@ -27,8 +27,6 @@ type Props = {
    * null once it is.
    */
   onAdd: (name: string) => Promise<string | null>;
-  /** A set is on its way, so nothing changes under it. */
-  disabled?: boolean;
 };
 
 /**
@@ -37,7 +35,7 @@ type Props = {
  * the description of each one on, and **+ Modification** to add one by name. They apply to the
  * sets not yet logged; a logged set keeps what it was logged with, and its Edit changes that.
  */
-export function ModificationToggles({ liftName, modifications, active, onToggle, amounts, onAmountChange, note, onAdd, disabled = false }: Props) {
+export function ModificationToggles({ liftName, modifications, active, onToggle, amounts, onAmountChange, note, onAdd }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [adding, setAdding] = useState(false);
@@ -75,7 +73,7 @@ export function ModificationToggles({ liftName, modifications, active, onToggle,
           <Text style={styles.label}>Modifications for the next sets</Text>
           <View style={styles.chips}>
             {modifications.map((m) => (
-              <Chip key={m.id} label={m.name} on={active.includes(m.id)} onPress={() => !disabled && onToggle(m.id)} />
+              <Chip key={m.id} label={m.name} on={active.includes(m.id)} onPress={() => onToggle(m.id)} />
             ))}
           </View>
         </>
@@ -88,7 +86,6 @@ export function ModificationToggles({ liftName, modifications, active, onToggle,
             label={`${m.name} amount (lb)`}
             inputMode="decimal"
             keyboardType="decimal-pad"
-            editable={!disabled}
             value={amounts[m.id] ?? ''}
             onChangeText={(text) => onAmountChange(m.id, text)}
           />

@@ -25,7 +25,7 @@ import { SetRow } from '../../../components/SetRow';
 import { StageRows } from '../../../components/StageRows';
 import { openWeb } from '../../../lib/openWeb';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
-import { macrocycleChanged, refusal, useSetLogger, type SetEntryText } from '../../../lib/useSetLogger';
+import { macrocycleChanged, refusal, useSetLogger, type SetEntryText, type SetOptions } from '../../../lib/useSetLogger';
 import { useSetOptions } from '../../../lib/useSetOptions';
 import { useTheme, type Theme } from '../../../theme';
 import {
@@ -38,6 +38,7 @@ import {
   workoutWebPath,
   type CurrentWorkoutResult,
   type CurrentWorkoutView,
+  type LoggableLift,
   type WebOnlyReason,
   type WorkoutLift,
 } from '../../../workout';
@@ -327,6 +328,22 @@ export default function WorkoutScreen() {
   const canFinish = everyLogged && webLifts === 0;
   const canEnd = !canFinish && count.logged > 0;
 
+  // A lift's sets as its toggles plan them, and what its weight field takes (#1153, #3107).
+  const planLift = (lift: LoggableLift) => {
+    const shown = shownSets(lift, logger.recordOf);
+    const opts = options.forLift(workout, lift, liftDataOf(lift, shown), state.loggedSets);
+    const planOf = (set: (typeof shown)[number]) => opts.planned.workingSets.find((p) => p.setNum === set.setNum) ?? set;
+    const toInput = (totalLoad: number) => formatWorkingWeight(totalLoad, bodyWeight, lift.isBodyweightComponent, unit).value;
+    return { shown, opts, planOf, toInput };
+  };
+  // What a set logs with besides its weight and reps: the lift's modifications and the set's drop
+  // or rest-pause stages. Every Log of a working set sends these, the rest timer's too (#3197).
+  const logOptionsOf = (lift: LoggableLift, setNum: number): SetOptions => {
+    const { opts, toInput } = planLift(lift);
+    const stagePlan = opts.planned.workingSets.find((p) => p.setNum === setNum)?.stagePlan;
+    return { ...opts.setOptions(), stages: options.stagesOf(setKey(lift, setNum), stagePlan, toInput) };
+  };
+
   // Opens at the first set still to log (#3121), once its card and row are laid out.
   const openAtNext = () => {
     if (scrolledFor.current === id) return;
@@ -393,12 +410,8 @@ export default function WorkoutScreen() {
             </View>
           );
         }
-        const shown = shownSets(lift, logger.recordOf);
-        // The lift's toggles, and its sets as an own-max toggle plans them (#1153, #3107).
-        const opts = options.forLift(workout, lift, liftDataOf(lift, shown), state.loggedSets);
+        const { shown, opts, planOf, toInput } = planLift(lift);
         const warmUps = opts.planned.warmUpSets;
-        const planOf = (set: (typeof shown)[number]) => opts.planned.workingSets.find((p) => p.setNum === set.setNum) ?? set;
-        const toInput = (totalLoad: number) => formatWorkingWeight(totalLoad, bodyWeight, lift.isBodyweightComponent, unit).value;
         const weightText = (record: LoggedSet) => (weight: number) =>
           formatLoggedWeight({ ...record, weight }, bodyWeight, lift.isBodyweightComponent, unit);
         return (
@@ -475,7 +488,7 @@ export default function WorkoutScreen() {
                     logger.clearFailure(key);
                   }}
                   onLog={() =>
-                    void logger.logSet(workout, lift, set, offered.value, entry, { ...opts.setOptions(), stages }).then((done) => {
+                    void logger.logSet(workout, lift, set, offered.value, entry, logOptionsOf(lift, set.setNum)).then((done) => {
                       if (done) options.logged(key);
                     })
                   }
@@ -484,7 +497,6 @@ export default function WorkoutScreen() {
                     // The form opens at the set as logged, as the web's Edit does.
                     onEdit: () => {
                       setEditing((e) => ({ ...e, [record.id]: { weight: String(record.weight), reps: String(record.reps) } }));
-                      options.openEdit(record);
                     },
                     onSave: () =>
                       void logger.editSet(workout, key, record, entry, changing?.options()).then((outcome) => {
@@ -503,7 +515,25 @@ export default function WorkoutScreen() {
                           );
                           return;
                         }
-                        setEntries((e) => ({ ...e, [key]: asLogEntry(entry, lift.isBodyweightComponent, record, bodyWeight) }));
+                        const asLog = (weight: string, reps: string) => asLogEntry({ weight, reps }, lift.isBodyweightComponent, record, bodyWeight);
+                        setEntries((e) => ({ ...e, [key]: asLog(entry.weight, entry.reps) }));
+                        // Its stages stay too, a drop's weight as the Log field takes it.
+                        if (changing) {
+                          const { stages: edited } = changing;
+                          options.setStages(key, {
+                            ...edited,
+                            stages: edited.stages.map((s) => (s.weight === '' ? s : { ...s, weight: asLog(s.weight, s.reps).weight })),
+                          });
+                          // Modifications log with the lift's toggles, so say when that isn't what was saved.
+                          const sameMods =
+                            changing.chosen.length === opts.active.length && changing.chosen.every((id) => opts.active.includes(id));
+                          if (!sameMods) {
+                            Alert.alert(
+                              'Set removed',
+                              `${lift.name} set ${set.setNum} was removed elsewhere. Its weight, reps and stages are back to log again, with the modifications turned on for ${lift.name}: check them first.`,
+                            );
+                          }
+                        }
                       }),
                     onCancel: () => {
                       setEditing(({ [record.id]: _closed, ...rest }) => rest);
