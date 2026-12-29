@@ -72,7 +72,6 @@ function SidePoint({ side, cx, cy }: { side: BodyMeasurementSide; cx: number; cy
   );
 }
 
-
 /** One stored value, as its Delete names it and the API finds it. */
 interface StoredValue {
   date: string;
@@ -501,7 +500,6 @@ export default function MeasurementsTab({
 
 type Fields = Record<string, string>;
 
-
 /** The dated form: every field optional, grouped by catalog group, limbs split on request. */
 function RecordMeasurements({
   measurements,
@@ -565,7 +563,6 @@ function RecordMeasurements({
       else next.delete(id);
       return next;
     });
-
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -868,7 +865,6 @@ function FormulaPrompt({
     </fieldset>
   );
 }
-
 
 // padY leaves room under the lowest point for the 13 px date labels (#2863).
 // padLeft holds a value with its unit, "100.5 cm" (#2864).
