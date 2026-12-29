@@ -21,6 +21,8 @@ type Props = {
   /** The open edit's fields, or undefined while the set shows as logged. */
   draft: SetDraft | undefined;
   send: ItemSend;
+  /** True while another write is sending: one runs at a time, so this row's buttons wait. */
+  locked: boolean;
   onEdit: () => void;
   onChange: (draft: SetDraft) => void;
   onSave: () => void;
@@ -31,21 +33,40 @@ type Props = {
 
 /**
  * One set of a non-cycle workout (#3240), as the web's set list shows it, with Edit opening its
- * weight and reps to save or delete it. A set in a complex or group, or with drop or rest-pause
+ * weight and reps to change them and Delete beside it. A set in a complex or group, or with drop or rest-pause
  * stages, shows read-only: only the web's forms edit those so far.
  */
-export function NonCycleSetItem({ record, name, unit, draft, send, onEdit, onChange, onSave, onCancel, onDelete }: Props) {
+export function NonCycleSetItem({ record, name, unit, draft, send, locked, onEdit, onChange, onSave, onCancel, onDelete }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const label = `${name} set ${record.setNum}`;
   const sending = send.status === 'sending';
+  const waiting = sending || locked;
   const plain = plainNonCycleSet(record);
   return (
     <View style={styles.row} testID={`non-cycle-set-${record.id}`}>
       <Text style={styles.line}>{nonCycleSetLine(record, name, unit)}</Text>
       {!plain ? <Text style={styles.muted}>Part of a complex, group or drop set: edit it on the web.</Text> : null}
+      {send.status === 'failed' ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+          {send.message}
+        </Text>
+      ) : null}
       {plain && draft === undefined ? (
-        <Button label="Edit" accessibilityLabel={`Edit ${label}`} variant="secondary" onPress={onEdit} />
+        <View style={styles.fields}>
+          <View style={styles.field}>
+            <Button label="Edit" accessibilityLabel={`Edit ${label}`} variant="secondary" disabled={waiting} onPress={onEdit} />
+          </View>
+          <View style={styles.field}>
+            <Button
+              label={sending && send.op === 'delete' ? 'Deleting…' : 'Delete'}
+              accessibilityLabel={`Delete ${label}`}
+              variant="secondary"
+              disabled={waiting}
+              onPress={onDelete}
+            />
+          </View>
+        </View>
       ) : null}
       {plain && draft !== undefined ? (
         <View style={styles.form}>
@@ -71,25 +92,13 @@ export function NonCycleSetItem({ record, name, unit, draft, send, onEdit, onCha
               />
             </View>
           </View>
-          {send.status === 'failed' ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {send.message}
-            </Text>
-          ) : null}
           <Button
             label={sending && send.op === 'save' ? 'Saving…' : 'Save'}
             accessibilityLabel={`Save ${label}`}
-            disabled={sending}
+            disabled={waiting}
             onPress={onSave}
           />
           <Button label="Cancel" accessibilityLabel={`Cancel editing ${label}`} variant="secondary" disabled={sending} onPress={onCancel} />
-          <Button
-            label={sending && send.op === 'delete' ? 'Deleting…' : 'Delete set'}
-            accessibilityLabel={`Delete ${label}`}
-            variant="secondary"
-            disabled={sending}
-            onPress={onDelete}
-          />
         </View>
       ) : null}
     </View>
@@ -102,7 +111,8 @@ function makeStyles(theme: Theme) {
     line: { fontSize: 16, color: theme.colorText },
     muted: { fontSize: 14, color: theme.colorTextMuted },
     form: { gap: 8 },
-    fields: { flexDirection: 'row', gap: 12 },
+    // Bottom-aligned, so a field whose long label wraps still lines up with its neighbour.
+    fields: { flexDirection: 'row', gap: 12, alignItems: 'flex-end' },
     field: { flex: 1 },
     error: { fontSize: 14, color: theme.colorErrorText },
   });

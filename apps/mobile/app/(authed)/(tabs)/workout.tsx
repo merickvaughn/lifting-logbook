@@ -298,6 +298,7 @@ export default function WorkoutScreen() {
         <Text style={styles.body}>{none.text}</Text>
         <View style={styles.links}>
           <Button label={none.label} variant="secondary" opensBrowser onPress={() => openWeb(none.path)} />
+          <Text style={styles.muted}>Trained outside your program today? Log it as a non-cycle workout.</Text>
           <Button label="Log a non-cycle workout" variant="secondary" onPress={openNonCycle} />
         </View>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -509,9 +510,10 @@ export default function WorkoutScreen() {
           </>
         ) : null}
         <Text style={styles.muted}>
-          Timers, training-max changes after a workout and extra lifts outside your program are on the web for now.
+          Timers, training-max changes after a workout and adding an extra lift to this workout are on the web for now.
         </Text>
         <Button label="Open this workout on the web" variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
+        <Text style={styles.muted}>Trained outside your program today? Log it as a non-cycle workout.</Text>
         <Button label="Log a non-cycle workout" variant="secondary" onPress={openNonCycle} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

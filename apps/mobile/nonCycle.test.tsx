@@ -2,7 +2,7 @@ import { localToday } from '@lifting-logbook/core';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, Text } from 'react-native';
 
@@ -204,9 +204,9 @@ describe('a non-cycle workout on the phone (#3240)', () => {
       { path: `/programs/${NON_CYCLE_PROGRAM}/lift-records/r1`, body: { weight: 225, reps: 6 }, key: null, macrocycleId: MC },
     ]);
 
-    fireEvent.press(screen.getByRole('button', { name: 'Edit Yoke Walk set 1' }));
+    // Delete sits beside Edit, without opening the set first.
     fireEvent.press(screen.getByRole('button', { name: 'Delete Yoke Walk set 1' }));
-    expect(Alert.alert).toHaveBeenLastCalledWith('Delete Yoke Walk set 1?', 'This can’t be undone.', expect.any(Array));
+    expect(Alert.alert).toHaveBeenLastCalledWith('Delete Yoke Walk set 1?', 'This can’t be undone.', expect.any(Array), expect.any(Object));
     expect(writes('DELETE')).toEqual([]);
     confirmAlert();
     expect(await screen.findByText('Deleted Yoke Walk set 1.')).toBeTruthy();
@@ -231,10 +231,53 @@ describe('a non-cycle workout on the phone (#3240)', () => {
     jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     await open('/non-cycle/7');
     fireEvent.press(await screen.findByRole('button', { name: 'Delete workout' }));
-    expect(Alert.alert).toHaveBeenLastCalledWith('Delete non-cycle workout 7?', 'All its sets go with it. This can’t be undone.', expect.any(Array));
+    expect(Alert.alert).toHaveBeenLastCalledWith('Delete non-cycle workout 7?', 'All its sets go with it. This can’t be undone.', expect.any(Array), expect.any(Object));
     confirmAlert();
     expect(await screen.findByText('History list')).toBeTruthy();
     expect(writes('DELETE')).toEqual([{ path: '/non-cycle-workouts/7', body: undefined, key: null, macrocycleId: MC }]);
+  });
+
+  it('starts one workout however fast Save set is pressed twice', async () => {
+    await open('/non-cycle/new');
+    await chooseLift('Back Squat');
+    fireEvent.changeText(screen.getByLabelText('Weight (lbs)'), '185');
+    fireEvent.changeText(screen.getByLabelText('Reps'), '8');
+    const save = screen.getByRole('button', { name: 'Save set' });
+    // Both taps land before the screen re-renders and greys the button, as two quick taps can on a phone.
+    act(() => {
+      fireEvent.press(save);
+      fireEvent.press(save);
+    });
+    expect(await screen.findByText('Logged Back Squat set 1: 185 lbs × 8.')).toBeTruthy();
+    expect(writes('POST')).toHaveLength(1);
+  });
+
+  it('opens one delete confirmation however often Delete is pressed', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await open('/non-cycle/7');
+    const remove = await screen.findByRole('button', { name: 'Delete workout' });
+    fireEvent.press(remove);
+    fireEvent.press(remove);
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why Save set is greyed', async () => {
+    await open('/non-cycle/new');
+    fireEvent.changeText(screen.getByLabelText('Weight (lbs)'), '185');
+    expect(screen.getByText('Choose a lift to save the set.')).toBeTruthy();
+    await chooseLift('Back Squat');
+    fireEvent.changeText(screen.getByLabelText('Reps'), '5.5');
+    expect(screen.getByText('Enter a weight of 0 or more and whole reps above 0.')).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('Reps'), '5');
+    expect(screen.queryByText('Enter a weight of 0 or more and whole reps above 0.')).toBeNull();
+  });
+
+  it('follows a link to another workout while it’s open', async () => {
+    await open('/non-cycle/new');
+    expect(await screen.findByLabelText('Date (year-month-day)')).toBeTruthy();
+    act(() => router.setParams({ workoutNum: '7' }));
+    expect(await screen.findByText('Yoke Walk set 1: 40 lbs × 10')).toBeTruthy();
+    expect(screen.getByText('Date: 2026-12-20. Fixed once the first set was saved.')).toBeTruthy();
   });
 
   it('says so when the workout is gone, and offers a new one', async () => {
