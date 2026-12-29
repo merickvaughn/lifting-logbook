@@ -11,6 +11,3 @@ export function saveFile(blob: Blob, fileName: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 }
-
-// Shared with the mobile Data screen (#3233).
-export { failureMessage } from '@lifting-logbook/view-models/dataExport';

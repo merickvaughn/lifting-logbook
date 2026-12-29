@@ -1,7 +1,6 @@
 // Settings > Data's downloads, shared by web and mobile (#3233): file names, the sets filter and
 // what each download says when it fails. Moved from apps/web/app/(authed)/settings/data/.
 
-import { liftRecordExportFileName } from '@lifting-logbook/core/csv';
 import type {
   LiftRecordExportPartsResponse,
   LiftRecordExportQuery,
@@ -14,10 +13,58 @@ export function dataExportFileName(day: string): string {
   return `lifting-logbook-export-${day}.zip`;
 }
 
-/** One part of a sets download's file name; a backup's sets start with `prefix` (#1308, #1310). */
+/**
+ * One part of a sets download's file name; a backup's sets start with `prefix` (#1308, #1310).
+ * The same name as core's `liftRecordExportFileName`, which the API sends, written out here
+ * because `@lifting-logbook/core/csv` loads csv-parse, which needs a global `Buffer` the phone
+ * doesn't have (#1618). `dataExport.test.ts` checks the two stay the same.
+ */
 export function setsPartFileName(day: string, part: number, parts: number, prefix = ''): string {
-  return prefix + liftRecordExportFileName(day, part, parts);
+  return `${prefix}lift-records-${day}${parts > 1 ? `-part-${part}-of-${parts}` : ''}.csv`;
 }
+
+/** A piece of text about the zip: plain words, or a file or folder name shown as code. */
+export type DataExportTextPart = string | { code: string };
+
+/** What the zip holds, one entry per file, as Settings > Data lists it on web and mobile. */
+export const DATA_EXPORT_CONTENTS: readonly (readonly DataExportTextPart[])[] = [
+  [
+    { code: 'custom-lifts.csv' },
+    ' has the lifts you added. Upload it first: the other files name these lifts, and find them only once your account has them.',
+  ],
+  [
+    { code: 'lift-records.csv' },
+    ' has every set you logged, in every program. A long history is split into numbered parts, which you upload oldest first.',
+  ],
+  [
+    { code: 'training-maxes.csv' },
+    ', ',
+    { code: 'strength-goals.csv' },
+    ' and ',
+    { code: 'program-spec.csv' },
+    ' cover your active program. Any other program has its own folder under ',
+    { code: 'other-programs' },
+    '.',
+  ],
+  [
+    { code: 'day-groups.csv' },
+    ", beside a program's other files, has the supersets and circuits you made for every week of one of its days. Upload it after that program's spec, so its days exist.",
+  ],
+  [{ code: 'complexes.csv' }, ' has your barbell complexes. Upload it before a program that plans one, so the program finds them.'],
+  [{ code: 'groups.csv' }, ' has your saved supersets and circuits.'],
+  [{ code: 'equipment.csv' }, " has the equipment you ticked. It's left out if you haven't saved a list."],
+  [
+    { code: 'logbook.json' },
+    " is the complete record. Importing doesn't read it, so it's the only copy of what the CSV files leave out, such as a custom program's name and description.",
+  ],
+];
+
+/** Said under the list: what importing the zip doesn't bring back. */
+export const DATA_EXPORT_NOT_IMPORTED: readonly DataExportTextPart[] = [
+  'Your supplements and focus blocks are only in ',
+  { code: 'logbook.json' },
+  ", so importing doesn't bring them back. On a new account, add them again by hand.",
+];
 
 /** The MIME types the files are handed on with: the share sheet offers apps by them. */
 export const DATA_EXPORT_MIME_TYPE = 'application/zip';
@@ -35,11 +82,16 @@ export const DATA_EXPORT_MESSAGES = {
 } as const;
 
 /** True when the API refused the download because another is being built (429). Read by shape. */
-export function isExportBusy(err: unknown): boolean {
+function isExportBusy(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { status?: unknown }).status === 429;
 }
 
-/** What a failed request shows. A client's own text for a timeout is about an aborted operation. */
+/**
+ * What a failed Settings > Data request shows: the timeout's own words, else the error's message,
+ * else `fallback`. A client's own text for a timeout is about an aborted operation. Unlike
+ * `writeFailure`, which shows the API's message only for codes written for the lifter, this shows
+ * any message, as Settings > Data always has.
+ */
 export function failureMessage(err: unknown, timedOut: string, fallback: string): string {
   if (err instanceof Error && err.name === 'TimeoutError') return timedOut;
   return err instanceof Error && err.message ? err.message : fallback;
@@ -82,7 +134,7 @@ export function setsListingSummary(listing: LiftRecordExportPartsResponse): stri
 
 /** Said under the summary when a listing has more than one part. */
 export const SETS_PARTS_ORDER =
-  'They’re split between macrocycles so each part fits the importer. Upload them on the Import page in this order, oldest first.';
+  "They're split between macrocycles so each part fits the importer. Upload them on the Import page in this order, oldest first.";
 
 /** A part's download button. */
 export function setsPartButtonLabel(part: number, parts: number): string {

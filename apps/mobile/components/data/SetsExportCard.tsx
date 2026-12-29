@@ -6,7 +6,7 @@ import {
   setsExportQuery,
   setsFindFailure,
 } from '@lifting-logbook/view-models/dataExport';
-import { isCustomProgramId, userPrograms, type UserProgram } from '@lifting-logbook/view-models/userPrograms';
+import { userPrograms, type UserProgram } from '@lifting-logbook/view-models/userPrograms';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
@@ -48,9 +48,8 @@ function usePrograms(): UserProgram[] {
       optional(client.fetchCustomPrograms(), null, 'fetchCustomPrograms'),
       optional(client.fetchRecordedPrograms(), [] as string[], 'fetchRecordedPrograms'),
     ]).then(([active, custom, recorded]) => {
-      // Unread custom programs would make every recorded custom id look deleted (#1465).
-      const listable = custom === null ? recorded.filter((id) => !isCustomProgramId(id)) : recorded;
-      if (current) setPrograms(userPrograms(custom ?? [], active, listable));
+      // Unread custom programs pass as null, so their recorded ids aren't listed as deleted (#1465).
+      if (current) setPrograms(userPrograms(custom, active, recorded));
     });
     return () => {
       current = false;
@@ -109,13 +108,14 @@ export function SetsExportCard() {
     };
   }
 
-  const fromError = showDateErrors ? dateError(from) : null;
-  const toError = showDateErrors
-    ? (dateError(to) ?? (from && to && !dateError(from) && from > to ? 'To must be on or after From.' : null))
-    : null;
+  // Worked out once, so the inline errors and the check on Find can't disagree; shown after a Find.
+  const fromProblem = dateError(from);
+  const toProblem = dateError(to) ?? (from && to && !fromProblem && from > to ? 'To must be on or after From.' : null);
+  const fromError = showDateErrors ? fromProblem : null;
+  const toError = showDateErrors ? toProblem : null;
 
   async function handleFind() {
-    if (dateError(from) || dateError(to) || (from && to && from > to)) {
+    if (fromProblem || toProblem) {
       setShowDateErrors(true);
       return;
     }
@@ -192,7 +192,6 @@ export function SetsExportCard() {
           key={listing.find}
           listing={listing.parts}
           download={(part) => client.downloadLiftRecordExport({ ...listing.filter, part, split: listing.parts.split })}
-          op="downloadLiftRecordExport"
         />
       ) : null}
     </Card>

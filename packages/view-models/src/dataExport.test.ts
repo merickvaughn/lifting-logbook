@@ -1,3 +1,6 @@
+// Only this test reads core's CSV entry: the module itself must not, since csv-parse needs a
+// global Buffer that the phone doesn't have (#1618). noCsvEntry.test.ts guards that.
+import { liftRecordExportFileName } from '@lifting-logbook/core/csv';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import {
   DATA_EXPORT_MESSAGES,
@@ -19,6 +22,12 @@ describe('dataExport (#3233)', () => {
     expect(dataExportFileName('2026-12-29')).toBe('lifting-logbook-export-2026-12-29.zip');
     expect(setsPartFileName('2026-12-29', 1, 1)).toBe('lift-records-2026-12-29.csv');
     expect(setsPartFileName('2026-12-29', 2, 3, 'backup-')).toBe('backup-lift-records-2026-12-29-part-2-of-3.csv');
+  });
+
+  it('names a part as the API does', () => {
+    for (const [part, parts] of [[1, 1], [1, 2], [2, 2], [3, 12]] as const) {
+      expect(setsPartFileName('2026-12-29', part, parts)).toBe(liftRecordExportFileName('2026-12-29', part, parts));
+    }
   });
 
   it('says a refused download was another one still being prepared', () => {

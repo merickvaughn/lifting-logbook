@@ -8,7 +8,7 @@ import type {
 } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import { enrichLiftRecords, type CustomLiftName, type EnrichedRecord } from '@lifting-logbook/view-models/history';
-import { isCustomProgramId, userPrograms, type UserProgram } from '@lifting-logbook/view-models/userPrograms';
+import { userPrograms, type UserProgram } from '@lifting-logbook/view-models/userPrograms';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -76,9 +76,8 @@ export function useHistory(): HistoryState & { choose: (program: string) => void
           optional(client.fetchRecordedPrograms({ macrocycles: true }), [] as string[]),
         ]);
         const activeProgram = settings.activeProgram ?? null;
-        // Unread custom programs would make every recorded custom id look deleted (#1465).
-        const listable = customPrograms === null ? recorded.filter((p) => !isCustomProgramId(p)) : recorded;
-        const programs = userPrograms(customPrograms ?? [], activeProgram, listable);
+        // Unread custom programs pass as null, so their recorded ids aren't listed as deleted (#1465).
+        const programs = userPrograms(customPrograms, activeProgram, recorded);
         const program = programs.find((p) => p.id === requested)?.id ?? activeProgram ?? programs[0]?.id;
         const fromProgram = <T>(read: (p: string) => Promise<T>, none: T): Promise<T> =>
           program === undefined ? Promise.resolve(none) : read(program);

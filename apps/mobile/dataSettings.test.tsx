@@ -1,6 +1,5 @@
 import { localToday } from '@lifting-logbook/core';
 import { DATA_EXPORT_MESSAGES } from '@lifting-logbook/view-models/dataExport';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import * as Sharing from 'expo-sharing';
@@ -178,7 +177,6 @@ describe('Settings > Data: Download sets (#3233)', () => {
     fireEvent.press(screen.getByRole('button', { name: /^Program: Reverse Pyramid Training/ }));
     fireEvent.press(await screen.findByRole('radio', { name: 'Non-cycle workouts' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Macrocycle:/ })).toBeNull());
-    expect(NON_CYCLE_PROGRAM).toBeTruthy();
   });
 
   it('asks for a real date before finding', async () => {

@@ -33,6 +33,11 @@ function base64Of(blob: Blob): Promise<string> {
  * browser does, so the lifter picks where it goes (Files, Drive, a message). The file is written
  * to the app's cache under `fileName`, replacing one left there by an earlier download, and the
  * system clears the cache when it needs the space. Resolves once the share sheet closes.
+ *
+ * The bytes pass through JavaScript as base64, so a download is held in memory a few times over
+ * and written on the JS thread. Fine for a sets part, which the importer's split keeps small; a
+ * very large whole-logbook zip may stall a low-memory phone. Streaming it to disk natively
+ * instead is #3237.
  */
 export async function shareFile(blob: Blob, fileName: string, mimeType: string, dialogTitle: string): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new SharingUnavailableError();
