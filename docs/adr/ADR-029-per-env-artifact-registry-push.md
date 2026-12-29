@@ -91,7 +91,9 @@ together and stay consistent within a single run.
 
 **Resilience / rollback:**
 - The prod build-push reuses the same `Wandalen/wretry.action` 3× bounded retry as the staging push
-  (and as the old imagetools copy), preserving resilience to transient Artifact Registry 504s
+  (and as the old imagetools copy; since [#3246](https://github.com/merickvaughn/lifting-logbook/issues/3246)
+  the staging push gets its 3 attempts from plain steps instead, because a run that reuses its image
+  skips them and `wretry`'s hooks re-ran a skipped build), preserving resilience to transient Artifact Registry 504s
   ([#498](https://github.com/merickvaughn/lifting-logbook/issues/498) /
   [#504](https://github.com/merickvaughn/lifting-logbook/issues/504)).
 - Rollback is a PR revert, which restores **both** the imagetools copy path **and** the Terraform

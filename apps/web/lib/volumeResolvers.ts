@@ -1,28 +1,17 @@
 import type { CustomLiftResponse, LiftMetadataResponse } from '@lifting-logbook/types';
+import {
+  VOLUME_INPUTS_TIMEOUT_MS,
+  volumeResolverInputs,
+  type VolumeResolverInputs,
+} from '@lifting-logbook/view-models/volume';
 import { fetchAllLiftMetadata, fetchCustomLifts } from '@/lib/api';
 import { withTimeout } from '@/lib/with-timeout';
 
-/**
- * How long a page waits for each input before counting without it. A latency budget for an
- * optional summary, sized like the workout pages' `CUSTOM_LIFTS_TIMEOUT_MS`: the api-client's
- * own 30 s abort would hold the whole page that long.
- */
-export const VOLUME_INPUTS_TIMEOUT_MS = 1500;
+/** How long a page waits for each input before counting without it; shared with the phone (#3241). */
+export { VOLUME_INPUTS_TIMEOUT_MS };
 
-/**
- * What weekly set counts need besides the sets themselves (#1013): the lifter's muscle
- * overrides and custom lifts. Serializable on purpose: `buildMuscleTargetResolver` and
- * `movementPatternsFor` return or need closures, which can't cross from a server component to
- * a client one, so build them from these where they are used.
- */
-export interface VolumeResolverInputs {
-  overrides: LiftMetadataResponse[];
-  customLifts: CustomLiftResponse[];
-  /** The overrides didn't load, so every lift is counted by its built-in muscles. */
-  overridesFailed: boolean;
-  /** The custom lifts didn't load, so they, and any lift stored by its uuid, aren't counted. */
-  customLiftsFailed: boolean;
-}
+/** What weekly set counts need besides the sets themselves; shared with the phone (#3241). */
+export type { VolumeResolverInputs } from '@lifting-logbook/view-models/volume';
 
 /**
  * Loads the inputs for counting weekly sets. Counts are a summary, not the page, so neither
@@ -54,12 +43,6 @@ export async function loadVolumeResolvers(caller: string): Promise<VolumeResolve
       () => console.warn(`[${caller}] custom lifts fetch slow; leaving custom lifts uncounted`),
     ),
   ]);
-  return {
-    // fallback-covered-by: apps/web/lib/__tests__/volumeResolvers.test.ts
-    overrides: overrides ?? [],
-    // fallback-covered-by: apps/web/lib/__tests__/volumeResolvers.test.ts
-    customLifts: customLifts ?? [],
-    overridesFailed: overrides === null,
-    customLiftsFailed: customLifts === null,
-  };
+  // fallback-covered-by: apps/web/lib/__tests__/volumeResolvers.test.ts
+  return volumeResolverInputs(overrides, customLifts);
 }

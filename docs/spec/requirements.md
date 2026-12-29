@@ -2105,6 +2105,16 @@ that max and says so, and a new one can be added by name. Any set can take drops
 and a row's planned last-set stages open on its last set. A set logs with its modifications,
 amounts and stages, shows them once logged, and its Edit changes them.
 
+### requirement-308
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
+
+A built-in program's details in the mobile app's Programs screen show its weekly working sets as
+the web's "Sets per week" does: per muscle group or per movement pattern, chosen by the lifter;
+weeks with the same counts sharing a column labelled by its week list; the lifts no row counts
+listed apart; counted with the lifter's own muscle settings and custom lifts; and a line saying so
+when either fails to load, in which case the sets are counted without it.
+
 ## Operations
 
 ### requirement-204
@@ -2375,4 +2385,5 @@ rest of that proposal does.
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3107]: https://github.com/merickvaughn/lifting-logbook/issues/3107
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
