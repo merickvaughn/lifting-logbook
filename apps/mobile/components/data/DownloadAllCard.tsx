@@ -53,8 +53,8 @@ export function DownloadAllCard() {
       <Heading>Data</Heading>
       <Body>
         Downloads one zip file with everything in your logbook, then opens your phone's share panel,
-        where you can save it to an app such as Drive, or send it. The CSV files open in any spreadsheet, and you can upload them on the
-        Import page.
+        where you can save it to an app such as Drive, or send it. The CSV files open in any
+        spreadsheet, and you can upload them on the Import page.
       </Body>
       <View style={{ gap: 8 }}>
         {DATA_EXPORT_CONTENTS.map((item, i) => (

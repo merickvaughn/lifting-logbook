@@ -58,13 +58,13 @@ function usePrograms(): UserProgram[] {
   return programs;
 }
 
-/** Download sets (#1308, #3233): a CSV of the sets a filter takes, one download per part. */
 /**
  * Digits and a hyphen for a typed date. Android has no `numbers-and-punctuation` keyboard and
  * falls back to letters, so it gets the phone pad, which has both.
  */
 const dateKeyboard = () => (Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'phone-pad');
 
+/** Download sets (#1308, #3233): a CSV of the sets a filter takes, one download per part. */
 export function SetsExportCard() {
   const client = useApiClient();
   const programs = usePrograms();
