@@ -327,7 +327,7 @@ const reads = () =>
     .mock.calls.map(([url]) => String(url))
     .filter((url) => url.includes('/lifts/'));
 
-// spec: requirement-304
+// spec: requirement-305
 describe('a program’s weekly set counts (#3241)', () => {
   async function openLeangains() {
     await show();
