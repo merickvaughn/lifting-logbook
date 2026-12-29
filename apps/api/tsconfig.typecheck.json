@@ -46,5 +46,7 @@
   // The staging migrate pre-step stays plain JavaScript, since the API image runs it with node and
   // doesn't compile prisma/. allowJs lets the specs import it, and its `// @ts-check` with JSDoc
   // makes this check read it as typed (#1522).
-  "include": ["scripts/**/*.ts", "src/testing/**/*.ts", "prisma/**/*.ts", "prisma/roll-back-foreign-failed-migrations.js"]
+  // src/seed/ holds the staging seed plan and its specs, moved from prisma/ so nest build compiles
+  // the plan into the image (#3215); its specs are checked only here.
+  "include": ["scripts/**/*.ts", "src/testing/**/*.ts", "src/seed/**/*.ts", "prisma/**/*.ts", "prisma/roll-back-foreign-failed-migrations.js"]
 }

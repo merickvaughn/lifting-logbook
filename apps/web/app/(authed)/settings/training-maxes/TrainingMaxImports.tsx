@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
 import { undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
-import { undoSummary } from '@/lib/importUndo';
+import { undoSummary } from '@lifting-logbook/view-models/trainingMaxes';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './TrainingMaxImports.module.css';
 

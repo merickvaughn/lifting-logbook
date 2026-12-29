@@ -281,6 +281,17 @@ describe('Filtered sets download (#1308, e2e, in-memory adapters)', () => {
       expect((await download({ split: 'not-a-split' })).statusCode).toBe(400);
     });
 
+    // React Native's fetch adds `_=<time>` to a no-store GET; the query DTOs must not refuse it.
+    it('accepts the cache-buster React Native adds to the query (#3233)', async () => {
+      const parts = await inject({ method: 'GET', url: '/users/me/export/lift-records/parts?program=rpt&_=1767000000000', headers: auth() });
+      expect(parts.statusCode).toBe(200);
+      const { split } = parts.json<LiftRecordExportPartsResponse>();
+      const csv = await inject({ method: 'GET', url: `/users/me/export/lift-records?program=rpt&part=1&split=${split}&_=1767000000000`, headers: auth() });
+      expect(csv.statusCode).toBe(200);
+      // Any other unknown property is still refused.
+      expect((await inject({ method: 'GET', url: '/users/me/export/lift-records/parts?colour=red', headers: auth() })).statusCode).toBe(400);
+    });
+
     it('refuses a request with no token', async () => {
       expect((await inject({ method: 'GET', url: '/users/me/export/lift-records' })).statusCode).toBe(401);
       expect((await inject({ method: 'GET', url: '/users/me/export/lift-records/parts' })).statusCode).toBe(401);

@@ -9,7 +9,7 @@ import {
   setKey,
   type LoggedSet,
 } from '@lifting-logbook/view-models/logger';
-import { usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -44,6 +44,9 @@ const WEB_ONLY: Record<WebOnlyReason, string> = {
   'body-weight': 'Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.',
   extra: 'An extra lift outside your program. Log it on the web for now.',
 };
+
+/** Training outside the program (#3240), offered from the tab as the web's nav offers + Workout (#1577). */
+const openNonCycle = () => router.push('/non-cycle/new');
 
 /** No lifts, while no workout is shown; one array, so the counts below aren't recomputed for it. */
 const NO_LIFTS: readonly WorkoutLift[] = [];
@@ -295,6 +298,8 @@ export default function WorkoutScreen() {
         <Text style={styles.body}>{none.text}</Text>
         <View style={styles.links}>
           <Button label={none.label} variant="secondary" opensBrowser onPress={() => openWeb(none.path)} />
+          <Text style={styles.muted}>Trained outside your program today? Log it as a non-cycle workout.</Text>
+          <Button label="Log a non-cycle workout" variant="secondary" onPress={openNonCycle} />
         </View>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       </Screen>
@@ -505,9 +510,11 @@ export default function WorkoutScreen() {
           </>
         ) : null}
         <Text style={styles.muted}>
-          Timers, training-max changes after a workout and extra lifts outside your program are on the web for now.
+          Timers, training-max changes after a workout and adding an extra lift to this workout are on the web for now.
         </Text>
         <Button label="Open this workout on the web" variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
+        <Text style={styles.muted}>Trained outside your program today? Log it as a non-cycle workout.</Text>
+        <Button label="Log a non-cycle workout" variant="secondary" onPress={openNonCycle} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>

@@ -9,8 +9,8 @@ import {
   specRowsForWorkoutDay,
   updateMaxes,
 } from '@lifting-logbook/core';
-import { InMemoryRepositoryFactory } from '../src/adapters/factory/in-memory-repository-factory';
-import { MacrocycleGenerationService, PROGRAM_DEFAULTS } from '../src/programs/macrocycle-generation.service';
+import { InMemoryRepositoryFactory } from '../adapters/factory/in-memory-repository-factory';
+import { MacrocycleGenerationService, PROGRAM_DEFAULTS } from '../programs/macrocycle-generation.service';
 import { PROGRAM, SEED_KEPT_TABLES, SEED_USER_ID, buildSeedPlan, resetSeedUser } from './seed-plan';
 
 // The staging seed user must be a user the app can plan for (#1022): an earlier seed wrote
@@ -206,5 +206,34 @@ describe('resetSeedUser', () => {
     const kept: readonly string[] = SEED_KEPT_TABLES;
     expect([...deleted.keys()].sort()).toEqual(userTables.filter((t) => !kept.includes(t)).sort());
     for (const args of deleted.values()) expect(args).toEqual({ where: { userId: SEED_USER_ID } });
+  });
+
+  it("deletes only the given user's rows when passed a user id (#3215)", async () => {
+    const deleted: unknown[] = [];
+    const tx = new Proxy(
+      {},
+      { get: () => ({ deleteMany: async (args: unknown) => void deleted.push(args) }) },
+    ) as Prisma.TransactionClient;
+
+    await resetSeedUser(tx, 'user_pr_test_account');
+
+    expect(deleted.length).toBeGreaterThan(0);
+    for (const args of deleted) expect(args).toEqual({ where: { userId: 'user_pr_test_account' } });
+  });
+});
+
+describe('buildSeedPlan for another user (#3215)', () => {
+  it('puts every row under the given user id', () => {
+    const plan = buildSeedPlan(new Date('2026-11-15T15:30:00.000Z'), 'user_pr_test_account');
+    const rows = [
+      plan.userSettings,
+      plan.dashboard,
+      ...plan.macrocycles,
+      ...plan.trainingMaxes,
+      ...plan.trainingMaxHistory,
+      ...plan.liftRecords,
+      ...plan.strengthGoals,
+    ];
+    for (const row of rows) expect(row.userId).toBe('user_pr_test_account');
   });
 });

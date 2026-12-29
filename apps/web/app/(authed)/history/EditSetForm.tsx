@@ -2,40 +2,25 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { convertWeight, displayWeight, formatWeight, roundToDisplay } from '@lifting-logbook/core';
-import { loggedTotalLoad } from '@lifting-logbook/view-models';
-import type { UpdateLiftRecordRequest, WeightUnit } from '@lifting-logbook/types';
-import { ApiClientError } from '@lifting-logbook/api-client';
+import type { WeightUnit } from '@lifting-logbook/types';
+// The edit's rules, shared with the mobile History tab (#3267).
+import {
+  bodyWeightIncludedHint,
+  deleteSetFailureMessage,
+  editSetChanges,
+  editSetName,
+  editSetStartingWeight,
+  editSetWeightLabel,
+  lockedWeightHint,
+  MAX_SET_NOTES_LENGTH,
+  saveSetFailureMessage,
+  setWeightLocked,
+} from '@lifting-logbook/view-models/history';
 import { deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import { selectOnFocus } from '@/lib/selectOnFocus';
 import type { EnrichedRecord } from './page';
 import styles from './history.module.css';
-
-/** Refusals whose own message tells the lifter what happened and what to do (#1995). */
-const OWN_MESSAGE_CODES = new Set(['macrocycle-read-only', 'macrocycle-moved']);
-
-/** The API's longest set note (`MAX_NOTES_LENGTH` in apps/api/src/programs/lift-record.limits.ts). */
-const MAX_NOTES_LENGTH = 500;
-
-/** The message for a refused save: the API's own words where they tell the lifter what to fix. */
-function saveFailureMessage(err: unknown): string {
-  if (err instanceof ApiClientError && err.message) {
-    // A 400 says what's wrong with the set, such as a weight over the API's ceiling.
-    if (err.status === 400) return err.message;
-    if (err.code !== undefined && OWN_MESSAGE_CODES.has(err.code)) return err.message;
-  }
-  return writeFailureMessage(err, 'Saving the set failed. Try again in a moment.');
-}
-
-/** The message for a refused delete (#2158), such as a set in imported history. */
-function deleteFailureMessage(err: unknown): string {
-  if (err instanceof ApiClientError && err.message && err.code !== undefined && OWN_MESSAGE_CODES.has(err.code)) {
-    return err.message;
-  }
-  return writeFailureMessage(err, 'Deleting the set failed. Try again in a moment.');
-}
 
 /**
  * The form that corrects a logged set's weight, reps and notes from Lift History (#1995), for a set
@@ -70,12 +55,11 @@ export default function EditSetForm({
   onSaving: (saving: boolean) => void;
 }) {
   const router = useRouter();
-  const weightLocked = Boolean(record.complex) || (record.stages?.length ?? 0) > 0;
+  const weightLocked = setWeightLocked(record);
   // A bodyweight lift's set the logger stored as added load is edited as its total, body weight
   // included, as Lift History shows it (#2976); the added load is what's saved.
-  const loggedBodyWeight = record.loggedBodyWeight;
-  const shownWeight = String(displayWeight(loggedTotalLoad(record), 'lbs', unit));
-  const [weight, setWeight] = useState(shownWeight);
+  const bodyWeightHint = bodyWeightIncludedHint(record, unit);
+  const [weight, setWeight] = useState(() => editSetStartingWeight(record, unit));
   const [reps, setReps] = useState(String(record.reps));
   const [notes, setNotes] = useState(record.notes);
   /** The write in flight, if any: every button waits for it. */
@@ -97,38 +81,15 @@ export default function EditSetForm({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const typedWeight = Number(weight);
-    const typedReps = Number(reps);
-    if (weight.trim() === '' || !Number.isFinite(typedWeight) || typedWeight < 0) {
-      setError('Enter a weight of 0 or more.');
-      setInvalid('weight');
-      weightInput.current?.focus();
+    const outcome = editSetChanges(record, { weight, reps, notes }, unit);
+    if (!outcome.ok) {
+      setError(outcome.message);
+      setInvalid(outcome.field);
+      (outcome.field === 'weight' ? weightInput : repsInput).current?.focus();
       return;
     }
-    if (!Number.isInteger(typedReps) || typedReps < 1) {
-      setError('Enter reps as a whole number of 1 or more.');
-      setInvalid('reps');
-      repsInput.current?.focus();
-      return;
-    }
-    const weightChanged = !weightLocked && weight.trim() !== shownWeight;
-    const typedLbs = convertWeight(typedWeight, unit, 'lbs');
-    // Rounded, so a kg total at exactly the body weight isn't read as a hair under it.
-    const addedLbs = loggedBodyWeight === undefined ? typedLbs : roundToDisplay(typedLbs - loggedBodyWeight);
-    if (weightChanged && loggedBodyWeight !== undefined && addedLbs < 0) {
-      setError(
-        `Enter the total weight, at least the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`,
-      );
-      setInvalid('weight');
-      weightInput.current?.focus();
-      return;
-    }
+    const { changes } = outcome;
     setInvalid(null);
-    const changes: UpdateLiftRecordRequest = {
-      ...(weightChanged && { weight: addedLbs }),
-      reps: typedReps,
-      notes,
-    };
     setError(null);
     setBusy('save');
     onSaving(true);
@@ -139,7 +100,7 @@ export default function EditSetForm({
       router.refresh();
     } catch (err) {
       logClientError('updateLiftRecord', err, { program: record.program, id: record.id, from: 'history' });
-      setError(saveFailureMessage(err));
+      setError(saveSetFailureMessage(err));
       setBusy(null);
       onSaving(false);
     }
@@ -147,9 +108,7 @@ export default function EditSetForm({
 
   /** Deletes the set once the lifter confirms (#2158); Cancel on the prompt sends nothing. */
   async function handleDelete() {
-    // The weight and reps tell apart two sets of one lift on one day.
-    const set = `${liftName} set of ${record.date} (${shownWeight} ${unit} × ${record.reps})`;
-    if (!window.confirm(`Delete ${set}? This can’t be undone.`)) return;
+    if (!window.confirm(`Delete ${editSetName(liftName, record, unit)}? This can’t be undone.`)) return;
     setInvalid(null);
     setError(null);
     setBusy('delete');
@@ -161,7 +120,7 @@ export default function EditSetForm({
       router.refresh();
     } catch (err) {
       logClientError('deleteLiftRecord', err, { program: record.program, id: record.id, from: 'history' });
-      setError(deleteFailureMessage(err));
+      setError(deleteSetFailureMessage(err));
       setBusy(null);
       onSaving(false);
     }
@@ -186,13 +145,13 @@ export default function EditSetForm({
           {error}
         </p>
       )}
-      {loggedBodyWeight !== undefined && (
+      {bodyWeightHint && (
         <p id={`${ids}-total`} className={styles.editSetHint}>
-          {`Includes the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`}
+          {bodyWeightHint}
         </p>
       )}
       <label className={styles.editSetField}>
-        <span>{loggedBodyWeight !== undefined ? `Total weight (${unit})` : `Weight (${unit})`}</span>
+        <span>{editSetWeightLabel(record, unit)}</span>
         <input
           ref={weightInput}
           type="number"
@@ -206,7 +165,7 @@ export default function EditSetForm({
           aria-invalid={invalid === 'weight' || undefined}
           aria-describedby={
             [
-              loggedBodyWeight !== undefined && `${ids}-total`,
+              bodyWeightHint && `${ids}-total`,
               weightLocked && `${ids}-locked`,
               error && `${ids}-error`,
             ]
@@ -234,7 +193,7 @@ export default function EditSetForm({
       </label>
       <label className={`${styles.editSetField} ${styles.editSetNotes}`}>
         <span>Notes</span>
-        <input type="text" value={notes} maxLength={MAX_NOTES_LENGTH} onChange={(e) => setNotes(e.target.value)} />
+        <input type="text" value={notes} maxLength={MAX_SET_NOTES_LENGTH} onChange={(e) => setNotes(e.target.value)} />
       </label>
       <div className={styles.editSetActions}>
         <button type="submit" className={styles.inlineButton} disabled={busy !== null}>
@@ -255,9 +214,7 @@ export default function EditSetForm({
       </div>
       {weightLocked && (
         <p id={`${ids}-locked`} className={styles.editSetHint}>
-          {record.complex
-            ? 'A complex round has one weight for every lift, so its weight can’t be changed here.'
-            : 'This set’s stages are weighed against its weight, so its weight can’t be changed here.'}
+          {lockedWeightHint(record)}
         </p>
       )}
     </form>

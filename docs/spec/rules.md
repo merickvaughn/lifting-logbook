@@ -225,7 +225,7 @@ A training max derived from a one-rep max is 90% of it, floored to 2.5. Onboardi
 set and the missing-max estimate both use it: 100 × 5 gives a one-rep max of 112.5 and a training
 max of 100.
 
-Code: `packages/core/src/services/maxes/missingTrainingMaxes.ts` (`trainingMaxFromOneRepMax`); `apps/web/app/(authed)/onboarding/OnboardingFlow.tsx` (`computedMaxes`)
+Code: `packages/core/src/services/maxes/missingTrainingMaxes.ts` (`trainingMaxFromOneRepMax`); `packages/view-models/src/onboarding.ts` (`computeMaxes`)
 
 ### rule-20
 
@@ -234,7 +234,7 @@ Code: `packages/core/src/services/maxes/missingTrainingMaxes.ts` (`trainingMaxFr
 In onboarding, a weight entered as a training max (typed, or imported from a training-maxes file) is
 the training max as entered, with no 90% taken and no rounding.
 
-Code: `apps/web/app/(authed)/onboarding/lib.ts` (`valuesAreTrainingMax`); `apps/web/app/(authed)/onboarding/OnboardingFlow.tsx` (`computedMaxes`)
+Code: `packages/view-models/src/onboarding.ts` (`valuesAreTrainingMax`, `computeMaxes`)
 
 ### rule-21
 

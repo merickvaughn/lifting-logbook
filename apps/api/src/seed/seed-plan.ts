@@ -25,6 +25,10 @@ import {
  * seed user's dashboard planned nothing and none of its maxes matched a lift.
  */
 
+/**
+ * The user `seed.ts` writes. A pull-request staging run also writes the plan for a real staging
+ * test account, by passing its Clerk user id; see `seed-pr-database.job.ts` (#3215).
+ */
 export const SEED_USER_ID = 'seed_user_clerkid_staging_001';
 
 /** A key of `PRESET_BASE_SPECS`, so the spec and `PROGRAM_DEFAULTS` both resolve it. */
@@ -65,7 +69,7 @@ export interface SeedPlan {
  * reps go on the top set (`topSetNum`), the set `amrap_gated` progression reads. So recalculating maxes from the
  * seeded sets moves no max down.
  */
-export function buildSeedPlan(now: Date): SeedPlan {
+export function buildSeedPlan(now: Date, userId: string = SEED_USER_ID): SeedPlan {
   const spec = PRESET_BASE_SPECS[PROGRAM];
   if (!spec) throw new Error(`No preset spec for "${PROGRAM}"`);
 
@@ -91,10 +95,10 @@ export function buildSeedPlan(now: Date): SeedPlan {
   if (!startWeekday) throw new Error(`No Weekday for UTC day index ${currentStart.getUTCDay()}`);
 
   const plan: SeedPlan = {
-    userSettings: { userId: SEED_USER_ID, activeProgram: PROGRAM },
+    userSettings: { userId, activeProgram: PROGRAM },
     macrocycles: [],
     dashboard: {
-      userId: SEED_USER_ID,
+      userId,
       program: PROGRAM,
       macrocycleUnit: 'week',
       macrocycleNum: currentNum,
@@ -105,7 +109,7 @@ export function buildSeedPlan(now: Date): SeedPlan {
       programType: PROGRAM,
     },
     trainingMaxes: lifts.map((lift) => ({
-      userId: SEED_USER_ID,
+      userId,
       program: PROGRAM,
       lift: lift.name,
       weight: maxFor(lift, COMPLETED_MACROCYCLES),
@@ -114,7 +118,7 @@ export function buildSeedPlan(now: Date): SeedPlan {
     trainingMaxHistory: [],
     liftRecords: [],
     strengthGoals: lifts.map((lift) => ({
-      userId: SEED_USER_ID,
+      userId,
       program: PROGRAM,
       lift: lift.name,
       goalType: 'relative',
@@ -131,7 +135,7 @@ export function buildSeedPlan(now: Date): SeedPlan {
     // The max each macrocycle starts on, as tested at its start.
     for (const lift of lifts) {
       plan.trainingMaxHistory.push({
-        userId: SEED_USER_ID,
+        userId,
         program: PROGRAM,
         lift: lift.name,
         weight: maxFor(lift, index),
@@ -159,7 +163,7 @@ export function buildSeedPlan(now: Date): SeedPlan {
           const setNum = s + 1;
           const amrap = row.amrap === true && setNum === topSetNum(row);
           plan.liftRecords.push({
-            userId: SEED_USER_ID,
+            userId,
             program: PROGRAM,
             macrocycleNum,
             workoutNum: i + 1,
@@ -177,7 +181,7 @@ export function buildSeedPlan(now: Date): SeedPlan {
     }
 
     plan.macrocycles.push({
-      userId: SEED_USER_ID,
+      userId,
       program: PROGRAM,
       macrocycleNum,
       startDate: start,
@@ -196,15 +200,16 @@ export function buildSeedPlan(now: Date): SeedPlan {
  * already has, so a run either replaces the seed user's data or leaves it as it was (#1022).
  */
 export async function writeSeedPlan(prisma: PrismaClient, plan: SeedPlan): Promise<void> {
+  const userId = plan.userSettings.userId;
   await prisma.$transaction(
     async (tx) => {
       // Row-level security admits only this user's rows, for a role it applies to (issue #511).
       // A role that bypasses it, like the migrator's, ignores the setting.
-      await tx.$queryRaw`SELECT set_config('app.current_user_id', ${SEED_USER_ID}, true)`;
+      await tx.$queryRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
       // The reset keeps the supplement stack and its log; the caffeine cutoff, which their log
       // records, lives on user_settings, so it's carried over to the recreated row.
-      const kept = await tx.userSettings.findUnique({ where: { userId: SEED_USER_ID }, select: { supplementCaffeineCutoff: true } });
-      await resetSeedUser(tx);
+      const kept = await tx.userSettings.findUnique({ where: { userId }, select: { supplementCaffeineCutoff: true } });
+      await resetSeedUser(tx, userId);
       await tx.userSettings.create({ data: { ...plan.userSettings, ...kept } });
       await tx.macrocycle.createMany({ data: plan.macrocycles });
       await tx.macrocycleDashboard.create({ data: plan.dashboard });
@@ -247,8 +252,8 @@ export const SEED_KEPT_TABLES = [
  * live Google grant the app could no longer reach. Unlink, which revokes, is the way to remove it
  * (ADR-047 decisions 10 and 14). A pending `google_oauth_request` holds no grant, so it goes.
  */
-export async function resetSeedUser(tx: Prisma.TransactionClient): Promise<void> {
-  const where = { userId: SEED_USER_ID };
+export async function resetSeedUser(tx: Prisma.TransactionClient, userId: string = SEED_USER_ID): Promise<void> {
+  const where = { userId };
   await tx.liftRecord.deleteMany({ where });
   await tx.trainingMax.deleteMany({ where });
   await tx.missingMaxDismissal.deleteMany({ where });

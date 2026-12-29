@@ -13,10 +13,11 @@ import {
   type TmTimelineGroup,
 } from '@lifting-logbook/view-models/history';
 import type { PhaseTagText } from '@lifting-logbook/view-models/phases';
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useTheme } from '../../theme';
+import { Button } from '../Button';
 import { Card } from '../Card';
 
 /** "PR", filled with the accent: the word says it, so it isn't told by color alone. */
@@ -55,8 +56,16 @@ type SetItemProps = {
   structureTags: readonly string[];
   phaseTag: PhaseTagText | null;
   unit: WeightUnit;
-  /** Opens a non-cycle workout's page on the web. */
+  /** Opens a non-cycle workout's screen (#3240). */
   onOpenNonCycle: (workoutNum: number) => void;
+  /** Opens the set's edit form (#3267); none for a set Lift History can't edit. */
+  onEdit?: (id: string) => void;
+  /** No Edit can be pressed while another set's save or delete runs. */
+  editDisabled?: boolean;
+  /** The set's open edit form, shown in its card in place of its Edit button. */
+  editor?: ReactNode;
+  /** The set was just saved: its card says so, since the list's own note may be scrolled away. */
+  saved?: boolean;
 };
 
 /**
@@ -72,6 +81,10 @@ export const LiftHistoryItem = memo(function LiftHistoryItem({
   phaseTag,
   unit,
   onOpenNonCycle,
+  onEdit,
+  editDisabled = false,
+  editor,
+  saved = false,
 }: SetItemProps) {
   const { theme } = useTheme();
   const tm = r.tmAtTime !== null ? `TM ${formatWeight(r.tmAtTime, r.tmUnit ?? 'lbs', unit)}` : null;
@@ -98,7 +111,7 @@ export const LiftHistoryItem = memo(function LiftHistoryItem({
     .filter(Boolean)
     .join(', ');
   return (
-    <Card style={{ marginBottom: 12, gap: 6 }}>
+    <Card testID={`set-${r.id}`} style={{ marginBottom: 12, gap: 6 }}>
       <View accessible accessibilityLabel={spoken} style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ flex: 1, fontSize: 16, fontWeight: '700', color: theme.colorTextHeading }}>{liftName}</Text>
@@ -122,15 +135,25 @@ export const LiftHistoryItem = memo(function LiftHistoryItem({
         <Pressable
           accessibilityRole="link"
           accessibilityLabel={`Non-cycle workout ${r.workoutNum}`}
-          accessibilityHint="Opens in your browser"
           onPress={() => onOpenNonCycle(r.workoutNum)}
           style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}
         >
           <Text style={{ fontSize: 14, color: theme.colorAccentText, textDecorationLine: 'underline' }}>
-            Non-cycle workout {r.workoutNum} <Text importantForAccessibility="no">↗</Text>
+            Non-cycle workout {r.workoutNum}
           </Text>
         </Pressable>
       ) : null}
+      {saved ? <Text style={{ fontSize: 14, color: theme.colorText }}>Saved.</Text> : null}
+      {editor ??
+        (onEdit ? (
+          <Button
+            label="Edit"
+            variant="secondary"
+            accessibilityLabel={`Edit ${liftName} set of ${r.date}`}
+            disabled={editDisabled}
+            onPress={() => onEdit(r.id)}
+          />
+        ) : null)}
     </Card>
   );
 });
@@ -171,8 +194,17 @@ export const TmTimelineItem = memo(function TmTimelineItem({ group, unit }: { gr
   );
 });
 
-/** One macrocycle: its number, whether it's current, its dates, status with its mark, and source. */
-export const MacrocycleItem = memo(function MacrocycleItem({ macrocycle: m }: { macrocycle: MacrocycleSummaryResponse }) {
+/**
+ * One macrocycle: its number, whether it's current, its dates, status with its mark, and source,
+ * then the Undo of the import that touched it, if any (#3267).
+ */
+export const MacrocycleItem = memo(function MacrocycleItem({
+  macrocycle: m,
+  children,
+}: {
+  macrocycle: MacrocycleSummaryResponse;
+  children?: ReactNode;
+}) {
   const { theme } = useTheme();
   return (
     <Card style={{ marginBottom: 12, gap: 4 }}>
@@ -188,6 +220,7 @@ export const MacrocycleItem = memo(function MacrocycleItem({ macrocycle: m }: { 
         {STATUS_LABEL[m.status]}
       </Text>
       <Muted>{ORIGIN_LABEL[m.origin]}</Muted>
+      {children}
     </Card>
   );
 });
