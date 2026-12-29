@@ -7,6 +7,7 @@ import { SETTINGS_SECTIONS, type SettingsSection } from '@lifting-logbook/view-m
  */
 export const IN_APP_SETTINGS: ReadonlySet<SettingsSection['href']> = new Set<string>([
   '/settings/training-maxes',
+  '/settings/strength-goals',
   '/settings/data',
 ]);
 

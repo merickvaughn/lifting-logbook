@@ -2104,6 +2104,17 @@ again), the active program's maxes saved in each max's stored unit, unrounded, t
 imports with an Undo asked before it runs, the max history with its filters and PR and goal-met
 marks, and the rep-max calculator, which saves nothing.
 
+### requirement-292
+
+**Status:** accepted · **Authority:** [#3165][i-3165] (2026-12-27); [#3127][i-3127]
+
+The mobile app has Settings → Strength Goals, at `/settings/strength-goals`, with what the web page
+has, read and saved the same way: the latest body weight, with Record new weight saving today's
+weight in the lifter's unit, unrounded; a card per lift with a training max, whose goal is a ratio of
+body weight or a target weight, saved and removed under the lift spelling the goal is stored by, with
+the same progress, hints and error messages as the web; and the goals no card reaches, each with
+Remove.
+
 ### requirement-301
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3233][i-3233]
@@ -2402,6 +2413,7 @@ rest of that proposal does.
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
 [i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
+[i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121

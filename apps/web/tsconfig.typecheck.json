@@ -31,6 +31,7 @@
       "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"],
       "@lifting-logbook/view-models/nonCycle": ["../../packages/view-models/src/nonCycle.ts"],
       "@lifting-logbook/view-models/trainingMaxes": ["../../packages/view-models/src/trainingMaxes.ts"],
+      "@lifting-logbook/view-models/strengthGoals": ["../../packages/view-models/src/strengthGoals.ts"],
       "@lifting-logbook/view-models/importUndo": ["../../packages/view-models/src/importUndo.ts"],
       "@lifting-logbook/view-models/writeFailure": ["../../packages/view-models/src/writeFailure.ts"],
       "@lifting-logbook/view-models/history": ["../../packages/view-models/src/history.ts"],
