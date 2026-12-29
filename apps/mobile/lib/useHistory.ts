@@ -1,5 +1,6 @@
 import type {
   CustomProgramSummaryResponse,
+  ImportBatchSummary,
   LiftRecordResponse,
   MacrocycleSummaryResponse,
   PhaseStretchResponse,
@@ -25,6 +26,11 @@ export type HistoryData = {
   records: EnrichedRecord[];
   tmEntries: TrainingMaxHistoryEntryResponse[];
   macrocycles: MacrocycleSummaryResponse[];
+  /**
+   * The imports that touched the program, newest first, each undoable (#1257, #3267); `null` when
+   * the list couldn't be read, so Macrocycles offers no Undo and says why.
+   */
+  imports: ImportBatchSummary[] | null;
   customLifts: CustomLiftName[];
   phaseStretches: PhaseStretchResponse[];
   /** A read that only adds to the history failed, so something may be missing: the screen says so. */
@@ -82,11 +88,13 @@ export function useHistory(): HistoryState & { choose: (program: string) => void
         const program = programs.find((p) => p.id === requested)?.id ?? activeProgram ?? programs[0]?.id;
         const fromProgram = <T>(read: (p: string) => Promise<T>, none: T): Promise<T> =>
           program === undefined ? Promise.resolve(none) : read(program);
-        const [programRecords, nonCycle, tmHistory, macrocycles, customLifts, phaseStretches] = await Promise.all([
+        const [programRecords, nonCycle, tmHistory, macrocycles, imports, customLifts, phaseStretches] = await Promise.all([
           fromProgram((p) => client.fetchLiftRecords(p), [] as LiftRecordResponse[]),
           client.fetchNonCycleRecords(),
           fromProgram((p) => client.fetchTrainingMaxHistory(p), { entries: [] as TrainingMaxHistoryEntryResponse[] }),
           fromProgram((p) => client.fetchMacrocycles(p), [] as MacrocycleSummaryResponse[]),
+          // Without these the history is whole but offers no Undo, which Macrocycles says itself.
+          fromProgram((p) => client.fetchImportBatches(p), [] as ImportBatchSummary[]).catch(() => null),
           // Import stores a custom lift's sets under its id (#1290); deleted ones too (#1293).
           optional(client.fetchCustomLifts({ includeArchived: true }), []),
           optional(client.fetchPhaseStretches(), [] as PhaseStretchResponse[]),
@@ -100,6 +108,7 @@ export function useHistory(): HistoryState & { choose: (program: string) => void
           records: enrichLiftRecords([...programRecords, ...nonCycle], tmHistory.entries, liftNames),
           tmEntries: tmHistory.entries,
           macrocycles,
+          imports,
           customLifts: liftNames,
           phaseStretches,
           partial,
