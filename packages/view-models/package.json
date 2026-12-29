@@ -69,6 +69,10 @@
       "types": "./dist/timer.d.ts",
       "default": "./dist/timer.js"
     },
+    "./nonCycle": {
+      "types": "./dist/nonCycle.d.ts",
+      "default": "./dist/nonCycle.js"
+    },
     "./writeFailure": {
       "types": "./dist/writeFailure.d.ts",
       "default": "./dist/writeFailure.js"
@@ -126,6 +130,9 @@
       ],
       "timer": [
         "dist/timer.d.ts"
+      ],
+      "nonCycle": [
+        "dist/nonCycle.d.ts"
       ],
       "writeFailure": [
         "dist/writeFailure.d.ts"
