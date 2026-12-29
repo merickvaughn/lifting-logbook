@@ -208,7 +208,8 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
     const ref = tabSetOf(current);
     return ref === null || loggedSets.some((set) => loggedKey(set) === loggedKey(ref)) ? null : ref;
   }, [isRunning, current, positions, tabSetOf, loggedSets]);
-  const stagedHere = onOpenSet !== null && stagedOf(onOpenSet);
+  // Once per set, not per tick: whether it has stages is planned from the lift's toggles.
+  const stagedHere = useMemo(() => onOpenSet !== null && stagedOf(onOpenSet), [onOpenSet, stagedOf]);
   const toLog = stagedHere ? null : onOpenSet;
   // Before Start, what the set Start begins at sends, as its fields on the tab show it.
   const entryOfPhase = useCallback(
