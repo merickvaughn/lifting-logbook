@@ -165,6 +165,7 @@ describe('ProgramEditor — group timing', () => {
     await renderGroupA(user);
     await user.selectOptions(screen.getByLabelText(TIMING), 'cap');
     await replace(user, 'Day 1 group A cap minutes', minutes);
+    expect(screen.getByLabelText('Day 1 group A cap minutes')).toHaveValue(minutes === '' ? null : Number(minutes));
     await user.click(screen.getByRole('button', { name: /^Save$/ }));
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(createCustomProgram).not.toHaveBeenCalled();
