@@ -89,6 +89,10 @@
       "types": "./dist/settingsSections.d.ts",
       "default": "./dist/settingsSections.js"
     },
+    "./volume": {
+      "types": "./dist/volume.d.ts",
+      "default": "./dist/volume.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -149,6 +153,9 @@
       ],
       "settingsSections": [
         "dist/settingsSections.d.ts"
+      ],
+      "volume": [
+        "dist/volume.d.ts"
       ]
     }
   },

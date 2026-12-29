@@ -2115,6 +2115,16 @@ body weight or a target weight, saved and removed under the lift spelling the go
 the same progress, hints and error messages as the web; and the goals no card reaches, each with
 Remove.
 
+### requirement-308
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
+
+A built-in program's details in the mobile app's Programs screen show its weekly working sets as
+the web's "Sets per week" does: per muscle group or per movement pattern, chosen by the lifter;
+weeks with the same counts sharing a column labelled by its week list; the lifts no row counts
+listed apart; counted with the lifter's own muscle settings and custom lifts; and a line saying so
+when either fails to load, in which case the sets are counted without it.
+
 ## Operations
 
 ### requirement-204
@@ -2386,4 +2396,5 @@ rest of that proposal does.
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
