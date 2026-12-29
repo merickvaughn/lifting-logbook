@@ -8,7 +8,7 @@ import {
 } from '@lifting-logbook/view-models/dataExport';
 import { userPrograms, type UserProgram } from '@lifting-logbook/view-models/userPrograms';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../Button';
@@ -59,6 +59,12 @@ function usePrograms(): UserProgram[] {
 }
 
 /** Download sets (#1308, #3233): a CSV of the sets a filter takes, one download per part. */
+/**
+ * Digits and a hyphen for a typed date. Android has no `numbers-and-punctuation` keyboard and
+ * falls back to letters, so it gets the phone pad, which has both.
+ */
+const dateKeyboard = () => (Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'phone-pad');
+
 export function SetsExportCard() {
   const client = useApiClient();
   const programs = usePrograms();
@@ -171,7 +177,7 @@ export function SetsExportCard() {
           value={from}
           onChangeText={change(setFrom)}
           placeholder="Any day"
-          keyboardType="numbers-and-punctuation"
+          keyboardType={dateKeyboard()}
           autoCorrect={false}
           error={fromError}
         />
@@ -180,7 +186,7 @@ export function SetsExportCard() {
           value={to}
           onChangeText={change(setTo)}
           placeholder="Any day"
-          keyboardType="numbers-and-punctuation"
+          keyboardType={dateKeyboard()}
           autoCorrect={false}
           error={toError}
         />

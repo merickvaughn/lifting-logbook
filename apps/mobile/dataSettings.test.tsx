@@ -3,7 +3,7 @@ import { DATA_EXPORT_MESSAGES } from '@lifting-logbook/view-models/dataExport';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import * as Sharing from 'expo-sharing';
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -122,7 +122,7 @@ describe('Settings > Data: Download my data (#3233)', () => {
       expect(Sharing.shareAsync).toHaveBeenCalledWith(`file:///cache/${name}`, expect.objectContaining({ mimeType: 'application/zip' })),
     );
     expect(mockWrites.get(`file:///cache/${name}`)).toEqual({ content: Buffer.from('PK-zip').toString('base64'), encoding: 'base64' });
-    expect(await screen.findByText(`Your data is ready: ${name}. Choose where to save or send it.`)).toBeTruthy();
+    expect(await screen.findByText(`Opened ${name} in the share panel. If you closed it without saving the file, download it again.`)).toBeTruthy();
   });
 
   it('says another download was still being prepared when the API refuses with a 429', async () => {
@@ -169,6 +169,22 @@ describe('Settings > Data: Download sets (#3233)', () => {
     expect(fetched().at(-1)).toMatch(/\/export\/lift-records\?program=rpt&from=2024-01-01&part=2&split=0123456789abcdef$/);
   });
 
+  // Android has no numbers-and-punctuation keyboard and shows letters for it (usability test on #3236).
+  it.each([
+    ['ios', 'numbers-and-punctuation'],
+    ['android', 'phone-pad'],
+  ] as const)('gives the dates a keyboard with digits and a hyphen on %s', async (os, keyboard) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os);
+    try {
+      await openData();
+      for (const label of ['From (YYYY-MM-DD, optional)', 'To (YYYY-MM-DD, optional)']) {
+        expect((await screen.findByLabelText(label)).props.keyboardType).toBe(keyboard);
+      }
+    } finally {
+      platform.restore();
+    }
+  });
+
   it('offers the program’s macrocycles, and none for non-cycle workouts', async () => {
     await openData();
     fireEvent.press(await screen.findByRole('button', { name: 'Program: All programs' }));
@@ -191,7 +207,7 @@ describe('Settings > Data: Download sets (#3233)', () => {
 describe('Settings > Data: the rest on the web (#3233)', () => {
   it('opens the web’s Settings > Data signed in for clearing data, backups and Google Sheet', async () => {
     await openData();
-    fireEvent.press(screen.getByRole('link', { name: 'Open them on the web' }));
+    fireEvent.press(screen.getByRole('link', { name: 'Open the Data page on the web' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(
         `${WEB}/sign-in/from-app?to=${encodeURIComponent('/settings/data')}#ticket=ticket-1`,

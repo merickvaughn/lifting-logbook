@@ -37,7 +37,7 @@ export function SetsPartsList({ listing, download }: Props) {
     const fileName = setsPartFileName(localToday(), part, parts.length);
     try {
       await shareFile(await download(part), fileName, SETS_EXPORT_MIME_TYPE, 'Save or send your sets');
-      setMessage({ alert: false, text: `Your sets are ready: ${fileName}. Choose where to save or send them.` });
+      setMessage({ alert: false, text: `Opened ${fileName} in the share panel. If you closed it without saving the file, download it again.` });
     } catch (err) {
       console.warn('[data] downloadLiftRecordExport failed', { part }, err);
       setMessage({ alert: true, text: shareFailure(err, setsPartFailure) });

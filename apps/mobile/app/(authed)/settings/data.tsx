@@ -32,7 +32,7 @@ export default function DataSettingsScreen() {
             Clearing your training data, its backups and linking a Google Sheet are on the web for
             now.
           </Body>
-          <Button label="Open them on the web" variant="secondary" opensBrowser onPress={() => openWeb('/settings/data')} />
+          <Button label="Open the Data page on the web" variant="secondary" opensBrowser onPress={() => openWeb('/settings/data')} />
         </Card>
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

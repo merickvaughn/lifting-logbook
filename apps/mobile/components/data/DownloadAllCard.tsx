@@ -39,7 +39,7 @@ export function DownloadAllCard() {
     try {
       const archive = await client.downloadDataExport();
       await shareFile(archive, fileName, DATA_EXPORT_MIME_TYPE, 'Save or send your data');
-      setMessage({ alert: false, text: `Your data is ready: ${fileName}. Choose where to save or send it.` });
+      setMessage({ alert: false, text: `Opened ${fileName} in the share panel. If you closed it without saving the file, download it again.` });
     } catch (err) {
       console.warn('[data] downloadDataExport failed', err);
       setMessage({ alert: true, text: shareFailure(err, dataExportFailure) });
@@ -52,8 +52,8 @@ export function DownloadAllCard() {
     <Card testID="download-all">
       <Heading>Data</Heading>
       <Body>
-        Downloads one zip file with everything in your logbook, then lets you save it to Files or
-        Drive, or send it. The CSV files open in any spreadsheet, and you can upload them on the
+        Downloads one zip file with everything in your logbook, then opens your phone's share panel,
+        where you can save it to an app such as Drive, or send it. The CSV files open in any spreadsheet, and you can upload them on the
         Import page.
       </Body>
       <View style={{ gap: 8 }}>
