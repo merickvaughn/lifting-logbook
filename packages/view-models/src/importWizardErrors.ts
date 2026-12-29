@@ -1,5 +1,24 @@
 import type { ImportError, ImportErrorCode, ImportErrorList, ImportOverwriteCounts } from '@lifting-logbook/types';
-import { ApiClientError, importErrorListOf } from '@lifting-logbook/api-client';
+
+/**
+ * What the import wizard reads from a refused request: the API's status, its error code and its
+ * error body. Each client builds this from its own API client's error class, which this package
+ * can't import (#3279); `null` for any other error.
+ */
+export interface ImportApiError {
+  status: number;
+  code?: string | undefined;
+  body?: Readonly<Record<string, unknown>> | undefined;
+}
+
+/** A refused request's error list as the API sends it, counted when an older server sent no totals. */
+function errorListOf(body: Partial<ImportErrorList> & { errors: ImportError[] }): ImportErrorList {
+  return {
+    errors: body.errors,
+    errorTotal: body.errorTotal ?? body.errors.length,
+    errorCodes: body.errorCodes ?? [...new Set(body.errors.map((e) => e.code))],
+  };
+}
 
 // The code a dry run or commit returns when its Assign breakdown no longer fits the file's rows (#1254).
 const BREAKDOWN_MISMATCH = 'breakdown-mismatch';
@@ -13,8 +32,8 @@ const CONTINUE_NOTICE =
 /** The notices of a grouping the server refused, which Assign shows with focus on its heading. */
 export const REGROUP_NOTICES: ReadonlySet<string | null> = new Set([MISMATCH_NOTICE, CONTINUE_NOTICE]);
 /** A breakdown the server refused, so Assign starts again: its code, and the notice to show. */
-export function regroupFor(e: unknown): { code: string; notice: string } | null {
-  if (!(e instanceof ApiClientError)) return null;
+export function regroupFor(e: ImportApiError | null): { code: string; notice: string } | null {
+  if (!e) return null;
   if (e.code === BREAKDOWN_MISMATCH) return { code: BREAKDOWN_MISMATCH, notice: MISMATCH_NOTICE };
   if (e.code === CONTINUE_REFUSED) return { code: CONTINUE_REFUSED, notice: CONTINUE_NOTICE };
   return null;
@@ -27,8 +46,8 @@ export const COUNTS_NOTICE =
   'Your stored history changed since you confirmed what to replace, so nothing was imported. Check the new counts and confirm again.';
 const COUNT_FIELDS = ['sets', 'macrocycles', 'current', 'shortened'] as const;
 /** The scope's counts now, from a dry run or commit refused because they changed. */
-export function changedCounts(e: unknown): ImportOverwriteCounts | null {
-  if (!(e instanceof ApiClientError) || e.code !== OVERWRITE_COUNTS_CHANGED) return null;
+export function changedCounts(e: ImportApiError | null): ImportOverwriteCounts | null {
+  if (!e || e.code !== OVERWRITE_COUNTS_CHANGED) return null;
   const counts: unknown = e.body?.['counts'];
   if (typeof counts !== 'object' || counts === null) return null;
   const read = new Map(Object.entries(counts));
@@ -48,8 +67,8 @@ export function changedCounts(e: unknown): ImportOverwriteCounts | null {
  * uploaded file. Showing only the top-level message leaves the lifter a bare "Validation failed"
  * with no row, field or reason to act on (#1402).
  */
-export function rowErrorsFrom(e: unknown): ImportErrorList | null {
-  if (!(e instanceof ApiClientError)) return null;
+export function rowErrorsFrom(e: ImportApiError | null): ImportErrorList | null {
+  if (!e) return null;
   const errors: unknown = e.body?.['errors'];
   const total: unknown = e.body?.['errorTotal'];
   const codes: unknown = e.body?.['errorCodes'];
@@ -62,8 +81,8 @@ export function rowErrorsFrom(e: unknown): ImportErrorList | null {
       typeof (r as ImportError).message === 'string',
   );
   if (rows.length === 0) return null;
-  // A server from before #928 sends no total or codes; importErrorListOf counts them from the rows.
-  return importErrorListOf({
+  // A server from before #928 sends no total or codes; errorListOf counts them from the rows.
+  return errorListOf({
     errors: rows,
     ...(typeof total === 'number' && { errorTotal: total }),
     ...(Array.isArray(codes) && { errorCodes: codes.filter((c): c is ImportErrorCode => typeof c === 'string') }),

@@ -81,6 +81,10 @@
       "types": "./dist/importUndo.d.ts",
       "default": "./dist/importUndo.js"
     },
+    "./importWizard": {
+      "types": "./dist/importWizard.d.ts",
+      "default": "./dist/importWizard.js"
+    },
     "./nonCycle": {
       "types": "./dist/nonCycle.d.ts",
       "default": "./dist/nonCycle.js"
@@ -155,6 +159,9 @@
       ],
       "importUndo": [
         "dist/importUndo.d.ts"
+      ],
+      "importWizard": [
+        "dist/importWizard.d.ts"
       ],
       "nonCycle": [
         "dist/nonCycle.d.ts"
