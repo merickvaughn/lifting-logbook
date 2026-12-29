@@ -60,6 +60,8 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     if (url.endsWith('/web-sign-in-tokens')) return json({ token: 'ticket-1' }, 201);
     if (url.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
+    // The lifter's own programs (#3251): none here; program-editor.test.tsx covers them.
+    if (url.endsWith('/programs/custom')) return json([]);
     if (url.endsWith('/lifts/metadata')) {
       if (overrides === 'hang') return new Promise<Response>(() => {});
       return overrides ? json(overrides) : json({ code: 'internal-error', message: 'x' }, 500);
@@ -308,12 +310,16 @@ describe('the Programs screen (#3151)', () => {
     expect(screen.getByRole('togglebutton', { name: 'Show coming soon' }).props.accessibilityState).toEqual({ checked: false });
   });
 
-  it('opens the program editor and focus work on the web, signed in', async () => {
+  it('opens focus work on the web, signed in, and builds programs in the app', async () => {
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Program editor' }));
-    await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms#ticket=ticket-1`),
-    );
+    // The program editor is in the app now (#3251).
+    expect(screen.queryByRole('link', { name: 'Program editor' })).toBeNull();
+    // The lifter's own programs are a second view, as the web's My Programs tab (#3251).
+    expect(screen.queryByRole('button', { name: 'New program' })).toBeNull();
+    fireEvent.press(screen.getByRole('tab', { name: 'My Programs' }));
+    expect(screen.getByRole('tab', { name: 'My Programs' }).props.accessibilityState).toEqual({ selected: true });
+    expect(await screen.findByRole('button', { name: 'New program' })).toBeTruthy();
+    expect(headers()).not.toContain('Browse programs');
     fireEvent.press(screen.getByRole('link', { name: 'Focus work' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms%2Ffocus#ticket=ticket-1`),
