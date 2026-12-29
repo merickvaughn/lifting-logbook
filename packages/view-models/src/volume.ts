@@ -152,7 +152,10 @@ export const VOLUME_VIEW: Readonly<Record<VolumeRowOrder, VolumeView>> = {
 export const VOLUME_VIEWS: readonly VolumeView[] = [VOLUME_VIEW.muscle, VOLUME_VIEW.pattern];
 
 /** A program's columns for one view. */
-export function viewColumns(volume: ProgramVolumeColumns, view: VolumeRowOrder): VolumeTableColumn[] {
+export function viewColumns(
+  volume: { readonly [K in keyof ProgramVolumeColumns]: readonly VolumeTableColumn[] },
+  view: VolumeRowOrder,
+): readonly VolumeTableColumn[] {
   return view === 'muscle' ? volume.muscles : volume.patterns;
 }
 

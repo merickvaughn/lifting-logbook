@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { VolumeRowOrder } from '@lifting-logbook/core';
-import { VOLUME_VIEW, VOLUME_VIEW_LABEL, VOLUME_VIEWS } from '@lifting-logbook/view-models/volume';
+import { VOLUME_VIEW, VOLUME_VIEW_LABEL, VOLUME_VIEWS, viewColumns } from '@lifting-logbook/view-models/volume';
 import SetVolumeTable, { type VolumeTableColumn } from './SetVolumeTable';
 import styles from './VolumeSummary.module.css';
 
@@ -39,11 +39,10 @@ export default function VolumeSummary({ caption, muscles, patterns }: Props) {
         ))}
       </div>
       <SetVolumeTable
-        key={shown.value}
         caption={`${caption} ${shown.by}`}
         rowHeader={shown.rowHeader}
         order={shown.value}
-        columns={view === 'muscle' ? muscles : patterns}
+        columns={viewColumns({ muscles, patterns }, view)}
       />
     </div>
   );

@@ -1,8 +1,9 @@
 import type { LiftMetadataResponse, UserSettingsResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import { VOLUME_INPUTS_TIMEOUT_MS } from '@lifting-logbook/view-models/volume';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, Linking, type AlertButton } from 'react-native';
+import { Alert, AppState, Linking, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -14,6 +15,12 @@ import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+/** A program whose built-in rows read as none, to show an empty preset gets no section. */
+let mockNoRowsFor: string | null = null;
+jest.mock('@lifting-logbook/view-models/volume', () => {
+  const actual = jest.requireActual('@lifting-logbook/view-models/volume');
+  return { ...actual, builtInProgramSpecs: (id: string) => (id === mockNoRowsFor ? [] : actual.builtInProgramSpecs(id)) };
+});
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -410,17 +417,63 @@ describe('a program’s weekly set counts (#3241)', () => {
   it('counts without the muscle settings when their read takes too long, as the web does', async () => {
     overrides = 'hang';
     await show();
-    fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
-    const details = screen.getByTestId('program-details-leangains');
-    expect(within(details).getByText('Counting with your muscle settings…')).toBeTruthy();
-    expect(await within(details).findByText(/muscle settings didn’t load/, {}, { timeout: 4000 })).toBeTruthy();
-    expect(volumeRows(details)).toContain('Chest, Sets / week: 9');
+    jest.useFakeTimers();
+    try {
+      fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+      const details = screen.getByTestId('program-details-leangains');
+      expect(within(details).getByText('Counting with your muscle settings…')).toBeTruthy();
+      await act(() => jest.advanceTimersByTimeAsync(VOLUME_INPUTS_TIMEOUT_MS));
+      expect(within(details).getByText(/muscle settings didn’t load/)).toBeTruthy();
+      expect(volumeRows(details)).toContain('Chest, Sets / week: 9');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('opens a second program while the first reads without reading twice', async () => {
+    overrides = 'hang';
+    await show();
+    jest.useFakeTimers();
+    try {
+      fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+      fireEvent.press(screen.getByRole('button', { name: 'View details of 5/3/1 Boring But Big' }));
+      await act(() => jest.advanceTimersByTimeAsync(0));
+      expect(reads()).toHaveLength(2);
+      await act(() => jest.advanceTimersByTimeAsync(VOLUME_INPUTS_TIMEOUT_MS));
+      // The read it waited for still counts, for the program now open.
+      expect(within(screen.getByTestId('program-details-531-bbb')).getByText(/muscle settings didn’t load/)).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('reads the muscle settings again when the lifter comes back to the app, where they may have edited them', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    await openLeangains();
+    const before = reads().length;
+    const tell = (state: string) =>
+      jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+    act(() => tell('background'));
+    act(() => tell('active'));
+    await waitFor(() => expect(reads()).toHaveLength(before + 2));
   });
 
   it('says when the custom lifts did not load', async () => {
     customLiftsFail = true;
     const details = await openLeangains();
     expect(within(details).getByText('Your custom lifts didn’t load, so they aren’t counted.')).toBeTruthy();
+  });
+
+  it('shows no section for a program with no rows, as the web shows none', async () => {
+    mockNoRowsFor = 'leangains';
+    try {
+      await show();
+      fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+      const details = screen.getByTestId('program-details-leangains');
+      expect(within(details).queryByText('Sets per week')).toBeNull();
+    } finally {
+      mockNoRowsFor = null;
+    }
   });
 
   it('labels merged weeks by their list, as on the web', async () => {

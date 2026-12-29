@@ -49,7 +49,7 @@ export function VolumeSummary({ caption, volume }: Props) {
     <View testID="volume-summary" style={styles.summary}>
       <SegmentedControl
         label={VOLUME_VIEW_LABEL}
-        options={VOLUME_VIEWS.map(({ value, label }) => ({ value, label }))}
+        options={VOLUME_VIEWS}
         value={view}
         onChange={setView}
       />
@@ -96,7 +96,8 @@ function makeStyles(theme: Theme) {
     head: { borderColor: theme.colorBorderStrong },
     headText: { fontWeight: '600', color: theme.colorTextHeading },
     cell: { fontSize: 15, color: theme.colorText },
-    // Room for a merged-weeks heading ("Weeks 1, 2, 3") on one line at phone width.
+    // Every column gets an equal share of the width, so a merged-weeks heading ("Weeks 1, 2, 3")
+    // has room. Javorek's four columns are the most a built-in program has.
     key: { flex: 1 },
     number: { flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
     uncountedHeading: { marginTop: 8, fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },

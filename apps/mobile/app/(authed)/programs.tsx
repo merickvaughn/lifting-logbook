@@ -286,7 +286,8 @@ function ProgramDetails({
           </Text>
         ))}
       </View>
-      {specs ? (
+      {/* No rows, no section, as on the web. */}
+      {specs && specs.length > 0 ? (
         <>
           <Text accessibilityRole="header" style={styles.section}>
             Sets per week
