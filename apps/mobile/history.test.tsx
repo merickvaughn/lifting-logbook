@@ -431,7 +431,7 @@ describe('weigh-ins in Measurements (#3284)', () => {
     expect(writes).toHaveLength(1);
   });
 
-  it('keeps a delete when a refresh asked before it answers after it', async () => {
+  it('keeps a delete when a refresh asked before it answers after it, and still shows what else changed', async () => {
     let answer!: () => void;
     await show('/history?tab=measurements');
     await screen.findByTestId('weigh-in-2026-12-08');
@@ -439,12 +439,18 @@ describe('weigh-ins in Measurements (#3284)', () => {
       answer = resolve;
     });
     await act(async () => screen.UNSAFE_getByType(RefreshControl).props.onRefresh());
+    // The server after the delete, with a weigh-in recorded meanwhile on another screen. The read
+    // already asked still has 2026-12-08 and not 2026-12-22.
+    weighIns = [
+      { date: '2026-12-01', weight: 181, unit: 'lbs' },
+      { date: '2026-12-15', weight: 82, unit: 'kg' },
+      { date: '2026-12-22', weight: 179, unit: 'lbs' },
+    ];
     fireEvent.press(screen.getByRole('button', { name: 'Delete the weigh-in of 2026-12-08' }));
     confirmAlert();
     expect(await screen.findByText('Deleted the weigh-in of 2026-12-08.')).toBeTruthy();
-    // The read was answered before the delete, so it still has the weigh-in.
     await act(async () => answer());
-    expect(listed()).toEqual(['weigh-in-2026-12-15', 'weigh-in-2026-12-01']);
+    await waitFor(() => expect(listed()).toEqual(['weigh-in-2026-12-22', 'weigh-in-2026-12-15', 'weigh-in-2026-12-01']));
   });
 
   it('reads again when the tab is opened again', async () => {

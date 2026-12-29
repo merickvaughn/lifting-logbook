@@ -13,8 +13,8 @@ React hooks and components stay in each app.
 
 Nineteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
-History's Measurements tab uses, and rows 45 and 46, the weigh-in chart and rules web and mobile
-History share, and `@lifting-logbook/view-models/physique` row 17, which only the
+History's Measurements tab uses, with rows 45 and 46, the weigh-in chart and rules that web and
+mobile History share. `@lifting-logbook/view-models/physique` re-exports row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
 mobile Proposed additions screen ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881)); web imports it from the main entry. `@lifting-logbook/view-models/logger`, built from [`src/logger.ts`](src/logger.ts),
 re-exports what the mobile Workout screen uses: rows 7 and 21 to 24, and `liftSpecsForWorkout` from
