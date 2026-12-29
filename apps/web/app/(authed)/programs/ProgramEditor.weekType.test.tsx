@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { CustomProgramResponse, CustomProgramSpecRow } from '@lifting-logbook/types';
 import ProgramEditor from './ProgramEditor';
 import { updateCustomProgram } from './actions';
-import { savedWeekType } from './programSpecMapping';
+import { savedWeekType } from '@lifting-logbook/view-models/programEditor';
 
 // Stubbed as in ProgramEditor.group.test.tsx, so Save resolves without a network call.
 jest.mock('./actions', () => ({

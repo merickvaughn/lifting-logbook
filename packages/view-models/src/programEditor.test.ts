@@ -8,7 +8,7 @@ import {
   type LiftInstance,
   type WeekParams,
   type WorkoutDayModel,
-} from './programSpecMapping';
+} from './programEditor';
 
 function makeInstance(lift: string): LiftInstance {
   return { id: uid(), lift, weeks: defaultWeeks(5), modifications: [] };
@@ -145,7 +145,9 @@ describe('daysFromSpecs', () => {
       repsLow: 8,
     }));
     const days = daysFromSpecs(rows);
-    days[0].instances[0].weeks[2] = { ...days[0].instances[0].weeks[2], reps: 6 };
+    const inst = days[0]?.instances[0];
+    if (!inst) throw new Error('expected one loaded lift');
+    inst.weeks[2] = { ...inst.weeks[2], reps: 6 };
     const saved = specsFromDays(days);
     expect(saved.map((s) => [s.week, s.reps, s.progression, s.repsLow])).toEqual([
       [1, 12, 'double', 8],

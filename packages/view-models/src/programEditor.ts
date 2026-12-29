@@ -9,10 +9,25 @@
 // (week, offset, lift, order). The day/instance structure is shared across the
 // editor's three weeks; only the loading params (sets/reps/etc.) vary per week.
 // These helpers convert between the two shapes. They are kept free of React /
-// Next imports so they can be unit-tested directly. See issue #751.
-import { completeLastSetPlan, groupTimingProblem, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
-import type { CustomProgramSpecResponseRow, CustomProgramSpecRow, GroupTiming, WarmUpBasis, WeekType } from '@lifting-logbook/types';
-import { WEEK_TYPES } from '@lifting-logbook/types/values';
+// Next imports so they can be unit-tested directly. See issue #751. The editor's own checks and
+// helpers follow the mapping, so the web and phone editors share them (#3249).
+import {
+  completeLastSetPlan,
+  groupTimingProblem,
+  lastSetRowProblem,
+  singletonGroups,
+  type LastSetPlanDraft,
+} from '@lifting-logbook/core';
+import type {
+  CustomProgramSpecResponseRow,
+  CustomProgramSpecRow,
+  GroupTiming,
+  ProposedAdditionResponse,
+  SetStyle,
+  WarmUpBasis,
+  WeekType,
+} from '@lifting-logbook/types';
+import { GROUP_TIMING_LIMITS, WEEK_TYPES } from '@lifting-logbook/types/values';
 
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
 export const WEEKS = [1, 2, 3] as const;
@@ -169,7 +184,7 @@ function pickWeekParams(row: CustomProgramSpecResponseRow): WeekParams {
  * which would clear the stored plan: `collectSpecs` checks every draft with
  * {@link lastSetDraftProblem}, and refuses the save, before it flattens the days.
  */
-function savedLastSet(draft: LastSetPlanDraft | undefined): CustomProgramSpecRow['lastSet'] {
+function savedLastSet(draft: LastSetPlanDraft | undefined): NonNullable<CustomProgramSpecRow['lastSet']> | null {
   if (draft === undefined) return null;
   const checked = completeLastSetPlan(draft);
   if ('problem' in checked) throw new Error(`An unchecked last-set plan reached a save: ${checked.problem.message}`);
@@ -346,29 +361,30 @@ export function daysFromSpecs(specs: CustomProgramSpecResponseRow[]): WorkoutDay
       // two different lifts sharing (offset, order) both survive edit-load. `order`
       // is a non-negative integer, so "<order> <lift>" maps (order, lift) to a key
       // injectively (the text before the first space is always exactly the order).
-      const byInstance = new Map<string, CustomProgramSpecResponseRow[]>();
+      // Each group keeps its first row as `head`, so a group is never empty to the type checker.
+      const byInstance = new Map<string, { head: CustomProgramSpecResponseRow; rows: CustomProgramSpecResponseRow[] }>();
       for (const r of rows) {
         const key = `${r.order} ${r.lift}`;
-        const arr = byInstance.get(key);
-        if (arr) arr.push(r);
-        else byInstance.set(key, [r]);
+        const group = byInstance.get(key);
+        if (group) group.rows.push(r);
+        else byInstance.set(key, { head: r, rows: [r] });
       }
 
       const instances: LiftInstance[] = [...byInstance.values()]
         .sort((a, b) => {
-          const orderDiff = a[0].order - b[0].order;
-          return orderDiff !== 0 ? orderDiff : a[0].lift.localeCompare(b[0].lift);
+          const orderDiff = a.head.order - b.head.order;
+          return orderDiff !== 0 ? orderDiff : a.head.lift.localeCompare(b.head.lift);
         })
-        .map((instRows) => {
-          const lift = (instRows.find((r) => r.week === 1) ?? instRows[0]).lift;
+        .map(({ head, rows: instRows }) => {
+          const lift = (instRows.find((r) => r.week === 1) ?? head).lift;
           const pick = (w: EditableWeek): WeekParams => {
             const row =
               instRows.find((r) => r.week === w) ??
               instRows.find((r) => r.week === 1) ??
-              instRows[0];
+              head;
             return pickWeekParams(row);
           };
-          const first = instRows.find((r) => r.week === 1) ?? instRows[0];
+          const first = instRows.find((r) => r.week === 1) ?? head;
           return {
             id: uid(),
             lift,
@@ -379,4 +395,286 @@ export function daysFromSpecs(specs: CustomProgramSpecResponseRow[]): WorkoutDay
 
       return { id: uid(), offset, instances };
     });
+}
+
+/** A proposed addition's day, changed because the save moved or dropped the day it named. */
+export type DayFix = { id: string; day: number | null };
+
+/** The entries naming `programId` whose stored day (offset + 1) the save moved or dropped. */
+export function dayFixes(
+  entries: readonly ProposedAdditionResponse[],
+  programId: string,
+  savedOffsetOf: ReadonlyMap<number, number | null>,
+  skip: ReadonlySet<string>,
+): DayFix[] {
+  return entries.flatMap((e) => {
+    if (e.programId !== programId || e.day === null || skip.has(e.id)) return [];
+    const saved = savedOffsetOf.get(e.day - 1) ?? null;
+    const day = saved === null ? null : saved + 1;
+    return day === e.day ? [] : [{ id: e.id, day }];
+  });
+}
+
+export const WEEK_LABELS: Record<EditableWeek, string> = {
+  1: 'Week 1',
+  2: 'Week 2',
+  3: 'Week 3',
+};
+
+/** The Last set select's options (#1740). Never the bare words "drop set" as a control's name. */
+export const LAST_SET_STYLES: readonly { value: SetStyle; label: string }[] = [
+  { value: 'drop', label: 'Drop' },
+  { value: 'rest_pause', label: 'Rest-pause' },
+];
+
+/** A week's params with its last-set draft set, or unset for none (#1740). */
+export function withLastSet(params: WeekParams, draft: LastSetPlanDraft | undefined): WeekParams {
+  const { lastSet: _old, ...rest } = params;
+  return draft === undefined ? rest : { ...rest, lastSet: draft };
+}
+
+/**
+ * A draft with a new style (#1740): its stages, stage reps and rule kept, and the field only the
+ * old style has dropped, so switching between drop and rest-pause doesn't leave a field the new
+ * style refuses.
+ */
+export function withStyle(draft: LastSetPlanDraft | undefined, style: SetStyle): LastSetPlanDraft {
+  const { dropPct, restSeconds, ...kept } = draft ?? {};
+  return {
+    ...kept,
+    style,
+    ...(style === 'drop' && dropPct != null && { dropPct }),
+    ...(style === 'rest_pause' && restSeconds != null && { restSeconds }),
+  };
+}
+
+/**
+ * The editor's message for the first last-set plan that can't be saved (#1740), naming the week,
+ * the day as the editor numbers it, and the lift, then core's message, which names the field.
+ */
+export function lastSetError(days: readonly WorkoutDayModel[], label: (lift: string) => string): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const problem = lastSetDraftProblem(inst.weeks[week].lastSet, inst.lift);
+        if (problem !== null) return `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: ${problem}`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a week's back-off decrement can't be saved, or null when it can (#2858): set i plans
+ * `1 - (i - 1) * wtDecrementPct` of the load, so past `1 / (sets - 1)` the last set's weight is
+ * below zero, which the API refuses (`WtDecrementWithinSetBound`, rule-83).
+ */
+export function backOffProblem(params: WeekParams): string | null {
+  const max = backOffMax(params);
+  return max === null ? null : `At most ${max}% with ${params.sets} sets`;
+}
+
+/**
+ * The largest percent the field takes with the row's sets, when its value is past it, else null.
+ * Rounded down to four decimals, so the maximum a message names is one a save accepts: 16.6667%
+ * with 7 sets would still be refused, 16.6666% isn't.
+ */
+export function backOffMax({ sets, wtDecrementPct }: WeekParams): number | null {
+  if (sets <= 1 || 1 - (sets - 1) * wtDecrementPct >= 0) return null;
+  return Math.floor((100 / (sets - 1)) * 1e4) / 1e4;
+}
+
+/** The editor's message for the first back-off decrement that can't be saved (#2858). */
+export function backOffError(days: readonly WorkoutDayModel[], label: (lift: string) => string): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const params = inst.weeks[week];
+        const max = backOffMax(params);
+        if (max === null) continue;
+        return (
+          `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: Back-off % can be at most ` +
+          `${max}% with ${params.sets} sets, or the last set's weight goes below zero.`
+        );
+      }
+    }
+  }
+  return null;
+}
+
+/** A stored fraction as the whole percent the field shows: 0.7 is 70, not 70.00000000000001. */
+export const percentOf = (share: number | null | undefined): string =>
+  share == null ? '' : String(Number((share * 100).toFixed(4)));
+
+/**
+ * The group letters a day's slot can pick (#1739). A lift timed work/rest is a group on its own
+ * (#2150), so a day of n lifts has room for n groups, from A. A stored letter past them, such as one
+ * an import wrote, stays listed.
+ */
+export function groupLetters(lifts: number, stored: readonly string[]): string[] {
+  const letters = Array.from({ length: lifts }, (_, i) => String.fromCharCode(65 + i));
+  return [...letters, ...new Set(stored.filter((g) => g !== '' && !letters.includes(g)))];
+}
+
+/** The group select's value for a slot whose weeks have different groups, which a spec file can give. */
+export const GROUP_VARIES = 'varies';
+
+/** A slot's groups, one per week, '' for none (#1739). */
+export const weekGroups = (inst: LiftInstance): string[] => WEEKS.map((w) => inst.weeks[w].group ?? '');
+
+/** The slot's one group, '' for none, or {@link GROUP_VARIES} when its weeks differ (#1739). */
+export function slotGroup(inst: LiftInstance): string {
+  const [first = '', ...rest] = weekGroups(inst);
+  return rest.every((g) => g === first) ? first : GROUP_VARIES;
+}
+
+/**
+ * The slot's one activation movement, '' for none, or null when its weeks name different ones,
+ * which a spec file can give (#973).
+ */
+export function slotActivation(inst: LiftInstance): string | null {
+  const [first = '', ...rest] = WEEKS.map((w) => inst.weeks[w].activation);
+  return rest.every((a) => a === first) ? first : null;
+}
+
+/**
+ * A week's params with `group` set, or unset for '' (#1739). The slot takes the timing of the group
+ * it joins, from `timing`, the timing its other members have that week (#2064): a timing kept from
+ * its old group would make the group's rows disagree, and the API refuses that.
+ */
+export function withGroup(params: WeekParams, group: string, timing: GroupTimingDraft | undefined): WeekParams {
+  if (params.group === group) return params;
+  const { group: _old, groupTiming: _oldTiming, ...rest } = params;
+  if (group === '') return rest;
+  return timing === undefined ? { ...rest, group } : { ...rest, group, groupTiming: timing };
+}
+
+/** The timing the slots of `day` other than `instId` in `group` have on `week`, if any (#2064). */
+export function memberTiming(day: WorkoutDayModel, instId: string, week: EditableWeek, group: string): GroupTimingDraft | undefined {
+  if (group === '') return undefined;
+  return day.instances.find((other) => other.id !== instId && other.weeks[week].group === group)?.weeks[week].groupTiming;
+}
+
+/** The Timing select's value for a group whose slots or weeks give different timings (#2067). */
+export const TIMING_VARIES = 'varies';
+
+/**
+ * The letters of `day`'s slots, in order (#2067): the groups a Timing select is shown for. A letter
+ * no two slots share on any week is `lone` (#2150): one lift, which only a work/rest timing may
+ * time. Counted per week, so a slot whose group differs by week (from a spec file) still counts
+ * toward each letter it holds.
+ */
+export function dayGroups(day: WorkoutDayModel): { group: string; lone: boolean }[] {
+  const shared = new Set<string>();
+  const all = new Set<string>();
+  for (const w of WEEKS) {
+    const counts = new Map<string, number>();
+    for (const inst of day.instances) {
+      const group = inst.weeks[w].group;
+      if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+    for (const [group, n] of counts) {
+      all.add(group);
+      if (n > 1) shared.add(group);
+    }
+  }
+  return [...all].sort().map((group) => ({ group, lone: !shared.has(group) }));
+}
+
+/** Every week's timing draft of the slots of `day` in `group`, '' standing for none (#2067). */
+export function groupDrafts(day: WorkoutDayModel, group: string): (GroupTimingDraft | '')[] {
+  return day.instances.flatMap((inst) =>
+    WEEKS.flatMap((w) => (inst.weeks[w].group === group ? [inst.weeks[w].groupTiming ?? ''] : [])),
+  );
+}
+
+/** The group's one timing draft, undefined for none, or {@link TIMING_VARIES} when its rows differ. */
+export function groupTimingOf(day: WorkoutDayModel, group: string): GroupTimingDraft | undefined | typeof TIMING_VARIES {
+  // A key in a fixed field order, so two equal drafts built in different orders still match.
+  const keyOf = (d: GroupTimingDraft | '') => {
+    if (d === '') return '';
+    if (d.kind === 'workrest') return `${d.kind}|${d.workSeconds ?? ''}|${d.restSeconds ?? ''}|${d.rounds ?? ''}`;
+    return `${d.kind}|${d.seconds ?? ''}|${d.kind === 'interval' ? d.rounds ?? '' : ''}`;
+  };
+  const [first = '', ...rest] = groupDrafts(day, group);
+  const key = keyOf(first);
+  if (!rest.every((d) => keyOf(d) === key)) return TIMING_VARIES;
+  return first === '' ? undefined : first;
+}
+
+/**
+ * A cap typed in minutes, as whole seconds (#2067). A value outside 1 to 60 minutes is kept
+ * unrounded, so Save refuses it instead of rounding 0.995 up into range.
+ */
+export function capSeconds(minutes: number): number {
+  const seconds = minutes * 60;
+  const { MIN_CAP_SECONDS, MAX_CAP_SECONDS } = GROUP_TIMING_LIMITS;
+  return seconds < MIN_CAP_SECONDS || seconds > MAX_CAP_SECONDS ? seconds : Math.round(seconds);
+}
+
+/** A work/rest timing's three boxes (#2150): its label, bound and the end of its accessible name. */
+export const WORK_REST_FIELDS = [
+  { field: 'workSeconds', label: 'Work', unit: 'seconds, ', max: GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS, aria: 'work seconds' },
+  { field: 'restSeconds', label: 'Rest', unit: 'seconds, ', max: GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS, aria: 'rest seconds' },
+  { field: 'rounds', label: 'Rounds', unit: '', max: GROUP_TIMING_LIMITS.MAX_ROUNDS, aria: 'rounds' },
+] as const;
+
+/** An interval (#2067) or work/rest (#2150) draft with one number set, or unset for a cleared box. */
+export function withTimingNumber<
+  T extends Extract<GroupTimingDraft, { kind: 'interval' | 'workrest' }>,
+  K extends Exclude<keyof T, 'kind'>,
+>(timing: T, field: K, value: number | null): Omit<T, K> | (Omit<T, K> & Record<K, number>) {
+  const { [field]: _old, ...rest } = timing;
+  return value === null ? rest : { ...rest, [field]: value };
+}
+
+/**
+ * A new timing of `kind`, at the values the proposals' examples use: a 15-minute cap, 60 s x 10,
+ * and a Tabata's 20 s on, 10 s off, 8 rounds (#2150).
+ */
+export function freshTiming(kind: GroupTimingDraft['kind']): GroupTimingDraft {
+  if (kind === 'cap') return { kind, seconds: 900 };
+  if (kind === 'workrest') return { kind, workSeconds: 20, restSeconds: 10, rounds: 8 };
+  return { kind, seconds: 60, rounds: 10 };
+}
+
+/**
+ * The editor's message for the first group timing that can't be saved (#2067), naming the day and
+ * group, then the problem. Every grouped row's draft is checked, so none reaches a save unchecked.
+ */
+export function groupTimingError(days: readonly WorkoutDayModel[]): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const { group, groupTiming } = inst.weeks[week];
+        const problem = group === undefined ? null : groupTimingDraftProblem(groupTiming);
+        if (problem !== null) return `Day ${dayIdx + 1}, group ${group}: ${problem}.`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * The editor's own message for a group with one lift on a day of a week (#1739), naming the day
+ * as the editor numbers it. Core's `singletonGroups` finds them, but its message names a spec
+ * file's offset, and a production server action hides the API's message.
+ */
+export function loneGroupError(days: readonly WorkoutDayModel[]): string | null {
+  const rows = days.flatMap((day, dayIdx) =>
+    day.instances.flatMap((inst) =>
+      WEEKS.map((week) => {
+        const { group, groupTiming } = inst.weeks[week];
+        return { week, offset: dayIdx, group, groupTiming };
+      }),
+    ),
+  );
+  // A work/rest timing keeps a group of one (#2150), so the message says how to keep the letter.
+  const [lone] = singletonGroups(rows);
+  if (!lone) return null;
+  return (
+    `Week ${lone.week}, Day ${lone.offset + 1}: group ${lone.group} has only one lift. ` +
+    'A group needs two or more: two make a superset, three or more a circuit. ' +
+    'One lift on its own can be timed work/rest.'
+  );
 }
