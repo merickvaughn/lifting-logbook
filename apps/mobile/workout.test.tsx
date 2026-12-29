@@ -1,5 +1,6 @@
 import { localToday } from '@lifting-logbook/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Linking } from 'react-native';
 
@@ -340,6 +341,25 @@ describe('the workout screen (#3054)', () => {
     expect(await screen.findByRole('header', { name: 'No workout to log' })).toBeTruthy();
     fireEvent.press(screen.getByRole('link', { name: 'Open your macrocycle on the web' }));
     expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/macrocycle/1`);
+  });
+
+  // spec: requirement-309
+  it('offers a non-cycle workout, with a workout to log or none (#3240)', async () => {
+    const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Log a non-cycle workout' }));
+    expect(push).toHaveBeenLastCalledWith('/non-cycle/new');
+    screen.unmount();
+    api.completed = [1, 2];
+    api.ended = [1, 2];
+    render(
+      <ThemeProvider>
+        <WorkoutScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('header', { name: 'No workout to log' })).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Log a non-cycle workout' }));
+    expect(push).toHaveBeenCalledTimes(2);
   });
 
   it.each([

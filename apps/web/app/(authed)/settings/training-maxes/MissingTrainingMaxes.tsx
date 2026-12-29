@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { MissingTrainingMaxResponse, WeightUnit } from '@lifting-logbook/types';
+import { missingMaxNotice } from '@lifting-logbook/view-models/trainingMaxes';
 import { MissingMaxRow } from '@/components/missing-max/MissingMaxRow';
 import rowStyles from '@/components/missing-max/MissingMaxRow.module.css';
 import { fetchMissingTrainingMaxes } from '@/lib/client-api';
@@ -59,7 +60,7 @@ export default function MissingTrainingMaxes({
   function setUp(lift: string) {
     const name = nameOf((m) => m.lift === lift, lift);
     setMissing((prev) => prev?.filter((m) => m.lift !== lift) ?? null);
-    announce(`Training max set up for ${name}.`);
+    announce(missingMaxNotice(name, 'set-up'));
     // The table below reads maxes on the server; refresh it to show the new one.
     router.refresh();
   }
@@ -67,7 +68,7 @@ export default function MissingTrainingMaxes({
   function setDismissed(liftId: string, dismissed: boolean) {
     const lift = nameOf((m) => m.liftId === liftId, liftId);
     setMissing((prev) => prev?.map((m) => (m.liftId === liftId ? { ...m, dismissed } : m)) ?? null);
-    announce(dismissed ? `${lift} hidden from prompts.` : `${lift} will be asked about again.`);
+    announce(missingMaxNotice(lift, dismissed ? 'dismissed' : 'undismissed'));
   }
 
   const rows = (list: MissingTrainingMaxResponse[]) => (

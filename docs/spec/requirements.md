@@ -2105,6 +2105,16 @@ that max and says so, and a new one can be added by name. Any set can take drops
 and a row's planned last-set stages open on its last set. A set logs with its modifications,
 amounts and stages, shows them once logged, and its Edit changes them.
 
+### requirement-291
+
+**Status:** accepted · **Authority:** [#3163][i-3163] (2026-12-27); [#3127][i-3127]
+
+The mobile app has Settings → Training Maxes, at `/settings/training-maxes`, with what the web page
+has, read and saved the same way: the lifts without a training max (set up, hide from prompts, ask
+again), the active program's maxes saved in each max's stored unit, unrounded, the training-max
+imports with an Undo asked before it runs, the max history with its filters and PR and goal-met
+marks, and the rep-max calculator, which saves nothing.
+
 ### requirement-308
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
@@ -2114,6 +2124,18 @@ the web's "Sets per week" does: per muscle group or per movement pattern, chosen
 weeks with the same counts sharing a column labelled by its week list; the lifts no row counts
 listed apart; counted with the lifter's own muscle settings and custom lifts; and a line saying so
 when either fails to load, in which case the sets are counted without it.
+
+### requirement-309
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3240][i-3240]
+
+The mobile app's Workout tab offers a non-cycle workout, and History's link on a non-cycle set opens
+that workout in the app, at the web's paths (`/non-cycle/new`, `/non-cycle/N`). The lifter picks a
+date (today by default, no later than today), a lift from the lift picker, a weight and reps; the
+first set saved starts the workout and fixes its date, and later sets go into it, each lift's sets
+numbered from 1. A plain set can be edited or deleted, and the workout deleted, each delete after a
+confirmation. Saving changes no training max. A set in a complex or group, or with drop or
+rest-pause stages, shows without Edit and is changed on the web.
 
 ## Operations
 
@@ -2380,6 +2402,7 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
@@ -2387,3 +2410,4 @@ rest of that proposal does.
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
+[i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
