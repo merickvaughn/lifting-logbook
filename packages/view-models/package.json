@@ -69,6 +69,18 @@
       "types": "./dist/timer.d.ts",
       "default": "./dist/timer.js"
     },
+    "./trainingMaxes": {
+      "types": "./dist/trainingMaxes.d.ts",
+      "default": "./dist/trainingMaxes.js"
+    },
+    "./strengthGoals": {
+      "types": "./dist/strengthGoals.d.ts",
+      "default": "./dist/strengthGoals.js"
+    },
+    "./importUndo": {
+      "types": "./dist/importUndo.d.ts",
+      "default": "./dist/importUndo.js"
+    },
     "./nonCycle": {
       "types": "./dist/nonCycle.d.ts",
       "default": "./dist/nonCycle.js"
@@ -84,6 +96,10 @@
     "./volume": {
       "types": "./dist/volume.d.ts",
       "default": "./dist/volume.js"
+    },
+    "./dataExport": {
+      "types": "./dist/dataExport.d.ts",
+      "default": "./dist/dataExport.js"
     },
     "./dashboard": {
       "types": "./dist/dashboard.d.ts",
@@ -135,6 +151,15 @@
       "timer": [
         "dist/timer.d.ts"
       ],
+      "trainingMaxes": [
+        "dist/trainingMaxes.d.ts"
+      ],
+      "strengthGoals": [
+        "dist/strengthGoals.d.ts"
+      ],
+      "importUndo": [
+        "dist/importUndo.d.ts"
+      ],
       "nonCycle": [
         "dist/nonCycle.d.ts"
       ],
@@ -146,6 +171,9 @@
       ],
       "volume": [
         "dist/volume.d.ts"
+      ],
+      "dataExport": [
+        "dist/dataExport.d.ts"
       ],
       "dashboard": [
         "dist/dashboard.d.ts"

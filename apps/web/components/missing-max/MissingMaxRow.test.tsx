@@ -7,7 +7,7 @@ import {
   updateTrainingMaxes,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { MissingMaxRow, shortDate, SkippedLiftRows } from './MissingMaxRow';
+import { MissingMaxRow, missingMaxDate, SkippedLiftRows } from './MissingMaxRow';
 
 jest.mock('@/lib/client-api', () => ({
   dismissMissingTrainingMax: jest.fn(),
@@ -199,14 +199,14 @@ describe('SkippedLiftRows (#1246)', () => {
   });
 });
 
-describe('shortDate (#1246)', () => {
+describe('missingMaxDate (#1246)', () => {
   const now = new Date(2026, 10, 13);
 
   it("leaves out this year's year", () => {
-    expect(shortDate('2026-01-06', now)).toBe('6 Jan');
+    expect(missingMaxDate('2026-01-06', now)).toBe('6 Jan');
   });
 
   it('shows the year of an older date, so it reads as old', () => {
-    expect(shortDate('2025-01-06', now)).toBe('6 Jan 2025');
+    expect(missingMaxDate('2025-01-06', now)).toBe('6 Jan 2025');
   });
 });
