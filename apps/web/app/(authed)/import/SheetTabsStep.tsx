@@ -16,9 +16,17 @@ import {
 import { tabFileName } from '@lifting-logbook/view-models/importWizard';
 import styles from './import.module.css';
 
+/**
+ * A CSV `File` as the Smart Import endpoints expect it. The wizard's tab queue builds its files with
+ * this too (its `csvFile` port), so the overview's preview of a tab matches the file Review sends.
+ */
+export function csvFile(csv: string, name: string): File {
+  return new File([csv], name, { type: 'text/csv' });
+}
+
 /** Builds the CSV `File` the Smart Import endpoints expect from a fetched tab. */
 export function tabFile(tab: Pick<GoogleSheetTab, 'name' | 'csv'>): File {
-  return new File([tab.csv ?? ''], tabFileName(tab), { type: 'text/csv' });
+  return csvFile(tab.csv ?? '', tabFileName(tab));
 }
 
 /**

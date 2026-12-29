@@ -26,6 +26,7 @@ import {
 } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
+import { csvFile } from '../SheetTabsStep';
 import type { WizardContext, WizardProps, WizardState } from './types';
 
 /** What the shared handlers use in the browser (#3279): the web API client, a `File`, and its error class. */
@@ -46,7 +47,7 @@ const WEB_PORTS: ImportWizardPorts<File> = {
   },
   logError: logClientError,
   today: () => localToday(),
-  csvFile: (csv, name) => new File([csv], name, { type: 'text/csv' }),
+  csvFile,
   fileName: (file) => file.name,
   readApiError: (e) =>
     e instanceof ApiClientError
