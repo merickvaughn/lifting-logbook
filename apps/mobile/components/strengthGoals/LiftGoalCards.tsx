@@ -13,7 +13,7 @@ import {
 } from '@lifting-logbook/view-models/strengthGoals';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Keyboard, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { useTheme } from '../../theme';
@@ -90,6 +90,8 @@ export function LiftGoalCards({ program, maxes, unit, bodyWeight, goals, updateG
   }
 
   async function save(lift: string) {
+    // The keyboard covers Save and the line that reports the result (usability run 2).
+    Keyboard.dismiss();
     const card = cards[lift];
     if (!card) return;
     const checked = goalToSave(card);
