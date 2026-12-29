@@ -24,12 +24,16 @@ Two things make (5) more than a search for "P1001":
   before a real migration failure, so everything up to that step's own warning is ignored. If the
   warning hasn't arrived, that step's wording gives it away: the code alone on its line.
 
+With --seeded, which staging.yml runs after a pull_request run's migration succeeded, it exits 0
+when the job's newest succeeded execution logged that it seeded the mobile test account, and 1 with
+the reason otherwise; the workflow turns a 1 into a warning, since a failed seed only warns (#3215).
+
 With --list, which staging.yml runs before it migrates, it prints the job's last 10 executions, one
 "<execution> running" or "<execution> finished" per line, and exits 1 if they can't be listed.
 
 Usage:
   python3 scripts/staging-migrate-unreachable.py --job <job> --region <region> --project <project>
-                                                 (--known "<execution names that existed before>" | --list)
+                                                 (--known "<execution names that existed before>" | --list | --seeded)
 """
 import argparse
 import json
@@ -43,6 +47,8 @@ UNREACHABLE = "Can't reach database server at"
 # Printed by the PR job (infra/terraform/cloud-run.tf) when it carries on past its first step.
 TOLERATED = "[staging-migrate] Could not end other sessions on"
 EXITED = "Container called exit("
+# Logged by apps/api/src/seed/seed-pr-database.job.ts when it seeded the test account (#3215).
+SEEDED = "[staging-seed] Seeded the test account in"
 # Status fields an execution only has once Cloud Run has started, or been told to cancel, its task.
 TASK_SIGNS = ("startTime", "runningCount", "succeededCount", "failedCount", "cancelledCount")
 LOG_LIMIT = 1000
@@ -139,11 +145,37 @@ def complete_log(project, name, sleep):
         )
         if entries is None:
             continue
-        lines = [line for e in entries for line in (e.get("textPayload") or "").splitlines()]
+        # A JSON line on stdout, like the seed job's, arrives as jsonPayload rather than text.
+        lines = [
+            line
+            for e in entries
+            for line in (e.get("textPayload") or (e.get("jsonPayload") or {}).get("message") or "").splitlines()
+        ]
         if lines == previous and any(EXITED in line for line in lines):
             return lines
         previous = lines
     return None
+
+
+def seeded(scope, project, job, sleep):
+    """(True, line) if the job's newest succeeded execution seeded the test account, else (False, why).
+
+    The PR job seeds the mobile test account after its reset, and a failed seed only warns (#3215).
+    The staging lock serializes runs, so the newest succeeded execution is the one this run started.
+    """
+    executions = list_executions(scope, job)
+    if executions is None:
+        return False, f"the executions of {job} couldn't be listed"
+    done = [name for name, status in executions if status.get("completionTime") and status.get("succeededCount")]
+    if not done:
+        return False, f"no succeeded execution of {job} was found"
+    lines = complete_log(project, done[0], sleep)
+    if lines is None:
+        return False, f"the log of {done[0]} couldn't be read in full"
+    if any(SEEDED in line for line in lines):
+        return True, f"{done[0]}: seeded the test account"
+    said = [line.strip() for line in lines if "[staging-seed]" in line]
+    return False, f"{done[0]}: {said[-1] if said else 'its log has no [staging-seed] line'}"
 
 
 def main(argv=None, sleep=time.sleep):
@@ -154,9 +186,14 @@ def main(argv=None, sleep=time.sleep):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--known", help="names of the job's executions before this one")
     mode.add_argument("--list", action="store_true", help="print the job's executions and which may still run")
+    mode.add_argument("--seeded", action="store_true", help="did the newest succeeded execution seed the test account")
     args = parser.parse_args(argv)
 
     scope = [f"--region={args.region}", f"--project={args.project}"]
+    if args.seeded:
+        ok, why = seeded(scope, args.project, args.job, sleep)
+        print(why, file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
     if args.list:
         executions = list_executions(scope, args.job)
         if executions is None:

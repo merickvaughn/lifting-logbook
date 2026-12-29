@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Seventeen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Eighteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
@@ -26,7 +26,7 @@ to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's co
 every page that imports anything from the package, including the workout pages (#991). A new
 module that only one screen uses should get its own entry the same way.
 `@lifting-logbook/view-models/trainingMaxes`, built from [`src/trainingMaxes.ts`](src/trainingMaxes.ts),
-re-exports row 39 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
+re-exports row 40 and `toCustomLiftName` from row 24, for Settings → Training Maxes on web and
 mobile ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)).
 `@lifting-logbook/view-models/importUndo`, built from [`src/importUndo.ts`](src/importUndo.ts),
 is the import-undo summary (`undoSummary`, `flaggedReasons`) on its own, for the history and
@@ -46,6 +46,8 @@ picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 35
 programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)).
 `@lifting-logbook/view-models/onboarding` is row 38 on its own, for the Get Started flow on web
 and mobile ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)).
+`@lifting-logbook/view-models/programEditor` is row 39 on its own, for the custom program editor
+on web and mobile ([#3249](https://github.com/merickvaughn/lifting-logbook/issues/3249)).
 
 | # | Module | What it holds |
 |---|---|---|
@@ -87,7 +89,8 @@ and mobile ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)
 | 36 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
 | 37 | [`settingsSections.ts`](src/settingsSections.ts) | The settings sections in display order, each with its route, label and one-line description (`SETTINGS_SECTIONS`); the web settings sub-nav and hub and the mobile Settings hub read it, moved from `apps/web/app/(authed)/settings/sections.ts` ([#3160](https://github.com/merickvaughn/lifting-logbook/issues/3160)) |
 | 38 | [`onboarding.ts`](src/onboarding.ts) | The Get Started flow ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)), moved from `apps/web/app/(authed)/onboarding/lib.ts` and its steps: the ways to find maxes and what each takes, the lifts a program seeds, the tier the program step opens on and the programs it can start, the lifts step's hint and its advance check, each lift's 1RM and training max, the maxes Start My Program saves and the confirm step's words (`METHOD_OPTIONS`, `isWeightOnly`, `valuesAreTrainingMax`, `getSeedLiftsByProgramId`, `FIRST_TIER`, `isStartableProgram`, `isDumbbell`, `liftsStepHint`, `canAdvanceFromLifts`, `computeMaxes`, `maxesToSave`, `confirmHint`, `confirmRowValue`) |
-| 39 | [`trainingMaxForm.ts`](src/trainingMaxForm.ts), [`missingMax.ts`](src/missingMax.ts), [`maxHistory.ts`](src/maxHistory.ts), [`repMax.ts`](src/repMax.ts), [`importUndo.ts`](src/importUndo.ts) | Settings → Training Maxes ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)): the maxes table's rows, names, checks and save body, and each lift's spinner step (`initialMaxRows`, `maxRowNames`, `checkMaxRows`, `maxesToSave`, `applySavedMaxes`, `trainingMaxLiftName`, `resolveStepIncrements`); the offer to set up a max for a lift with none, also used by the workout and the import (`initialValue`, `rowUnit`, `parseWeight`, `estimateLine`, `loggedLine`, `shortDate`, `missingMaxNotice`); the max history's filters and months (`filterMaxHistory`, `maxHistoryByMonth`, `maxHistoryLifts`, `maxHistoryMarkError`); the rep-max calculator (`repMaxResult`); and an undone import's summary (`undoSummary`, `flaggedReasons`), moved from `apps/web` |
+| 39 | [`programEditor.ts`](src/programEditor.ts) | The custom program editor's rules, moved from `apps/web/app/(authed)/programs` for the phone editor ([#3249](https://github.com/merickvaughn/lifting-logbook/issues/3249)): the editor's days and lift rows to and from saved spec rows (`specsFromDays`, `daysFromSpecs`, `dayOffsets`, `defaultWeeks`, `savedWeekType`); the checks a save runs, in order, and the rows and length it sends (`editorSave`); the messages that block a save, for a last-set plan, a back-off past its bound, a group's timing and a group of one lift (`lastSetError`, `backOffError`, `backOffProblem`, `groupTimingError`, `loneGroupError`); a day's group letters and timings (`groupLetters`, `slotGroup`, `dayGroups`, `groupTimingOf`, `withGroup`, `freshTiming`); a last-set style switch (`withStyle`, `LAST_SET_STYLES`); and the proposed additions whose day a save moved (`dayFixes`) |
+| 40 | [`trainingMaxForm.ts`](src/trainingMaxForm.ts), [`missingMax.ts`](src/missingMax.ts), [`maxHistory.ts`](src/maxHistory.ts), [`repMax.ts`](src/repMax.ts), [`importUndo.ts`](src/importUndo.ts) | Settings → Training Maxes ([#3163](https://github.com/merickvaughn/lifting-logbook/issues/3163)): the maxes table's rows, names, checks and save body, and each lift's spinner step (`initialMaxRows`, `maxRowNames`, `checkMaxRows`, `maxesToSave`, `applySavedMaxes`, `trainingMaxLiftName`, `resolveStepIncrements`); the offer to set up a max for a lift with none, also used by the workout and the import (`initialValue`, `rowUnit`, `parseWeight`, `estimateLine`, `loggedLine`, `shortDate`, `missingMaxNotice`); the max history's filters and months (`filterMaxHistory`, `maxHistoryByMonth`, `maxHistoryLifts`, `maxHistoryMarkError`); the rep-max calculator (`repMaxResult`); and an undone import's summary (`undoSummary`, `flaggedReasons`), moved from `apps/web` |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
@@ -128,9 +131,8 @@ These modules from #1633's list haven't moved yet:
 |---|---|---|
 | 1 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
 | 2 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
-| 3 | `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the program builder, which mobile doesn't have yet |
 
-Rows 2 and 3 are tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
+Row 2 is tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
 
 ## Testing
 

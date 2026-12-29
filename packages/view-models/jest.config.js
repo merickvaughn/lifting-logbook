@@ -13,4 +13,7 @@ module.exports = {
     '^@lifting-logbook/types$': '<rootDir>/../types/src/index.ts',
     '^@lifting-logbook/types/values$': '<rootDir>/../types/src/values.ts',
   },
+  // Base caps workers on Windows only from Node 24; cap them here on every Node, as for
+  // apps/mobile, whose tests run beside these (#3227).
+  ...(process.platform === 'win32' ? { maxWorkers: 4 } : {}),
 };

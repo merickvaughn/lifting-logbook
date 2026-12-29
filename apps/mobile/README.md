@@ -84,6 +84,9 @@ code and no email is sent
 user has no password. The address and code are public on purpose: it is a test account in a Clerk
 development instance and holds nothing private. Anyone can sign in as it and change its data, so
 nothing may depend on that data staying as it is; add a weigh-in yourself if you need one to show.
+A pull request's staging run that resets staging's PR database seeds this account again with a
+macrocycle under way, and one that changes only this app or docs leaves staging alone
+([what emulator tests can rely on](../../docs/runbooks/ci-and-merge-queue.md#which-database-each-run-migrates), #3215).
 
 Typed routes are on (`experiments.typedRoutes` in `app.json`), so a `<Link>` or `router.push` to a
 path with no screen fails `npm run typecheck -w @lifting-logbook/mobile`. The declarations live in

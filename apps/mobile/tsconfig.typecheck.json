@@ -24,6 +24,7 @@
       "@lifting-logbook/view-models/phases": ["../../packages/view-models/src/phases.ts"],
       "@lifting-logbook/view-models/userPrograms": ["../../packages/view-models/src/userPrograms.ts"],
       "@lifting-logbook/view-models/programBrowse": ["../../packages/view-models/src/programBrowse.ts"],
+      "@lifting-logbook/view-models/programEditor": ["../../packages/view-models/src/programEditor.ts"],
       "@lifting-logbook/view-models/onboarding": ["../../packages/view-models/src/onboarding.ts"],
       "@lifting-logbook/view-models/groupsEditor": ["../../packages/view-models/src/groupsEditor.ts"],
       "@lifting-logbook/view-models/settingsSections": ["../../packages/view-models/src/settingsSections.ts"]
