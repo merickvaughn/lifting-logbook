@@ -55,7 +55,7 @@ type SetItemProps = {
   structureTags: readonly string[];
   phaseTag: PhaseTagText | null;
   unit: WeightUnit;
-  /** Opens a non-cycle workout's page on the web. */
+  /** Opens a non-cycle workout's screen (#3240). */
   onOpenNonCycle: (workoutNum: number) => void;
 };
 
@@ -122,12 +122,11 @@ export const LiftHistoryItem = memo(function LiftHistoryItem({
         <Pressable
           accessibilityRole="link"
           accessibilityLabel={`Non-cycle workout ${r.workoutNum}`}
-          accessibilityHint="Opens in your browser"
           onPress={() => onOpenNonCycle(r.workoutNum)}
           style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}
         >
           <Text style={{ fontSize: 14, color: theme.colorAccentText, textDecorationLine: 'underline' }}>
-            Non-cycle workout {r.workoutNum} <Text importantForAccessibility="no">↗</Text>
+            Non-cycle workout {r.workoutNum}
           </Text>
         </Pressable>
       ) : null}
