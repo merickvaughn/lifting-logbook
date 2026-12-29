@@ -339,7 +339,8 @@ function HistoryList({
   const header = (
     <View style={{ gap: 12, marginBottom: 12 }}>
       <SegmentedControl label="History views" options={TAB_OPTIONS} value={tab} onChange={onTab} />
-      {data.programs.length > 1 && data.program !== undefined ? (
+      {/* Weigh-ins belong to no program, so Measurements offers no choice of one (#3284). */}
+      {data.programs.length > 1 && data.program !== undefined && tab !== 'measurements' ? (
         <ChoiceSheet
           label="Program"
           options={data.programs.map((p) => ({

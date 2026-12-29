@@ -335,6 +335,8 @@ describe('weigh-ins in Measurements (#3284)', () => {
     expect(within(chart).UNSAFE_getAllByType(SvgText).map((t) => t.props.children)).toEqual(['181 lbs', '180 lbs', '2026-12-01', '2026-12-15']);
     // The readout starts at the newest weigh-in.
     expect(screen.getByText('2026-12-15: 180.78 lbs')).toBeTruthy();
+    // Weigh-ins belong to no program, so there's no program to choose.
+    expect(screen.queryByRole('button', { name: 'Program: LG (active)' })).toBeNull();
   });
 
   it('moves the readout with Earlier and Later, stopping at the ends', async () => {
