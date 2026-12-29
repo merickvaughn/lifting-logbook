@@ -69,6 +69,14 @@
       "types": "./dist/timer.d.ts",
       "default": "./dist/timer.js"
     },
+    "./trainingMaxes": {
+      "types": "./dist/trainingMaxes.d.ts",
+      "default": "./dist/trainingMaxes.js"
+    },
+    "./importUndo": {
+      "types": "./dist/importUndo.d.ts",
+      "default": "./dist/importUndo.js"
+    },
     "./nonCycle": {
       "types": "./dist/nonCycle.d.ts",
       "default": "./dist/nonCycle.js"
@@ -134,6 +142,12 @@
       ],
       "timer": [
         "dist/timer.d.ts"
+      ],
+      "trainingMaxes": [
+        "dist/trainingMaxes.d.ts"
+      ],
+      "importUndo": [
+        "dist/importUndo.d.ts"
       ],
       "nonCycle": [
         "dist/nonCycle.d.ts"

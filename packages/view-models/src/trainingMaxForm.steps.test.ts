@@ -1,5 +1,5 @@
 import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
-import { resolveStepIncrements } from './increments';
+import { resolveStepIncrements } from './trainingMaxForm';
 
 const spec = (
   overrides: Partial<LiftingProgramSpecResponse>,
