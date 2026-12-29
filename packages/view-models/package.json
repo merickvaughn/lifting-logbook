@@ -73,6 +73,10 @@
       "types": "./dist/trainingMaxes.d.ts",
       "default": "./dist/trainingMaxes.js"
     },
+    "./strengthGoals": {
+      "types": "./dist/strengthGoals.d.ts",
+      "default": "./dist/strengthGoals.js"
+    },
     "./importUndo": {
       "types": "./dist/importUndo.d.ts",
       "default": "./dist/importUndo.js"
@@ -141,6 +145,9 @@
       ],
       "trainingMaxes": [
         "dist/trainingMaxes.d.ts"
+      ],
+      "strengthGoals": [
+        "dist/strengthGoals.d.ts"
       ],
       "importUndo": [
         "dist/importUndo.d.ts"

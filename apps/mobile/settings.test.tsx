@@ -29,6 +29,7 @@ const ROUTES = {
   '(authed)/(tabs)/more': MoreScreen,
   '(authed)/settings': SettingsScreen,
   '(authed)/settings/training-maxes': () => <Text testID="training-maxes-screen">Training Maxes</Text>,
+  '(authed)/settings/strength-goals': () => <Text testID="strength-goals-screen">Strength Goals</Text>,
 };
 
 const realFetch = global.fetch;
@@ -84,6 +85,16 @@ describe('the Settings hub (#3160)', () => {
     fireEvent.press(row);
     expect(await screen.findByTestId('training-maxes-screen')).toBeTruthy();
     expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/training-maxes'));
+  });
+
+  // spec: requirement-292
+  it('opens Strength Goals in the app, not on the web (#3165)', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings' });
+    const row = await screen.findByRole('button', { name: /^Strength Goals, / });
+    expect(String(row.props.accessibilityLabel)).not.toMatch(/On the web for now/);
+    fireEvent.press(row);
+    expect(await screen.findByTestId('strength-goals-screen')).toBeTruthy();
+    expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/strength-goals'));
   });
 });
 
