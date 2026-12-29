@@ -5,7 +5,7 @@ const rows = [
   { row: 3, code: 'weight-invalid', message: 'bad weight' },
   { row: 4, code: 'lift-empty', message: 'no lift' },
 ];
-const refused = (body: Record<string, unknown>, code?: string) => ({ status: 400, code, body });
+const refused = (body: Record<string, unknown>, code?: string) => ({ status: 400, code, body, withMessage: (m: string) => new Error(m) });
 
 describe('rowErrorsFrom (#928)', () => {
   it('keeps the total and codes the server sent', () => {

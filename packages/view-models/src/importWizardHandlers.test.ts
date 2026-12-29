@@ -12,7 +12,7 @@ import {
   type ImportRequestOpts,
   type ImportWizardClient,
   type ImportWizardPorts,
-} from './importWizardHandlers';
+} from './importWizard';
 import { createImportWizardModeler } from './importWizardModel';
 import type { ImportWizardAction } from './importWizardActions';
 import { importWizardReducer } from './importWizardReducer';
@@ -39,7 +39,7 @@ function previewOf(deltas: ImportDelta[]): ImportPreviewResponse {
   } as unknown as ImportPreviewResponse;
 }
 
-function harness(client: Partial<ImportWizardClient<FakeFile>>) {
+function harness(client: Partial<ImportWizardClient<FakeFile>>, readApiError: ImportWizardPorts<FakeFile>['readApiError'] = () => null) {
   let state: State = initialImportWizardState<FakeFile, ImportRequestOpts>('p1', []);
   const actions: Action[] = [];
   const dispatch = (action: Action) => {
@@ -53,7 +53,7 @@ function harness(client: Partial<ImportWizardClient<FakeFile>>) {
     today: () => TODAY,
     csvFile: (csv, name) => ({ name, csv }),
     fileName: (file) => file.name,
-    readApiError: () => null,
+    readApiError,
     newAbortController: () => ({ signal: { aborted: false }, abort: () => undefined }),
   };
   const refs = createImportWizardRefs();
@@ -133,6 +133,80 @@ describe('createImportWizardHandlers (#3279)', () => {
     const sent = dryRunImport.mock.calls[0]?.[1] as FakeFile;
     expect(sent.name).toBe('maxes.csv');
     expect(typeof sent.csv).toBe('string');
+  });
+});
+
+/** A refusal as the client throws it, and how the port reads it. */
+class FakeApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly body: Record<string, unknown>,
+    message = `HTTP ${status} for /lifts/Secret Lift`,
+  ) {
+    super(message);
+  }
+}
+const readFake: ImportWizardPorts<FakeFile>['readApiError'] = (e) =>
+  e instanceof FakeApiError
+    ? { status: e.status, code: e.code, body: e.body, withMessage: (message) => new FakeApiError(e.status, e.code, {}, message) }
+    : null;
+
+describe('the handlers read coded API errors through the port (#3285 review)', () => {
+  async function atReview(client: Partial<ImportWizardClient<FakeFile>>) {
+    const h = harness({ previewImport: jest.fn().mockResolvedValue(previewOf([create(1)])), ...client }, readFake);
+    h.dispatch({ type: 'set', patch: { file: { name: 'lifts.csv' } } });
+    await h.handlers().source.handleAnalyze();
+    await h.handlers().source.enterReview();
+    return h;
+  }
+
+  it('shows the per-row errors of a refused grouping, with no top-level message', async () => {
+    const errors = [{ row: 2, code: 'weight-invalid', message: 'bad weight' }];
+    const h = await atReview({ assignImport: jest.fn().mockRejectedValue(new FakeApiError(400, 'validation-failed', { errors })) });
+
+    expect(await h.handlers().assign.loadAssign(null)).toBe(false);
+
+    expect(h.state().assignErrors).toEqual({ errors, errorTotal: 1, errorCodes: ['weight-invalid'] });
+    expect(h.state().error).toBeNull();
+  });
+
+  it('keeps the grouping and shows the new counts when what would be replaced changed', async () => {
+    const counts = { sets: 3, macrocycles: 1, current: 0, shortened: 0 };
+    const h = await atReview({
+      dryRunImport: jest.fn().mockRejectedValue(new FakeApiError(409, 'overwrite-counts-changed', { counts })),
+    });
+
+    await h.handlers().commit.enterPreview();
+
+    expect(h.actions).toContainEqual(expect.objectContaining({ type: 'countsChanged', counts }));
+    expect(h.logError).toHaveBeenCalledWith('dryRunImport', new Error('overwrite-counts-changed'), expect.anything());
+  });
+
+  it('groups the file again when the server refuses its breakdown', async () => {
+    const assignImport = jest.fn().mockResolvedValue({ macrocycles: [], lifts: [] });
+    const h = await atReview({
+      dryRunImport: jest.fn().mockRejectedValue(new FakeApiError(400, 'breakdown-mismatch', {})),
+      assignImport,
+    });
+
+    await h.handlers().commit.enterPreview();
+
+    expect(h.actions.map((a) => a.type)).toContain('breakdownRefused');
+    expect(assignImport).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a failed lift save by its status, through the error the port builds', async () => {
+    const h = harness({ patchLiftMetadata: jest.fn().mockRejectedValue(new FakeApiError(409, 'conflict', {})) }, readFake);
+
+    await h.handlers().assign.saveLiftProgression({ name: 'Secret Lift', metadataLift: 'secret-lift' } as never, 'linear' as never);
+
+    const reported = h.logError.mock.calls[0]?.[1] as FakeApiError;
+    expect(h.logError.mock.calls[0]?.[0]).toBe('patchLiftMetadata');
+    expect(reported).toBeInstanceOf(FakeApiError);
+    // The lift's name, in the client's own message, is left out.
+    expect(reported.code).toBe('conflict');
+    expect(reported.message).toBe('Saving a lift progression failed (409)');
   });
 });
 

@@ -13,10 +13,14 @@ export interface ImportApiError {
    * The same error with `message` in place of its own, of the client's error class, to report
    * when the original message names the lifter's data (a request path naming a lift).
    */
-  withMessage?: ((message: string) => unknown) | undefined;
+  withMessage: (message: string) => unknown;
 }
 
-/** A refused request's error list as the API sends it, counted when an older server sent no totals. */
+/**
+ * A refused request's error list as the API sends it, counted when an older server sent no totals.
+ * A copy of `importErrorListOf` in `packages/api-client/src/index.ts`, which view-models can't
+ * import (#3279): retire both together with the other #928 fallbacks there.
+ */
 function errorListOf(body: Partial<ImportErrorList> & { errors: ImportError[] }): ImportErrorList {
   return {
     errors: body.errors,

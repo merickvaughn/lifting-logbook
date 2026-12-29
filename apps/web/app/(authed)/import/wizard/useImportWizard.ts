@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
-import { ApiClientError } from '@lifting-logbook/api-client';
+import { ApiClientError, type CommitImportOpts } from '@lifting-logbook/api-client';
 import type { CustomLiftResponse } from '@lifting-logbook/types';
 import { ImportStep, importWizardReducer, initialImportWizardState } from '@lifting-logbook/view-models/import';
 import {
@@ -54,6 +54,14 @@ const WEB_PORTS: ImportWizardPorts<File> = {
       : null,
   newAbortController: () => new AbortController(),
 };
+
+// The shared handlers' request options must be the client's own, field for field: both have only
+// optional fields, so a renamed or added client option would otherwise still type-check and be
+// dropped without a word (#3285 review). This line fails the typecheck when they differ.
+type Present<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+const OPTS_MATCH_CLIENT: Same<Present<ImportRequestOpts>, Present<CommitImportOpts>> = true;
+void OPTS_MATCH_CLIENT;
 
 /**
  * The import wizard's state, what follows from it, and its handlers (#991). The state lives in

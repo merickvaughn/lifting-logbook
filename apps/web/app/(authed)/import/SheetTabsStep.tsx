@@ -13,11 +13,12 @@ import {
   type TabPreview,
   type TabPreviews,
 } from '@lifting-logbook/view-models/import';
+import { tabFileName } from '@lifting-logbook/view-models/importWizard';
 import styles from './import.module.css';
 
 /** Builds the CSV `File` the Smart Import endpoints expect from a fetched tab. */
 export function tabFile(tab: Pick<GoogleSheetTab, 'name' | 'csv'>): File {
-  return new File([tab.csv ?? ''], `${tab.name}.csv`, { type: 'text/csv' });
+  return new File([tab.csv ?? ''], tabFileName(tab), { type: 'text/csv' });
 }
 
 /**
