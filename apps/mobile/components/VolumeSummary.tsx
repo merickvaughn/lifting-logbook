@@ -96,7 +96,8 @@ function makeStyles(theme: Theme) {
     head: { borderColor: theme.colorBorderStrong },
     headText: { fontWeight: '600', color: theme.colorTextHeading },
     cell: { fontSize: 15, color: theme.colorText },
-    key: { flex: 2 },
+    // Room for a merged-weeks heading ("Weeks 1, 2, 3") on one line at phone width.
+    key: { flex: 1 },
     number: { flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
     uncountedHeading: { marginTop: 8, fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
   });
