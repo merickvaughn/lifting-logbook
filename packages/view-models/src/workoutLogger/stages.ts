@@ -13,10 +13,13 @@ import type { LoggedSet } from './types';
 
 /**
  * What a drop and a rest-pause are, said beside the stage buttons and read as their description
- * (#2183, #2673): the web logger, the non-cycle page and the phone say it in the same words (#3107).
+ * (#2183, #2673): the web logger and the non-cycle page say it in the same words, and the phone its middle (#3107).
  */
-export const STAGE_HINT =
-  'Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. A set takes drops or rest-pauses, not both. For a saved set, use its Edit.';
+const STAGE_KINDS_TEXT =
+  'a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. A set takes drops or rest-pauses, not both.';
+export const STAGE_HINT = `Add a drop or a rest-pause to the set you’re logging: ${STAGE_KINDS_TEXT} For a saved set, use its Edit.`;
+/** What the two are, on their own: for a question that already asks which to add, in a set's Edit too. */
+export const STAGE_KINDS = `A${STAGE_KINDS_TEXT.slice(1)}`;
 
 /** One stage row of a set's form, as typed. */
 export interface StageEntry {

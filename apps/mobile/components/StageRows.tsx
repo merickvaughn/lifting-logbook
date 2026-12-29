@@ -1,7 +1,7 @@
 import { stageName, stageRestText } from '@lifting-logbook/core';
 import type { SetStyle } from '@lifting-logbook/types';
 import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
-import { addStage, STAGE_HINT, type StageEntries, type StageEntry } from '@lifting-logbook/view-models/logger';
+import { addStage, STAGE_KINDS, type StageEntries, type StageEntry } from '@lifting-logbook/view-models/logger';
 import { useMemo } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -40,7 +40,7 @@ export function StageRows({ setName, entries, setWeight, increment, disabled, on
     onChange(rest.length > 0 ? { setStyle, stages: rest } : { setStyle: null, stages: [] });
   };
   const ask = () =>
-    Alert.alert('Add a drop or a rest-pause?', STAGE_HINT, [
+    Alert.alert('Add a drop or a rest-pause?', STAGE_KINDS, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Rest-pause', onPress: () => add('rest_pause') },
       { text: 'Drop', onPress: () => add('drop') },

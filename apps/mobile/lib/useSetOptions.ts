@@ -66,6 +66,8 @@ export function useSetOptions(client: ApiClient) {
 
   // Counts resets, so an add that answers after one leaves the new workout's toggles alone.
   const generation = useRef(0);
+  // The modifications read the screen last drew from.
+  const latestRead = useRef<CurrentWorkoutView['modifications']>(null);
 
   const reset = useCallback(() => {
     generation.current += 1;
@@ -80,6 +82,7 @@ export function useSetOptions(client: ApiClient) {
   /** The lift's modifications as its card offers them, and what turning them on plans. */
   function forLift(workout: CurrentWorkoutView, lift: LoggableLift, data: LiftData, loggedSets: ReadonlyMap<string, LoggedSet>): LiftOptions {
     const read = workout.modifications;
+    latestRead.current = read;
     // A lift missing from the answer reads as a failed read, not as one with none, as on the web.
     const fromRead = read?.[lift.lift] ?? null;
     // Those added here since this read; a later read has them, and drops any removed elsewhere.
@@ -112,10 +115,12 @@ export function useSetOptions(client: ApiClient) {
           if (generation.current !== shownFor) return null;
           const modification = result.data;
           const withIt = withModificationAdded(listed ?? [], modification);
+          // Over the read showing now: one that landed while this saved may have been taken before it.
+          const shown = latestRead.current;
           setAdded((a) => {
             const was = a[lift.lift];
-            const before = was?.read === read ? was.list : [];
-            return { ...a, [lift.lift]: { read, list: [...before, modification] } };
+            const before = was?.read === shown ? was.list : [];
+            return { ...a, [lift.lift]: { read: shown, list: [...before, modification] } };
           });
           // Turned on for this occurrence, as the web's + Modification does, beside any tapped while it saved.
           setToggled((t) => {
