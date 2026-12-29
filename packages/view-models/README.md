@@ -11,14 +11,39 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Four entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
-rows 1 to 7, 14, 16 and 18 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
+Nineteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
-Physique page uses. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
-re-exports the import wizard's modules, rows 8 to 13. They're kept apart because the package builds
+Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
+mobile Proposed additions screen ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881)); web imports it from the main entry. `@lifting-logbook/view-models/logger`, built from [`src/logger.ts`](src/logger.ts),
+re-exports what the mobile Workout screen uses: rows 7 and 21 to 24, and `liftSpecsForWorkout` from
+row 1 ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)). `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
+re-exports the import wizard's modules, rows 8 to 13. `@lifting-logbook/view-models/history` is row 30,
+and `/phases` and `/userPrograms` rows 31 and 32, for the mobile History tab ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148));
+web imports them from the same subpaths. `@lifting-logbook/view-models/settingsSections` is row 37, the settings
+sections both the web settings pages and the mobile Settings hub list ([#3160](https://github.com/merickvaughn/lifting-logbook/issues/3160)). They're kept apart because the package builds
 to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
 every page that imports anything from the package, including the workout pages (#991). A new
 module that only one screen uses should get its own entry the same way.
+`@lifting-logbook/view-models/timer`, built from [`src/timer.ts`](src/timer.ts), re-exports the
+workout timer's modules, rows 25 to 28, for the web timer and the mobile timer
+([#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149)), and
+`@lifting-logbook/view-models/focusWorkout` is row 29 on its own, which the timer's plan, the
+workout pages and the focus pages use. `@lifting-logbook/view-models/groupsEditor` is row 33, for
+Settings → Groups on web and mobile ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)), and re-exports
+`describeInterval` from row 1 and `toCustomLiftName` from row 24 for the mobile screen.
+`@lifting-logbook/view-models/manageLifts` is row 34 on its own, for Manage Lifts and the lift
+picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 35, which web's
+`writeFailureMessage` and the mobile screens use
+([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)).
+`@lifting-logbook/view-models/programBrowse` is row 36 on its own, for browsing and switching
+programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)).
+`@lifting-logbook/view-models/onboarding` is row 38 on its own, for the Get Started flow on web
+and mobile ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)).
+`@lifting-logbook/view-models/programEditor` is row 39 on its own, for the custom program editor
+on web and mobile ([#3249](https://github.com/merickvaughn/lifting-logbook/issues/3249)).
+`@lifting-logbook/view-models/volume` is row 40 on its own, for the weekly set counts on web and
+mobile ([#3241](https://github.com/merickvaughn/lifting-logbook/issues/3241)).
 
 | # | Module | What it holds |
 |---|---|---|
@@ -28,7 +53,7 @@ module that only one screen uses should get its own entry the same way.
 | 4 | [`glossary.ts`](src/glossary.ts) | The in-app glossary at `/glossary`; mirrors [`docs/glossary.md`](../../docs/glossary.md) |
 | 5 | [`tmAtTime.ts`](src/tmAtTime.ts) | The training max that was in effect at a given time (`buildTmAtTimeIndex`) |
 | 6 | [`progression.ts`](src/progression.ts) | Progression-type labels and the progression form's draft parsing (`PROGRESSION_LABELS`) |
-| 7 | [`workoutLogger/`](src/workoutLogger/index.ts) | The workout logger's data and rules, moved out of `WorkoutLogger.tsx` ([#1666](https://github.com/merickvaughn/lifting-logbook/issues/1666)): set keys and weight display (`sets.ts`), the day's added and dropped sets (`dayEdits.ts`), modification toggles and the `own`-max re-plan (`modifications.ts`), Finish workout's max resets (`finish.ts`), the day's supersets and circuits (`groups.ts`) and what **+ Group** can pick (`groupPicking.ts`) |
+| 7 | [`workoutLogger/`](src/workoutLogger/index.ts) | The workout logger's data and rules, moved out of `WorkoutLogger.tsx` ([#1666](https://github.com/merickvaughn/lifting-logbook/issues/1666)): set keys and weight display (`sets.ts`), the day's added and dropped sets (`dayEdits.ts`), modification toggles and the `own`-max re-plan (`modifications.ts`), Finish workout's max resets (`finish.ts`), the day's supersets and circuits (`groups.ts`), what **+ Group** can pick (`groupPicking.ts`), and a lift's warm-ups and working sets matched with the sets already logged, the AMRAP top set included ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054): `loggerLift.ts`, `planLoggerLift`, `toLoggedSet`, `bodyweightLift`) |
 | 8 | [`importSteps.ts`](src/importSteps.ts) | The import wizard's steps, their labels, and the destinations a program can take (`ImportStep`, `visibleImportSteps`, `kindsForTarget`) |
 | 9 | [`importWizardState.ts`](src/importWizardState.ts), [`importWizardActions.ts`](src/importWizardActions.ts), [`importWizardReducer.ts`](src/importWizardReducer.ts) | The import wizard's state, every change to it, and the reducer that applies them ([#991](https://github.com/merickvaughn/lifting-logbook/issues/991)) |
 | 10 | [`importReview.ts`](src/importReview.ts), [`importReviewEdits.ts`](src/importReviewEdits.ts) | The import Review step: filters and counts, lift-name resolution, mapping unknown names, and the edits to its rows |
@@ -41,10 +66,58 @@ module that only one screen uses should get its own entry the same way.
 | 17 | [`physique.ts`](src/physique.ts) | The Physique page from `GET /physique` ([#2275](https://github.com/merickvaughn/lifting-logbook/issues/2275)), the same on web and mobile: findings ranked by size and marked when their area has an active or queued focus block, the body map's regions, the all-areas table, each check's state, the missing measurements, the notes under the findings, the web paths a finding leads to and the body-map shapes (`physiqueView`, `startFocusPath`, `physiqueFigureShapes`, `physiqueFindings`, `physiqueRegions`, `physiqueTableRows`, `physiqueMissing`) |
 | 18 | [`phaseFocus.ts`](src/phaseFocus.ts) | The focus block a training phase suggests ([#2478](https://github.com/merickvaughn/lifting-logbook/issues/2478)): the strength quality each phase works on, the block to offer, the phases the Focus page suggests one for, and the blocks a changed phase leaves planned (`phaseQuality`, `phaseFocusBlock`, `phaseFocusSuggestions`, `leftoverFocusBlocks`) |
 | 19 | [`focusLifts.ts`](src/focusLifts.ts) | The lifts a focus block can take ([#2702](https://github.com/merickvaughn/lifting-logbook/issues/2702)): every catalog lift, those that suit the block's area or quality first, then the lifter's own lifts; what to say when a chosen lift doesn't suit the block or isn't in its pool; and dropping a stand-in no substitute uses any more (`focusLiftOptions`, `offTargetText`, `liftOffTarget`, `outsidePoolText`, `dropUnusedStandIns`) |
-| 20 | [`proposedAdditions.ts`](src/proposedAdditions.ts) | The lifter's proposed additions ([#2854](https://github.com/merickvaughn/lifting-logbook/issues/2854)): the order the program editor lists them in, the open program's entries first by day, and the entries naming one program (`orderProposedAdditions`, `proposedAdditionsFor`) |
+| 20 | [`proposedAdditions.ts`](src/proposedAdditions.ts) | The lifter's proposed additions ([#2854](https://github.com/merickvaughn/lifting-logbook/issues/2854)): the order the program editor lists them in, the open program's entries first by day, and the entries naming one program (`orderProposedAdditions`, `proposedAdditionsFor`); the whole list grouped by program for a screen with no program open, an entry's line, what a failed change says, the lifts an entry can name and a search over them, and a saved program's days ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881): `proposedAdditionGroups`, `proposedAdditionText`, `proposedAdditionError`, `PROPOSED_ADDITIONS_FULL`, `proposedLiftChoices`, `matchingLifts`, `savedProgramDays`) |
+| 21 | [`workoutStatus.ts`](src/workoutStatus.ts) | A workout's status on the dashboard (completed, partial, upcoming, missed, skipped), its session date, and the Up next pick: the first upcoming workout, else the first missed (`workoutStatus`, `statusOf`, `sessionDateOf`, `pickUpNext`); moved from `apps/web/lib` for [#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054) |
+| 22 | [`currentWorkout.ts`](src/currentWorkout.ts) | The two workouts that could be the one to log now, from the dashboard response: the last one logged and Up next (`macrocycleWorkouts`, `currentWorkoutCandidates`). The caller reads the last one's `ended` mark: a logged workout not ended is under way (#2850) ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
+| 23 | [`progressionPlans.ts`](src/progressionPlans.ts) | Each lift's progression plan for a workout, from its row, its lift settings or the lifter's defaults, and which reads that needs (`liftsToPlan`, `liftsToPlanReadToday`, `needsProgressionSettings`, `progressionPlans`); web's `loadProgressionPlans` makes the reads ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)) |
+| 24 | [`liftNames.ts`](src/liftNames.ts) | How a lift's name is shown next to the lifter's custom lifts (`liftListing`, `plannedLiftName`, `toCustomLiftName`); `apps/web/lib/liftNames.ts` re-exports it ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)). Also the lift search: a query matched against any of a lift's spellings, the spelling it matched, and a typed name that is a known lift or one edit from one (`liftMatchesQuery`, `matchedSpelling`, `isKnownLift`, `nearMissLift`), moved from web with their tests for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
+| 25 | [`timerPlan.ts`](src/timerPlan.ts) | A workout as the timer's plan: each lift's sets, weights and timing, its focus work in the day's order, the day's groups, and each lift's place in the plan (`toTimerLiftPlans`, `timerGrouping`, `timerPositions`, `withDayGroups`); moved from `apps/web/lib` for [#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149) |
+| 26 | [`timerNotification.ts`](src/timerNotification.ts) | The timer's phone notification ([#3081](https://github.com/merickvaughn/lifting-logbook/issues/3081)): its title, body and buttons for a phase (`timerNotificationContent`, `TimerNotificationAction`) |
+| 27 | [`timerSettingsSync.ts`](src/timerSettingsSync.ts) | The timer settings' server copy ([#962](https://github.com/merickvaughn/lifting-logbook/issues/962)), with each app's API client, device copy and error log passed in (`syncTimerSettings`, `saveTimerSettings`) |
+| 28 | [`timerControls.ts`](src/timerControls.ts) | What the timer says (`WORKOUT_FINISHED_LABEL`, `PAUSED_ANNOUNCEMENT`, `RESET_ANNOUNCEMENT` and the rest) and what a settings change does to the running phase (`runningPhaseChange`); the pure parts of web's `useWorkoutTimer` |
+| 29 | [`focusWorkout.ts`](src/focusWorkout.ts) | Focus work on a workout ([#1058](https://github.com/merickvaughn/lifting-logbook/issues/1058)): its prescriptions as text, the day's order of planned and focus lifts, and the notes on overlaps, skips and deloads (`describePrescription`, `setSpec`, `workoutOrder`, `prescribedSet`); moved for [#3149](https://github.com/merickvaughn/lifting-logbook/issues/3149). Its tests' fixture is a copy of web's, [`focusPlanFixture.test-support.ts`](src/focusPlanFixture.test-support.ts), as web's tests still use theirs |
+| 30 | [`history.ts`](src/history.ts) | History's tabs and lists, shared by web and mobile ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148)): each set with the training max in effect, its percent of it and the PR mark (`enrichLiftRecords`), the search and lift filter (`filterLiftHistory`, `historyLifts`, `noHistoryMatches`), the TM Timeline groups (`tmTimeline`, `tmSourceLabel`), macrocycle status and origin labels, and the complex and set-structure tags (`complexTag`, `setStructureTags`) |
+| 31 | [`phases.ts`](src/phases.ts) | Training-phase stretches and the phase a date falls in; moved from `apps/web/lib` for #3148 |
+| 32 | [`userPrograms.ts`](src/userPrograms.ts) | The lifter's programs: catalog, custom and recorded, in the order the program pickers list them; moved from `apps/web/lib/user-programs.ts` for #3148 |
+| 33 | [`groupsEditor.ts`](src/groupsEditor.ts) | Settings → Groups' two editors ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)), moved from `apps/web` by [#3170](https://github.com/merickvaughn/lifting-logbook/issues/3170) for the mobile screen ([#3161](https://github.com/merickvaughn/lifting-logbook/issues/3161)): a complex's draft, its copy from a built-in one, its timing bounds and its request (`complexDraftOf`, `copyComplexDraftOf`, `COMPLEX_TIMING_FIELDS`, `complexRequestOf`, `describeComplexComponents`); a saved superset or circuit's draft, kind and request (`savedGroupDraftOf`, `savedGroupKindLabel`, `savedGroupRequestOf`); the lifts either can name (`groupLiftOptions`, `storedLiftLabel`) and what a failed save says (`groupSaveError`) |
+| 34 | [`manageLifts.ts`](src/manageLifts.ts) | Manage Lifts and the lift picker ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)): the picker's list, matched by any spelling with the lifts the lifter's equipment allows first and what each other one needs; a workout's rows, each named, with "(2 of 2)" when the day lists a lift twice and whether it can be edited; and the request body a pick sends, an add or a replace of one occurrence (`liftPickerOptions`, `manageLiftRows`, `pickBody`) |
+| 35 | [`writeFailure.ts`](src/writeFailure.ts) | What a failed write says: the API's own message for the codes written for the lifter, else the screen's fallback (`writeFailureMessage`); moved from web's `macrocycleUrl.ts` for [#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168) |
+| 36 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
+| 37 | [`settingsSections.ts`](src/settingsSections.ts) | The settings sections in display order, each with its route, label and one-line description (`SETTINGS_SECTIONS`); the web settings sub-nav and hub and the mobile Settings hub read it, moved from `apps/web/app/(authed)/settings/sections.ts` ([#3160](https://github.com/merickvaughn/lifting-logbook/issues/3160)) |
+| 38 | [`onboarding.ts`](src/onboarding.ts) | The Get Started flow ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)), moved from `apps/web/app/(authed)/onboarding/lib.ts` and its steps: the ways to find maxes and what each takes, the lifts a program seeds, the tier the program step opens on and the programs it can start, the lifts step's hint and its advance check, each lift's 1RM and training max, the maxes Start My Program saves and the confirm step's words (`METHOD_OPTIONS`, `isWeightOnly`, `valuesAreTrainingMax`, `getSeedLiftsByProgramId`, `FIRST_TIER`, `isStartableProgram`, `isDumbbell`, `liftsStepHint`, `canAdvanceFromLifts`, `computeMaxes`, `maxesToSave`, `confirmHint`, `confirmRowValue`) |
+| 39 | [`programEditor.ts`](src/programEditor.ts) | The custom program editor's rules, moved from `apps/web/app/(authed)/programs` for the phone editor ([#3249](https://github.com/merickvaughn/lifting-logbook/issues/3249)): the editor's days and lift rows to and from saved spec rows (`specsFromDays`, `daysFromSpecs`, `dayOffsets`, `defaultWeeks`, `savedWeekType`); the checks a save runs, in order, and the rows and length it sends (`editorSave`); the messages that block a save, for a last-set plan, a back-off past its bound, a group's timing and a group of one lift (`lastSetError`, `backOffError`, `backOffProblem`, `groupTimingError`, `loneGroupError`); a day's group letters and timings (`groupLetters`, `slotGroup`, `dayGroups`, `groupTimingOf`, `withGroup`, `freshTiming`); a last-set style switch (`withStyle`, `LAST_SET_STYLES`); and the proposed additions whose day a save moved (`dayFixes`) |
+| 40 | [`volume.ts`](src/volume.ts) | Weekly working sets per muscle group and per movement pattern ([#1018](https://github.com/merickvaughn/lifting-logbook/issues/1018)), moved from web's `ProgramVolume`, `SetVolumeTable` and `volumeResolvers` for the mobile program details ([#3241](https://github.com/merickvaughn/lifting-logbook/issues/3241)): a program's counts as table columns, merged weeks' labels, a built-in program's rows by its catalog id, what a failed read leaves out, the Muscles / Patterns views and a table as text (`programVolume`, `ProgramVolumeColumns`, `VolumeSpecRow`, `weekColumns`, `VolumeTableColumn`, `builtInProgramSpecs`, `VOLUME_INPUTS_TIMEOUT_MS`, `volumeResolverInputs`, `VolumeResolverInputs`, `volumeInputNotes`, `VOLUME_VIEW`, `VOLUME_VIEWS`, `VOLUME_VIEW_LABEL`, `VolumeView`, `viewColumns`, `volumeTableView`, `VolumeTableView`, `VolumeTableViewRow`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.
+
+### Adding an export during the mobile parity work
+
+The mobile parity streams ([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127))
+move modules here in parallel, so they would all edit the same lines of
+[`package.json`](package.json)'s `exports` and [`src/index.ts`](src/index.ts). To keep their PRs
+apart ([#3128](https://github.com/merickvaughn/lifting-logbook/issues/3128)):
+
+1. **Each stream adds only its own subpath.** A module the mobile app needs goes behind a new
+   entry named for the stream's screen, such as `@lifting-logbook/view-models/timer` built from
+   `src/timer.ts`, with its one `exports` key in `package.json`, its row in the table above, and a
+   sentence in the paragraph under *Entry points*. Mobile imports it from that subpath.
+2. **Don't add to `src/index.ts`.** A web file that imported the moved module from `apps/web/lib`
+   imports it from the new subpath instead.
+3. **Don't edit another stream's entry.** A module two streams need moves once, under the stream that
+   needs it first; the other imports that subpath after it merges.
+4. **Keep the subpath building.** Add the new entry file to the package's build (it is a `src/*.ts`
+   file, so `tsc` emits it) and check `npm run build -w @lifting-logbook/view-models` writes
+   `dist/<entry>.js` and `.d.ts`.
+
+The mobile app's Jest config already maps every subpath to its source
+(`'^@lifting-logbook/view-models/(.*)$'` in `apps/mobile/jest.config.js`), so a new entry needs no
+mobile test configuration. The type-check configs map each subpath by name, so a new entry needs
+a `paths` line in `apps/mobile/tsconfig.typecheck.json`. If web imports it, it also needs a line in
+`apps/web/tsconfig.typecheck.json` and `apps/web/tsconfig.spec.json`, and a `moduleNameMapper` line
+in `apps/web/jest.config.js`. CI builds no `dist` before type-checking, so a missing line fails
+CI only: a local checkout with a built `dist` still resolves the subpath (#3148). Check by moving
+`packages/view-models/dist` aside and running `npm run typecheck` in each app.
 
 ## Still in `apps/web`
 
@@ -52,13 +125,10 @@ These modules from #1633's list haven't moved yet:
 
 | # | Module | Why it's still there |
 |---|---|---|
-| 1 | `apps/web/lib/timerPlan.ts`, `apps/web/lib/timerLabels.ts` | Handled by the timer extraction, [#1634](https://github.com/merickvaughn/lifting-logbook/issues/1634) |
-| 2 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
-| 3 | `apps/web/lib/focusWorkout.ts` | Its test fixture, `apps/web/lib/__tests__/focusPlanFixture.ts`, is shared with many web tests, so moving it means deciding where shared fixtures live |
-| 4 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
-| 5 | `apps/web/app/(authed)/programs/programSpecMapping.ts` | Route-local to the program builder, which mobile doesn't have yet |
+| 1 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
+| 2 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
 
-Rows 3 to 5 are tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
+Row 2 is tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
 
 ## Testing
 

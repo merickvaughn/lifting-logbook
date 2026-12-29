@@ -1,16 +1,20 @@
+import { localToday } from '@lifting-logbook/core';
 import { themes } from '@lifting-logbook/design-tokens';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text, useColorScheme } from 'react-native';
 
-import HomeScreen from './app/(authed)/index';
-import SignInScreen from './app/sign-in';
+import WorkoutScreen from './app/(authed)/(tabs)/workout';
+import MoreScreen from './app/(authed)/(tabs)/more';
+import { clerkTheme } from './clerk-theme';
 import { Button } from './components/Button';
 import { ThemeProvider } from './theme';
+import { install as installWorkoutApi } from './workoutApi.stub';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
-jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/' }));
+// The workout tab reads only while it is the tab shown.
+jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/workout' }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
@@ -55,30 +59,83 @@ describe.each([
   });
 });
 
-// #2543: the sign-in fields' 1 px edge was #ddd on #f8f9fa (1.3:1), so a field was hard to see.
-// Its edge is what identifies it, so it needs 3:1 against the field and the screen (SC 1.4.11).
+// #2543: the sign-in field's 1 px edge was #ddd on #f8f9fa (1.3:1), so the field was hard to see.
+// Since #3104 the field is drawn by Clerk's native view from clerk-theme.json, so its colours are
+// checked there: an edge at 3:1 (SC 1.4.11) and text at 4.5:1 (SC 1.4.3).
+describe.each([
+  ['light', 'colors'],
+  ['dark', 'darkColors'],
+] as const)("Clerk's sign-in view on the %s theme", (_scheme, key) => {
+  const colors = clerkTheme()[key];
+
+  it('gives the email field an edge at 3:1 against the field and the screen', () => {
+    expect(contrast(colors.border, colors.input)).toBeGreaterThanOrEqual(3);
+    expect(contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ['text', 'foreground', 'background'],
+    ['muted text', 'mutedForeground', 'background'],
+    ['typed email', 'inputForeground', 'input'],
+    ['primary button label', 'primaryForeground', 'primary'],
+    ['secondary button label', 'secondaryButtonForeground', 'secondaryButtonBackground'],
+    ['error', 'danger', 'background'],
+  ] as const)('keeps its %s at 4.5:1', (_name, fg, bg) => {
+    expect(contrast(colors[fg], colors[bg])).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// #3054: the workout screen's text sits on its lift cards and on the screen; a set's fields are
+// identified by their edges, as the sign-in fields are (SC 1.4.3, 1.4.11).
 describe.each([
   ['light', 'navy'],
   ['dark', 'navy-dark'],
-] as const)('a sign-in field on the %s theme', (scheme, themeName) => {
-  it.each(['Email', 'Code'] as const)('gives the %s field an edge at 3:1', async (field) => {
+] as const)('the workout screen on the %s theme', (scheme, themeName) => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+
+  it('keeps its plan, logged, error and footer text readable, and its fields’ edges at 3:1', async () => {
     jest.mocked(useColorScheme).mockReturnValue(scheme);
-    clerk.isSignedIn = false;
+    const api = installWorkoutApi();
+    const theme = themes[themeName];
     render(
       <ThemeProvider>
-        <SignInScreen />
+        <WorkoutScreen />
       </ThemeProvider>,
     );
-    if (field === 'Code') {
-      fireEvent.changeText(screen.getByLabelText('Email'), 'lifter@example.com');
-      fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-      await screen.findByLabelText('Code');
-    }
-    const style = StyleSheet.flatten(screen.getByLabelText(field).props.style);
+    await screen.findByRole('header', { name: 'Workout 1 · Week 1' });
+    api.logAnswer = 'offline';
+    fireEvent.press(screen.getByRole('button', { name: 'Log Squat set 1' }));
+    await screen.findByText('Couldn’t log this set. Check your connection and try again.');
+    api.logAnswer = 'ok';
+    fireEvent.press(screen.getByRole('button', { name: 'Log Squat set 2' }));
+    await screen.findByText('✓ Logged 5 × 300 lbs');
 
-    expect(style.borderWidth).toBeGreaterThanOrEqual(1);
-    expect(contrast(style.borderColor, style.backgroundColor)).toBeGreaterThanOrEqual(3);
-    expect(contrast(style.borderColor, themes[themeName].colorBg)).toBeGreaterThanOrEqual(3);
+    // A text shown more than once (each set's plan) is drawn alike, so the first stands for all.
+    const color = (text: string) => StyleSheet.flatten(screen.getAllByText(text)[0]?.props.style).color;
+    // On a lift card.
+    for (const text of [
+      'Planned: 5 × 300 lbs',
+      '✓ Logged 5 × 300 lbs',
+      'Couldn’t log this set. Check your connection and try again.',
+      '5 × 120 lbs',
+      'Warm-up',
+      'Part of a superset or circuit. Log it on the web for now.',
+      // The lift each set row names (#3121).
+      ' · Squat',
+    ]) {
+      // The text in the result, so a failure names which.
+      expect([text, contrast(color(text), theme.colorSurface) >= 4.5]).toEqual([text, true]);
+    }
+    // On the screen.
+    expect(contrast(color('Timers, training-max changes after a workout and extra lifts outside your program are on the web for now.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color(`Day 1 · Today · ${localToday()}`), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
+    const field = StyleSheet.flatten(screen.getByLabelText('Squat set 3 weight (lbs)').props.style);
+    expect(field.borderWidth).toBeGreaterThanOrEqual(1);
+    expect(contrast(field.borderColor, field.backgroundColor)).toBeGreaterThanOrEqual(3);
+    expect(contrast(field.borderColor, theme.colorSurface)).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -87,27 +144,13 @@ describe.each([
 describe('the email address starts its own line', () => {
   const email = 'mobile-signin+clerk_test@example.com';
 
-  it('on the code step', async () => {
-    clerk.isSignedIn = false;
-    render(
-      <ThemeProvider>
-        <SignInScreen />
-      </ThemeProvider>,
-    );
-    fireEvent.changeText(screen.getByLabelText('Email'), email);
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-
-    expect(await screen.findByText(email)).toBeTruthy();
-    expect(lineBreakAfter('We sent a code to')).toBe(true);
-  });
-
-  it('on the home screen', () => {
+  it('on the More tab', () => {
     const before = clerk.email;
     clerk.email = email;
     try {
       render(
         <ThemeProvider>
-          <HomeScreen />
+          <MoreScreen />
         </ThemeProvider>,
       );
       expect(screen.getByText(email)).toBeTruthy();
@@ -123,7 +166,7 @@ describe('the email address starts its own line', () => {
     try {
       render(
         <ThemeProvider>
-          <HomeScreen />
+          <MoreScreen />
         </ThemeProvider>,
       );
       expect(screen.getByText('Signed in as you')).toBeTruthy();

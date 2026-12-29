@@ -30,4 +30,7 @@ module.exports = {
   // pays for its cold React Native transform, which took over 5 s on Linux CI while the other
   // workspaces' suites ran beside it (#567, #1397, and CI runs 48723804959 and 48725038672).
   testTimeout: 15000,
+  // On Windows Jest otherwise runs one worker per CPU but one: 15 on a 16-thread machine, which
+  // with view-models beside it peaked at 9.4 GB. Four workers peaked at 2.6 GB (#3227).
+  ...(process.platform === 'win32' ? { maxWorkers: 4 } : {}),
 };

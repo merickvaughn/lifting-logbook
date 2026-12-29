@@ -36,6 +36,7 @@ import {
 import { recordBodyWeight } from '@/lib/client-api';
 import LiveStatus from '@/components/LiveStatus';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
+import StartTimedWorkout from '@/components/timer/StartTimedWorkout';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { claimMovedQuestion } from '@/lib/movedWorkoutFlag';
 import BodyWeightGate, { BODY_WEIGHT_GATE_INPUT_ID } from './BodyWeightGate';
@@ -319,7 +320,7 @@ export default function WorkoutLogger({
   );
 
   const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes, bodyWeight, pageLists: modifications });
-  const finish = useFinishWorkout({ program, macrocycleNum, workoutNum, lifts, loggedSets });
+  const finish = useFinishWorkout({ program, macrocycleNum, macrocycleId, workoutNum, lifts, loggedSets });
   /** The set and toggle drafts of a lift, with today's added sets. */
   const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));
   const changes = useDayLiftChanges(workout, clearDrafts, liftName);
@@ -1019,6 +1020,14 @@ export default function WorkoutLogger({
         </button>
       </header>
 
+      {/* The timed start (#3067), until the timer runs: then the dock has its controls, and the
+          sets keep the room. */}
+      {timer && !timer.running && !isReadOnly && (
+        <div className={styles.timedStart}>
+          <StartTimedWorkout onLogger />
+        </div>
+      )}
+
       <WorkoutDateRow
         date={workoutDate.date}
         error={workoutDate.error}
@@ -1065,7 +1074,8 @@ export default function WorkoutLogger({
         />
       )}
 
-      {/* Navigation dots: a group of lifts is one position (#1744). */}
+      {/* The day's lifts, by name: a group of lifts is one position (#1744). Named on the button, not
+          only in its accessible name: a tester couldn't tell what the unlabelled dots were (#3067). */}
       <nav className={styles.navDots} aria-label="Lift navigation">
         {positions.map((p, i) => (
           <button
@@ -1075,7 +1085,9 @@ export default function WorkoutLogger({
             aria-label={`Go to ${positionName(p)}`}
             aria-current={onLift && i === positionIdx ? 'true' : undefined}
             onClick={() => setShownPosition(i)}
-          />
+          >
+            {positionName(p)}
+          </button>
         ))}
         {/* The day's complexes (#1877), always shown below the lifts: a dot moves to the card. */}
         {complexes.map((slot, i) => (
@@ -1086,7 +1098,9 @@ export default function WorkoutLogger({
             aria-label={`Go to ${slot.complex.name}, complex`}
             aria-current={i === shownComplex ? 'true' : undefined}
             onClick={() => goToComplex(i)}
-          />
+          >
+            {slot.complex.name}
+          </button>
         ))}
       </nav>
 

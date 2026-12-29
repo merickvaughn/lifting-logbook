@@ -11,6 +11,7 @@ import type {
   BodyMeasurementValue,
   BodyWeightNoteCandidate,
   BodyWeightResponse,
+  WebSignInTokenResponse,
   CreateBarbellComplexRequest,
   CreateCustomLiftRequest,
   CreateFocusBlockRequest,
@@ -839,6 +840,17 @@ export function createApiClient(config: ApiClientConfig) {
       );
     },
 
+    /**
+     * Marks a workout ended (#2850): Finish workout and End workout send it, so a workout with sets
+     * and no mark reads as partly logged (#2797, #2851).
+     */
+    endWorkout(program: string, macrocycleNum: number, workoutNum: number, macrocycleId?: string): Promise<void> {
+      return request(
+        `/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/end`,
+        { method: 'PUT', headers: macrocycleHeaders(macrocycleId, false), cache: 'no-store' },
+      );
+    },
+
     // -- Lift records ------------------------------------------------------
     fetchLiftRecords(program: string): Promise<LiftRecordResponse[]> {
       return request(`/programs/${enc(program)}/lift-records`, { cache: 'no-store' }, LIFT_RECORDS);
@@ -1336,6 +1348,12 @@ export function createApiClient(config: ApiClientConfig) {
     /** Brings a removed item back with its doses and status. `today` is the lifter's local date. */
     restoreSupplementItem(id: string, today: string): Promise<SupplementStackResponse> {
       return request(`/supplements/items/${enc(id)}/restore?today=${enc(today)}`, { method: 'POST', cache: 'no-store' });
+    },
+
+    // -- Web sign-in -------------------------------------------------------
+    /** A one-time token that signs the web app in as this user, for a page opened in the browser (#2997). */
+    createWebSignInToken(): Promise<WebSignInTokenResponse> {
+      return request('/web-sign-in-tokens', { method: 'POST', cache: 'no-store' });
     },
 
     // -- Body weight -------------------------------------------------------

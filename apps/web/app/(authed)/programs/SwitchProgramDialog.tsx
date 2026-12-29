@@ -2,9 +2,13 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { getScheduleWorkoutsPerWeek } from '@lifting-logbook/core';
 import type { UserWorkoutSchedule } from '@lifting-logbook/types';
-import { formatSchedule } from '@/lib/formatSchedule';
+import {
+  formatSchedule,
+  switchProgramBody,
+  switchProgramError,
+  workoutsPerWeekLabel,
+} from '@lifting-logbook/view-models/programBrowse';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import { switchProgram } from './actions';
 import styles from './programs.module.css';
@@ -90,7 +94,7 @@ export default function SwitchProgramDialog({
           router.push(`/macrocycle/${result.macrocycleNum}`);
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to switch program.');
+        setError(switchProgramError(e));
       }
     });
   }
@@ -109,12 +113,6 @@ export default function SwitchProgramDialog({
     onClose();
   }
 
-  const currentLabel = currentProgramId ? `your current program` : 'your dashboard';
-  const workoutsPerWeek =
-    step === 'schedule-info' && workoutSchedule
-      ? getScheduleWorkoutsPerWeek(workoutSchedule)
-      : null;
-
   return (
     <div
       className={styles.dialogOverlay}
@@ -132,9 +130,7 @@ export default function SwitchProgramDialog({
               </p>
               <div className={styles.scheduleSummary}>
                 <span className={styles.scheduleDetail}>{formatSchedule(workoutSchedule)}</span>
-                <span className={styles.scheduleDetail}>
-                  {workoutsPerWeek} workout{workoutsPerWeek !== 1 ? 's' : ''}/week
-                </span>
+                <span className={styles.scheduleDetail}>{workoutsPerWeekLabel(workoutSchedule)}</span>
               </div>
             </div>
             <div className={styles.dialogActions}>
@@ -153,10 +149,7 @@ export default function SwitchProgramDialog({
         ) : (
           <>
             <p id={titleId} className={styles.dialogTitle}>Switch to {programName}?</p>
-            <p className={styles.dialogBody}>
-              {programName} will become your active program. Your existing lift history and
-              training maxes for {currentLabel} are preserved and remain accessible.
-            </p>
+            <p className={styles.dialogBody}>{switchProgramBody(programName, currentProgramId)}</p>
             {error && <p role="alert" className={styles.errorNote}>{error}</p>}
             <div className={styles.dialogActions}>
               <button type="button" ref={dismissRef} className={styles.btnSecondary} onClick={handleClose} disabled={isPending}>

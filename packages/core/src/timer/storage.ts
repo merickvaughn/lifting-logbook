@@ -2,7 +2,7 @@
 // over the async key-value port (ADR-050 decision 3).
 //
 // One versioned key holds all of it, which is what lets two surfaces of one app (the
-// web timer page and the workout-detail dock) share a live run with no server round
+// web logger and the workout-detail dock) share a live run with no server round
 // trip. `normalizeTimerSettings` treats whatever comes back as untrusted, so a
 // hand-edited, truncated, or older-schema blob degrades to working defaults rather
 // than to a dial rendering NaN.

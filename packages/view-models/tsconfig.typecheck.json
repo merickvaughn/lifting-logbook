@@ -22,5 +22,5 @@
   // Core's source uses `URL`, which this no-@types check gets from core's own declaration of the
   // globals it may use (#1640).
   "include": ["src/**/*.ts", "../core/platform-globals.d.ts"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.test-support.ts"]
 }

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { formatWeight, GROUP_KIND_LABELS, groupKindOf } from '@lifting-logbook/core';
 import type { FocusTarget, WeightUnit } from '@lifting-logbook/types';
 import { focusAreaKey } from '@/lib/focusDisplay';
-import { plannedRowIds } from '@/lib/focusWorkout';
+import { plannedRowIds } from '@lifting-logbook/view-models/focusWorkout';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
@@ -17,8 +17,8 @@ import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/Comple
 import styles from './detail.module.css';
 
 /**
- * What the list renders per lift — the shape `loadWorkoutPlan` builds once for
- * this page and the timer route, with the activation movement already narrowed.
+ * What the list renders per lift — the shape `loadWorkoutPlan` builds for this
+ * page, with the activation movement already narrowed.
  */
 export type LiftDetail = WorkoutLiftDetail;
 

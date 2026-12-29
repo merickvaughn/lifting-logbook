@@ -254,6 +254,11 @@ export interface TimerBehavior {
    * than moving on to Prepare by itself; off by default.
    */
   liftChangeWaits: boolean;
+  /**
+   * While a run is active, a phone notification names the phase and when it ends, with Pause or
+   * Resume and Skip (#3081). On by default; the browser's permission is asked at the first Start.
+   */
+  notify: boolean;
 }
 
 /**
@@ -455,7 +460,7 @@ export interface TimerRunState {
    * started — snapshotted via {@link snapshotClassifications} and reapplied via
    * {@link applyClassifications}.
    *
-   * The timer page and the workout-detail dock each resolve a custom lift's
+   * The logger and the workout-detail dock each resolve a custom lift's
    * classification independently (their own `fetchCustomLifts()` call, bounded
    * and caught so neither a failure nor a slow response can hold up a timer).
    * Without this, the same in-flight rest could end at a different time on each

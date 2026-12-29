@@ -52,6 +52,8 @@ export const NOT_BUILD_INPUTS = [
   // Tests and their fixtures/mocks — the `test` and `typecheck` tasks read these.
   '**/*.test.*',
   '**/*.spec.*',
+  // Fixtures a package's tests share, kept out of its build by tsconfig.json (#3149).
+  '**/*.test-support.ts',
   '**/__tests__/**',
   '**/__mocks__/**',
   'tests/**',
@@ -72,6 +74,8 @@ export const NOT_BUILD_INPUTS = [
   `${TURBO_ROOT}apps/api/prisma/**`,
   // The generated OpenAPI spec (#1660): the build doesn't read it; CI's drift check compares it.
   `${TURBO_ROOT}apps/api/openapi/**`,
+  // apps/web: the icon generator (#3056), run by hand; the build reads the PNGs it writes.
+  `${TURBO_ROOT}apps/web/scripts/**`,
 ];
 
 // --- Pure helpers (exported for unit testing — see check-turbo-task-inputs.test.mjs) ---

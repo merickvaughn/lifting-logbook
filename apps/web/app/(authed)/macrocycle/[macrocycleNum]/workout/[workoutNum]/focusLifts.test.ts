@@ -1,4 +1,4 @@
-import { focusPlan, planGroup, planItem } from '@/lib/__tests__/focusPlanFixture';
+import { focusPlan, planGroup, planItem } from '@lifting-logbook/view-models/test-support/focusPlanFixture';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import type { LiftData } from './types';
 

@@ -159,7 +159,9 @@ gcloud sql instances patch "$INSTANCE" \
 The seed script (`apps/api/prisma/seed.ts`) writes three macrocycles of the built-in `5-3-1`
 program under the synthetic user `seed_user_clerkid_staging_001`, which is not reachable via any
 real Clerk token. Re-running it is safe: it deletes that user's rows and writes them again, in one
-transaction, and touches no other user.
+transaction, and touches no other user. The rows are built in `apps/api/src/seed/seed-plan.ts`,
+which the `-migrate-pr` job also uses to seed the mobile test account after each PR database reset
+([#3215](https://github.com/merickvaughn/lifting-logbook/issues/3215)).
 
 The full table-by-table row count is documented in
 [`deploy.md` § Step 3.5 — Seed staging data](deploy.md#step-35--seed-staging-data).

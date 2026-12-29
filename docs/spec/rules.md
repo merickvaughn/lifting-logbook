@@ -225,7 +225,7 @@ A training max derived from a one-rep max is 90% of it, floored to 2.5. Onboardi
 set and the missing-max estimate both use it: 100 × 5 gives a one-rep max of 112.5 and a training
 max of 100.
 
-Code: `packages/core/src/services/maxes/missingTrainingMaxes.ts` (`trainingMaxFromOneRepMax`); `apps/web/app/(authed)/onboarding/OnboardingFlow.tsx` (`computedMaxes`)
+Code: `packages/core/src/services/maxes/missingTrainingMaxes.ts` (`trainingMaxFromOneRepMax`); `packages/view-models/src/onboarding.ts` (`computeMaxes`)
 
 ### rule-20
 
@@ -234,7 +234,7 @@ Code: `packages/core/src/services/maxes/missingTrainingMaxes.ts` (`trainingMaxFr
 In onboarding, a weight entered as a training max (typed, or imported from a training-maxes file) is
 the training max as entered, with no 90% taken and no rounding.
 
-Code: `apps/web/app/(authed)/onboarding/lib.ts` (`valuesAreTrainingMax`); `apps/web/app/(authed)/onboarding/OnboardingFlow.tsx` (`computedMaxes`)
+Code: `packages/view-models/src/onboarding.ts` (`valuesAreTrainingMax`, `computeMaxes`)
 
 ### rule-21
 
@@ -2849,6 +2849,52 @@ Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`); `packages/core/src
 (`reduceTimerRun`); `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`, `DEFAULT_BEHAVIOR`);
 `apps/web/lib/useWorkoutTimer.ts` (the wait turned off)
 
+### rule-328
+
+**Status:** accepted · **Authority:** owner request on [#3066][i-3066] (2026-12-25)
+
+An activation movement that names a catalog lift, by its name, id, alias or slot name, shows as the
+catalog lift's name on the timer and the workout details page: `S. Pulldown` shows as
+"Straight-Arm Pulldown". The match is exact, as the catalog lookup is; any other name shows as
+written. The stored column is not changed.
+
+Code: `packages/core/src/timer/activation.ts` (`activationExercise`); `packages/core/src/catalog/lifts.ts`
+(`straight-arm-pulldown`'s alias)
+
+### rule-329
+
+**Status:** accepted · **Authority:** owner decisions on [#3065][i-3065] (2026-12-25)
+
+A Restart button, in the timer sheet, restarts the set the timer is on from
+its first timed phase (its prep, or the set): the set the progress line names, which on a rest is
+the set the rest just followed. It names that set by its label ("Restart Set 1", "Restart Warm-up
+2"), since during a rest the logger marks the next set as the timer's. It acts at once, with no
+confirmation, and keeps a pause. On an activation or a lift change no set has begun, so the button
+reads "Restart this set" and is disabled. A set's ▶ restarts from a chosen set. Either way only
+the timer moves: every logged set stays logged, and the sets the timer ticked before the restart
+point stay ticked.
+
+Code: `packages/core/src/timer/machine.ts` (`restartSet`, `startAtSet`, `restartableSetIndex`),
+`labels.ts` (`restartSetLabel`); `apps/web/components/timer/WorkoutTimerSheet.tsx`
+
+### rule-330
+
+**Status:** accepted · **Authority:** owner decisions on [#3081][i-3081] (2026-12-26)
+
+On the web, while a timer run is active, a notification names the phase and the time it ends
+("Rest · ends 14:32"), or the time left while paused, and the lift with the line the timer shows
+under its dial (the set and its weight, or on a rest the set up next), with two buttons: Pause or
+Resume, and Skip.
+It is replaced at each change. It sounds only when a phase begins while the page is hidden, and is
+removed when the run ends or the setting is turned off. A button acts as of the moment it was
+tapped. The Notification setting is on by default; the browser's permission is asked at most once
+from the first tap that starts a run, never when a page loads, and again when the lifter turns the
+setting on. Where the site's notifications are blocked, the switch reads Blocked and the setting says
+how to allow them. The service worker that shows it caches nothing.
+
+Code: `packages/view-models/src/timerNotification.ts`, `apps/web/lib/useTimerNotification.ts`,
+`apps/web/public/sw.js`; `packages/core/src/timer/settings.ts` (`notify`)
+
 ### rule-279
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
@@ -3213,14 +3259,30 @@ workout that already had sets when an import adds more keeps whatever mark it ha
 logged one stays partly logged. The mark stays with the workout when its macrocycle is renumbered
 or its length change moves it, and goes when its last logged set is deleted, an import's undo or
 an overwrite empties it, or a length change clears its day. Every workout logged before the mark
-existed was marked ended when it was added. Non-cycle workouts are never marked. The workout
-read returns it as `ended`; reading a workout with logged sets and no mark as partly logged rather
-than done comes with [#2851][i-2851] and [#2852][i-2852].
+existed was marked ended when it was added, and every workout logged before the web app wrote it
+was marked when that web app deployed ([#2851][i-2851]). Non-cycle workouts are never marked. The
+workout read returns it as `ended`; the details page reads it ([rule-327](#rule-327)), and the
+dashboard comes with [#2852][i-2852].
 
 Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEnd`),
 `apps/api/src/programs/import-handlers.ts` (`workoutsImportStarts`, `clearEmptiedWorkoutsEnd`),
 `apps/api/src/programs/import-overwrite.ts` (`planOverwrite`, `applyOverwrite`),
-`apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`
+`apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`,
+`apps/api/prisma/migrations/20261226120000_backfill_workout_end_mark_again/migration.sql`,
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
+
+### rule-327
+
+**Status:** accepted · **Authority:** [#2797][i-2797] (the owner's decision, design record)
+
+A workout with logged sets reads "✓ Done" on its details page once it is ended
+([rule-322](#rule-322)), even with sets left unlogged, and "Partly logged" until then. A partly
+logged workout's page still offers Start timed workout, the way into the logger (named Continue
+Logging rather than Start Logging) and each set's ▶, and shows
+its logged sets as "Sets Logged". A workout read from an API that sends no `ended` reads Done.
+
+Code: `packages/view-models/src/workoutStatus.ts` (`workoutStatus`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/page.tsx`
 
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
@@ -3267,6 +3329,9 @@ Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEn
 [i-2851]: https://github.com/merickvaughn/lifting-logbook/issues/2851
 [i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
 [i-3064]: https://github.com/merickvaughn/lifting-logbook/issues/3064
+[i-3066]: https://github.com/merickvaughn/lifting-logbook/issues/3066
+[i-3065]: https://github.com/merickvaughn/lifting-logbook/issues/3065
+[i-3081]: https://github.com/merickvaughn/lifting-logbook/issues/3081
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md

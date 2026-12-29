@@ -2,10 +2,12 @@
 
 The Lifting Logbook mobile app: React Native on Expo (SDK 55, React Native 0.83, React 19.2). It
 signs in with Clerk and reads from the API: the sign-in screen, [`app/sign-in.tsx`](app/sign-in.tsx),
-signs in with a code sent by email, and the home screen,
-[`app/(authed)/index.tsx`](app/(authed)/index.tsx), shows who is signed in and their latest
-weigh-in, with sign-out, and opens the Physique page,
-[`app/(authed)/physique.tsx`](app/(authed)/physique.tsx). The strategy is in
+signs in with a link sent by email. Signed in, five bottom tabs
+([`app/(authed)/(tabs)/_layout.tsx`](app/(authed)/(tabs)/_layout.tsx), #3128) hold Today (the latest
+weigh-in), the current Workout, History, Physique and More, which lists the rest and Sign out.
+History shows Lift History, TM Timeline and Macrocycles (#3148); its Measurements view and most places in More are placeholders until their mobile parity stream builds them;
+Settings is a hub whose sections open their web page until each is built (#3160)
+([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)). The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
 storage, sync, theming, shared logic) is in
 [ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md), and the mobile phase's preparatory work is
@@ -17,18 +19,36 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 |---|---|---|
 | 1 | [`app/`](app/) | The screens, routed by [Expo Router](https://docs.expo.dev/router/introduction/) from their file paths ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) decision 1). The package `main` is `expo-router/entry` |
 | 2 | [`app/_layout.tsx`](app/_layout.tsx) | The root layout: wraps every screen in Clerk (session kept in `expo-secure-store`) and the theme |
-| 3 | [`app/(authed)/`](app/(authed)/) | Signed-in screens, the same route group as `apps/web/app/(authed)/`; the group adds nothing to the path, so `(authed)/index.tsx` is `/`. Its layout sends a signed-out visit to `/sign-in` |
+| 3 | [`app/(authed)/`](app/(authed)/) | Signed-in screens, the same route group as `apps/web/app/(authed)/`; groups add nothing to the path, so `(authed)/(tabs)/index.tsx` is `/`. Its layout sends a signed-out visit to `/sign-in`, and is a stack: the tabs at its bottom, and screens opened from a tab (`programs.tsx`, `settings.tsx` and the rest of More) pushed over them with a header that goes back. Each screen's path is the web page's, so a placeholder opens the same page on the web |
 | 4 | [`app.json`](app.json) | Expo app configuration |
 | 5 | [`theme.tsx`](theme.tsx) | The theme context: `ThemeProvider` and `useTheme()`, with colors from `@lifting-logbook/design-tokens` that follow the device's light or dark setting |
 | 6 | [`jest.config.js`](jest.config.js) | Jest on the `jest-expo` preset |
 | 7 | [`scripts/generate-route-types.mjs`](scripts/generate-route-types.mjs) | Writes Expo Router's typed-route declarations for `typecheck` |
-| 8 | [`app/sign-in.tsx`](app/sign-in.tsx) | Sign-in with a one-time code sent by email; no password is typed or stored |
+| 8 | [`app/sign-in.tsx`](app/sign-in.tsx) | Sign-in with a link sent by email, in Clerk's native view (`AuthView`, #3104), coloured from `clerk-theme.json`; no password is typed or stored |
 | 9 | [`config.ts`](config.ts) | Which environment a build talks to: its API URL, web app URL and Clerk publishable key, all public values, picked by `EXPO_PUBLIC_APP_ENV` (default `staging`) |
 | 10 | [`auth.ts`](auth.ts), [`api.ts`](api.ts) | The auth-header strategy (the Clerk session token as a bearer header) and `useApiClient()`, the one API client |
-| 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall. A disabled one is drawn in grey, not faded, so its label stays readable in both themes ([#2201](https://github.com/merickvaughn/lifting-logbook/issues/2201)) |
+| 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall. A disabled one is drawn in grey, not faded, so its label stays readable in both themes ([#2201](https://github.com/merickvaughn/lifting-logbook/issues/2201)). `accessibilityLabel` names the item a short label acts on, such as Edit beside a lift ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881)) |
 | 12 | [`components/Screen.tsx`](components/Screen.tsx) | The frame every screen draws in: themed background, padding, centred content that moves above the keyboard and scrolls. Wrap a new screen in it rather than a bare `View`, so its form buttons stay visible with the keyboard open |
-| 13 | [`app/(authed)/physique.tsx`](app/(authed)/physique.tsx) | The Physique page ([#2277](https://github.com/merickvaughn/lifting-logbook/issues/2277)): the web page's findings from the same view-model, list first. The app has no focus setup, measurement form or Physique settings yet, so those buttons open the web pages at `config.ts`'s `webUrl`, and coming back to the app reads the findings again |
+| 13 | [`app/(authed)/(tabs)/physique.tsx`](app/(authed)/(tabs)/physique.tsx) | The Physique page ([#2277](https://github.com/merickvaughn/lifting-logbook/issues/2277)): the web page's findings from the same view-model, list first. The app has no focus setup, measurement form or Physique settings yet, so those buttons open the web pages at `config.ts`'s `webUrl`, signed in through `open-web.ts`, and coming back to the app reads the findings again |
 | 14 | [`components/PhysiqueBodyMap.tsx`](components/PhysiqueBodyMap.tsx) | The simplified body map: front and back figures drawn with plain views, hidden from screen readers, and a labelled button for each area with findings. Choosing an area shows its newest sizes |
+| 15 | [`scripts/build-android-release.mjs`](scripts/build-android-release.mjs), [`scripts/apk-bundle-env.js`](scripts/apk-bundle-env.js) | The Android release build (`npm run android:release`), and the check it runs afterwards: `apk-bundle-env.js` reads which environment an APK's bundle was built for, and you can also run it on any APK ([#3102](https://github.com/merickvaughn/lifting-logbook/issues/3102)) |
+| 16 | [`app/(authed)/(tabs)/workout.tsx`](app/(authed)/(tabs)/workout.tsx), [`workout.ts`](workout.ts) | The Workout screen ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)): the last workout logged while it isn't ended (under way, #2850), else Up next, with each lift's warm-ups and working sets from `@lifting-logbook/view-models/logger`, and a Log per set. Online only (ADR-050 §4): a failed Log keeps the set with its reason and resends under the same idempotency key. `workout.ts` makes the reads and decides which lifts the phone can log; the rest (complexes, supersets and circuits, modifications, drop and rest-pause sets, extra lifts outside the day's program, and a bodyweight lift with no weigh-in) link to the workout on the web |
+| 17 | [`components/SetRow.tsx`](components/SetRow.tsx) | One working set on the Workout screen: its plan, weight and reps fields opened at the plan, and its Log, Retry or logged state |
+| 18 | [`workoutApi.stub.ts`](workoutApi.stub.ts) | The stubbed API the Workout screen's tests run against: a small program, its dashboard and the answers to a Log |
+| 19 | [`app/(authed)/(tabs)/`](app/(authed)/(tabs)/) | The five tabs (#3128): `index.tsx` (Today), `workout.tsx`, `history.tsx`, `physique.tsx` and `more.tsx`. A tab bar holds five at most; a new place goes in More's list, [`lib/sections.ts`](lib/sections.ts) |
+| 20 | [`components/`](components/) `Card`, `TextField`, `SegmentedControl`, `ListRow`, `LoadState` (`ErrorRetry`), `Placeholder`, `TabIcon` | The shared building blocks (#3128). Use them in a new screen rather than restyling a panel, field, choice, list row or load state. A `ListRow` or `Button` that opens a web page takes `opensBrowser` (link role, ↗) |
+| 21 | [`lib/`](lib/) `useLatestRequest`, `useUserSettings`, `openWeb`, `sections`, `settings`, `useVolumeInputs` | Only the newest read may set state; the lifter's settings and weight unit; open a web page by its path; the places not built yet, with the stream that builds each; and the Settings hub's rows (#3160). A settings section built in the app has its screen at `app/(authed)/settings/<slug>.tsx` (beside the hub's `settings.tsx`, setting its own header title) and its full path in `IN_APP_SETTINGS`; a test fails if a listed path has no screen. `useVolumeInputs` reads the lifter's muscle settings and custom lifts for weekly set counts, with the web's time limit, once a program's details open ([#3241](https://github.com/merickvaughn/lifting-logbook/issues/3241)) |
+| 22 | [`open-web.ts`](open-web.ts), [`open-in-browser.ts`](open-in-browser.ts) | Opening a web page in the phone's browser. `useOpenWeb()` opens one of the lifter's own pages signed in: it asks the API for a one-time sign-in token and opens the web's `/sign-in/from-app` page with it ([#2997](https://github.com/merickvaughn/lifting-logbook/issues/2997)), or the plain page when no token can be had; the Physique screen uses it, and the other screens' `lib/openWeb` links move to it in [#3131](https://github.com/merickvaughn/lifting-logbook/issues/3131). `openInBrowser()` opens any address, giving it in an alert when no browser opens |
+| 23 | [`app/(authed)/proposed-additions.tsx`](app/(authed)/proposed-additions.tsx) | The Proposed additions screen ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881)), opened from the More tab: the lifter's proposed additions under the custom program each names, then those naming none, grouped by `@lifting-logbook/view-models/proposedAdditions` as the web lists them. Adding, editing and removing an entry is kept at once, as on web; removing asks first. Promoting an entry into a program and moving a lift out of one wait for a mobile program editor ([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)), so a button opens the web program editor, and coming back to the app reads the list again |
+| 24 | [`components/ProposedAdditionForm.tsx`](components/ProposedAdditionForm.tsx) | Adding or editing a proposed addition: a lift found by typing part of its name (the catalog and the lifter's custom lifts), a program or none, one of that program's saved days or any day, and a note |
+| 25 | [`plugins/with-app-links.js`](plugins/with-app-links.js) | The App Link ([#3117](https://github.com/merickvaughn/lifting-logbook/issues/3117)): a production build opens `https://liftinglogbook.com/physique` in the app; a staging build claims no link, since both builds share the package and key. A new path joins `APP_LINK_PATHS` only once its screen no longer sends lifters to that page on the web, or the button would reopen the app. The web app serves the matching `/.well-known/assetlinks.json`, which names the release key's SHA-256 fingerprint |
+| 26 | [`app/(authed)/(tabs)/history.tsx`](app/(authed)/(tabs)/history.tsx), [`lib/useHistory.ts`](lib/useHistory.ts) | The History tab ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148)): Lift History with search and a lift filter, TM Timeline and Macrocycles for a chosen program, shaped by `@lifting-logbook/view-models/history` as on web. `useHistory` makes the reads; a failed optional read or refresh keeps what is shown and says so. Measurements opens the web page for now |
+| 27 | [`components/ChoiceSheet.tsx`](components/ChoiceSheet.tsx), [`components/history/HistoryItems.tsx`](components/history/HistoryItems.tsx) | `ChoiceSheet`: a button that opens a bottom sheet of radio choices, for a list too long for a segmented control. `HistoryItems`: the History tab's set, training-max and macrocycle cards, and the PR badge |
+| 28 | [`app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/`](app/(authed)/macrocycle/) | Manage Lifts for one workout ([#3168](https://github.com/merickvaughn/lifting-logbook/issues/3168)): `index.tsx` lists the day's lifts, each with Replace and Remove, and Add Lift; `pick.tsx` is the picker those open, which saves the pick and returns with what changed. Each write sends the macrocycle's id; Add Lift and Replace also send an idempotency key kept for a retry, and Remove sends none, as on the web. Edit opens the lift's settings on the web until the mobile lift editor |
+| 29 | [`components/LiftPicker.tsx`](components/LiftPicker.tsx) | The reusable lift picker: a search over the lifts given, matching any spelling, with the lifts the lifter's equipment allows first and what each other one needs. Its `onPick` saves; while it runs the rows are disabled, and a failure is shown with the rows open to pick again. It knows nothing about workouts, so another screen can pass its own `onPick` |
+| 30 | [`lib/manageLifts.ts`](lib/manageLifts.ts) | Manage Lifts' reads (the active program, the workout and the complexes and custom lifts it names, the lift catalog and the lifter's equipment) and the macrocycle-changed answers a write can get |
+| 31 | [`lib/idempotencyKeys.ts`](lib/idempotencyKeys.ts) | Idempotency keys for writes a lifter may retry (#1662), as web's `lib/idempotencyKeys.ts`: one per whole request, kept for the app's life so a retry from a screen opened again sends the same key, dropped on success or a 422, and ignored after 10 minutes. A closed app forgets them |
+| 32 | [`components/VolumeSummary.tsx`](components/VolumeSummary.tsx) | Weekly working sets with a Muscles / Patterns control, the web's `VolumeSummary` on a phone, from `@lifting-logbook/view-models/volume`; each row is one line for TalkBack, such as "Chest, Sets / week: 9" ([#3241](https://github.com/merickvaughn/lifting-logbook/issues/3241)) |
 
 ## Environments
 
@@ -49,17 +69,23 @@ PowerShell keeps that variable for the rest of the terminal session, so run
 `Remove-Item Env:EXPO_PUBLIC_APP_ENV` before going back to staging there. The same variable works with `npx expo run:android`. Expo inlines `EXPO_PUBLIC_*` variables into the
 bundle ([Expo environment variables](https://docs.expo.dev/guides/environment-variables/)), so the
 installed development build needs no rebuild to switch: restart Metro with the other value. A
+development build made before #3104 has no Clerk sign-in view and needs rebuilding, and so does any
+change to `clerk-theme.json` or the Clerk packages, which go into the native build. A
 production build signs in to the real accounts and reads and writes real data. Production's Clerk
-instance is a production instance with the Native API on; it sends a real email code, and a
+instance is a production instance with the Native API on; it sends a real email link, and a
 `+clerk_test` address doesn't work there.
 
-To sign in on an emulator against staging, use `mobile-signin+clerk_test@example.com` with the code
-`424242`. Staging's Clerk instance is a development instance, where a `+clerk_test` address takes
-that fixed code and no email is sent
+To sign in on an emulator against staging, type `mobile-signin+clerk_test@example.com`, tap
+**Use another method**, choose the email code and enter `424242`. No link is sent to a test address.
+Staging's Clerk instance is a development instance, where a `+clerk_test` address takes that fixed
+code and no email is sent
 ([Clerk test emails](https://clerk.com/docs/guides/development/testing/test-emails-and-phones)). That
 user has no password. The address and code are public on purpose: it is a test account in a Clerk
 development instance and holds nothing private. Anyone can sign in as it and change its data, so
 nothing may depend on that data staying as it is; add a weigh-in yourself if you need one to show.
+A pull request's staging run that resets staging's PR database seeds this account again with a
+macrocycle under way, and one that changes only this app or docs leaves staging alone
+([what emulator tests can rely on](../../docs/runbooks/ci-and-merge-queue.md#which-database-each-run-migrates), #3215).
 
 Typed routes are on (`experiments.typedRoutes` in `app.json`), so a `<Link>` or `router.push` to a
 path with no screen fails `npm run typecheck -w @lifting-logbook/mobile`. The declarations live in
@@ -83,10 +109,21 @@ find those packages and an old one runs a stale build.
 
 ## Running on a phone
 
-The Android package name is `com.merickvaughn.liftinglogbook`. The app runs as a development build
-with `expo-dev-client`, built locally by `npx expo run:android`; the generated `android/` folder and
-every keystore stay out of git. The steps from a clean checkout to the app on a phone are in
+The Android package name is `com.merickvaughn.liftinglogbook`. For development the app runs as a
+development build with `expo-dev-client`, built locally by `npx expo run:android`, which loads its
+JavaScript from Metro. For daily use, `npm run android:release` builds a release APK with the
+JavaScript bundled in, for production, signed with a key named in `~/.gradle/gradle.properties` by
+the config plugin [`plugins/with-release-signing.js`](plugins/with-release-signing.js) (#3053). The
+generated `android/` folder and every keystore stay out of git. The steps from a clean checkout to
+either build on a phone are in
 [`docs/runbooks/mobile-android-dev-build.md`](../../docs/runbooks/mobile-android-dev-build.md).
+
+The app's name on the phone is "Lifting Logbook". `assets/icon.png` and `assets/adaptive-icon.png`
+are the barbell from the web app's `apps/web/app/icon.svg`: the full icon on the header navy
+(`colorHeaderFrom`), and the adaptive icon's foreground scaled into Android's safe zone, over that
+navy as `adaptiveIcon.backgroundColor`. The launch screen's `assets/splash-icon.png` is the same
+barbell on a navy circle with a transparent surround, so it suits both the light and dark splash
+backgrounds.
 
 ## Testing
 

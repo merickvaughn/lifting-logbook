@@ -64,6 +64,7 @@ export class ClerkAuthProvider implements IAuthProvider {
       provider: 'clerk',
     };
     if (typeof payload.name === 'string' && payload.name) result.displayName = payload.name;
+    if (typeof payload.azp === 'string' && payload.azp) result.authorizedParty = payload.azp;
     return result;
   }
 }

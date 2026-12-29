@@ -3,7 +3,7 @@ import { LIFT_CHANGE_NAME } from './types';
 import type { TimerPhase, TimerPhaseKind, TimerSpeech } from './types';
 
 /**
- * Copy shared by the timer page and the workout-detail dock, and by mobile's
+ * Copy shared by the web's timer sheet and dock, and by mobile's
  * timer screens (#1634).
  *
  * The two are halves of one session by design — a lifter moves between them
@@ -253,3 +253,20 @@ export const END_SESSION_LABEL = 'End timer';
  * keeps it apart from ending the session and from restarting the whole workout.
  */
 export const RESET_PHASE_LABEL = 'Reset countdown';
+
+/**
+ * Restarting the set the timer is on from its first phase (#3065), with no set to name: before a
+ * session, and on an activation or a lift change, where the button is disabled. "Set" keeps it apart
+ * from Reset countdown, which restarts only the phase on screen.
+ */
+export const RESTART_SET_LABEL = 'Restart this set';
+
+/**
+ * The Restart button's words on `phase` (#3065): the set it restarts, by its own label ("Restart Set
+ * 1", "Restart Warm-up 2"). On a rest that is the set just done, which the progress line names, while
+ * the logger already marks the next set as the timer's: naming it keeps the two from being read as
+ * the same set (the owner's choice). {@link RESTART_SET_LABEL} where no set has begun.
+ */
+export function restartSetLabel(phase: TimerPhase | null | undefined): string {
+  return phase && !isLeadIn(phase) ? `Restart ${phase.set.setLabel}` : RESTART_SET_LABEL;
+}

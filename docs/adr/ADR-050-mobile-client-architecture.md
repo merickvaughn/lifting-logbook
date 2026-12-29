@@ -52,6 +52,26 @@ which calls the generator `expo start` uses, so CI type-checks links without a d
 and React Native hoist to the repo root, so the root `package.json` pins `react` to the app's version;
 without that pin npm gives the hoisted packages a newer React and the bundle carries two.
 
+**Amendment (#3128, 2026-12-27): bottom tabs under a stack.** For feature parity with the web
+([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)), the signed-in app is five
+bottom tabs, the layout the owner chose: Today, Workout, History, Physique and More. More lists
+Programs, Calendar, Supplements, Import, Settings and Glossary, then Sign out. `(authed)/_layout.tsx`
+is a stack whose first screen is the `(tabs)` group ([Expo Router tabs](https://docs.expo.dev/router/advanced/tabs/));
+a screen opened from a tab, such as one in More's list, is pushed over the tabs with a header that
+goes back. The tab screens sit in `(authed)/(tabs)/`, and every screen keeps the web page's path
+(`/workout`, `/physique`, `/programs`), since groups add nothing to the path: App Links (#3117) and
+the placeholders' Open on the web both rely on that. A place not built yet is a placeholder naming
+its parity stream, listed in `apps/mobile/lib/sections.ts`.
+
+- **Rejected: four tabs** (History under More) and **Programs in place of Physique.** Both were put
+  to the owner with a mockup. Five is the most a bottom bar holds
+  ([Material 3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines)), so
+  promoting a place later means demoting one.
+- **Rejected: More's screens as hidden tabs** (`href: null`). They would keep the tab bar but get no
+  back header, and Android's Back would leave More's list.
+- **Rejected: a stack inside the More tab** (`/more/programs`). Its paths would differ from the web's,
+  which App Links and Open on the web need to match.
+
 ### 2. Auth: `@clerk/expo` feeding `getAuthHeaders`
 
 The app signs in with Clerk's Expo SDK, [`@clerk/expo`](https://clerk.com/docs/quickstarts/expo)
@@ -89,6 +109,87 @@ values; staging is the only entry until production's Clerk instance is checked f
 Clerk's packages ask for React `~19.2.3` while Expo SDK 55 ships 19.2.0, so the root pins
 `react-dom` to 19.2.0 beside `react`: `@clerk/react` imports `react-dom` when it loads, and React
 refuses to run beside a `react-dom` of another version.
+
+**Amendment (#3104, 2026-12-26): sign-in by email link, through Clerk's native view.** The owner
+asked for a link to tap in the email instead of a code to type. Clerk's JavaScript custom flows don't
+take an email link on native, so the sign-in screen now renders Clerk's prebuilt `AuthView` (from
+`@clerk/expo/native-components`, backed by the `@clerk/expo-native-components` module and the Clerk
+Android SDK) in `signIn` mode, preferring the link. The link opens Clerk's Frontend API in the
+browser, which verifies it and offers "Return to app" through `clerk://<package>.callback`. The
+Android SDK registers that intent filter, and production allowlists it as a redirect URL. The SDK
+then exchanges the verified sign-in for a session that `@clerk/expo` sees, so `useAuth()`, the
+token cache and the API client are unchanged. The code stays one tap away ("Use another method").
+The view takes its colours from `apps/mobile/clerk-theme.json`, which the `@clerk/expo` config
+plugin copies into the build. A test regenerates it from the design tokens and fails when it drifts,
+so decision 5's single token source still holds. Both Clerk instances list `email_link` as a sign-in
+strategy, so the web sign-in also sends a link first. The owner approved that for production, and
+renamed the production Clerk application to "Lifting Logbook", which the view shows as its heading.
+Production keeps Clerk's default "Require the same device and browser" setting for email links (read
+in the dashboard on 2026-12-26), so a sign-in someone else starts with the lifter's address can't
+finish on their device when the lifter taps the link. The plugin runs with `appleSignIn: false`, since
+the app has no Apple sign-in and the entitlement would only make iOS signing fail. The view's
+JavaScript wrapper (`@clerk/expo`) and its native module (`@clerk/expo-native-components`, pinned
+exactly) are upgraded together, and the link sign-in is checked on the emulator after each upgrade:
+the unit tests replace the view with a mock, so only that run exercises it. A change to either
+package, or to `clerk-theme.json`, needs a new build, since the module and theme are native.
+**Rejected:** an App Link on `liftinglogbook.com` that fills the code, which needs Clerk's paid
+email templates; native Google sign-in, left for #3105; and clipboard autofill of the code, which
+still takes three or four taps. Clerk's view brings its own layout, wording and "Secured by Clerk"
+footer, which the app can theme but not rewrite.
+
+**Amendment (#2997, 2026-12-27): web pages the app opens are signed in.** The app still opens some
+web pages in the phone's browser (the measurement form, Physique settings, focus setup), and that
+browser has no session, so each started at the sign-in page. Before opening one, the app now asks
+the API for a Clerk sign-in token (`POST /web-sign-in-tokens`), which the API creates with its secret
+key through the Backend API for the user whose session token it has just verified, valid for 60
+seconds and redeemable once
+([Clerk: sign-in tokens](https://clerk.com/docs/reference/backend-api/tag/Sign-in-Tokens)). The app
+opens `/sign-in/from-app?to=<path>#ticket=<token>` on the web. That public page takes the token from
+the fragment, which the browser never sends to a server, so it stays out of Cloud Run's request logs;
+removes it from the address bar; redeems it with the `ticket` strategy; and goes on to `to`, which
+must be a path on the same site, checked after the URL is parsed. A refused or missing token, or a
+Clerk script that hasn't loaded in 10 seconds, opens the sign-in page, which returns to `to`. When the
+app can't get a token within 5 seconds, it opens the page as before. A sign-in token skips every
+sign-in factor, which is safe only because the route takes no user id (it signs in the caller, who
+already holds a session) and only the app may call it: a session token carrying an authorized party
+(`azp`), which is a browser's, is refused, so a leaked browser token, which lives about a minute,
+can't be turned into a new week-long web session.
+A browser already signed in goes straight on and keeps its account, even when it differs from the
+app's. That is deliberate: it means no link can switch a signed-in browser to another account (login
+cross-site request forgery). Its cost is that a lifter whose browser is signed in to a second
+account lands in that one. A browser that is signed out can still be signed in to whichever account
+a link's token is for. Someone with their own account could mint a token and send it within the
+minute it lives, and the victim would then be working in the sender's account. That risk is
+accepted: the web app shows which account is signed in on every page, nothing of the victim's is
+exposed, and ruling it out would need a step on every hand-off (binding the token to the phone that
+asked for it, or a "Continue as" confirmation).
+**Rejected:** native screens for each destination, which would rebuild a 1,268-line measurement
+tab, a 494-line settings form and about 2,000 lines of focus setup, and leave every later web link
+with the same problem; and an in-app web view, which has no session either.
+
+**Amendment (#3117, 2026-12-27): `liftinglogbook.com/physique` opens the app.** The owner asked
+that site links open the app when it is installed. A production build declares a verified Android
+App Link ([Android: verify App Links](https://developer.android.com/training/app-links/verify-android-applinks))
+for `https://liftinglogbook.com/physique` only, through the `plugins/with-app-links.js` config
+plugin, and the web app serves the matching Digital Asset Links file at
+`/.well-known/assetlinks.json`, public in its middleware, naming the package and the release key's
+SHA-256 fingerprint ([Google: Digital Asset Links](https://developers.google.com/digital-asset-links/v1/getting-started)).
+Expo Router routes the incoming path to the screen of the same name. A signed-out visit to a
+signed-in screen now goes to sign-in with the page in `to`, and sign-in returns there, following
+only a path inside the app (`lib/return-path.ts`); before, it always landed on Today, which lost the
+link's page (found in the #3117 emulator check). The app claims only paths it
+shows and never opens in the browser itself: it sends lifters to the web home page to set up a
+program and to the web workout page for lifts it can't log, so claiming `/` or the workout pages
+would loop those buttons back into the app (owner decision). A path joins the list when its screen
+no longer sends lifters to the same page on the web. Only a production build declares the link:
+staging and production release builds share the package name and signing key, so a staging build
+would otherwise verify too and open production links on staging data (owner decision). A new
+signing key means a new fingerprint in the web file and a web deploy. If verification fails,
+Android opens the link in the browser, as before.
+**Rejected:** claiming `/` and the workout pages, with the app's own web buttons opening a Chrome
+Custom Tab, which App Links don't intercept (more links open the app, but every web page the app
+opens sits in an in-app tab); letting both builds claim the link; and a route handler for the
+file, whose content never changes per request.
 
 ### 3. Local storage: AsyncStorage, behind an async key-value port
 
@@ -225,10 +326,17 @@ screens, so they would make core change for every UI tweak.
 
 ## References
 
+- [Android — Verify Android App Links](https://developer.android.com/training/app-links/verify-android-applinks) — the verified link that opens `/physique` in the app (#3117 amendment).
+- [Google — Digital Asset Links: getting started](https://developers.google.com/digital-asset-links/v1/getting-started) — the `assetlinks.json` file the web app serves to verify it (#3117 amendment).
+- [Clerk Backend API — Sign-in Tokens](https://clerk.com/docs/reference/backend-api/tag/Sign-in-Tokens) — the one-time token the app's web pages are opened with (#2997 amendment).
 - [Expo — Introduction to Expo Router](https://docs.expo.dev/router/introduction/) — file-based routing in `app/`, and every screen deep-linkable by default (decision 1).
 - [React Navigation — Getting Started](https://reactnavigation.org/docs/getting-started) — the navigation library configured in code, the option rejected (decision 1).
+- [Expo — JavaScript tabs](https://docs.expo.dev/router/advanced/tabs/) — the `Tabs` layout, and a stack around a tabs group for screens opened over the tabs (decision 1, #3128 amendment).
+- [Material Design 3 — Navigation bar guidelines](https://m3.material.io/components/navigation-bar/guidelines) — three to five destinations in a bottom navigation bar (decision 1, #3128 amendment).
 - [Clerk — Expo Quickstart](https://clerk.com/docs/quickstarts/expo) — installing `@clerk/expo`, `ClerkProvider` and the `tokenCache` from `@clerk/expo/token-cache` (decision 2).
 - [Clerk — Expo SDK reference](https://clerk.com/docs/references/expo/overview) — the SDK's hooks and components (decision 2).
+- [Clerk — Sign-up and sign-in options (Expo)](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options.md?sdk=expo) — email links on native work only through the native `AuthView`, not JavaScript custom flows (decision 2, #3104 amendment).
+- [Clerk — AuthView (Expo)](https://clerk.com/docs/expo/reference/native-components/auth-view.md) — the native sign-in view, its `mode` and `preferredEmailStrategy` props (decision 2, #3104 amendment).
 - [Clerk — Session object (Expo)](https://clerk.com/docs/expo/reference/objects/session.md) — `getToken()` serves a cached token and fetches a new one only once it has expired (decision 2).
 - [Expo — SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) — encrypted key-value storage in the keychain or keystore, where the session token is kept (decisions 2 and 3).
 - [Expo — AsyncStorage](https://docs.expo.dev/versions/latest/sdk/async-storage/) — unencrypted, persistent, async key-value storage, included in Expo Go (decision 3).

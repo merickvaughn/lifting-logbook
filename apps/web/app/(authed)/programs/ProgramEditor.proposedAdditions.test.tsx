@@ -138,6 +138,20 @@ describe('ProgramEditor — proposed additions list (#2854)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('That program has no such day.');
   });
 
+  it('drops an entry removed on another device when a change to it finds it gone', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await screen.findByRole('list', { name: 'Proposed additions' });
+    const gone = new ApiClientError('Proposed addition not found', 404);
+
+    jest.mocked(updateProposedAddition).mockRejectedValueOnce(gone);
+    await user.click(screen.getByRole('button', { name: 'Edit Upright Row' }));
+    await user.click(screen.getByRole('button', { name: 'Save change' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That lift is no longer in your proposed additions.');
+    expect(within(list()).queryByText('Upright Row')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save change' })).not.toBeInTheDocument();
+  });
+
   it('turns Move to proposed additions off while the list, with moves waiting, is full', async () => {
     const user = userEvent.setup();
     jest
@@ -176,6 +190,20 @@ describe('ProgramEditor — promote and move (#2854)', () => {
     expect(saved.filter((r) => r.lift === 'Spider Curl').map((r) => [r.week, r.offset])).toEqual([[1, 2], [2, 2], [3, 2]]);
     expect(deleteProposedAddition).toHaveBeenCalledWith('e-mine');
     expect(within(list()).queryByText('Spider Curl')).not.toBeInTheDocument();
+  });
+
+  it('finishes the save when an entry whose day it fixes was removed on another device', async () => {
+    const user = userEvent.setup();
+    const onSaved = renderEditor();
+    await screen.findByRole('list', { name: 'Proposed additions' });
+    // Emptying Day 2 fixes Spider Curl's day, but Spider Curl is gone: nothing is left to retry.
+    await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
+    jest.mocked(updateProposedAddition).mockRejectedValueOnce(new ApiClientError('Proposed addition not found', 404));
+    jest.mocked(createProposedAddition).mockResolvedValueOnce(entry({ id: 'n1', lift: 'Back Squat', liftName: 'Back Squat', programId: 'p1' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('p1'));
+    expect(within(list()).queryByText('Spider Curl')).not.toBeInTheDocument();
+    expect(screen.queryByText(/weren’t updated/)).not.toBeInTheDocument();
   });
 
   it('moves a row out of every week and, after Save, adds an entry naming the program and day', async () => {

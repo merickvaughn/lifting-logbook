@@ -484,6 +484,58 @@ def fake_command(argv):
     return check.main(argv[1:], sleep=lambda _: None)
 
 
+SUCCEEDED = {"completionTime": "2026-12-28T17:02:00Z", "succeededCount": 1}
+MIGRATED = [*PRISMA_START, "Database schema is up to date!"]
+SEEDED_LINE = "[staging-seed] Seeded the test account in lifting_logbook_pr (#3215)"
+SEED_FAILED = "[staging-seed] Seeding the test account failed; lifting_logbook_pr is left unseeded (#3215)"
+
+
+class Seeded(unittest.TestCase):
+    """--seeded reads the newest succeeded execution's log for the seed job's line (#3215)."""
+
+    def run_seeded(self, executions):
+        return run_main(executions, mode=["--seeded"])
+
+    def test_a_seeded_execution_passes(self):
+        log = [*MIGRATED, SEEDED_LINE, "Container called exit(0)."]
+        code, out, _ = self.run_seeded({"new-1": {"log": log, "status": SUCCEEDED}})
+        self.assertEqual((code, out), (0, "new-1: seeded the test account\n"))
+
+    def test_a_failed_seed_says_why(self):
+        log = [*MIGRATED, SEED_FAILED, "Container called exit(0)."]
+        code, _, err = self.run_seeded({"new-1": {"log": log, "status": SUCCEEDED}})
+        self.assertEqual(code, 1)
+        self.assertIn("left unseeded", err)
+
+    def test_no_seed_line_fails(self):
+        code, _, err = self.run_seeded({"new-1": {"log": [*MIGRATED, "Container called exit(0)."], "status": SUCCEEDED}})
+        self.assertEqual(code, 1)
+        self.assertIn("no [staging-seed] line", err)
+
+    def test_reads_only_the_newest_succeeded_execution(self):
+        old = {"log": [*MIGRATED, SEEDED_LINE, "Container called exit(0)."], "status": SUCCEEDED}
+        new = {"log": [*MIGRATED, SEED_FAILED, "Container called exit(0)."], "status": SUCCEEDED}
+        failed = {"log": P3018 + [EXIT], "status": {"completionTime": "2026-12-28T17:05:00Z", "failedCount": 1}}
+        code, _, err = self.run_seeded({"old-1": old, "new-1": new, "new-2": failed})
+        self.assertEqual(code, 1)
+        self.assertIn("new-1", err)
+
+    def test_nothing_succeeded_fails(self):
+        code, _, err = self.run_seeded({})
+        self.assertEqual(code, 1)
+        self.assertIn("no succeeded execution", err)
+
+    def test_a_json_log_line_is_read(self):
+        # The seed job writes JSON lines, which Cloud Logging stores as jsonPayload.
+        entries = [{"jsonPayload": {"message": SEEDED_LINE}}, {"textPayload": "Container called exit(0)."}]
+        real, check.gcloud_json = check.gcloud_json, lambda *_: entries
+        try:
+            lines = check.complete_log("p", "new-1", lambda _: None)
+        finally:
+            check.gcloud_json = real
+        self.assertEqual(lines, [SEEDED_LINE, "Container called exit(0)."])
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] in (["--execute"], ["--script"]):
         sys.exit(fake_command(sys.argv[1:]))

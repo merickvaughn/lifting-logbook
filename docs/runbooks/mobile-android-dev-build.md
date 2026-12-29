@@ -7,6 +7,8 @@ A development build is the app's own native binary with
 can run native modules the app adds, such as Health Connect
 ([#2042](https://github.com/merickvaughn/lifting-logbook/issues/2042)). It loads its JavaScript from
 the Metro dev server on the build machine, so the phone needs that machine running while you use it.
+For daily use, a [release build](#release-build-runs-without-the-computer) has the JavaScript bundled
+in and runs with no computer nearby (#3053).
 
 The app's Android package name is `com.merickvaughn.liftinglogbook` (`android.package` in
 [`apps/mobile/app.json`](../../apps/mobile/app.json)). It identifies the app on the phone and in any
@@ -17,9 +19,10 @@ store, and can't change once the app is published.
 | # | Choice | What it means |
 |---|---|---|
 | 1 | Built locally with [`npx expo run:android`](https://docs.expo.dev/more/expo-cli/#compiling) | Gradle runs on your machine. No account, no build minutes, no cost |
-| 2 | Not [EAS Build](https://docs.expo.dev/build/introduction/) | EAS builds in Expo's cloud and can hold the signing keys there. It would need an Expo account and, past the free tier, a paid plan; nothing needs it yet. Revisit for a release build ([#2100](https://github.com/merickvaughn/lifting-logbook/issues/2100)) |
+| 2 | Not [EAS Build](https://docs.expo.dev/build/introduction/) | EAS builds in Expo's cloud and can hold the signing keys there. It would need an Expo account and, past the free tier, a paid plan. The release build is local too (#3053). Revisit EAS for a second user, a store listing, or updates that don't need a USB cable |
 | 3 | `android/` is generated, not committed | `expo run:android` runs [prebuild](https://docs.expo.dev/workflow/prebuild/), which writes `apps/mobile/android/` from `app.json`. The folder is gitignored, so `app.json` stays the one source of native settings |
-| 4 | Signed with the debug key | Prebuild puts Android's standard debug keystore at `apps/mobile/android/app/debug.keystore`. It is public, can only sign debug builds, and stays on the build machine: `*.keystore` and `*.jks` are gitignored in `apps/mobile/.gitignore`. No release key exists yet; one is part of #2100 |
+| 4 | Development builds signed with the debug key | Prebuild puts Android's standard debug keystore at `apps/mobile/android/app/debug.keystore`. It is public, can only sign debug builds, and stays on the build machine: `*.keystore` and `*.jks` are gitignored in `apps/mobile/.gitignore` |
+| 5 | Release builds signed with the app's own key, kept outside the repo | The config plugin [`apps/mobile/plugins/with-release-signing.js`](../../apps/mobile/plugins/with-release-signing.js) points the release build at a key named by four properties in `~/.gradle/gradle.properties`. See [Release build](#release-build-runs-without-the-computer) (#3053) |
 
 ## Prerequisites (once per machine)
 
@@ -115,10 +118,120 @@ The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environmen
 - **JavaScript changes** reload on the phone while Metro runs. No rebuild is needed.
 - **Open the app later** without rebuilding: start Metro with `npx expo start` in `apps/mobile`,
   connect the phone, run `adb reverse tcp:8081 tcp:8081`, and open the app on the phone.
+- **Skip the native build in a new checkout when the device already has a current app.** It is
+  current when `adb -s <serial> shell dumpsys package com.merickvaughn.liftinglogbook | grep lastUpdateTime`
+  prints a time, and neither your branch nor anything merged since that time changes a native
+  input. A native input is `apps/mobile/app.json`, `apps/mobile/plugins/`, `apps/mobile/patches/`
+  or `apps/mobile/package.json`. Check with `git diff --name-only origin/main...HEAD` and
+  `git log --since="<that time>" --name-only origin/main -- apps/mobile/app.json apps/mobile/plugins apps/mobile/patches apps/mobile/package.json`.
+  If the app is current, the installed development build loads your checkout's JavaScript:
+  ```bash
+  npx turbo run build --filter=@lifting-logbook/mobile^...
+  cd apps/mobile && npx expo start --dev-client --port <port>   # in the background
+  adb -s <serial> reverse tcp:8081 tcp:<port>
+  adb -s <serial> shell monkey -p com.merickvaughn.liftinglogbook -c android.intent.category.LAUNCHER 1
+  ```
+  Use a port no other checkout's Metro holds, or the app loads that checkout's code; on a shared
+  machine, use the emulator lane's port. A native build on ANGSTROM-B leaves a Gradle daemon (2.7 GB) and a Kotlin compile daemon (1.1 GB)
+  running after it ends; the Kotlin one exits only after two idle hours
+  ([#3217](https://github.com/merickvaughn/lifting-logbook/issues/3217)).
 - **Rebuild** after a change to `app.json`, a new native dependency, or an Expo upgrade: run
   `npx expo run:android --device` again. If native settings seem stale, regenerate the folder with
   `npx expo prebuild --clean --platform android`. That deletes `android/local.properties`, so on
   Windows write its `cmake.dir` line again before building.
+
+## Release build (runs without the computer)
+
+A development build needs Metro on the build machine. A release build has the JavaScript bundled in,
+so the phone runs it anywhere, and it talks to production unless built for staging (#3053). It is
+built locally, like the development build: no Expo account, no EAS, no store.
+
+### The release key (once per build machine)
+
+The key identifies the app to Android: a later build installs over the earlier one, keeping the
+sign-in, only when the same key signed both. Keep it outside the repository and back it up.
+
+1. Back up `~/.gradle/gradle.properties` if it exists (`cp ~/.gradle/gradle.properties ~/.gradle/gradle.properties.bak`).
+2. Make the key, choosing a password (a password manager is a good place for it):
+
+   ```bash
+   keytool -genkeypair -v -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 \
+     -alias lifting-logbook -keystore ~/.android/lifting-logbook-release.jks
+   ```
+
+3. Add four lines to `~/.gradle/gradle.properties` (on Windows, `C:\Users\<you>\.gradle\gradle.properties`),
+   with forward slashes in the path:
+
+   ```properties
+   LIFTING_LOGBOOK_RELEASE_STORE_FILE=C:/Users/<you>/.android/lifting-logbook-release.jks
+   LIFTING_LOGBOOK_RELEASE_STORE_PASSWORD=<password>
+   LIFTING_LOGBOOK_RELEASE_KEY_ALIAS=lifting-logbook
+   LIFTING_LOGBOOK_RELEASE_KEY_PASSWORD=<password>
+   ```
+
+4. Back up the `.jks` file and the password together, somewhere off this machine. Without them, the
+   next build can't install over the one on the phone: uninstall it first (`adb uninstall
+   com.merickvaughn.liftinglogbook`), which signs the app out but loses no logbook data, since that
+   lives on the server.
+
+A release build run without these properties stops with a message naming the missing ones, rather
+than signing with the debug key.
+
+### Build and install
+
+With the Prerequisites above in place, from `apps/mobile`:
+
+```bash
+npm run android:release
+```
+
+This runs [`scripts/build-android-release.mjs`](../../apps/mobile/scripts/build-android-release.mjs):
+prebuild, then `gradlew assembleRelease` with `EXPO_PUBLIC_APP_ENV=production`, and it prints the
+APK's path, `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`. To build one for
+staging, to try it with the test account, run `node scripts/build-android-release.mjs staging`.
+
+Every build bundles the JavaScript again, because Gradle doesn't count `EXPO_PUBLIC_APP_ENV` as an
+input and would otherwise package the bundle from a build for the other environment (#3102). The
+script then reads the environment back from the APK's bundle and fails if it isn't the one asked
+for. To check any APK yourself, from `apps/mobile`:
+
+```bash
+node scripts/apk-bundle-env.js android/app/build/outputs/apk/release/app-release.apk
+```
+
+It prints the environment and its API URL, such as `built for production (API https://lifting-logbook-prod-api-…)`.
+Add `production` or `staging` after the path to make it fail on any other. Both API URLs are in every
+bundle, so searching the APK for a URL proves nothing; the script reads the
+`lifting-logbook-app-env=<environment>;` marker that the build puts in through `config.ts`. An APK
+built before #3102 has no marker.
+
+**Build from a short checkout path on Windows.** The release build compiles native code with CMake,
+and in a deep checkout its object paths grow too long: CMake warns that they exceed
+`CMAKE_OBJECT_PATH_MAX`, then ninja fails with `manifest 'build.ninja' still dirty after 100 tries`.
+Clearing the `.cxx` folders doesn't help. On 2026-12-26 a checkout whose root path was 72
+characters long built, and one at 79 characters failed (the root is the folder holding `apps/`, as
+in `C:/Users/<you>/Git/lifting-logbook`). Build from the main checkout or a worktree with a short
+name.
+
+Install it on the phone over USB (see [Prepare the phone](#prepare-the-phone-once-per-phone)):
+
+```bash
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
+
+`-r` installs over the copy already there and keeps its sign-in. **The first release install on a
+phone that has a development build fails** with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, because the
+development build is signed with the debug key. Uninstall it once, then install again:
+
+```bash
+adb uninstall com.merickvaughn.liftinglogbook
+```
+
+That signs the app out, so sign in again after the install; the logbook data is on the server and
+isn't lost. Later release builds signed with the same key install over it with `-r`.
+
+Open **Lifting Logbook** on the phone and sign in with the email code. Production sends a real
+code to the account's email.
 
 ## Troubleshooting
 
@@ -131,3 +244,5 @@ The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environmen
 | 5 | A missing-module error for `@lifting-logbook/*` | Build the workspace libraries first (the turbo command above) |
 | 6 | `ninja: error: Stat(...): Filename longer than 260 characters` in `buildCMakeDebug` (Windows) | The build used CMake 3.22.1's ninja. Install CMake 3.31.6 and add the `cmake.dir` line to `android/local.properties` (Prerequisites, step 4) |
 | 7 | The build succeeds but the install fails with `cmd: Can't find service: package` | The emulator's system services have stopped, typically after it has run a long time. Restart the emulator, wait for `adb shell getprop sys.boot_completed` to print `1`, and run `npx expo run:android --device` again |
+| 8 | A release build fails in CMake with `ninja: error: manifest 'build.ninja' still dirty after 100 tries` (Windows) | The checkout path is too long. Build from a shorter one ([Build and install](#build-and-install-1)) |
+| 9 | A release build stops with `built for staging …, but production was asked for` | The bundle wasn't rebuilt. Delete `apps/mobile/android/app/build` and build again; if it repeats, file an issue against #3102 |

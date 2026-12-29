@@ -298,6 +298,15 @@ A program's details on the Browse view list the proposed additions that name tha
 Each custom program in the program editor's list of the lifter's programs (My Programs → Edit
 Custom) lists, read-only, the proposed additions that name it.
 
+### requirement-282
+
+**Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
+
+The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
+additions under the custom program each names, then those naming no program, and adds, edits and
+removes entries, each kept at once. Promoting an entry and moving a row out of a program are done
+on the web until the mobile app has a program editor ([#3127][i-3127]).
+
 ### requirement-241
 
 **Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
@@ -703,7 +712,7 @@ matching workout.
 
 ### requirement-53
 
-**Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]
+**Status:** superseded by [requirement-278](#requirement-278) · **Authority:** [Workout rest timer][p-rest-timer]
 
 The lifter can start a timed workout from the workout detail page. The timer page has a dial and a
 settings tab, and the detail page shows a docked small timer.
@@ -757,6 +766,17 @@ name and the time left, says when it is paused, and links back to the workout.
 
 The workout-in-progress bar is hidden on a page that already shows the timer, and disappears when
 the run ends.
+
+### requirement-278
+
+**Status:** accepted · **Authority:** owner decisions on [#3067][i-3067] (2026-12-27)
+
+The timer runs on the same screen as the logger, so the lifter logs each set without leaving the
+timer. The lifter can start a timed workout from the dashboard's Up next card, the workout detail
+page or the logger. The logger shows a docked timer: a bar along the bottom on a phone, and a column
+beside the sets with the dial, progress and session queue on a wide screen. The dock expands to a
+sheet with the dial, the controls, the session queue, the progress and estimate, and a settings tab.
+The old timer page's address opens the logger.
 
 ## Training maxes
 
@@ -1660,6 +1680,33 @@ The physique page always offers a weigh-in, whether or not one is missing. On th
 the weigh-in form, beside its link to the body measurement form. On mobile it records today's
 weigh-in in the app, with no second sign-in, in its first section, above the findings.
 
+### requirement-284
+
+**Status:** accepted · **Authority:** [#2998][i-2998] (2026-12-27)
+
+The mobile app's Today tab records today's weigh-in from its Latest weigh-in card, in the lifter's
+weight unit, and then shows the saved weigh-in as the latest. Until the app knows the lifter's unit,
+the card offers no weigh-in field, and says so with a Retry when that read fails.
+
+### requirement-287
+
+**Status:** accepted · **Authority:** [#3001][i-3001] (2026-12-27)
+
+The mobile app's weigh-in form records a weigh-in for today or for an earlier day, which the lifter
+reaches by stepping back a day at a time, with no second sign-in. It never records a day after
+today. For the day shown it says what is already recorded, which a save replaces, or, for an
+earlier day, that nothing is. A weight typed but not saved is cleared when the day changes, so it is
+never saved to another day.
+
+### requirement-279
+
+**Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
+
+A web page the mobile app opens in the phone's browser for its signed-in user (the physique page's
+measurement form, Physique settings, and starting or opening a focus block) opens signed in as that
+user, with no second sign-in. When the app can't get a sign-in for the browser, it opens the page
+anyway, and the page asks the lifter to sign in.
+
 ### requirement-168
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
@@ -1987,6 +2034,76 @@ returns, with no manual export.
 
 The mobile app's screens take their data from the same view-model functions as the web app.
 
+### requirement-281
+
+**Status:** accepted · **Authority:** owner decision, [#3128][i-3128] (2026-12-27); [ADR-050][adr-050] (#3128 amendment)
+
+Signed in, the mobile app shows five bottom tabs, in this order: Today, Workout, History, Physique
+and More. More lists the app's other places (Programs, Calendar, Supplements, Import, Settings and
+Glossary), each opening over the tabs with a header that goes back, and Sign out. Each screen has
+the web page's path. A place the app doesn't have yet says so, names the work that will build it,
+and opens the same page on the web.
+
+### requirement-283
+
+**Status:** accepted · **Authority:** owner decisions, [#3117][i-3117] (2026-12-26 and 2026-12-27); [ADR-050][adr-050] (#3117 amendment)
+
+On an Android phone with a production build of the mobile app installed, a
+`https://liftinglogbook.com/physique` link opens the app's Physique page instead of the browser; a
+lifter who is signed out signs in first and then lands on that page. No
+other `liftinglogbook.com` path opens the app, so the app's own links to web pages still open the
+browser, and a staging build claims no link.
+
+### requirement-285
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27): full feature parity with the web app; [#3151][i-3151]
+
+The mobile app's Programs screen, opened from More, lists the built-in programs as the web's
+Browse Programs does: filtered by experience level and goal, "coming soon" programs hidden until
+the lifter shows them, grouped by level when every level is shown, and an empty list saying why.
+Each program shows its details, and the lifter can switch to an available one after confirming;
+the screen then says the switch went through and, when the lifter has a workout schedule, the
+schedule the workouts were spread by.
+
+### requirement-286
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (mobile parity); [#3148][i-3148]
+
+The mobile app's History tab shows, in the app, the web History page's Lift History, TM Timeline
+and Macrocycles views, with the same values: each set's weight × reps, training max at the time,
+% of that max, PR badge, context, tags, notes and phase tag, searchable and filterable by lift;
+each lift's training maxes newest first; and the program's macrocycles newest first. With more
+than one program, the lifter chooses which to show.
+
+### requirement-288
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3108][i-3108], [#3109][i-3109], [#3121][i-3121]
+
+The mobile Workout tab opens at the first set still to log, and names its lift on every set row. A
+logged set can be edited or removed, removal after a confirmation. Once every set is logged the
+lifter can finish the workout; with some sets logged and others not, they can end it after a
+confirmation that says how many are left. Either marks the workout ended, as the web's Finish and
+End workout do, and the tab then shows the next workout.
+
+### requirement-289
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings, opened from More, lists every settings section the web app has, in the
+web's order and with the same one-line descriptions, from one list both apps share. A section the
+app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
+opens that section's web page signed in.
+
+### requirement-308
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
+
+A built-in program's details in the mobile app's Programs screen show its weekly working sets as
+the web's "Sets per week" does: per muscle group or per movement pattern, chosen by the lifter;
+weeks with the same counts sharing a column labelled by its week list; the lifts no row counts
+listed apart; counted with the lifter's own muscle settings and custom lifts; and a line saying so
+when either fails to load, in which case the sets are counted without it.
+
 ## Operations
 
 ### requirement-204
@@ -2220,6 +2337,12 @@ rest of that proposal does.
 [i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
+[i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
+[i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
+[i-3001]: https://github.com/merickvaughn/lifting-logbook/issues/3001
+[i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
+[i-3117]: https://github.com/merickvaughn/lifting-logbook/issues/3117
+[i-3148]: https://github.com/merickvaughn/lifting-logbook/issues/3148
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2897]: https://github.com/merickvaughn/lifting-logbook/issues/2897
 [i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
@@ -2244,3 +2367,11 @@ rest of that proposal does.
 [i-2940]: https://github.com/merickvaughn/lifting-logbook/issues/2940
 [i-2929]: https://github.com/merickvaughn/lifting-logbook/issues/2929
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
+[i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
+[i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
+[i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
+[i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
+[i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
+[i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067

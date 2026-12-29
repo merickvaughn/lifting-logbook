@@ -13,6 +13,18 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { phaseEndedAt, phaseRemaining, sameWorkout } from '@lifting-logbook/core';
 import type { TimerWorkoutKey } from '@lifting-logbook/core';
 import type { UseWorkoutTimerResult } from './useWorkoutTimer';
+import { TIMER_PARAM } from './timerParam';
+
+/**
+ * This page's path and query, less a link's timer ask (#3067): a link that started the run may
+ * still be in the address when the run is written, and following it back must not ask again.
+ */
+function pageWithoutTimerAsk(): string {
+  const params = new URLSearchParams(window.location.search);
+  params.delete(TIMER_PARAM);
+  const query = params.toString();
+  return `${window.location.pathname}${query ? `?${query}` : ''}`;
+}
 
 export const WORKOUT_IN_PROGRESS_KEY = 'll.workoutInProgress.v1';
 
@@ -21,7 +33,7 @@ export interface WorkoutInProgress {
   workout: TimerWorkoutKey;
   /** What the workout's page calls it: "Workout 7 · Week 3". */
   title: string;
-  /** The page to return to, path and query: the one the lifter left, or the timer page's countdown. */
+  /** The page to return to, path and query: the one the lifter left, or the workout's logger. */
   href: string;
   /** Epoch ms the current phase reaches zero, or `null` while paused. */
   endsAt: number | null;
@@ -152,7 +164,7 @@ export function usePublishWorkoutInProgress(
     writeWorkoutInProgress({
       workout: run.workout,
       title,
-      href: href ?? `${window.location.pathname}${window.location.search}`,
+      href: href ?? pageWithoutTimerAsk(),
       endsAt: paused ? null : phaseEndedAt(phase, run),
       pausedLeft: paused ? phaseRemaining(phase, run, Date.now()) : null,
     });

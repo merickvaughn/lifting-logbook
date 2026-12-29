@@ -103,15 +103,18 @@ jest.mock('@/components/timer/WorkoutTimerProvider', () => ({
   default: ({
     lifts,
     workoutNum,
+    startable,
     children,
   }: {
     lifts: { lift: string; sets: { setLabel: string }[] }[];
     workoutNum: number;
+    startable?: boolean;
     children: ReactElement;
   }) => (
     <section
       data-timer-lifts={JSON.stringify(lifts.map((l) => [l.lift, l.sets.map((s) => s.setLabel)]))}
       data-timer-workout={workoutNum}
+      data-timer-startable={JSON.stringify(startable ?? null)}
     >
       {children}
     </section>
@@ -143,7 +146,7 @@ import {
 } from '@/lib/api';
 import { getUserSettings } from '@/lib/active-program';
 import { getUserToday } from '@/lib/userToday';
-import { focusPlan, planGroup, planItem } from '@/lib/__tests__/focusPlanFixture';
+import { focusPlan, planGroup, planItem } from '@lifting-logbook/view-models/test-support/focusPlanFixture';
 import WorkoutLoggingPage from './page';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;
@@ -468,6 +471,14 @@ describe('WorkoutLoggingPage — working sets come from the plan (issue #1080)',
     expect(readOnly).toBe(false);
   });
 
+  it('hands the logger the activation the timer counts down, and none for a placeholder (#3067)', async () => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], { specOverrides: { ...THREE_SETS, activation: 'Banded walk' } });
+    expect((await renderPage()).lifts[0]?.activation).toBe('Banded walk');
+
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], { specOverrides: { ...THREE_SETS, activation: 'none' } });
+    expect((await renderPage()).lifts[0]).not.toHaveProperty('activation');
+  });
+
   it('marks the top set of a descending lift as its AMRAP set, not the last (issue #1086)', async () => {
     seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], {
       specOverrides: { ...THREE_SETS, wtDecrementPct: 0.1 },
@@ -767,6 +778,22 @@ describe('WorkoutLoggingPage — a renumbered macrocycle (#1198)', () => {
     const page = WorkoutLoggingPage({
       params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
       searchParams: Promise.resolve({ lift }),
+    });
+    await expect(page).rejects.toThrow(new Error(`REDIRECT:${url}`));
+  });
+
+  // The old timer page's links come through here (#3067): their ask must survive the move.
+  it.each([
+    { query: { timer: 'settings' }, url: '/macrocycle/2/workout/1?timer=settings' },
+    { query: { timer: 'start', lift: 'Front Squat' }, url: '/macrocycle/2/workout/1?lift=Front%20Squat&timer=start' },
+    { query: { timer: 'other' }, url: '/macrocycle/2/workout/1' },
+  ])('keeps the timer ask in $url (#3067)', async ({ query, url }) => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), macrocycleNum: 2, macrocycleId: 'mc-a' });
+
+    const page = WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+      searchParams: Promise.resolve(query),
     });
     await expect(page).rejects.toThrow(new Error(`REDIRECT:${url}`));
   });
@@ -1613,16 +1640,19 @@ describe('WorkoutLoggingPage — the timer runs in the logger (#2709)', () => {
   // The details page stops timing once a set is logged; the logger keeps its timer through every
   // Log, and a Log that took it away would remount the logger and lose its place. The API marks a
   // lift with a set logged `planned: false`, on the plan or not.
+  // A link's timed start (#3067) is refused only where every set is logged, as the logger's own
+  // start is.
   it.each([
-    ['partly', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }, { lift: 'Bench Press', planned: true, sets: [] }]],
-    ['fully', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }]],
-  ])('keeps the timer on a %s logged workout', async (_, lifts) => {
+    ['partly', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }, { lift: 'Bench Press', planned: true, sets: [] }], true],
+    ['fully', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }], false],
+  ])('keeps the timer on a %s logged workout', async (_, lifts, startable) => {
     seedWorkout(lifts);
 
     const html = await render();
 
     expect(attrOf(html, 'data-timer-lifts')[0]).toEqual(['Squat', expect.arrayContaining(['Set 1'])]);
     expect(attrOf(html, 'data-timer-positions')).toMatchObject({ '0:Squat': 0 });
+    expect(attrOf(html, 'data-timer-startable')).toBe(startable);
   });
 
   // A logged focus set comes back as an extra unplanned lift. The run is anchored on its lift's

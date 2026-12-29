@@ -32,19 +32,24 @@ interface Props {
   overrun: boolean;
   /** Rendered inside the ring. Omit for the bare ring used by the dock. */
   children?: React.ReactNode;
+  /**
+   * Fills its box rather than taking `size`, which then sets only the ring's proportions: for a
+   * ring whose size the stylesheet chooses by screen width, such as the dock's (#3067).
+   */
+  fluid?: boolean;
 }
 
 /**
  * The countdown ring.
  *
- * Shared by the timer page (large), the expanded sheet (medium) and the docked
- * mini-timer (small) so all three read as the same object at different scales,
+ * Shared by the timer sheet (large) and the dock (smaller on a phone, larger in its column on a
+ * wide screen) so they read as the same object at different scales,
  * and so the phase→color mapping lives in exactly one place.
  *
  * The SVG is `aria-hidden`: it conveys nothing the numeric time beside it does
  * not already carry, and a screen reader announcing a partial ring is noise.
  */
-export default function TimerDial({ size, stroke, progress, kind, overrun, children }: Props) {
+export default function TimerDial({ size, stroke, progress, kind, overrun, children, fluid = false }: Props) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   // Painting from the far end means offset shrinks as progress grows, so the ring
@@ -59,7 +64,7 @@ export default function TimerDial({ size, stroke, progress, kind, overrun, child
     : PHASE_CLASS[kind];
 
   return (
-    <div className={styles.dial} style={{ width: size, height: size }}>
+    <div className={styles.dial} style={fluid ? { width: '100%', height: '100%' } : { width: size, height: size }}>
       <svg className={styles.svg} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" focusable="false">
         <circle
           className={styles.track}

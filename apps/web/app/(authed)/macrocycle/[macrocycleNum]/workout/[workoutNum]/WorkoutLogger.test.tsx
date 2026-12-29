@@ -9,6 +9,7 @@ import {
   createLiftModification,
   createLiftRecord,
   deleteLiftRecord,
+  endWorkout,
   fetchLiftModifications,
   fetchLiftModificationsByLift,
   dismissMissingTrainingMax,
@@ -37,6 +38,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@/lib/client-api', () => ({
+  endWorkout: jest.fn(() => Promise.resolve()),
   createLiftRecord: jest.fn(),
   updateLiftRecord: jest.fn(),
   deleteLiftRecord: jest.fn(),
@@ -2899,6 +2901,28 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('marks the workout ended, and leaves once the mark is saved (#2851)', async () => {
+    let saved!: () => void;
+    jest.mocked(endWorkout).mockImplementationOnce(() => new Promise<void>((resolve) => (saved = resolve)));
+    await finish({ lifts: [loggedLift()], macrocycleId: 'mc-a' });
+
+    expect(endWorkout).toHaveBeenCalledWith('5-3-1', 1, 1, 'mc-a');
+    // The dashboard it opens must read the workout as done, so it waits for the mark.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Finishing…' })).toBeDisabled());
+    expect(mockPush).not.toHaveBeenCalled();
+    saved();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
+  });
+
+  it('logs a failed end mark and leaves anyway (#2851)', async () => {
+    const err = new Error('API 500');
+    jest.mocked(endWorkout).mockImplementationOnce(() => Promise.reject(err));
+    await finish();
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
+    expect(mockLogClientError).toHaveBeenCalledWith('endWorkout', err, { program: '5-3-1', macrocycleNum: 1, workoutNum: 1 });
+  });
+
   it('leaves at once when every missing lift was dismissed', async () => {
     mockFetchMissingTrainingMaxes.mockResolvedValue([{ ...RDL, dismissed: true }]);
     await finish();
@@ -3204,6 +3228,8 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     );
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockCreateLiftRecord).not.toHaveBeenCalled();
+    // Ended with sets unlogged, it reads as done, not partly logged (#2051, #2851).
+    expect(endWorkout).toHaveBeenCalledWith('5-3-1', 1, 1, undefined);
   });
 
   it('stays on the workout when the lifter cancels', async () => {

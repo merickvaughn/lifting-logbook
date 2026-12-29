@@ -1,30 +1,8 @@
-import {
-  formatSetCount,
-  toVolumeTable,
-  type VolumeColumn,
-  type VolumeRowOrder,
-  type WeeklyVolume,
-} from '@lifting-logbook/core';
+import type { VolumeRowOrder } from '@lifting-logbook/core';
+import { volumeTableView, type VolumeTableColumn } from '@lifting-logbook/view-models/volume';
 import styles from './SetVolumeTable.module.css';
 
-/** One column of a {@link SetVolumeTable}: a heading and the breakdown it shows. */
-export interface VolumeTableColumn {
-  label: string;
-  volume: WeeklyVolume;
-}
-
-/**
- * Columns for weeks merged by `collapseIdenticalWeeks`. One column for every week reads
- * "Sets / week"; otherwise each is labelled with its week list ("Weeks 1, 3"), never a range,
- * since merged weeks need not be consecutive.
- */
-export function weekColumns(columns: readonly VolumeColumn[]): VolumeTableColumn[] {
-  if (columns.length === 1) return [{ label: 'Sets / week', volume: columns[0].volume }];
-  return columns.map(({ weeks, volume }) => ({
-    label: `${weeks.length === 1 ? 'Week' : 'Weeks'} ${weeks.join(', ')}`,
-    volume,
-  }));
-}
+export { weekColumns, type VolumeTableColumn } from '@lifting-logbook/view-models/volume';
 
 interface Props {
   caption: string;
@@ -36,18 +14,15 @@ interface Props {
 
 /**
  * Weekly working sets as a table: a row per muscle group or movement pattern and a column per
- * breakdown (weeks, or Planned and Done). `toVolumeTable` orders the rows and joins keys across
- * columns. Lifts no row counts are listed under "No muscle assigned, so not in the
- * totals above" (or "No pattern …") rather than dropped.
+ * breakdown (weeks, or Planned and Done). `volumeTableView`, shared with the phone (#3241),
+ * orders the rows, joins keys across columns and words the cells. Lifts no row counts are listed
+ * under "No muscle assigned, so not in the totals above" (or "No pattern …") rather than dropped.
  */
 export default function SetVolumeTable({ caption, rowHeader, order, columns }: Props) {
-  const table = toVolumeTable(
-    columns.map((column) => column.volume),
-    order,
-  );
+  const table = volumeTableView(caption, rowHeader, order, columns);
 
-  if (table.rows.length === 0 && table.uncounted.length === 0) {
-    return <p className={styles.empty}>{caption}: no working sets.</p>;
+  if (table.empty !== null) {
+    return <p className={styles.empty}>{table.empty}</p>;
   }
 
   return (
@@ -56,9 +31,9 @@ export default function SetVolumeTable({ caption, rowHeader, order, columns }: P
       <thead>
         <tr>
           <th scope="col">{rowHeader}</th>
-          {columns.map((column) => (
-            <th scope="col" key={column.label} className={styles.number}>
-              {column.label}
+          {table.columns.map((label) => (
+            <th scope="col" key={label} className={styles.number}>
+              {label}
             </th>
           ))}
         </tr>
@@ -67,27 +42,27 @@ export default function SetVolumeTable({ caption, rowHeader, order, columns }: P
         {table.rows.map((row) => (
           <tr key={row.key}>
             <th scope="row">{row.key}</th>
-            {row.sets.map((sets, i) => (
+            {row.cells.map((cell, i) => (
               <td key={i} className={styles.number}>
-                {formatSetCount(sets)}
+                {cell}
               </td>
             ))}
           </tr>
         ))}
       </tbody>
-      {table.uncounted.length > 0 && (
+      {table.uncountedHeading !== null && (
         <tfoot className={styles.uncounted}>
           <tr>
-            <th scope="colgroup" colSpan={columns.length + 1}>
-              No {rowHeader.toLowerCase()} assigned, so not in the totals above
+            <th scope="colgroup" colSpan={table.columns.length + 1}>
+              {table.uncountedHeading}
             </th>
           </tr>
           {table.uncounted.map((lift) => (
-            <tr key={lift.lift}>
-              <th scope="row">{lift.lift}</th>
-              {lift.sets.map((sets, i) => (
+            <tr key={lift.key}>
+              <th scope="row">{lift.key}</th>
+              {lift.cells.map((cell, i) => (
                 <td key={i} className={styles.number}>
-                  {formatSetCount(sets)}
+                  {cell}
                 </td>
               ))}
             </tr>

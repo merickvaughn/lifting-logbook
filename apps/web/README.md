@@ -86,6 +86,32 @@ For a real Clerk sign-in flow locally, unset `DEV_AUTH_TOKEN` and set your insta
 [Clerk dashboard](https://dashboard.clerk.com) → API Keys. Never commit real keys —
 `.env` and `.env*.local` are gitignored.
 
+## Home-screen install and icons
+
+[`app/manifest.ts`](app/manifest.ts) serves `/manifest.webmanifest`, so Chrome on Android can
+install the site to the home screen, where it opens without the address bar
+([Next.js manifest](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/manifest),
+[web app manifest](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest)).
+The icon is drawn in [`app/icon.svg`](app/icon.svg), which Next.js also serves as the favicon.
+The PNGs made from it, `public/icons/icon-192.png`, `public/icons/icon-512.png` and
+`app/apple-icon.png`, are committed; after changing the SVG, regenerate them from `apps/web` with
+`node scripts/generate-icons.mjs` and commit them. The middleware matcher leaves `.webmanifest`,
+`.png` and `.svg` paths out of Clerk, so all of these load before sign-in.
+
+## Service worker
+
+[`public/sw.js`](public/sw.js) exists only for the workout timer's phone notification (#3081):
+Chrome shows a page's notification, with buttons, only through a service worker. It has scope `/`,
+no `fetch` handler and no cache, so every page and API call still goes to the network. It is
+registered from [`lib/useTimerNotification.ts`](lib/useTimerNotification.ts) only when a
+notification is shown, which needs the permission; the permission is asked only from a tap, never on
+page load. A new copy takes over at once (`skipWaiting` and
+`clients.claim`): the browser checks the file on navigation, and the middleware leaves `.js` paths
+out of Clerk, so it loads before sign-in. To remove it, ship a copy that calls
+`self.registration.unregister()`
+([service worker lifecycle](https://web.dev/articles/service-worker-lifecycle),
+[`notificationclick`](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerGlobalScope/notificationclick_event)).
+
 ## Environment variables
 
 Public config is injected at **runtime**, not baked into the bundle at build time, so these

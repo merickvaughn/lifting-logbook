@@ -70,6 +70,18 @@ variable "db_name" {
   default     = "lifting_logbook"
 }
 
+variable "pr_seed_user_id" {
+  description = "Staging only: Clerk user id of the mobile test account (apps/mobile/README.md) the -migrate-pr job seeds after each reset (#3215). Empty seeds nothing."
+  type        = string
+  default     = ""
+
+  validation {
+    # It is pasted into the job's shell command, so only a Clerk-style id is accepted.
+    condition     = can(regex("^[A-Za-z0-9_]*$", var.pr_seed_user_id))
+    error_message = "pr_seed_user_id must be a Clerk user id (letters, digits and underscores)."
+  }
+}
+
 variable "db_availability_type" {
   description = <<-EOT
     Cloud SQL availability type: "ZONAL" (single zone) or "REGIONAL" (high-availability

@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { FocusDayPlanResponse } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
-import { focusPlan } from '@/lib/__tests__/focusPlanFixture';
+import { focusPlan } from '@lifting-logbook/view-models/test-support/focusPlanFixture';
 
 jest.mock('@/lib/api', () => ({
   fetchWorkout: jest.fn(),
@@ -86,7 +86,7 @@ jest.mock('./DuplicateLiftAdvisory', () => ({
     <div>duplicate-advisory: {lifts.map((l) => `${l.lift}=${l.name}`).join(', ')}</div>
   ),
 }));
-jest.mock('./StartTimedWorkout', () => ({
+jest.mock('@/components/timer/StartTimedWorkout', () => ({
   __esModule: true,
   default: () => <div>start-timed-workout</div>,
 }));
@@ -180,8 +180,8 @@ describe('WorkoutDetailPage — accessory classification', () => {
   it('classifies each lift and hands it to the timer provider', async () => {
     mockedCustomLifts.mockResolvedValue([]);
 
-    // The dock must resolve the same durations as the timer page, so this page
-    // has to classify too — not just the /timer route.
+    // The dock must resolve the same durations as the logger's, so this page
+    // has to classify too — not just the logger.
     expect(passedLifts(await renderPage())).toEqual([
       ['Squat', 'compound'],
       ['Cable Curls', 'accessory'],
@@ -302,6 +302,64 @@ describe('WorkoutDetailPage — accessory classification', () => {
       expect.any(Error),
     );
     errSpy.mockRestore();
+  });
+});
+
+// spec: rule-327
+describe('WorkoutDetailPage — partly logged (#2851)', () => {
+  // Squat and Cable Curls plan six working sets; one Squat set is logged.
+  const oneOfSix = (ended: boolean | undefined) => ({
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 1,
+    week: 1,
+    date: '2020-01-01',
+    skipped: false,
+    ...(ended !== undefined && { ended }),
+    lifts: ['Squat', 'Cable Curls'].map((lift, i) => ({
+      lift,
+      sets: i === 0 ? [{ setNum: 1, weight: 225, reps: 5, notes: '' }] : [],
+      planned: false,
+    })),
+  });
+  beforeEach(() => {
+    jest.clearAllMocks();
+    seedWorkout(['Squat', 'Cable Curls']);
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+    mockedCustomLifts.mockResolvedValue([]);
+  });
+
+  it('reads Partly logged, and still offers the logger and the timer, when it wasn’t ended', async () => {
+    mockedWorkout.mockResolvedValue(oneOfSix(false));
+    const html = await renderPage();
+    document.body.innerHTML = html;
+
+    expect(screen.getByText('Partly logged')).toBeInTheDocument();
+    expect(screen.queryByText('✓ Done')).not.toBeInTheDocument();
+    expect(screen.getByText('Sets Logged').nextSibling?.textContent).toBe('1 of 6');
+    // Named for picking up where the lifter stopped, not starting over.
+    expect(screen.getByRole('link', { name: 'Continue Logging' })).toHaveAttribute('href', '/macrocycle/1/workout/1');
+    expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
+    // The timer's provider is mounted, which is what Start timed workout and each set's ▶ need.
+    expect(html).toContain('data-lifts');
+  });
+
+  it('reads Done when the lifter ended it with sets unlogged (#2051)', async () => {
+    mockedWorkout.mockResolvedValue(oneOfSix(true));
+    const html = await renderPage();
+    document.body.innerHTML = html;
+
+    expect(screen.getByText('✓ Done')).toBeInTheDocument();
+    expect(screen.queryByText('Partly logged')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^(Start|Continue) Logging$/ })).not.toBeInTheDocument();
+    expect(html).not.toContain('data-lifts');
+  });
+
+  it('reads Done from an API that predates the end mark', async () => {
+    mockedWorkout.mockResolvedValue(oneOfSix(undefined));
+    document.body.innerHTML = await renderPage();
+
+    expect(screen.getByText('✓ Done')).toBeInTheDocument();
   });
 });
 

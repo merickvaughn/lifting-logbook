@@ -1,14 +1,9 @@
 'use client';
 
-import { LIFT_CATALOG, lookupLift } from '@lifting-logbook/core';
+import { groupLiftOptions, storedLiftLabel, type CustomLiftName } from '@lifting-logbook/view-models/groupsEditor';
 
-/** A custom lift as Settings → Groups offers it: stored by id, shown by name. */
-export interface CustomLiftOption {
-  id: string;
-  name: string;
-  /** A deleted lift (#1137): named when stored, never offered (#1293). */
-  archived?: true;
-}
+/** A custom lift as Settings → Groups offers it: stored by id, shown by name; `archived` when deleted (#1293). */
+export type CustomLiftOption = CustomLiftName;
 
 /**
  * The lift `<select>` of a complex's or saved group's form in Settings → Groups (#1495, #1742): the
@@ -37,19 +32,14 @@ export default function LiftSelect({
   'aria-invalid'?: true;
   'aria-describedby'?: string;
 }) {
-  const options = [
-    ...LIFT_CATALOG.map((l) => ({ value: l.name as string, label: l.name as string })),
-    ...customLifts.filter((l) => !l.archived).map((l) => ({ value: l.id, label: l.name })),
-  ];
+  const options = groupLiftOptions(customLifts);
   const offered = options.some((o) => o.value === value);
-  const { builtIn, custom } = lookupLift(value, customLifts);
-  const stale = builtIn === undefined && custom === undefined;
   return (
     <select aria-label={label} data-focus={focusKey} value={value} onChange={(e) => onChange(e.target.value)} {...aria}>
       <option value="" disabled>
         Choose a lift…
       </option>
-      {value !== '' && !offered && <option value={value}>{stale ? `${storedName} (no longer a lift)` : custom?.archived ? `${custom.name} (deleted)` : (custom?.name ?? storedName)}</option>}
+      {value !== '' && !offered && <option value={value}>{storedLiftLabel(value, storedName, customLifts)}</option>}
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}

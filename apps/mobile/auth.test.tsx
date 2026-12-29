@@ -1,12 +1,17 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
-import HomeScreen from './app/(authed)/index';
-import PhysiqueScreen from './app/(authed)/physique';
+import TabsLayout from './app/(authed)/(tabs)/_layout';
+import HomeScreen from './app/(authed)/(tabs)/index';
+import MoreScreen from './app/(authed)/(tabs)/more';
+import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import RootLayout from './app/_layout';
 import SignInScreen from './app/sign-in';
+import { Linking } from 'react-native';
+
 import { makeGetAuthHeaders } from './auth';
+import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
 
 // Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
@@ -18,8 +23,9 @@ const TOKEN = 'test-session-token';
 const ROUTES = {
   _layout: RootLayout,
   '(authed)/_layout': AuthedLayout,
-  '(authed)/index': HomeScreen,
-  '(authed)/physique': PhysiqueScreen,
+  '(authed)/(tabs)/_layout': TabsLayout,
+  '(authed)/(tabs)/index': HomeScreen,
+  '(authed)/(tabs)/physique': PhysiqueScreen,
   'sign-in': SignInScreen,
 };
 
@@ -33,6 +39,18 @@ function respond(status: number, body: unknown) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 }
 
+/**
+ * Home's reads besides the latest weigh-in: its form's settings and today's entries (#2998). The
+ * tests here are about the latest weigh-in, so these always answer.
+ */
+function homeFetch(latest: (input: unknown) => Promise<Response>) {
+  return jest.fn((input: unknown) =>
+    String(input).endsWith('/users/me/settings') ? respond(200, { unit: 'lbs' })
+    : String(input).includes('/body-weight?') ? respond(200, [])
+    : latest(input),
+  ) as jest.Mock;
+}
+
 describe('getAuthHeaders', () => {
   it('sends the Clerk session token as a bearer header while signed in', async () => {
     await expect(makeGetAuthHeaders(async () => TOKEN)()).resolves.toEqual({ Authorization: `Bearer ${TOKEN}` });
@@ -43,7 +61,7 @@ describe('getAuthHeaders', () => {
   });
 });
 
-// spec: use-case-22
+// spec: use-case-24
 describe('the signed-in routes', () => {
   it('send a signed-out visit to the sign-in screen', async () => {
     clerk.isSignedIn = false;
@@ -52,23 +70,52 @@ describe('the signed-in routes', () => {
     expect(router.getPathname()).toBe('/sign-in');
   });
 
+  // spec: requirement-283
+  // A link to a page (an App Link, #3117) opened while signed out comes back to that page after
+  // sign-in, not to Today.
+  it('remember the page a signed-out visit asked for, and go there after sign-in', async () => {
+    clerk.isSignedIn = false;
+    const router = renderRouter(ROUTES, { initialUrl: '/physique' });
+    expect(await screen.findByTestId('sign-in-screen')).toBeTruthy();
+    expect(router.getPathname()).toBe('/sign-in');
+    expect(router.getSearchParams()).toEqual({ to: '/physique' });
+    screen.unmount();
+
+    clerk.isSignedIn = true;
+    global.fetch = jest.fn(() => respond(404, {}));
+    const signedIn = renderRouter(ROUTES, { initialUrl: '/sign-in?to=%2Fphysique' });
+    expect(await screen.findByTestId('physique-screen')).toBeTruthy();
+    expect(signedIn.getPathname()).toBe('/physique');
+  });
+
+  it.each([['//example.com'], ['https://example.com'], ['physique'], ['/sign-in'], ['/\\example.com']])(
+    'go to Today after sign-in when the page to return to is %s',
+    async (to) => {
+      global.fetch = jest.fn(() => respond(404, {}));
+      const router = renderRouter(ROUTES, { initialUrl: `/sign-in?to=${encodeURIComponent(to)}` });
+      expect(await screen.findByTestId('home-screen')).toBeTruthy();
+      expect(router.getPathname()).toBe('/');
+    },
+  );
+
   it('show the home screen, with the API read, to a signed-in visit', async () => {
-    global.fetch = jest.fn(() => respond(200, { date: '2026-12-10', weight: 181.4, unit: 'lbs' }));
+    global.fetch = homeFetch(() => respond(200, { date: '2026-12-10', weight: 181.4, unit: 'lbs' }));
     const router = renderRouter(ROUTES, { initialUrl: '/' });
     expect(await screen.findByText('181.4 lbs on 2026-12-10')).toBeTruthy();
     expect(router.getPathname()).toBe('/');
-    const [url, init] = jest.mocked(global.fetch).mock.calls[0];
-    expect(String(url)).toMatch(/\/body-weight\/latest$/);
-    expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    const read = jest.mocked(global.fetch).mock.calls.find(([url]) => /\/body-weight\/latest$/.test(String(url)));
+    expect(read).toBeDefined();
+    expect(new Headers(read?.[1]?.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
   });
 });
 
 describe('the home screen', () => {
   it('shows an error with a retry when the read fails, and the retry loads it', async () => {
-    global.fetch = jest
+    const latest = jest
       .fn()
       .mockImplementationOnce(() => respond(500, { code: 'internal-error', message: 'boom' }))
       .mockImplementation(() => respond(200, { date: '2026-12-10', weight: 82.3, unit: 'kg' }));
+    global.fetch = homeFetch(latest);
     render(
       <ThemeProvider>
         <HomeScreen />
@@ -89,11 +136,14 @@ describe('the home screen', () => {
     expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
   });
 
+});
+
+// Sign out moved from home to the More tab (#3128).
+describe('the More tab', () => {
   it('signs out', async () => {
-    global.fetch = jest.fn(() => respond(200, null));
     render(
       <ThemeProvider>
-        <HomeScreen />
+        <MoreScreen />
       </ThemeProvider>,
     );
     fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
@@ -101,11 +151,10 @@ describe('the home screen', () => {
   });
 
   it('says so when signing out fails', async () => {
-    global.fetch = jest.fn(() => respond(200, null));
     clerk.signOut.mockRejectedValueOnce(new Error('offline'));
     render(
       <ThemeProvider>
-        <HomeScreen />
+        <MoreScreen />
       </ThemeProvider>,
     );
     fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
@@ -113,6 +162,9 @@ describe('the home screen', () => {
   });
 });
 
+// #3104: Clerk's JavaScript sign-in flows can't take an email link on native, so the screen is
+// Clerk's native view. What it must ask of that view is pinned here; the link itself was proven on
+// the emulator (PR evidence).
 describe('the sign-in screen', () => {
   function renderSignIn() {
     clerk.isSignedIn = false;
@@ -123,97 +175,29 @@ describe('the sign-in screen', () => {
     );
   }
 
-  it('emails a code, then signs in with it', async () => {
-    clerk.signIn.emailCode.verifyCode.mockImplementation(async () => {
-      clerk.signIn.status = 'complete';
-      return { error: null };
+  it("shows Clerk's sign-in view, sending a link first and only signing in", () => {
+    renderSignIn();
+    expect(JSON.parse(String(screen.getByTestId('clerk-auth-view').props.children))).toEqual({
+      mode: 'signIn',
+      isDismissible: false,
+      preferredEmailStrategy: 'email_link',
     });
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), ' lifter+clerk_test@example.com ');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    fireEvent.changeText(await screen.findByLabelText('Code'), '424242');
-    fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-    await waitFor(() => expect(clerk.signIn.finalize).toHaveBeenCalled());
-    expect(clerk.signIn.emailCode.sendCode).toHaveBeenCalledWith({ emailAddress: 'lifter+clerk_test@example.com' });
-    expect(clerk.signIn.emailCode.verifyCode).toHaveBeenCalledWith({ code: '424242' });
   });
 
-  it("shows Clerk's message when the code is wrong, and stays on the code step", async () => {
-    clerk.signIn.emailCode.verifyCode.mockResolvedValue({
-      error: { message: 'Incorrect code', longMessage: 'Incorrect code. Try again.' },
-    });
+  it('says the sign-in comes as a link to open on this phone', () => {
     renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    fireEvent.changeText(await screen.findByLabelText('Code'), '000000');
-    fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText('Incorrect code. Try again.')).toBeTruthy();
-    expect(clerk.signIn.finalize).not.toHaveBeenCalled();
-    // Editing the code clears the error, so it never sits under a code that hasn't been tried.
-    fireEvent.changeText(screen.getByLabelText('Code'), '424242');
-    expect(screen.queryByText('Incorrect code. Try again.')).toBeNull();
+    expect(screen.getByText(/We email you a sign-in link\. Open it on this phone/)).toBeTruthy();
   });
 
-  it('tells someone without an account where to make one', async () => {
-    clerk.signIn.emailCode.sendCode.mockResolvedValue({ error: { message: "Couldn't find your account." } });
-    renderSignIn();
-    expect(screen.getByText(/Create your account on the web app first/)).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'friend-lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    expect(await screen.findByText("Couldn't find your account.")).toBeTruthy();
-    expect(screen.getByLabelText('Email')).toBeTruthy();
-  });
-
-  it('ignores the keyboard submit key on an empty field', async () => {
-    renderSignIn();
-    fireEvent(screen.getByLabelText('Email'), 'submitEditing');
-    expect(clerk.signIn.emailCode.sendCode).not.toHaveBeenCalled();
-  });
-
-  it('sends one code when submit is pressed twice', async () => {
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    // Both presses in one frame, so neither sees a re-render in between.
-    const field = screen.getByLabelText('Email');
-    act(() => {
-      field.props.onSubmitEditing();
-      field.props.onSubmitEditing();
-    });
-    await screen.findByLabelText('Code');
-    expect(clerk.signIn.emailCode.sendCode).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows an error Clerk throws instead of returning', async () => {
-    clerk.signIn.emailCode.sendCode.mockRejectedValueOnce(new Error('Network request failed'));
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    expect(await screen.findByText('Network request failed')).toBeTruthy();
-  });
-
-  it('starts over, saying why, when the account needs a step the app lacks', async () => {
-    clerk.signIn.emailCode.verifyCode.mockImplementation(async () => {
-      clerk.signIn.status = 'needs_second_factor';
-      return { error: null };
-    });
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    fireEvent.changeText(await screen.findByLabelText('Code'), '424242');
-    fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText(/needs a sign-in step the app doesn’t support yet/)).toBeTruthy();
-    expect(screen.getByLabelText('Email')).toBeTruthy();
-    expect(clerk.signIn.reset).toHaveBeenCalled();
-    expect(clerk.signIn.finalize).not.toHaveBeenCalled();
-  });
-
-  it('goes back to the email step', async () => {
-    renderSignIn();
-    fireEvent.changeText(screen.getByLabelText('Email'), 'lifter+clerk_test@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-    fireEvent.press(await screen.findByRole('button', { name: 'Use a different email' }));
-    expect(await screen.findByLabelText('Email')).toBeTruthy();
-    expect(clerk.signIn.reset).toHaveBeenCalled();
+  it('opens the web app for someone without an account', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    try {
+      renderSignIn();
+      fireEvent.press(screen.getByRole('link', { name: /Create your account on the web/ }));
+      expect(open).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in`);
+    } finally {
+      open.mockRestore();
+    }
   });
 });
 
@@ -234,8 +218,9 @@ describe('logging', () => {
           <HomeScreen />
         </ThemeProvider>,
       );
-      fireEvent.press(await screen.findByRole('button', { name: 'Retry' }));
-      await screen.findByRole('button', { name: 'Retry' });
+      // Every read fails, so the weigh-in card and its form (#2998) each offer a Retry.
+      fireEvent.press((await screen.findAllByRole('button', { name: 'Retry' }))[0]);
+      await screen.findAllByRole('button', { name: 'Retry' });
       await makeGetAuthHeaders(async () => TOKEN)();
 
       const logged = spies.flatMap((spy) => spy.mock.calls).map((args) => args.map(String).join(' '));

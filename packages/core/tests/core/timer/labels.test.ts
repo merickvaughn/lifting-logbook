@@ -1,5 +1,6 @@
 import {
   END_SESSION_LABEL,
+  RESTART_SET_LABEL,
   TIMER_PHASE_KINDS,
   WORKOUT_DONE_SPEECH,
   liftLabel,
@@ -10,6 +11,7 @@ import {
   primaryActionLabel,
   queueRowDetail,
   restNamesNextLift,
+  restartSetLabel,
   signedTime,
   workoutProgressLabel,
 } from '@src/core';
@@ -43,6 +45,19 @@ function phase(
 }
 
 const EVERY_KIND = TIMER_PHASE_KINDS.map((kind) => [kind] as const);
+
+// spec: rule-329
+describe('restartSetLabel (#3065)', () => {
+  it('names the set it restarts, on its prep, the set and its rest', () => {
+    for (const kind of ['prep', 'set', 'rest'] as const) expect(restartSetLabel(phase(kind))).toBe('Restart Set 2');
+  });
+
+  it('names no set before one begins, or with no phase', () => {
+    expect(restartSetLabel(phase('activation'))).toBe(RESTART_SET_LABEL);
+    expect(restartSetLabel(phase('liftChange'))).toBe(RESTART_SET_LABEL);
+    expect(restartSetLabel(null)).toBe(RESTART_SET_LABEL);
+  });
+});
 
 describe('phaseSubLabel', () => {
   it.each(EVERY_KIND)('produces non-empty copy for a %s phase', (kind) => {
@@ -177,7 +192,7 @@ describe('phaseSpeech (#2712)', () => {
     expect(phaseSpeech(phase('prep'), 'full')).toBe('Get ready: Squat, Set 2');
   });
 
-  // The queue writes weight first ("120 lbs × 5", apps/web/lib/timerPlan.ts), which a voice read
+  // The queue writes weight first ("120 lbs × 5", packages/view-models/src/timerPlan.ts), which a voice read
   // as "120 pounds times 5" on the Android emulator.
   it('says the queue’s weight-first prescription without “times”', () => {
     const set = (spec: string) => phaseSpeech({ ...phase('set'), set: { ...phase('set').set, spec } }, 'full');

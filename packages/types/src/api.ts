@@ -713,6 +713,14 @@ export interface RecordBodyWeightRequest {
 /** Body of `PUT /body-weight/:date`; the date is in the path. */
 export type PutBodyWeightRequest = Omit<RecordBodyWeightRequest, 'date'>;
 
+/**
+ * Returned by `POST /web-sign-in-tokens` (#2997): a one-time token that signs the web app in as
+ * the caller, so a page the mobile app opens in the browser needs no second sign-in.
+ */
+export interface WebSignInTokenResponse {
+  token: string;
+}
+
 /** Serialized body weight entry as returned by the API. */
 export interface BodyWeightResponse {
   date: string; // ISO 8601 date string ("YYYY-MM-DD")

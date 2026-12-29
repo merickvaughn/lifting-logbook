@@ -6,10 +6,9 @@ import { phaseTag } from '@/lib/phases';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
-import { isTimeable } from '@/lib/workoutStatus';
 import { plannedLiftName, toCustomLiftName } from '@/lib/liftNames';
-import { timerGrouping } from '@/lib/timerPlan';
-import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
+import { timerGrouping } from '@lifting-logbook/view-models/timer';
+import { hasLoggedSets, isTimeable, liftDisplayName, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
 import { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
@@ -17,7 +16,7 @@ import CollapsibleLiftList from './CollapsibleLiftList';
 import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';
 import FocusWorkout from './FocusWorkout';
 import SetPlayHint from './SetPlayHint';
-import StartTimedWorkout from './StartTimedWorkout';
+import StartTimedWorkout from '@/components/timer/StartTimedWorkout';
 import RescheduleForm from './RescheduleForm';
 import SkipForm from './SkipForm';
 import UseLoggedWorkout from './UseLoggedWorkout';
@@ -55,8 +54,8 @@ export default async function WorkoutDetailPage({
   const markerLoad = loadEquipmentMarker('WorkoutDetailPage');
 
   const program = await getActiveProgram();
-  // One loader for this page and the timer route, so the plan the dock counts
-  // down and the plan the timer page displays are the same computation. Its
+  // One loader for this page's plan, built as the logger builds its own, so the
+  // plan the dock counts down here and there is the same computation. Its
   // custom-lift fetch is started up front but awaited only through
   // `plan.timerLifts()` — see `WorkoutPlan.timerLifts` for why that matters on
   // the app's most-visited page.
@@ -78,8 +77,8 @@ export default async function WorkoutDetailPage({
   const { macrocycleId } = workout;
 
   // A finished or skipped workout has nothing left to time, so the timer is not
-  // mounted at all rather than being mounted and hidden. The timer route applies
-  // the same check via `isTimeable`, so the two surfaces cannot disagree.
+  // mounted at all rather than being mounted and hidden. The dashboard offers a
+  // timed start by the same check, `isTimeable`, so the two cannot disagree.
   const timerAvailable = isTimeable(status);
   // Focus work (#1058) is offered on the same workouts the timer is: there is no
   // focus work left to do on one already logged or skipped. A failed fetch is
@@ -113,10 +112,12 @@ export default async function WorkoutDetailPage({
   // A complex logs a set per lift per round, so its planned rounds can't be compared with those.
   const plannedWork = liftDetails.some((d) => d.complex) ? 0 : liftDetails.reduce((acc, d) => acc + d.workCount, 0);
   const loggedSets = actualSets < plannedWork ? `${actualSets} of ${plannedWork}` : actualSets;
-  const displaySets = status === 'completed' ? loggedSets : plannedSets;
+  const logged = hasLoggedSets(status);
+  const displaySets = logged ? loggedSets : plannedSets;
 
   const statusLabel =
     status === 'completed' ? '✓ Done'
+    : status === 'partial' ? 'Partly logged'
     : status === 'upcoming' ? 'Upcoming'
     : status === 'skipped' ? '⊘ Skipped'
     : 'Missed';
@@ -173,7 +174,7 @@ export default async function WorkoutDetailPage({
       {/* Above the plan, so starting is a few Tab presses in, not after every lift's and set's
           controls (#2553). */}
       <section className={`${styles.actions} ${styles.startActions}`}>
-        {timerAvailable && <StartTimedWorkout macrocycleNum={macrocycleNum} workoutNum={workoutNum} />}
+        {timerAvailable && <StartTimedWorkout />}
         <Link
           href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`}
           className={styles.btnSecondary}
@@ -185,8 +186,9 @@ export default async function WorkoutDetailPage({
             href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}`}
             className={styles.btnSecondary}
           >
-            {/* The timer runs in the logger too, so a run started here carries over (#2709). */}
-            Start Logging
+            {/* The timer runs in the logger too, so a run started here carries over (#2709). A
+                partly logged workout picks up where it stopped (#2851). */}
+            {status === 'partial' ? 'Continue Logging' : 'Start Logging'}
           </Link>
         )}
       </section>
@@ -216,7 +218,7 @@ export default async function WorkoutDetailPage({
               </div>
               <div className={styles.summaryItem}>
                 <span className={styles.summaryLabel}>
-                  {status === 'completed' ? 'Sets Logged' : 'Total Sets'}
+                  {logged ? 'Sets Logged' : 'Total Sets'}
                 </span>
                 <span className={styles.summaryValue}>{displaySets}</span>
               </div>
@@ -284,7 +286,7 @@ export default async function WorkoutDetailPage({
             workouts={loggedWorkouts}
           />
         )}
-        {status !== 'completed' && (
+        {!logged && (
           <SkipForm
             program={program}
             macrocycleNum={macrocycleNum}

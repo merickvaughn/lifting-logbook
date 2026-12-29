@@ -13,7 +13,20 @@
       "@lifting-logbook/api-client": ["../../packages/api-client/src/index.ts"],
       "@lifting-logbook/core": ["../../packages/core/src/index.ts"],
       "@src/core/*": ["../../packages/core/src/*"],
-      "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"]
+      "@lifting-logbook/view-models/physique": ["../../packages/view-models/src/physique.ts"],
+      "@lifting-logbook/view-models/logger": ["../../packages/view-models/src/logger.ts"],
+      "@lifting-logbook/view-models/proposedAdditions": ["../../packages/view-models/src/proposedAdditions.ts"],
+      "@lifting-logbook/view-models/manageLifts": ["../../packages/view-models/src/manageLifts.ts"],
+      "@lifting-logbook/view-models/writeFailure": ["../../packages/view-models/src/writeFailure.ts"],
+      "@lifting-logbook/view-models/history": ["../../packages/view-models/src/history.ts"],
+      "@lifting-logbook/view-models/phases": ["../../packages/view-models/src/phases.ts"],
+      "@lifting-logbook/view-models/userPrograms": ["../../packages/view-models/src/userPrograms.ts"],
+      "@lifting-logbook/view-models/programBrowse": ["../../packages/view-models/src/programBrowse.ts"],
+      "@lifting-logbook/view-models/volume": ["../../packages/view-models/src/volume.ts"],
+      "@lifting-logbook/view-models/programEditor": ["../../packages/view-models/src/programEditor.ts"],
+      "@lifting-logbook/view-models/onboarding": ["../../packages/view-models/src/onboarding.ts"],
+      "@lifting-logbook/view-models/groupsEditor": ["../../packages/view-models/src/groupsEditor.ts"],
+      "@lifting-logbook/view-models/settingsSections": ["../../packages/view-models/src/settingsSections.ts"]
     }
   }
 }

@@ -7,8 +7,8 @@ import type { WeightUnit } from '@lifting-logbook/types';
 import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
-import { isTimeable } from '@/lib/workoutStatus';
-import { BODY_WEIGHT_ONLY, computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
+import { withTimerAsk } from '@/lib/timerParam';
+import { BODY_WEIGHT_ONLY, computeMacrocycleProgress, isTimeable, pickUpNext, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
 import styles from './MacrocycleDashboardGrid.module.css';
 
 /**
@@ -62,8 +62,7 @@ function findCurrentWeek(weeks: WeekRow[]): number | undefined {
  * first missed one, which can still be logged (the rule that picks the open week, #2926).
  */
 export function findUpNext(weeks: WeekRow[]): WorkoutCell | undefined {
-  const cells = weeks.flatMap((row) => row.workouts);
-  return cells.find((w) => w.status === 'upcoming') ?? cells.find((w) => w.status === 'missed');
+  return pickUpNext(weeks.flatMap((row) => row.workouts));
 }
 
 const STATUS_LABELS: Record<WorkoutCell['status'], string> = {
@@ -165,6 +164,14 @@ function UpNextCard({ cell, macrocycleNum, today }: { cell: WorkoutCell; macrocy
       <div className={`${styles.cardActions} ${styles.upNextActions}`}>
         <Link href={`${workoutPath}/detail`} aria-label={`Details, ${which}`} className={`${styles.cardLink} focus-ring`}>
           Details
+        </Link>
+        {/* The workout screen with the timer running beside the sets (#3067). */}
+        <Link
+          href={withTimerAsk(workoutPath, 'start')}
+          aria-label={`Start timed workout, ${which}`}
+          className={`${styles.cardLink} focus-ring`}
+        >
+          Start timed workout
         </Link>
         <Link href={workoutPath} aria-label={`Start Logging, ${which}`} className={`${styles.cardStart} focus-ring`}>
           Start Logging

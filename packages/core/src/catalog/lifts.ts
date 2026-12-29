@@ -641,6 +641,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   {
     id: 'straight-arm-pulldown', name: 'Straight-Arm Pulldown', classification: 'accessory',
     equipment: [['cable-single'], ['bands']],
+    aliases: ['S. Pulldown'], // the owner's sheet abbreviation, in its activation column (#3066)
     movementProfile: { patterns: ['pull'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Lats'], secondary: [] },
     progression: DOUBLE_8_12,

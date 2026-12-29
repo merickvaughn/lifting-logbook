@@ -23,12 +23,10 @@ import {
 import { liftListing, toCustomLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
-import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
+import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
-import { sessionDateOf, statusOf } from '@/lib/workoutStatus';
-import type { WorkoutStatus } from '@/lib/workoutStatus';
+import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, sessionDateOf, statusOf, type WorkoutLiftDetail, type WorkoutStatus } from '@lifting-logbook/view-models';
 
 type CustomLifts = Promise<Awaited<ReturnType<typeof fetchCustomLifts>>>;
 
@@ -37,22 +35,19 @@ type CustomLifts = Promise<Awaited<ReturnType<typeof fetchCustomLifts>>>;
  *
  * Threaded into the two custom-lift degradation log lines. `apps/web` has no
  * structured server logger and no `trace_id` on its console output, so the
- * message prefix is the only field carrying provenance — and the two routes
- * degrade very differently: the detail page loses a dock's rest-duration
- * accuracy, while the timer page is a lifter standing in the gym. Before #984
- * each page owned its own copy of these lines and named itself; the shared
- * loader has to be told.
+ * message prefix is the only field carrying provenance. Before #984 each page
+ * owned its own copy of these lines and named itself; the shared loader has to be
+ * told. The timer page was the other caller until it became a redirect to the
+ * logger (#3067).
  */
-export type WorkoutPlanCaller = 'WorkoutDetailPage' | 'WorkoutTimerPage';
+export type WorkoutPlanCaller = 'WorkoutDetailPage';
 
 /**
- * Everything the workout-detail and timer pages derive from one workout.
+ * Everything the workout-detail page derives from one workout.
  *
- * The two routes are halves of one session — the dock on the detail page and the
- * dial on the timer page count down the *same* plan — so the plan is computed in
- * exactly one place (issue #984). Before this, each page carried its own copy of
- * the same ~30-line fetch-and-compute block, with a comment asking them to stay
- * identical; now they cannot drift because there is nothing to keep in step.
+ * The plan is computed in exactly one place (issue #984), and the logger builds
+ * its timer plan as this does, from its own reads, so the details page's dock and
+ * the logger's count down the *same* plan.
  */
 export interface WorkoutPlan {
   workout: WorkoutResponse;
@@ -109,7 +104,7 @@ export interface FocusPlanResult {
 /**
  * How long the workout pages wait for the day's focus plan before showing planned lifts
  * only. A latency budget, like {@link CUSTOM_LIFTS_TIMEOUT_MS}: focus work is optional on
- * all three pages, and the logging and timer pages are opened mid-session. Longer than
+ * both pages, and the logger is opened mid-session. Longer than
  * that one because the API plans the day on this request rather than reading a list.
  */
 export const FOCUS_PLAN_TIMEOUT_MS = 3000;
@@ -295,9 +290,9 @@ export async function loadWorkoutPlan(
   // The fetch starts here so it overlaps the load-bearing four, but the *budget*
   // is armed only inside `boundedCustomLifts()` below. `withTimeout` calls
   // `setTimeout` synchronously in its executor, so arming it here would start a
-  // 1500 ms timer on every call — including the three paths that never consume
-  // the result (`notFound()`, the timer route's `redirect()`, and a completed or
-  // skipped detail view, which is *most* detail-page traffic). A slow
+  // 1500 ms timer on every call — including the paths that never consume the
+  // result (`notFound()`, and a completed or skipped detail view, which is *most*
+  // detail-page traffic). A slow
   // `/lifts/custom` would then log "slow, classifying built-ins only" on the
   // app's most-visited route, asserting a degradation that never reached a
   // rendered output.

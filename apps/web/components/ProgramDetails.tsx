@@ -1,19 +1,8 @@
-import type { Program, Purpose } from '@lifting-logbook/view-models';
-import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
+import { PURPOSE_COLORS, type Program } from '@lifting-logbook/view-models/programBrowse';
+import { builtInProgramSpecs } from '@lifting-logbook/view-models/volume';
 import ProgramVolume from '@/components/ProgramVolume';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import styles from './ProgramDetails.module.css';
-
-// White badge text must reach 4.5:1 on each of these (scripts/check-theme-contrast.test.mjs).
-const PURPOSE_COLORS: Record<Purpose, string> = {
-  Strength: '#d63031',
-  Hypertrophy: '#2471a3',
-  Bodybuilding: '#8e44ad',
-  Powerlifting: '#c0392b',
-  Sports: '#1e8449',
-  Beginner: '#1e8449',
-  Intermediate: '#b45309',
-};
 
 type Props = {
   program: Program;
@@ -29,6 +18,7 @@ type Props = {
  */
 export default function ProgramDetails({ program: p, headingLevel, volumeInputs }: Props) {
   const SectionHeading = headingLevel;
+  const specs = builtInProgramSpecs(p.id);
   return (
     <>
       <p className={styles.programDescription}>{p.description}</p>
@@ -61,10 +51,10 @@ export default function ProgramDetails({ program: p, headingLevel, volumeInputs 
       <div className={styles.liftChips}>
         {p.lifts.map((l) => <span key={l} className={styles.liftChip}>{l}</span>)}
       </div>
-      {PRESET_BASE_SPECS[p.id] && (
+      {specs && (
         <>
           <SectionHeading className={styles.sectionLabel}>Sets per week</SectionHeading>
-          <ProgramVolume specs={PRESET_BASE_SPECS[p.id]} inputs={volumeInputs} />
+          <ProgramVolume specs={specs} inputs={volumeInputs} />
         </>
       )}
       <SectionHeading className={styles.sectionLabel}>Sample Schedule</SectionHeading>

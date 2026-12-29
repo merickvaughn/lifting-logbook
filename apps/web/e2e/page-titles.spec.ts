@@ -21,17 +21,21 @@ const EXPECTED: Record<string, string> = {
   '/macrocycle/1/program': 'Program — Macrocycle 1 — Lifting Logbook',
   [W]: 'Log Workout 1 — Lifting Logbook',
   [`${W}/detail`]: 'Workout 1 — Lifting Logbook',
-  [`${W}/timer`]: 'Timer — Workout 1 — Lifting Logbook',
   [`${W}/detail/Squat`]: 'Squat — Workout 1 — Lifting Logbook',
   [`${W}/detail/manage-lifts`]: 'Manage Lifts — Workout 1 — Lifting Logbook',
   [`${W}/detail/manage-lifts/pick`]: 'Add Lift — Workout 1 — Lifting Logbook',
   [`${W}/detail/manage-lifts/edit/Squat`]: 'Edit Lift: Squat — Workout 1 — Lifting Logbook',
   '/non-cycle/new': 'New non-cycle workout — Lifting Logbook',
   '/non-cycle/1': 'Non-cycle workout 1 — Lifting Logbook',
+  // Lands on `/` with no `to` (see REDIRECTS).
+  '/sign-in/from-app': 'Lifting Logbook — Track your lifts',
 };
 
 // Pages that only redirect, so the title read is the page they land on.
-const REDIRECTS = new Set(['/macrocycle', '/settings/complexes']);
+// The timer page opens the logger since #3067. `/sign-in/from-app` redirects only under the
+// suite's dev auth, which needs no sign-in token (#2997); with Clerk it shows "Signing in", which
+// its page.test.tsx checks.
+const REDIRECTS = new Set(['/macrocycle', '/settings/complexes', `${W}/timer`, '/sign-in/from-app']);
 
 test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);

@@ -60,6 +60,8 @@ describe("liftIdFor (#1118)", () => {
     // #2137: the abbreviations lifters type.
     ["RDL", "romanian-deadlift"],
     ["OHP", "overhead-press"],
+    // #3066: the owner's sheet abbreviation, from its activation column.
+    ["S. Pulldown", "straight-arm-pulldown"],
     // #2298: the strength-quality lifts, by name and by every alias.
     ["Cable Woodchop", "cable-woodchop"],
     ["Woodchop", "cable-woodchop"],

@@ -12,6 +12,7 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
 }));
 jest.mock('@/lib/client-api', () => ({
+  endWorkout: jest.fn(() => Promise.resolve()),
   createLiftRecord: jest.fn(),
   updateLiftRecord: jest.fn(),
   deleteLiftRecord: jest.fn(),

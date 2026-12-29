@@ -10,6 +10,8 @@ type Props = {
   disabled?: boolean;
   /** It opens a web page: shows an arrow, and a screen reader hears a link that leaves the app. */
   opensBrowser?: boolean;
+  /** What a screen reader hears, when the label alone doesn't say which item it acts on. */
+  accessibilityLabel?: string;
 };
 
 /**
@@ -20,13 +22,20 @@ type Props = {
  * on the dark theme's accent (#2201); muted text on the alternate surface stays above 4.5:1 in every
  * theme, so the label still says what the button will do once it's enabled.
  */
-export function Button({ label, onPress, variant = 'primary', disabled = false, opensBrowser = false }: Props) {
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled = false,
+  opensBrowser = false,
+  accessibilityLabel = label,
+}: Props) {
   const { theme } = useTheme();
   const primary = variant === 'primary';
   return (
     <Pressable
       accessibilityRole={opensBrowser ? 'link' : 'button'}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={opensBrowser ? 'Opens in your browser' : undefined}
       accessibilityState={{ disabled }}
       disabled={disabled}

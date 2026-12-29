@@ -2,7 +2,7 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import type { NextFetchEvent, NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
-const isPublicRoute = createRouteMatcher([
+export const isPublicRoute = createRouteMatcher([
   '/sign-in(.*)',
   '/sign-up(.*)',
   // Kubernetes readiness probe — must run through clerkMiddleware (to exercise
@@ -14,6 +14,9 @@ const isPublicRoute = createRouteMatcher([
   // unauthenticated POSTs: the failure being reported may itself be an auth
   // expiry, so Clerk must not redirect/gate it.
   '/api/client-errors(.*)',
+  // Android fetches this, with no sign-in, to verify the app's App Links (#3117). Only this one
+  // file under /.well-known is opened.
+  '/.well-known/assetlinks.json',
 ]);
 
 const clerkHandler = clerkMiddleware(async (auth, request) => {

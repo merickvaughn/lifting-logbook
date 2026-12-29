@@ -1,11 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 import {
+  activationExercise,
   complexIdOf,
   convertWeight,
   currentMaxLookup,
-  isBodyweightLift,
   liftOccurrenceKey,
-  lookupLift,
   setRepsTarget,
   topSetNum,
   withOccurrence,
@@ -13,7 +12,6 @@ import {
 import type {
   BodyWeightResponse,
   CustomLiftResponse,
-  SetResponse,
 } from '@lifting-logbook/types';
 import {
   DEFAULT_WEIGHT_INCREMENT,
@@ -33,62 +31,34 @@ import { workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan, loadLiftModifications, withBodyweights, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
-import { timerGrouping, timerPositions, toTimerLiftPlans } from '@/lib/timerPlan';
+import { timerGrouping, timerPositions, toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import { TIMER_PARAM, timerAskOf, withTimerAsk } from '@/lib/timerParam';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
 import { MOVED_WORKOUT_PARAM, movedWorkoutMessage } from '@/lib/movedWorkoutFlag';
 import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
 import FinishedNotice from '@/components/FinishedNotice';
 import {
+  bodyweightLift,
   buildLiftDetails,
-  groupIntervalRounds,
-  liftSets,
+  effectiveDateOf,
   liftSpecsForWorkout,
   planComplex,
-  planLift,
+  planLoggerLift,
   programDayNumber,
-  workRestPrefill,
+  sessionDateOf,
 } from '@lifting-logbook/view-models';
-import { effectiveDateOf, sessionDateOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, isLoggedFocusLift, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import styles from './WorkoutLogger.module.css';
-import type { ComplexSlot, LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
+import type { ComplexSlot, LiftData, WorkoutLoggerProps } from './types';
 import type { Metadata } from 'next';
 import { pageTitle, titleNumber } from '@/lib/page-title';
 import { toCustomLiftName } from '@/lib/liftNames';
 
 export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
   return { title: pageTitle(`Log Workout ${titleNumber((await params).workoutNum)}`) };
-}
-
-/**
- * Hard-coded warm-up implement names for bodyweight-component exercises, by catalog id, so
- * every name a lift goes by gets one ("Dips" and "Dip", "Pull-up" and Leangains' "Weighted
- * Pull-ups").
- * Follow-on: make these configurable per exercise (see proposal open questions).
- */
-const WARMUP_IMPLEMENT: Record<string, string> = {
-  'chin-up': 'lat pulldown',
-  'pull-up': 'lat pulldown',
-  'dip': 'dips (unweighted)',
-};
-
-/**
- * The bodyweight-component lift `liftName` names, if it is one. A built-in is found by any of
- * its names: a slot name, catalog name or id, or a preset's alias such as "Weighted Pull-ups"
- * (issue #1015). A same-named custom lift's own flag wins over a non-reserved built-in name, as
- * `lookupLift` resolves it (ADR-036, #1319).
- */
-function bodyweightLift(
-  liftName: string,
-  customLifts: readonly CustomLiftResponse[],
-): { implement: string | undefined } | undefined {
-  if (!isBodyweightLift(liftName, customLifts)) return undefined;
-  const { builtIn } = lookupLift(liftName, customLifts);
-  // A custom lift sharing a built-in's name keeps that built-in's warm-up implement.
-  return { implement: builtIn && WARMUP_IMPLEMENT[builtIn.id] };
 }
 
 /** A workout is read-only when every working set across every lift has a logged record. */
@@ -107,12 +77,19 @@ export default async function WorkoutLoggingPage({
     lift?: string | string[];
     [SAVED_LIFT_PARAM]?: string | string[];
     [MOVED_WORKOUT_PARAM]?: string | string[];
+    [TIMER_PARAM]?: string | string[];
   }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
   // The lift to open on, coming back from its settings (#2293), and the lift whose settings were just
   // saved (#2416); one the workout lacks is ignored. `moved`: a logged workout was just moved in (#2790).
-  const { lift: openLift, [SAVED_LIFT_PARAM]: saved, [MOVED_WORKOUT_PARAM]: movedIn } = (await searchParams) ?? {};
+  // `timer`: a link's ask of the timer (#3067), which the timer itself reads; kept on a move.
+  const {
+    lift: openLift,
+    [SAVED_LIFT_PARAM]: saved,
+    [MOVED_WORKOUT_PARAM]: movedIn,
+    [TIMER_PARAM]: timerParam,
+  } = (await searchParams) ?? {};
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
 
@@ -184,7 +161,8 @@ export default async function WorkoutLoggingPage({
     macrocycleNum,
     workout.macrocycleNum,
   );
-  if (moved) redirect(moved);
+  const timerAsk = timerAskOf(timerParam);
+  if (moved) redirect(timerAsk ? withTimerAsk(moved, timerAsk) : moved);
 
   // Re-use the workout day's body weight so the gate doesn't re-fire mid-session.
   // If the day has none, pass null → gate fires again.
@@ -282,74 +260,19 @@ export default async function WorkoutLoggingPage({
     // with no row on `linear` or `amrap_gated` plans its `repsHigh` (#1211).
     const progression = progressions[liftIndex];
     const bodyweight = bodyweightLift(wl.lift, customLifts);
-    // A bodyweight lift's planned drops cut the added load and keep the day's body weight (#1741).
-    // An interval group runs the rounds its timing names (#2066).
-    const { warmUpSets, workSets } = liftSets(
-      groupIntervalRounds(
-        planLift(spec, tm, {
-          progression,
-          unit,
-          ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
-        }),
-        wl.groupTiming,
-      ),
-    );
-
-    // `planned: false` is the API's contract for "these sets are logged records".
-    // Each brings its own record id and notes (issue #978), so the page no longer
-    // fetches the whole macrocycle's lift records just to look them up — which also
-    // fixes a `replace`-override edge: the old name-based `.find` missed a
-    // renamed lift's records, showing its logged sets as unlogged.
-    const logged = new Map((wl.planned ? [] : wl.sets).map((s) => [s.setNum, s]));
-    const toExisting = (s: SetResponse): LoggedSet => ({
-      id: s.id,
-      weight: s.weight,
-      reps: s.reps,
-      notes: s.notes,
-      ...(s.modifications && { modifications: s.modifications }),
-      ...(s.holdsMax && { holdsMax: true }),
-      ...(s.overTime && { overTime: true }),
-      ...(s.storedLift !== undefined && { storedLift: s.storedLift }),
-      ...(s.plannedWeight !== undefined && { plannedWeight: s.plannedWeight }),
-      // Whether a bodyweight set was stored as added load or as the total (#1628).
-      ...(s.loggedBodyWeight !== undefined && { loggedBodyWeight: s.loggedBodyWeight }),
-      // A staged set's style and stages, which a stage rule of `all` reads (#1740).
-      ...(s.setStyle !== undefined && { setStyle: s.setStyle }),
-      ...(s.stages !== undefined && { stages: s.stages }),
-      // The group the set was done in, which groups the day again on reload (#1744).
-      ...(s.setGroup !== undefined && { setGroup: s.setGroup }),
+    const { warmUpSets, workSets, workingSets } = planLoggerLift({
+      workoutLift: wl,
+      spec,
+      liftMax: tm,
+      progression,
+      unit,
+      ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
     });
-
-    // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
-    // last of them when the weights are equal (#1086). That is set 1 of a descending
-    // (`wtDecrementPct` > 0) lift, the last set of an ascending one (#1819), and the last
-    // set of straight sets.
-    const topLoad = Math.max(...workSets.map((p) => p.totalLoad));
-    const amrapIndex = workSets.map((p) => p.totalLoad).lastIndexOf(topLoad);
-    // A work/rest lift's rounds open at last time's reps, round by round (#2150).
+    // The activation before the first set, which the timer counts down (#3067); none for a lift with
+    // no sets to time, as on the details page.
+    const activation = warmUpSets.length + workingSets.length > 0 ? activationExercise(spec?.activation) : undefined;
+    // A work/rest round ends on the clock (#2150): no last-set plan, and every round aims at the top set.
     const workRest = wl.groupTiming?.kind === 'workrest';
-    const prefill = workRestPrefill(wl.groupTiming, wl.lastSession);
-    const workingSets: WorkingSetData[] = workSets.map((p, i) => {
-      const { setNum } = p;
-      const record = logged.get(setNum);
-      logged.delete(setNum);
-      return {
-        setNum,
-        totalLoad: p.totalLoad,
-        reps: p.reps,
-        // A work/rest round ends on the clock, so none is taken to failure (#2150).
-        amrap: Boolean(spec?.amrap) && !workRest && i === amrapIndex,
-        ...(record && { existing: toExisting(record) }),
-        ...(prefill?.[i] !== undefined && { prefillReps: prefill[i] }),
-        // The last set's planned stages, which its form opens with (#1741).
-        ...(p.stagePlan && { stagePlan: p.stagePlan }),
-      };
-    });
-    // A logged set the plan has no slot for (an extra set, or a lift with no
-    // prescription) still shows, as logged.
-    for (const s of [...logged.values()].sort((a, b) => a.setNum - b.setNum)) {
-      workingSets.push({ setNum: s.setNum, totalLoad: s.weight, reps: s.reps, amrap: s.amrap, existing: toExisting(s) });
-    }
 
     // What Finish workout's training-max reset reads (#1580), for a lift whose sets the
     // end-of-macrocycle pass would read as it does: a lift's first occurrence (#1027), on a row that
@@ -389,6 +312,7 @@ export default async function WorkoutLoggingPage({
       ...withOccurrence(wl.occurrence),
       isBodyweightComponent: bodyweight !== undefined,
       warmUpImplement: bodyweight?.implement,
+      ...(activation !== undefined && { activation }),
       warmUpSets,
       workingSets,
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
@@ -491,6 +415,9 @@ export default async function WorkoutLoggingPage({
           macrocycleId={workout.macrocycleId}
           workoutNum={workoutNum}
           title={`Workout ${workoutNum} · Week ${workout.week}`}
+          // Beside the sets on a wide screen: the logger's column is narrow enough (#3067).
+          column
+          startable={!isReadOnly}
         >
           {logger}
         </WorkoutTimerProvider>

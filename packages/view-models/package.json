@@ -9,30 +9,132 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./groupsEditor": {
+      "types": "./dist/groupsEditor.d.ts",
+      "default": "./dist/groupsEditor.js"
+    },
+    "./history": {
+      "types": "./dist/history.d.ts",
+      "default": "./dist/history.js"
+    },
     "./import": {
       "types": "./dist/import.d.ts",
       "default": "./dist/import.js"
+    },
+    "./logger": {
+      "types": "./dist/logger.d.ts",
+      "default": "./dist/logger.js"
+    },
+    "./manageLifts": {
+      "types": "./dist/manageLifts.d.ts",
+      "default": "./dist/manageLifts.js"
     },
     "./measurements": {
       "types": "./dist/measurements.d.ts",
       "default": "./dist/measurements.js"
     },
+    "./phases": {
+      "types": "./dist/phases.d.ts",
+      "default": "./dist/phases.js"
+    },
     "./physique": {
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"
+    },
+    "./onboarding": {
+      "types": "./dist/onboarding.d.ts",
+      "default": "./dist/onboarding.js"
+    },
+    "./programBrowse": {
+      "types": "./dist/programBrowse.d.ts",
+      "default": "./dist/programBrowse.js"
+    },
+    "./programEditor": {
+      "types": "./dist/programEditor.d.ts",
+      "default": "./dist/programEditor.js"
+    },
+    "./proposedAdditions": {
+      "types": "./dist/proposedAdditions.d.ts",
+      "default": "./dist/proposedAdditions.js"
+    },
+    "./userPrograms": {
+      "types": "./dist/userPrograms.d.ts",
+      "default": "./dist/userPrograms.js"
+    },
+    "./focusWorkout": {
+      "types": "./dist/focusWorkout.d.ts",
+      "default": "./dist/focusWorkout.js"
+    },
+    "./timer": {
+      "types": "./dist/timer.d.ts",
+      "default": "./dist/timer.js"
+    },
+    "./writeFailure": {
+      "types": "./dist/writeFailure.d.ts",
+      "default": "./dist/writeFailure.js"
+    },
+    "./settingsSections": {
+      "types": "./dist/settingsSections.d.ts",
+      "default": "./dist/settingsSections.js"
+    },
+    "./volume": {
+      "types": "./dist/volume.d.ts",
+      "default": "./dist/volume.js"
     },
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
+      "groupsEditor": [
+        "dist/groupsEditor.d.ts"
+      ],
+      "history": [
+        "dist/history.d.ts"
+      ],
       "import": [
         "dist/import.d.ts"
+      ],
+      "logger": [
+        "dist/logger.d.ts"
+      ],
+      "manageLifts": [
+        "dist/manageLifts.d.ts"
       ],
       "measurements": [
         "dist/measurements.d.ts"
       ],
+      "phases": [
+        "dist/phases.d.ts"
+      ],
       "physique": [
         "dist/physique.d.ts"
+      ],
+      "programBrowse": [
+        "dist/programBrowse.d.ts"
+      ],
+      "programEditor": [
+        "dist/programEditor.d.ts"
+      ],
+      "proposedAdditions": [
+        "dist/proposedAdditions.d.ts"
+      ],
+      "userPrograms": [
+        "dist/userPrograms.d.ts"
+      ],
+      "focusWorkout": [
+        "dist/focusWorkout.d.ts"
+      ],
+      "timer": [
+        "dist/timer.d.ts"
+      ],
+      "writeFailure": [
+        "dist/writeFailure.d.ts"
+      ],
+      "settingsSections": [
+        "dist/settingsSections.d.ts"
+      ],
+      "volume": [
+        "dist/volume.d.ts"
       ]
     }
   },

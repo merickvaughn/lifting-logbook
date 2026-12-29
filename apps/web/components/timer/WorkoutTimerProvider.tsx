@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   currentSetOf,
   doneFromIndex,
@@ -10,12 +10,16 @@ import {
   queueSummary,
 } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import type { TimerGrouping } from '@/lib/timerPlan';
+import type { TimerGrouping } from '@lifting-logbook/view-models/timer';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 import { playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
 import { usePublishWorkoutInProgress } from '@/lib/workoutInProgress';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import WorkoutTimerDock from './WorkoutTimerDock';
+import WorkoutTimerSheet from './WorkoutTimerSheet';
+import type { TimerSheetTab } from './WorkoutTimerSheet';
+import { TIMER_PARAM, timerAskOf } from '@/lib/timerParam';
+import styles from './WorkoutTimerProvider.module.css';
 
 /**
  * What the workout-detail page's set rows and start button need.
@@ -53,6 +57,8 @@ export interface TimerRowState {
   startSession: () => void;
   /** A set was logged (#2709): if the timer is on it, goes on to its rest. */
   finishSet: (setIndex: number) => void;
+  /** Opens the timer sheet over the page (#3067), on its countdown or its settings. */
+  openTimer: (tab?: TimerSheetTab) => void;
   /** "4 sets · 12:20 including rest", or `null` when nothing is timed. */
   planSummary: string | null;
   /**
@@ -102,19 +108,28 @@ interface Props {
   /** The macrocycle's stable id, which keys the persisted run (#1198). */
   macrocycleId?: string | undefined;
   workoutNum: number;
-  /** The dock's link to a full timer page; `null` for none (see `WorkoutTimerDock`). */
-  timerHref?: string | null;
+  /** The dock as a column beside the page on a wide screen, not a bar (see `WorkoutTimerDock`). */
+  column?: boolean;
   /** What the workout-in-progress bar calls this workout on other pages (#1785). */
   title?: string;
+  /**
+   * Whether a link's start ask may start a run: not on a workout whose sets are all logged, where
+   * the page offers no start either (#3067).
+   */
+  startable?: boolean;
   children: React.ReactNode;
 }
 
+/** Said when a link asked for a timed start the workout can't have (#3067). */
+export const START_REFUSED_LOGGED = 'This workout is all logged, so the timer didn’t start.';
+export const START_REFUSED_EMPTY = 'This workout has nothing to time, so the timer didn’t start.';
+
 /**
- * Owns the timed session for the workout-detail page and renders the docked
- * mini-timer beneath its children.
+ * Owns the timed session for a workout page and renders the dock beneath its children, and the
+ * timer sheet over them when it is open.
  *
- * The timer page mounts the same hook against the same persisted run, so a
- * session started here survives navigating there and back.
+ * The run is stored per workout, so a session started on one workout page carries over to the
+ * others.
  */
 export default function WorkoutTimerProvider({
   lifts: planned,
@@ -123,8 +138,9 @@ export default function WorkoutTimerProvider({
   macrocycleNum,
   macrocycleId,
   workoutNum,
-  timerHref,
+  column = false,
   title,
+  startable = true,
   children,
 }: Props) {
   const workout = useMemo(
@@ -134,10 +150,93 @@ export default function WorkoutTimerProvider({
 
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer: UseWorkoutTimerResult = useWorkoutTimer(lifts, workout);
-  usePublishWorkoutInProgress(timer, workout, title ?? `Workout ${workoutNum}`);
+  const name = title ?? `Workout ${workoutNum}`;
+  usePublishWorkoutInProgress(timer, workout, name);
   const { effectiveLifts, phase, run, running, finished, queue, settings, startAtSet, startAt, finishSet, hydrated } = timer;
 
   const summary = useMemo(() => queueSummary(queue), [queue]);
+
+  const [sheet, setSheet] = useState<TimerSheetTab | null>(null);
+  // What had focus when the sheet opened, to hand it back on close. The sheet unmounts as it
+  // closes, so its focus trap can't: it leaves focus alone when its dialog leaves the page.
+  const opener = useRef<HTMLElement | null>(null);
+  const openTimer = useCallback((tab: TimerSheetTab = 'live') => {
+    if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+    setSheet(tab);
+  }, []);
+  const [closed, setClosed] = useState(0);
+  const closeSheet = useCallback(() => {
+    setSheet(null);
+    setClosed((n) => n + 1);
+  }, []);
+  // After the close renders. An opener that has left the page gives way to the start button when
+  // the run has ended (the dock's Expand timer goes with it), or to Expand timer while a run goes
+  // on (the logger's start goes once a run starts, Timer settings with it).
+  useEffect(() => {
+    if (closed === 0) return;
+    const back =
+      opener.current?.isConnected ? opener.current : (
+        (document.querySelector<HTMLElement>('[data-timer-start]') ??
+        document.querySelector<HTMLElement>('[data-timer-expand]'))
+      );
+    opener.current = null;
+    back?.focus();
+  }, [closed]);
+
+  // A link's ask (#3067), read once and then taken out of the address, so a reload or the
+  // in-progress bar's link back doesn't start the workout again. Read on mount only: every link
+  // that carries an ask comes from another route (the dashboard, the details page, the old timer
+  // address), so the provider mounts afresh with it. A same-route link with an ask would need
+  // this to follow the search params instead.
+  const [asked, setAsked] = useState<'start' | null>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(TIMER_PARAM)) return;
+    const ask = timerAskOf(url.searchParams.get(TIMER_PARAM));
+    url.searchParams.delete(TIMER_PARAM);
+    if (ask === 'settings') setSheet('settings');
+    else if (ask === 'start') setAsked('start');
+    // A null state, as Next's App Router documents, so the router takes the new address as its
+    // own. A task later: on a full load this effect runs before the router's own, which would
+    // otherwise write the address it loaded with, ask included, back over this one.
+    const strip = window.setTimeout(() => {
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }, 0);
+    return () => window.clearTimeout(strip);
+  }, []);
+  // Started once the saved run is read, so a run already going is kept rather than restarted. A
+  // start the workout can't have says so, rather than leaving the lifter waiting for a timer.
+  const [refused, setRefused] = useState<string | null>(null);
+  useEffect(() => {
+    if (asked !== 'start' || !hydrated) return;
+    setAsked(null);
+    if (running) return;
+    if (!startable) setRefused(START_REFUSED_LOGGED);
+    else if (queue.length === 0) setRefused(START_REFUSED_EMPTY);
+    else {
+      playStartChime(settings);
+      startAt(0);
+    }
+  }, [asked, hydrated, running, startable, queue.length, settings, startAt]);
+
+  // While the sheet is open, announcements go to a region inside it: some screen readers don't
+  // read a live region outside an open modal (#2310). Each region gets only what is said while it
+  // is the one in use, so opening or closing the sheet repeats nothing.
+  const [pageSays, setPageSays] = useState('');
+  const [sheetSays, setSheetSays] = useState('');
+  const inSheet = sheet !== null;
+  const routed = useRef(timer.announcement);
+  useEffect(() => {
+    if (timer.announcement !== routed.current) {
+      routed.current = timer.announcement;
+      if (inSheet) setSheetSays(timer.announcement);
+      else setPageSays(timer.announcement);
+    }
+  }, [timer.announcement, inSheet]);
+  useEffect(() => {
+    if (inSheet) setPageSays('');
+    else setSheetSays('');
+  }, [inSheet]);
 
   const setIndexes = useMemo(() => {
     const map = new Map<string, number>();
@@ -169,24 +268,28 @@ export default function WorkoutTimerProvider({
         startAt(0);
       },
       finishSet,
+      openTimer,
       planSummary:
         summary.sets > 0 ?
           `${summary.sets} sets · ${formatDuration(summary.totalSeconds)} including rest`
         : null,
       setIndexOf: (liftIndex, setLabel) => setIndexes.get(setKey(liftIndex, setLabel)) ?? null,
     }),
-    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishSet, settings, summary, setIndexes],
+    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishSet, openTimer, settings, summary, setIndexes],
   );
 
   return (
     <TimerRowStateContext.Provider value={rowState}>
+      {refused !== null && (
+        <p role="status" className={styles.refused}>
+          {refused}
+        </p>
+      )}
       {children}
-      <WorkoutTimerDock
-        timer={timer}
-        macrocycleNum={macrocycleNum}
-        workoutNum={workoutNum}
-        {...(timerHref !== undefined && { timerHref })}
-      />
+      <WorkoutTimerDock timer={timer} onOpen={openTimer} sheetOpen={inSheet} says={pageSays} column={column} />
+      {sheet !== null && (
+        <WorkoutTimerSheet timer={timer} title={name} tab={sheet} onTab={setSheet} onClose={closeSheet} says={sheetSays} />
+      )}
     </TimerRowStateContext.Provider>
   );
 }

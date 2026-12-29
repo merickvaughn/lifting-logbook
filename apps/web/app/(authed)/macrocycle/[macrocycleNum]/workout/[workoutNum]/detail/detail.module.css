@@ -69,6 +69,12 @@
   color: var(--color-success-text);
 }
 
+/* Some sets logged and the workout not ended (#2851). */
+.badge_partial {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
 .badge_upcoming {
   background: var(--color-warn-bg);
   color: var(--color-warn-text);
@@ -144,24 +150,6 @@
 /* Moving or skipping the workout, under the plan. */
 .planActions {
   margin-top: var(--space-3);
-}
-
-.btnPrimary {
-  display: inline-block;
-  padding: var(--space-2) var(--space-4);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  text-decoration: none;
-  border: none;
-  cursor: pointer;
-  transition: opacity var(--transition-fast);
-}
-
-.btnPrimary:hover {
-  opacity: 0.88;
 }
 
 .btnSecondary {
@@ -397,34 +385,11 @@
   color: var(--color-success-text);
 }
 
-.timerHint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  margin: var(--space-2) 0 0;
-}
-
 /* Says what a set's ▶ does, above the lift list (#2575). */
 .setPlayHint {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   margin: 0 0 var(--space-2);
-}
-
-.timerHint a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  color: var(--color-accent-text);
-  text-decoration: underline;
-}
-
-.timerHint a:hover {
-  text-decoration-thickness: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

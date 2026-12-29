@@ -1,4 +1,5 @@
 export * from './auth';
+export * from './web-sign-in';
 export * from './errors';
 export * from './factory';
 export * from './tokens';

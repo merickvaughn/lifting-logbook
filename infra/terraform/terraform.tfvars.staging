@@ -11,6 +11,11 @@ app_name        = "lifting-logbook"
 db_tier         = "db-f1-micro"
 db_name         = "lifting_logbook"
 
+# The mobile test account in apps/mobile/README.md, by its Clerk user id on staging's development
+# instance: an identifier, not a credential. The -migrate-pr job seeds it after each PR database
+# reset, so emulator tests keep a macrocycle under way (#3215).
+pr_seed_user_id = "user_3NJXNZNEZtVvNs1JhzJtM6Preuf"
+
 # Topology — set explicitly so the staging/prod difference is visible at a glance.
 # GKE is DISABLED here for cost (#860). The ADR-009 GKE-vs-Cloud-Run A/B was built
 # around a 90/10 Cloud Load Balancer traffic split that was never wired (#464/#495),
