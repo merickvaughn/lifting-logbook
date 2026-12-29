@@ -2,13 +2,14 @@ import type { CustomProgramSpecRow } from '@lifting-logbook/types';
 import {
   daysFromSpecs,
   defaultWeeks,
+  editorSave,
   lastSetDraftProblem,
   specsFromDays,
   uid,
   type LiftInstance,
   type WeekParams,
   type WorkoutDayModel,
-} from './programSpecMapping';
+} from './programEditor';
 
 function makeInstance(lift: string): LiftInstance {
   return { id: uid(), lift, weeks: defaultWeeks(5), modifications: [] };
@@ -145,7 +146,9 @@ describe('daysFromSpecs', () => {
       repsLow: 8,
     }));
     const days = daysFromSpecs(rows);
-    days[0].instances[0].weeks[2] = { ...days[0].instances[0].weeks[2], reps: 6 };
+    const inst = days[0]?.instances[0];
+    if (!inst) throw new Error('expected one loaded lift');
+    inst.weeks[2] = { ...inst.weeks[2], reps: 6 };
     const saved = specsFromDays(days);
     expect(saved.map((s) => [s.week, s.reps, s.progression, s.repsLow])).toEqual([
       [1, 12, 'double', 8],
@@ -399,5 +402,73 @@ describe('daysFromSpecs', () => {
     expect(week1Day0.map((s) => s.order).sort()).toEqual([1, 2]);
     const keys = resaved.map(naturalKey);
     expect(new Set(keys).size).toBe(keys.length); // no duplicate natural key
+  });
+});
+
+describe('editorSave (#3249)', () => {
+  const save = (over: Partial<Parameters<typeof editorSave>[0]> = {}) =>
+    editorSave({
+      name: 'My Program',
+      lengthText: '',
+      days: [makeDay('Squat', 'Bench Press')],
+      warmUpBasis: 'top_set',
+      liftLabel: (lift) => lift,
+      ...over,
+    });
+  const errorOf = (result: ReturnType<typeof editorSave>) => ('error' in result ? result.error : null);
+
+  it('sends the rows and no length when the program can be saved', () => {
+    const result = save();
+    expect('error' in result).toBe(false);
+    if ('error' in result) return;
+    expect(result.length).toBeNull();
+    expect(result.specs).toHaveLength(6);
+  });
+
+  it('sends a length typed in range', () => {
+    const result = save({ lengthText: ' 12 ' });
+    expect('error' in result ? null : result.length).toBe(12);
+  });
+
+  it('needs a name', () => {
+    expect(errorOf(save({ name: '   ' }))).toBe('Name is required.');
+  });
+
+  it.each([['2.5'], ['0'], ['53']])('refuses a length of %s', (lengthText) => {
+    expect(errorOf(save({ lengthText }))).toBe('Macrocycle length must be a whole number of weeks from 1 to 52.');
+  });
+
+  it('refuses a length box holding text that is not a number yet', () => {
+    expect(errorOf(save({ lengthBadInput: true }))).toMatch(/^Macrocycle length must be a whole number/);
+  });
+
+  it('needs a lift on some day', () => {
+    expect(errorOf(save({ days: [makeDay()] }))).toBe('Add at least one lift to a workout day.');
+  });
+
+  it('refuses a length shorter than the block', () => {
+    expect(errorOf(save({ lengthText: '2' }))).toBe("Macrocycle length can't be shorter than the 3 weeks below.");
+  });
+
+  it('takes a length equal to the block', () => {
+    expect(errorOf(save({ lengthText: '3' }))).toBeNull();
+  });
+
+  it('refuses a back-off past its bound, naming the lift as the editor shows it', () => {
+    const day = makeDay('Squat');
+    const inst = day.instances[0];
+    if (!inst) throw new Error('expected one lift');
+    inst.weeks[1] = { ...inst.weeks[1], sets: 3, wtDecrementPct: 0.6 };
+    expect(errorOf(save({ days: [day], liftLabel: (lift) => `${lift}!` }))).toBe(
+      "Week 1, Day 1, Squat!: Back-off % can be at most 50% with 3 sets, or the last set's weight goes below zero.",
+    );
+  });
+
+  it('refuses a group of one lift', () => {
+    const day = makeDay('Squat', 'Bench Press');
+    const inst = day.instances[0];
+    if (!inst) throw new Error('expected two lifts');
+    inst.weeks = { 1: { ...inst.weeks[1], group: 'A' }, 2: { ...inst.weeks[2], group: 'A' }, 3: { ...inst.weeks[3], group: 'A' } };
+    expect(errorOf(save({ days: [day] }))).toMatch(/^Week 1, Day 1: group A has only one lift\./);
   });
 });
