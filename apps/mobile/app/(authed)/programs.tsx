@@ -22,7 +22,7 @@ import {
 } from '@lifting-logbook/view-models/volume';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
@@ -30,9 +30,12 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Chip } from '../../components/Chip';
 import { ErrorRetry } from '../../components/LoadState';
+import { MyPrograms } from '../../components/MyPrograms';
 import { Screen } from '../../components/Screen';
+import { SegmentedControl } from '../../components/SegmentedControl';
 import { VolumeSummary } from '../../components/VolumeSummary';
 import { useOpenWeb } from '../../open-web';
+import { onProgramsChanged } from '../../lib/programsChanged';
 import { useUserSettings } from '../../lib/useUserSettings';
 import { useVolumeInputs } from '../../lib/useVolumeInputs';
 import { useTheme, type Theme } from '../../theme';
@@ -40,10 +43,16 @@ import { useTheme, type Theme } from '../../theme';
 /** A switch that went through: the program now active, and the schedule its dates were spread by. */
 type Switched = { program: Program; schedule: UserWorkoutSchedule | null };
 
+const PROGRAM_VIEWS = [
+  { value: 'browse', label: 'Browse programs' },
+  { value: 'mine', label: 'My Programs' },
+] as const;
+
 /**
  * Programs, from More (#3151): the built-in programs to browse, filtered by level and goal as on
- * the web's Programs → Browse Programs, each with its details and a way to switch to it. The
- * lifter's own programs and focus work are still built on the web, so they open there.
+ * the web's Programs → Browse Programs, each with its details and a way to switch to it, and the
+ * lifter's own programs (My Programs, #3251), built in the app's program editor. Focus work is
+ * still built on the web, so it opens there.
  *
  * The web's switch dialog becomes a confirm alert, and what it said after a switch is said in the
  * chosen program's card instead, where the lifter tapped: they stay on the list, with a way to
@@ -56,6 +65,8 @@ export default function ProgramsScreen() {
   const client = useApiClient();
   const settings = useUserSettings();
   const openWeb = useOpenWeb();
+  // The built-in programs or the lifter's own, as the web's Browse Programs and My Programs tabs.
+  const [view, setView] = useState<'browse' | 'mine'>('browse');
   const [experience, setExperience] = useState<Experience | 'all'>('all');
   const [goal, setGoal] = useState<Goal | 'all'>('all');
   const [showUnavailable, setShowUnavailable] = useState(false);
@@ -78,6 +89,26 @@ export default function ProgramsScreen() {
     () => browsePrograms({ experience, goal, showUnavailable }),
     [experience, goal, showUnavailable],
   );
+  // A save in the program editor can switch programs, so the badge reads the settings again
+  // rather than keeping the last switch made here. The switch made here is dropped only once
+  // they arrive: a failed read keeps the badge where it is.
+  const reloadSettings = settings.reload;
+  const rereading = useRef(false);
+  useEffect(
+    () =>
+      onProgramsChanged(() => {
+        rereading.current = true;
+        reloadSettings();
+      }),
+    [reloadSettings],
+  );
+  useEffect(() => {
+    if (!rereading.current) return;
+    rereading.current = false;
+    setConfirmed(null);
+    setSwitched(null);
+  }, [settings.settings]);
+
   const loaded = settings.status === 'loaded';
   const active = confirmed ?? settings.settings?.activeProgram ?? null;
 
@@ -106,6 +137,8 @@ export default function ProgramsScreen() {
   }
 
   async function runSwitch(p: Program) {
+    // A switch made here is newer than any editor save, so its own re-read keeps what it says.
+    rereading.current = false;
     setSwitching(p.id);
     setSwitched(null);
     setSaid('');
@@ -181,7 +214,7 @@ export default function ProgramsScreen() {
   return (
     <Screen testID="programs-screen" align="start">
       <View style={styles.page}>
-        <Text style={styles.text}>A program sets your lifts, sets and reps. Choose a built-in one, or build your own on the web.</Text>
+        <Text style={styles.text}>A program sets your lifts, sets and reps. Choose a built-in one, or build your own.</Text>
         <Text accessibilityLiveRegion="polite" style={styles.said}>
           {said}
         </Text>
@@ -192,43 +225,50 @@ export default function ProgramsScreen() {
           />
         ) : null}
 
-        <Text accessibilityRole="header" style={styles.heading}>
-          Browse programs
-        </Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Experience level" style={styles.chips}>
-          <Chip role="radio" label="All Levels" on={experience === 'all'} onPress={() => setExperience('all')} />
-          {EXPERIENCE_LEVELS.map((level) => (
-            <Chip key={level} role="radio" label={experienceLabel(level)} on={experience === level} onPress={() => setExperience(level)} />
-          ))}
-        </View>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Goal" style={styles.chips}>
-          {GOAL_OPTIONS.map(({ label, value }) => (
-            <Chip key={value} role="radio" label={label} on={goal === value} onPress={() => setGoal(value)} />
-          ))}
-        </View>
-        <View style={styles.chips}>
-          <Chip label="Show coming soon" on={showUnavailable} onPress={() => setShowUnavailable((v) => !v)} />
-        </View>
+        <SegmentedControl label="Program views" options={PROGRAM_VIEWS} value={view} onChange={setView} />
 
-        {programs.length === 0 ? (
-          <Text style={styles.text}>{emptyMessage}</Text>
-        ) : tiers ? (
-          tiers.map(({ level, programs: inTier }) => (
-            <View key={level} style={styles.tier}>
-              <Text accessibilityRole="header" style={styles.tierLabel}>
-                {experienceLabel(level)}
-              </Text>
-              {inTier.map(renderProgram)}
-            </View>
-          ))
+        {view === 'mine' ? (
+          <MyPrograms active={active} />
         ) : (
-          <View style={styles.tier}>{programs.map(renderProgram)}</View>
+          <>
+            <Text accessibilityRole="header" style={styles.heading}>
+              Browse programs
+            </Text>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Experience level" style={styles.chips}>
+              <Chip role="radio" label="All Levels" on={experience === 'all'} onPress={() => setExperience('all')} />
+              {EXPERIENCE_LEVELS.map((level) => (
+                <Chip key={level} role="radio" label={experienceLabel(level)} on={experience === level} onPress={() => setExperience(level)} />
+              ))}
+            </View>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Goal" style={styles.chips}>
+              {GOAL_OPTIONS.map(({ label, value }) => (
+                <Chip key={value} role="radio" label={label} on={goal === value} onPress={() => setGoal(value)} />
+              ))}
+            </View>
+            <View style={styles.chips}>
+              <Chip label="Show coming soon" on={showUnavailable} onPress={() => setShowUnavailable((v) => !v)} />
+            </View>
+
+            {programs.length === 0 ? (
+              <Text style={styles.text}>{emptyMessage}</Text>
+            ) : tiers ? (
+              tiers.map(({ level, programs: inTier }) => (
+                <View key={level} style={styles.tier}>
+                  <Text accessibilityRole="header" style={styles.tierLabel}>
+                    {experienceLabel(level)}
+                  </Text>
+                  {inTier.map(renderProgram)}
+                </View>
+              ))
+            ) : (
+              <View style={styles.tier}>{programs.map(renderProgram)}</View>
+            )}
+          </>
         )}
 
         <Text accessibilityRole="header" style={styles.heading}>
           On the web for now
         </Text>
-        <Button label="Program editor" variant="secondary" opensBrowser onPress={() => openWeb('/programs')} />
         <Button label="Focus work" variant="secondary" opensBrowser onPress={() => openWeb('/programs/focus')} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

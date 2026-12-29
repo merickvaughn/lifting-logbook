@@ -1,9 +1,11 @@
 import type { CustomProgramSpecRow } from '@lifting-logbook/types';
 import {
   daysFromSpecs,
+  daysMoved,
   defaultWeeks,
   editorSave,
   lastSetDraftProblem,
+  savedDayOffsets,
   specsFromDays,
   uid,
   type LiftInstance,
@@ -470,5 +472,42 @@ describe('editorSave (#3249)', () => {
     if (!inst) throw new Error('expected two lifts');
     inst.weeks = { 1: { ...inst.weeks[1], group: 'A' }, 2: { ...inst.weeks[2], group: 'A' }, 3: { ...inst.weeks[3], group: 'A' } };
     expect(errorOf(save({ days: [day] }))).toMatch(/^Week 1, Day 1: group A has only one lift\./);
+  });
+});
+
+describe('savedDayOffsets', () => {
+  const loaded = [legacyRow(1, 'Squat', 1, 0), legacyRow(1, 'Bench Press', 1, 2), legacyRow(1, 'Deadlift', 1, 4)];
+
+  it('keeps each day where it was when nothing moved', () => {
+    const days = daysFromSpecs(loaded);
+    const saved = savedDayOffsets(loaded, days);
+    expect([...saved]).toEqual([
+      [0, 0],
+      [2, 2],
+      [4, 4],
+    ]);
+    expect(daysMoved(saved)).toBe(false);
+  });
+
+  it('drops a removed or emptied day, and leaves a later day where it was', () => {
+    const [first, second, third] = daysFromSpecs(loaded);
+    if (!first || !second || !third) throw new Error('expected three days');
+    const saved = savedDayOffsets(loaded, [first, { ...second, instances: [] }]);
+    expect(saved.get(2)).toBeNull();
+    expect(saved.get(4)).toBeNull();
+    expect(saved.get(0)).toBe(0);
+    expect(daysMoved(saved)).toBe(true);
+    expect(savedDayOffsets(loaded, [first, third]).get(4)).toBe(4);
+  });
+
+  it('moves a loaded day that an earlier added day now precedes', () => {
+    const [first, ...rest] = daysFromSpecs([legacyRow(1, 'Squat', 1, 0), legacyRow(1, 'Bench Press', 1, 1)]);
+    if (!first) throw new Error('expected a day');
+    const saved = savedDayOffsets([legacyRow(1, 'Squat', 1, 0), legacyRow(1, 'Bench Press', 1, 1)], [makeDay('Row'), first, ...rest]);
+    expect([...saved]).toEqual([
+      [0, 1],
+      [1, 2],
+    ]);
+    expect(daysMoved(saved)).toBe(true);
   });
 });
