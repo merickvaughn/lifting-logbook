@@ -7,11 +7,12 @@ import {
   plannedSetWeight,
   type WeekRow,
   type WorkoutCell,
+  withUnderWay,
 } from '@lifting-logbook/view-models/dashboard';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { dayPrefix, workoutDetailPath } from '../lib/dashboard';
+import { dayPrefix, startShown, workoutDetailPath } from '../lib/dashboard';
 import { openWeb } from '../lib/openWeb';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
@@ -41,29 +42,21 @@ type Props = {
 export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upNextWorkoutNum, upNextUnderWay = false, onStart }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const currentWeek = findCurrentWeek(weeks);
-  const openWeek = findOpenWeek(weeks);
+  // The workout under way isn't done, as its In progress badge says: the count, the current week and
+  // the week that opens all treat it as still to do, so its week is the one being logged.
+  const shownWeeks = withUnderWay(weeks, upNextUnderWay ? upNextWorkoutNum : undefined);
+  const currentWeek = findCurrentWeek(shownWeeks);
+  const openWeek = findOpenWeek(shownWeeks);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
-  // The workout under way isn't done, so the count leaves it out, as its In progress badge says;
-  // the dashboard counts a workout with any set logged as completed.
-  const progress = computeMacrocycleProgress(
-    upNextUnderWay
-      ? weeks.map((w) => ({
-          ...w,
-          workouts: w.workouts.map((c) => (c.workoutNum === upNextWorkoutNum ? { ...c, status: 'upcoming' as const } : c)),
-        }))
-      : weeks,
-  );
+  const progress = computeMacrocycleProgress(shownWeeks);
   const blocks = groupWeeksIntoBlocks(weeks, mesocycleWeeks);
 
   const renderWorkout = (cell: WorkoutCell) => {
     const day = dayPrefix(cell);
     const which = `${day}${cell.date}`;
     const upNext = cell.workoutNum === upNextWorkoutNum;
-    // The dashboard counts a workout with any set logged as completed; the one under way says so,
-    // as the Up next card above it does, rather than "Completed" beside a button to log more.
-    const underWay = upNext && upNextUnderWay;
-    const startLabel = underWay ? 'Continue logging' : 'Start Logging';
+    // The one under way says so, as the Up next card above it does.
+    const { status, startLabel } = startShown(cell, upNext && upNextUnderWay);
     return (
       <View
         key={cell.workoutNum}
@@ -72,7 +65,7 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
       >
         <View style={styles.row}>
           <Text style={styles.day}>{which}</Text>
-          <WorkoutStatusBadge status={underWay ? 'partial' : cell.status} />
+          <WorkoutStatusBadge status={status} />
         </View>
         {upNext ? (
           <Button label={startLabel} accessibilityLabel={`${startLabel}, ${which}`} onPress={onStart} />

@@ -34,7 +34,7 @@ import { pickUpNext, workoutStatus } from './workoutStatus';
 
 // The macrocycle dashboard's weeks, shared by the web dashboard and the mobile Today tab (#3195).
 
-export { BODY_WEIGHT_ONLY, computeMacrocycleProgress, type WeekRow, type WorkoutCell } from './workoutPlan';
+export { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from './workoutPlan';
 export { isTimeable } from './workoutStatus';
 
 /** A workout's status on a dashboard card. */
@@ -212,6 +212,20 @@ export function groupWeeksIntoBlocks<W extends { week: number }>(
   }
   if (blocks.size <= 1) return null;
   return [...blocks.entries()].map(([block, group]) => ({ block, ...group }));
+}
+
+/**
+ * The weeks with a workout under way (sets logged, not ended) still to do: the dashboard counts a
+ * workout with any set logged as completed, but a client that carries on with that workout (the
+ * mobile Today tab, #3195) shows it In progress. Its progress count, current week and open week
+ * then treat it as upcoming, so its week is the one that opens. The web dashboard doesn't use this.
+ */
+export function withUnderWay<W extends Pick<WeekRow, 'workouts'>>(weeks: readonly W[], workoutNum: number | undefined): W[] {
+  if (workoutNum === undefined) return [...weeks];
+  return weeks.map((w) => ({
+    ...w,
+    workouts: w.workouts.map((c) => (c.workoutNum === workoutNum ? { ...c, status: 'upcoming' as const } : c)),
+  }));
 }
 
 /** The first week with a workout still to do, or undefined when none is left. */

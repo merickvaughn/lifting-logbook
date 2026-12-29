@@ -22,6 +22,18 @@ export function workoutDetailPath(macrocycleNum: number, workoutNum: number): st
   return `${workoutWebPath({ macrocycleNum, workoutNum })}/detail`;
 }
 
+/**
+ * How the Up next card and the grid show the Workout tab's workout, so the two say the same: one
+ * under way is In progress with Continue logging, rather than the "Completed" the dashboard counts
+ * a workout with any set logged as.
+ */
+export function startShown(cell: Pick<WorkoutCell, 'status'>, underWay: boolean): {
+  status: WorkoutCell['status'] | 'partial';
+  startLabel: string;
+} {
+  return underWay ? { status: 'partial', startLabel: 'Continue logging' } : { status: cell.status, startLabel: 'Start Logging' };
+}
+
 /** The workout the Today tab's Up next card offers: the one the Workout tab opens. */
 export interface UpNext {
   cell: WorkoutCell;

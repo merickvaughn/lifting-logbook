@@ -12,6 +12,7 @@ import {
   findOpenWeek,
   findUpNext,
   groupWeeksIntoBlocks,
+  withUnderWay,
   type DashboardWeeksInput,
   type WeekRow,
 } from './dashboard';
@@ -187,6 +188,33 @@ describe('groupWeeksIntoBlocks', () => {
 
   it('does not group a program that is a single block', () => {
     expect(groupWeeksIntoBlocks(weeksOf(3), 3)).toBeNull();
+  });
+});
+
+describe('withUnderWay', () => {
+  const weeks: WeekRow[] = [
+    {
+      week: 1,
+      workouts: [
+        { workoutNum: 1, date: '2026-06-01', status: 'completed', lifts: [] },
+        { workoutNum: 2, date: '2026-06-03', status: 'completed', lifts: [] },
+      ],
+    },
+    { week: 2, workouts: [{ workoutNum: 3, date: '2026-06-08', status: 'upcoming', lifts: [] }] },
+  ];
+
+  it('treats the workout under way as still to do, so its week is the current and open one', () => {
+    const shown = withUnderWay(weeks, 2);
+    expect(shown[0]?.workouts.map((w) => w.status)).toEqual(['completed', 'upcoming']);
+    expect(findCurrentWeek(shown)).toBe(1);
+    expect(findOpenWeek(shown)).toBe(1);
+    // The weeks passed in are left as they were.
+    expect(weeks[0]?.workouts[1]?.status).toBe('completed');
+    expect(findCurrentWeek(weeks)).toBe(2);
+  });
+
+  it('leaves the weeks as they are with no workout under way', () => {
+    expect(withUnderWay(weeks, undefined)).toEqual(weeks);
   });
 });
 

@@ -10,7 +10,7 @@ jest.mock('expo-router', () => ({ usePathname: () => '/' }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 // The Today tab's macrocycle reads elsewhere (todayDashboard.test.tsx); here it stays loading, so
 // these weigh-in tests don't depend on how this file's fetch stub answers its reads (#3195).
-jest.mock('./lib/dashboard', () => ({ loadDashboard: () => new Promise(() => {}) }));
+jest.mock('./lib/dashboard', () => ({ ...jest.requireActual('./lib/dashboard'), loadDashboard: () => new Promise(() => {}) }));
 
 const respond = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));

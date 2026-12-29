@@ -18,7 +18,7 @@ import { ThemeProvider } from './theme';
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 // The Today tab's macrocycle reads elsewhere (todayDashboard.test.tsx); here it stays loading, so
 // these weigh-in tests don't depend on how this file's fetch stub answers its reads (#3195).
-jest.mock('./lib/dashboard', () => ({ loadDashboard: () => new Promise(() => {}) }));
+jest.mock('./lib/dashboard', () => ({ ...jest.requireActual('./lib/dashboard'), loadDashboard: () => new Promise(() => {}) }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 

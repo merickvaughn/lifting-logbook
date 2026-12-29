@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { dayPrefix, workoutDetailPath, type UpNext } from '../lib/dashboard';
+import { dayPrefix, startShown, workoutDetailPath, type UpNext } from '../lib/dashboard';
 import { openWeb } from '../lib/openWeb';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
@@ -32,19 +32,20 @@ export function UpNextCard({ macrocycleNum, upNext, today, onStart }: Props) {
   // "up next" keeps these names apart from the same workout's in the grid (#3057).
   const which = `up next, ${day}${cell.date}`;
   const lifts = [...new Set(cell.lifts.map((l) => l.name))];
+  const { status, startLabel } = startShown(cell, underWay);
   return (
     <Card testID="up-next-card">
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.heading}>
           Up next
         </Text>
-        <WorkoutStatusBadge status={underWay ? 'partial' : cell.status} />
+        <WorkoutStatusBadge status={status} />
       </View>
       <Text style={styles.day}>{when}</Text>
       {lifts.length > 0 && <Text style={styles.lifts}>{lifts.join(' · ')}</Text>}
       <Button
-        label={underWay ? 'Continue logging' : 'Start Logging'}
-        accessibilityLabel={`${underWay ? 'Continue logging' : 'Start Logging'}, ${which}`}
+        label={startLabel}
+        accessibilityLabel={`${startLabel}, ${which}`}
         onPress={onStart}
       />
       <Button

@@ -1,9 +1,9 @@
 import { addDaysUTC, localToday, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import type { WeekRow } from '@lifting-logbook/view-models/dashboard';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
 import { MacrocycleGrid } from './components/MacrocycleGrid';
@@ -52,6 +52,7 @@ interface Api {
   skipped: number[];
   ended: number[];
   specs: LiftingProgramSpecResponse[];
+  macrocycleNum: number;
 }
 
 const json = (body: unknown, status = 200) =>
@@ -68,6 +69,7 @@ function install(overrides: Partial<Api> = {}): Api {
     skipped: [],
     ended: [],
     specs: SPECS,
+    macrocycleNum: 2,
     ...overrides,
   };
   global.fetch = jest.fn((input: unknown) => {
@@ -80,7 +82,7 @@ function install(overrides: Partial<Api> = {}): Api {
       if (api.noMacrocycle) return json({ statusCode: 404, message: 'Not Found' }, 404);
       return json({
         program: PROGRAM,
-        macrocycleNum: 2,
+        macrocycleNum: api.macrocycleNum,
         macrocycleStartDate: day(-1),
         weeks: [],
         dateOverrides: {},
@@ -100,7 +102,7 @@ function install(overrides: Partial<Api> = {}): Api {
       const workoutNum = Number(url.split('/').pop());
       return json({
         program: PROGRAM,
-        macrocycleNum: 2,
+        macrocycleNum: api.macrocycleNum,
         workoutNum,
         week: 1,
         offset: 0,
@@ -267,6 +269,81 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     renderHome();
     expect(await screen.findByText('Your custom lifts didn’t load, so a custom lift shows by its id.')).toBeTruthy();
     expect(screen.getByTestId('macrocycle-grid')).toBeTruthy();
+  });
+
+  it('opens the week of the workout under way when it is the last of its week', () => {
+    // The dashboard counts the workout under way (2) as completed; the grid treats it as still to do,
+    // so week 1 is the current week and opens, not week 2.
+    const weeks: WeekRow[] = [
+      {
+        week: 1,
+        workouts: [
+          { workoutNum: 1, date: day(-3), status: 'completed', lifts: [] },
+          { workoutNum: 2, date: day(-1), status: 'completed', lifts: [] },
+        ],
+      },
+      { week: 2, workouts: [{ workoutNum: 3, date: day(4), status: 'upcoming', lifts: [] }] },
+    ];
+    render(
+      <ThemeProvider>
+        <MacrocycleGrid
+          macrocycleNum={1}
+          weeks={weeks}
+          unit="lbs"
+          mesocycleWeeks={1}
+          upNextWorkoutNum={2}
+          upNextUnderWay
+          onStart={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Week 1, current week' }).props.accessibilityState).toMatchObject({ expanded: true });
+    expect(screen.getByTestId('workout-2')).toBeTruthy();
+    expect(screen.queryByTestId('workout-3')).toBeNull();
+    expect(screen.getByText('Macrocycle progress: 1 of 3 workouts')).toBeTruthy();
+  });
+
+  it('opens the new macrocycle’s week, not the weeks left open or closed in the last one', async () => {
+    const api = install({ completed: [1], ended: [1] });
+    const view = renderHome();
+    const grid = within(await screen.findByTestId('macrocycle-grid'));
+    // Close the current week of Macrocycle 2.
+    fireEvent.press(grid.getByRole('button', { name: 'Week 1, current week' }));
+    expect(screen.queryByTestId('workout-2')).toBeNull();
+    // The lifter starts Macrocycle 3 and comes back to the tab.
+    api.macrocycleNum = 3;
+    mockPathname = '/workout';
+    view.rerender(
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>,
+    );
+    mockPathname = '/';
+    view.rerender(
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText('Macrocycle 3', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Week 1, current week' }).props.accessibilityState).toMatchObject({ expanded: true });
+    expect(screen.getByTestId('workout-2')).toBeTruthy();
+  });
+
+  it('reads again when the lifter comes back from the browser', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    const api = install({ completed: [1, 2, 3, 4], ended: [1, 2, 3, 4] });
+    renderHome();
+    fireEvent.press(await screen.findByRole('link', { name: 'Start the next macrocycle' }));
+    // On the web, the lifter starts the next macrocycle, so none is left to finish here.
+    api.completed = [];
+    api.ended = [];
+    api.macrocycleNum = 3;
+    const tell = (state: string) =>
+      jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+    act(() => tell('background'));
+    act(() => tell('active'));
+    expect(await screen.findByTestId('up-next-card', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText('Every workout in Macrocycle 2 is logged or skipped.')).toBeNull();
   });
 
   it('groups a mesocycle program’s weeks under their mesocycles', () => {

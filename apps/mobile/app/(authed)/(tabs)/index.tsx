@@ -2,7 +2,7 @@ import type { BodyWeightResponse } from '@lifting-logbook/types';
 import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
@@ -94,12 +94,27 @@ export default function HomeScreen() {
     if (!shown) return;
     loadDashboardView(!readOnce.current);
     readOnce.current = true;
-    return dashboardRequests.invalidate;
+    // Back from the browser, where Details and Start the next macrocycle go, read again behind what's
+    // shown: the lifter may have logged a workout or started the next macrocycle there.
+    let left = false;
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background') left = true;
+      if (next === 'active' && left) {
+        left = false;
+        loadDashboardView(false);
+      }
+    });
+    return () => {
+      dashboardRequests.invalidate();
+      subscription.remove();
+    };
   }, [loadDashboardView, shown, dashboardRequests]);
 
-  // The web dashboard, for what the phone doesn't show yet.
+  // The web dashboard, for what the phone doesn't show yet. Only the loaded-dashboard branch below
+  // uses it; it is worked out here because its press handlers can't see that branch's narrowing, so
+  // the empty path is never opened.
   const dashboardPath =
-    dashboard.status === 'loaded' && dashboard.result.kind === 'dashboard' ? `/macrocycle/${dashboard.result.macrocycleNum}` : '/';
+    dashboard.status === 'loaded' && dashboard.result.kind === 'dashboard' ? `/macrocycle/${dashboard.result.macrocycleNum}` : '';
 
   return (
     <Screen testID="home-screen" align="start">
@@ -176,6 +191,8 @@ export default function HomeScreen() {
             </Card>
           )}
           <MacrocycleGrid
+            // A new macrocycle mounts a fresh grid, so the weeks opened or closed in the last one don't carry over.
+            key={dashboard.result.macrocycleNum}
             macrocycleNum={dashboard.result.macrocycleNum}
             weeks={dashboard.result.weeks}
             unit={dashboard.result.unit}
