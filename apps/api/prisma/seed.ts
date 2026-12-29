@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { SEED_USER_ID, buildSeedPlan, writeSeedPlan } from './seed-plan';
+import { SEED_USER_ID, buildSeedPlan, writeSeedPlan } from '../src/seed/seed-plan';
 
 const prisma = new PrismaClient();
 

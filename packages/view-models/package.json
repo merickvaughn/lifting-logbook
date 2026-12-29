@@ -49,6 +49,10 @@
       "types": "./dist/programBrowse.d.ts",
       "default": "./dist/programBrowse.js"
     },
+    "./programEditor": {
+      "types": "./dist/programEditor.d.ts",
+      "default": "./dist/programEditor.js"
+    },
     "./proposedAdditions": {
       "types": "./dist/proposedAdditions.d.ts",
       "default": "./dist/proposedAdditions.js"
@@ -115,6 +119,9 @@
       ],
       "programBrowse": [
         "dist/programBrowse.d.ts"
+      ],
+      "programEditor": [
+        "dist/programEditor.d.ts"
       ],
       "proposedAdditions": [
         "dist/proposedAdditions.d.ts"
