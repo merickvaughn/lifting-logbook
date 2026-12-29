@@ -26,8 +26,8 @@ let schedule: UserWorkoutSchedule | null;
 let settingsFail: boolean;
 /** The API's refusal of a switch, if any. */
 let refuse: string | null;
-/** The lifter's muscle overrides, or null for a failed read; likewise the custom lifts. */
-let overrides: LiftMetadataResponse[] | null;
+/** The lifter's muscle overrides, null for a failed read or 'hang' for one that never answers; likewise the custom lifts. */
+let overrides: LiftMetadataResponse[] | null | 'hang';
 let customLiftsFail: boolean;
 
 const settings = (): UserSettingsResponse =>
@@ -53,7 +53,10 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     if (url.endsWith('/web-sign-in-tokens')) return json({ token: 'ticket-1' }, 201);
     if (url.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
-    if (url.endsWith('/lifts/metadata')) return overrides ? json(overrides) : json({ code: 'internal-error', message: 'x' }, 500);
+    if (url.endsWith('/lifts/metadata')) {
+      if (overrides === 'hang') return new Promise<Response>(() => {});
+      return overrides ? json(overrides) : json({ code: 'internal-error', message: 'x' }, 500);
+    }
     if (url.includes('/lifts/custom')) return customLiftsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
     if (url.endsWith('/users/me/settings')) return settingsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json(settings());
     const switching = /\/programs\/([^/]+)\/switch$/.exec(url)?.[1];
@@ -386,6 +389,31 @@ describe('a program’s weekly set counts (#3241)', () => {
     overrides = null;
     const details = await openLeangains();
     expect(within(details).getByText('Your muscle settings didn’t load, so lifts are counted by their built-in muscles.')).toBeTruthy();
+    expect(volumeRows(details)).toContain('Chest, Sets / week: 9');
+  });
+
+  it('reads the muscle settings again for the next program opened after a failed read', async () => {
+    overrides = null;
+    const details = await openLeangains();
+    expect(within(details).getByText(/muscle settings didn’t load/)).toBeTruthy();
+    overrides = [];
+    fireEvent.press(screen.getByRole('button', { name: 'View details of 5/3/1 Boring But Big' }));
+    const next = screen.getByTestId('program-details-531-bbb');
+    await waitFor(() => expect(within(next).queryByText(/muscle settings didn’t load/)).toBeNull());
+    // Once both reads work, opening another program reads nothing more.
+    const count = reads().length;
+    fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+    await within(screen.getByTestId('program-details-leangains')).findByTestId('volume-summary');
+    expect(reads().length).toBe(count);
+  });
+
+  it('counts without the muscle settings when their read takes too long, as the web does', async () => {
+    overrides = 'hang';
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+    const details = screen.getByTestId('program-details-leangains');
+    expect(within(details).getByText('Counting with your muscle settings…')).toBeTruthy();
+    expect(await within(details).findByText(/muscle settings didn’t load/, {}, { timeout: 4000 })).toBeTruthy();
     expect(volumeRows(details)).toContain('Chest, Sets / week: 9');
   });
 

@@ -1,7 +1,10 @@
 import { PRESET_BASE_SPECS, type WeeklyVolume } from '@lifting-logbook/core';
 import type { LiftMetadataResponse } from '@lifting-logbook/types';
 import {
+  VOLUME_VIEW,
   VOLUME_VIEWS,
+  viewColumns,
+  volumeResolverInputs,
   builtInProgramSpecs,
   programVolume,
   volumeInputNotes,
@@ -143,7 +146,26 @@ describe('volumeTableView', () => {
 });
 
 describe('VOLUME_VIEWS', () => {
-  it('offers muscles first, then patterns', () => {
+  it('offers muscles first, then patterns, each found by its value', () => {
     expect(VOLUME_VIEWS.map((v) => v.label)).toEqual(['Muscles', 'Patterns']);
+    expect(VOLUME_VIEW.pattern.by).toBe('by movement pattern');
+  });
+
+  it("picks a program's columns for a view", () => {
+    const volume = programVolume(preset('leangains'));
+    expect(viewColumns(volume, 'muscle')).toBe(volume.muscles);
+    expect(viewColumns(volume, 'pattern')).toBe(volume.patterns);
+  });
+});
+
+describe('volumeResolverInputs', () => {
+  it('counts without a failed read and flags it', () => {
+    expect(volumeResolverInputs(null, [])).toEqual({
+      overrides: [],
+      customLifts: [],
+      overridesFailed: true,
+      customLiftsFailed: false,
+    });
+    expect(volumeResolverInputs([], null)).toMatchObject({ overridesFailed: false, customLiftsFailed: true });
   });
 });

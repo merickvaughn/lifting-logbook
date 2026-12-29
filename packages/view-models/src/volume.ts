@@ -38,6 +38,29 @@ export interface VolumeResolverInputs {
   customLiftsFailed: boolean;
 }
 
+/**
+ * How long a read of the lifter's muscle settings or custom lifts may take before the counts go
+ * on without it. A latency budget for an optional summary: the api-client's own 30 s abort would
+ * hold the counts that long. Both apps use it (#3241).
+ */
+export const VOLUME_INPUTS_TIMEOUT_MS = 1500;
+
+/**
+ * The inputs from the two reads, each null when it failed or ran out of time: a failed read
+ * counts without it, and its flag says so.
+ */
+export function volumeResolverInputs(
+  overrides: LiftMetadataResponse[] | null,
+  customLifts: CustomLiftResponse[] | null,
+): VolumeResolverInputs {
+  return {
+    overrides: overrides ?? [],
+    customLifts: customLifts ?? [],
+    overridesFailed: overrides === null,
+    customLiftsFailed: customLifts === null,
+  };
+}
+
 /** One column of a volume table: a heading and the breakdown it shows. */
 export interface VolumeTableColumn {
   label: string;
@@ -74,7 +97,7 @@ export function builtInProgramSpecs(programId: string): readonly VolumeSpecRow[]
 }
 
 /** A program's weekly sets counted both ways, as table columns. */
-export interface ProgramVolume {
+export interface ProgramVolumeColumns {
   muscles: VolumeTableColumn[];
   patterns: VolumeTableColumn[];
 }
@@ -86,7 +109,7 @@ export interface ProgramVolume {
  * (#1818); the lifter's own complexes are expanded by the caller (#2082). Without `inputs`,
  * every lift counts by its built-in muscles.
  */
-export function programVolume(specs: readonly VolumeSpecRow[], inputs?: VolumeResolverInputs): ProgramVolume {
+export function programVolume(specs: readonly VolumeSpecRow[], inputs?: VolumeResolverInputs): ProgramVolumeColumns {
   const customLifts = inputs?.customLifts ?? [];
   const slots: VolumeSlot[] = expandComplexSlots(
     specs.map(({ week, lift, sets }) => ({ week, lift, sets })),
@@ -111,11 +134,27 @@ export function volumeInputNotes(inputs?: VolumeResolverInputs): string[] {
   return notes;
 }
 
-/** The two ways sets are counted, with the control's label and each table's row heading. */
-export const VOLUME_VIEWS: readonly { value: VolumeRowOrder; label: string; rowHeader: string; by: string }[] = [
-  { value: 'muscle', label: 'Muscles', rowHeader: 'Muscle', by: 'by muscle group' },
-  { value: 'pattern', label: 'Patterns', rowHeader: 'Pattern', by: 'by movement pattern' },
-];
+/** One way of counting sets: the control's label, the table's row heading and its caption's end. */
+export interface VolumeView {
+  value: VolumeRowOrder;
+  label: string;
+  rowHeader: string;
+  by: string;
+}
+
+/** Each way sets are counted, by its value. */
+export const VOLUME_VIEW: Readonly<Record<VolumeRowOrder, VolumeView>> = {
+  muscle: { value: 'muscle', label: 'Muscles', rowHeader: 'Muscle', by: 'by muscle group' },
+  pattern: { value: 'pattern', label: 'Patterns', rowHeader: 'Pattern', by: 'by movement pattern' },
+};
+
+/** The ways sets are counted, in the control's order. */
+export const VOLUME_VIEWS: readonly VolumeView[] = [VOLUME_VIEW.muscle, VOLUME_VIEW.pattern];
+
+/** A program's columns for one view. */
+export function viewColumns(volume: ProgramVolumeColumns, view: VolumeRowOrder): VolumeTableColumn[] {
+  return view === 'muscle' ? volume.muscles : volume.patterns;
+}
 
 /** What the Muscles / Patterns control is called. */
 export const VOLUME_VIEW_LABEL = 'Count sets by';

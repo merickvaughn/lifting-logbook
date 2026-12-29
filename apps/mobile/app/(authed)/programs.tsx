@@ -72,7 +72,7 @@ export default function ProgramsScreen() {
   const [said, setSaid] = useState('');
   const [error, setError] = useState<{ programId: string; message: string } | null>(null);
   // The weekly set counts need the lifter's muscle settings: read once a program's details open.
-  const volumeInputs = useVolumeInputs(expanded !== null);
+  const volumeInputs = useVolumeInputs(expanded);
 
   const { programs, tiers, emptyMessage } = useMemo(
     () => browsePrograms({ experience, goal, showUnavailable }),
@@ -321,10 +321,10 @@ function ProgramVolume({
   inputs: VolumeResolverInputs;
   styles: ReturnType<typeof makeStyles>;
 }) {
-  const { muscles, patterns } = useMemo(() => programVolume(specs, inputs), [specs, inputs]);
+  const volume = useMemo(() => programVolume(specs, inputs), [specs, inputs]);
   return (
     <>
-      <VolumeSummary caption="Weekly working sets" muscles={muscles} patterns={patterns} />
+      <VolumeSummary caption="Weekly working sets" volume={volume} />
       {volumeInputNotes(inputs).map((note) => (
         <Text key={note} style={styles.muted}>
           {note}

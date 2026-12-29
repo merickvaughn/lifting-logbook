@@ -1,9 +1,11 @@
 import type { VolumeRowOrder } from '@lifting-logbook/core';
 import {
+  VOLUME_VIEW,
   VOLUME_VIEW_LABEL,
   VOLUME_VIEWS,
+  viewColumns,
   volumeTableView,
-  type VolumeTableColumn,
+  type ProgramVolumeColumns,
   type VolumeTableViewRow,
 } from '@lifting-logbook/view-models/volume';
 import { useMemo, useState } from 'react';
@@ -16,8 +18,7 @@ type Props = {
   /** What the sets are, such as "Weekly working sets"; the table's caption adds its view. */
   caption: string;
   /** The same sets counted per muscle group, and per movement pattern. */
-  muscles: readonly VolumeTableColumn[];
-  patterns: readonly VolumeTableColumn[];
+  volume: ProgramVolumeColumns;
 };
 
 /**
@@ -25,12 +26,12 @@ type Props = {
  * (#3241). The table is a row per muscle group or pattern, each read by a screen reader as one
  * line ("Chest, Sets / week: 9"), since a phone has no table role to read across.
  */
-export function VolumeSummary({ caption, muscles, patterns }: Props) {
+export function VolumeSummary({ caption, volume }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [view, setView] = useState<VolumeRowOrder>('muscle');
-  const shown = VOLUME_VIEWS.find((v) => v.value === view) ?? VOLUME_VIEWS[0];
-  const table = volumeTableView(`${caption} ${shown.by}`, shown.rowHeader, shown.value, view === 'muscle' ? muscles : patterns);
+  const shown = VOLUME_VIEW[view];
+  const table = volumeTableView(`${caption} ${shown.by}`, shown.rowHeader, view, viewColumns(volume, view));
 
   const line = (row: VolumeTableViewRow) => `${row.key}, ${row.cells.map((cell, i) => `${table.columns[i]}: ${cell}`).join('; ')}`;
   const renderRow = (row: VolumeTableViewRow) => (

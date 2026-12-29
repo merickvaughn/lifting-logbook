@@ -10,8 +10,6 @@ import {
 import VolumeSummary from './VolumeSummary';
 import styles from './ProgramVolume.module.css';
 
-export type { VolumeSpecRow };
-
 interface Props {
   /** The program's spec rows, untiled: its repeating block, not every week of the cycle. */
   specs: readonly VolumeSpecRow[];
