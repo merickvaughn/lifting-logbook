@@ -7,6 +7,8 @@ import { formatWeight, replacedSides } from '@lifting-logbook/core';
 import { DEFAULT_MID_THIGH_DISTANCE_CM, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
 import {
+  editableMacrocycles,
+  editMacrocycleId,
   filterLiftHistory,
   HISTORY_TAB_LABELS,
   HISTORY_TABS,
@@ -598,12 +600,8 @@ function LiftHistoryTab({
 
   // The macrocycle id each editable set's write names. Non-cycle sets are edited on their own
   // page, and an imported macrocycle can't be changed (ADR-042), so neither is here.
-  const editableIn = useMemo(
-    () => new Map(macrocycles.filter((m) => m.origin !== 'imported').map((m) => [m.macrocycleNum, m.id])),
-    [macrocycles],
-  );
-  const macrocycleIdOf = (r: EnrichedRecord) =>
-    r.program === NON_CYCLE_PROGRAM ? undefined : editableIn.get(r.macrocycleNum);
+  const editableIn = useMemo(() => editableMacrocycles(macrocycles), [macrocycles]);
+  const macrocycleIdOf = (r: EnrichedRecord) => editMacrocycleId(r, editableIn);
 
   /** True while a save or delete is in flight: no other row's form opens until it settles. */
   const [saving, setSaving] = useState(false);

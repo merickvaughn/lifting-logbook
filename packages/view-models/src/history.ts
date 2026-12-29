@@ -19,6 +19,22 @@ import { buildTmAtTimeIndex } from './tmAtTime';
 // What a History row shows of a bodyweight lift's set (#2976), for a screen importing this subpath only.
 export { addedLoadNote, loggedTotalLoad } from './bodyweightLoad';
 export { liftListing, type CustomLiftName } from './liftNames';
+// Lift History's set edit and delete (#3267).
+export {
+  bodyWeightIncludedHint,
+  deleteSetFailureMessage,
+  editableMacrocycles,
+  editMacrocycleId,
+  editSetChanges,
+  editSetName,
+  editSetStartingWeight,
+  editSetWeightLabel,
+  lockedWeightHint,
+  MAX_SET_NOTES_LENGTH,
+  saveSetFailureMessage,
+  setWeightLocked,
+  type EditSetOutcome,
+} from './editSet';
 
 /** The History views, in the order their tabs show. Lift History is the default. */
 export const HISTORY_TABS = ['history', 'timeline', 'macrocycles', 'measurements'] as const;
