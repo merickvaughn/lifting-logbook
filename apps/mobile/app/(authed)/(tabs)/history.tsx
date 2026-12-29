@@ -1,5 +1,7 @@
-import type { MacrocycleSummaryResponse } from '@lifting-logbook/types';
+import type { ImportBatchSummary, MacrocycleSummaryResponse } from '@lifting-logbook/types';
 import {
+  editableMacrocycles,
+  editMacrocycleId,
   filterLiftHistory,
   groupPartners,
   HISTORY_TAB_LABELS,
@@ -17,13 +19,15 @@ import {
 import { phaseTag, type PhaseTagText } from '@lifting-logbook/view-models/phases';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useDeferredValue, useMemo, useState, type ReactElement } from 'react';
-import { FlatList, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { FlatList, Keyboard, KeyboardAvoidingView, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
 
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { ChoiceSheet } from '../../../components/ChoiceSheet';
+import { EditSetForm, startSetEdit, type SetEdit } from '../../../components/history/EditSetForm';
 import { LiftHistoryItem, MacrocycleItem, TmTimelineItem } from '../../../components/history/HistoryItems';
+import { useImportUndo } from '../../../components/history/useImportUndo';
 import { LoadState } from '../../../components/LoadState';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { TextField } from '../../../components/TextField';
@@ -45,7 +49,7 @@ type SetRow = {
 type Item =
   | { kind: 'set'; key: string; row: SetRow }
   | { kind: 'tm'; key: string; group: TmTimelineGroup }
-  | { kind: 'macrocycle'; key: string; macrocycle: MacrocycleSummaryResponse };
+  | { kind: 'macrocycle'; key: string; macrocycle: MacrocycleSummaryResponse; batch: ImportBatchSummary | undefined };
 
 /**
  * The History tab (#3148): the web's History page on the phone. Lift History lists every logged
@@ -53,6 +57,10 @@ type Item =
  * Macrocycles lists the program's macrocycles, newest first. With more than one program, a choice
  * of which to show, as on the web. Pull down, or come back to the tab, to read again.
  * `/history?tab=timeline` opens a view, also when the tab is already open.
+ *
+ * A set in a live or legacy macrocycle has an Edit, which corrects or deletes it, and a macrocycle
+ * an import touched has an Undo for that import (#3267), as on the web. Each reads the history
+ * again, since PRs and % of TM come from every set.
  *
  * Measurements isn't in the app yet (#3147), so its view opens it on the web meanwhile.
  */
@@ -68,8 +76,10 @@ export default function HistoryScreen() {
   }
   const history = useHistory();
 
+  // Pads the list up by the keyboard's height, as `Screen` does (#2102), so a set's edit form
+  // isn't hidden under the keyboard: the app draws edge to edge and Android doesn't resize (#3267).
   return (
-    <View testID="history-screen" style={{ flex: 1, backgroundColor: theme.colorBg }}>
+    <KeyboardAvoidingView testID="history-screen" behavior="padding" style={{ flex: 1, backgroundColor: theme.colorBg }}>
       {history.status === 'loaded' ? (
         <HistoryList
           data={history}
@@ -91,7 +101,7 @@ export default function HistoryScreen() {
         </View>
       )}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -129,15 +139,52 @@ function HistoryList({
   const deferredSearch = useDeferredValue(search);
   const [setLift, setSetLift] = useState(ALL_LIFTS);
   const [tmLift, setTmLift] = useState(ALL_LIFTS);
-  const { records, tmEntries, macrocycles, customLifts, phaseStretches, unit } = data;
+  const { records, tmEntries, macrocycles, imports, customLifts, phaseStretches, unit } = data;
+  /** The open edit, held here so its row can unmount and come back as it was (#3267). */
+  const [edit, setEdit] = useState<SetEdit | null>(null);
+  /** True while a save or delete runs: no other set's Edit opens until it settles. */
+  const writing = edit?.busy != null;
+  /** Sets deleted here, left out at once rather than when the next read lands, as on the web. */
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
+  /** Says a save or delete went through, also for a set the search now hides. */
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  /** The set just saved, whose card says so where the form was: the note above may be scrolled away. */
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const undo = useImportUndo(onRefresh);
+  const undoControl = undo.control;
 
   // Another program has other lifts, so its lift filters start at All lifts; the search stays.
+  // What was said about the last program's edits and undos goes, since it isn't about this one.
   const [shownProgram, setShownProgram] = useState(data.program);
   if (shownProgram !== data.program) {
     setShownProgram(data.program);
     setSetLift(ALL_LIFTS);
     setTmLift(ALL_LIFTS);
+    if (!writing) setEdit(null);
+    setSavedNote(null);
+    setSavedId(null);
+    undo.reset();
   }
+  // Once a read no longer holds a deleted set, its id is let go: an id is built from the set's place
+  // in the program, so the same set logged again later comes back with it.
+  const [readRecords, setReadRecords] = useState(records);
+  if (readRecords !== records) {
+    setReadRecords(records);
+    const held = new Set(records.map((r) => r.id));
+    if ([...deleted].some((id) => !held.has(id))) setDeleted(new Set([...deleted].filter((id) => held.has(id))));
+  }
+
+  const editable = useMemo(() => editableMacrocycles(macrocycles), [macrocycles]);
+  // The newest import that touched each macrocycle (the list is newest first), and the imports that
+  // added no macrocycle here, such as one that replaced stored history with non-cycle sets (#1182).
+  const importOf = useMemo(() => {
+    const byMacrocycle = new Map<string, ImportBatchSummary>();
+    for (const batch of imports ?? []) {
+      for (const id of batch.macrocycleIds) if (!byMacrocycle.has(id)) byMacrocycle.set(id, batch);
+    }
+    return byMacrocycle;
+  }, [imports]);
+  const otherImports = useMemo(() => (imports ?? []).filter((b) => b.macrocycleIds.length === 0), [imports]);
 
   const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
   const tmListing = useMemo(() => liftListing(tmEntries.map((e) => e.lift), customLifts), [tmEntries, customLifts]);
@@ -163,7 +210,8 @@ function HistoryList({
 
   const items: Item[] = useMemo(() => {
     if (tab === 'history') {
-      return filterLiftHistory(records, { search: deferredSearch, lift: setLift }, listing).flatMap((record) => {
+      const shown = deleted.size === 0 ? records : records.filter((r) => !deleted.has(r.id));
+      return filterLiftHistory(shown, { search: deferredSearch, lift: setLift }, listing).flatMap((record) => {
         const row = rows.get(record.id);
         return row ? [{ kind: 'set' as const, key: record.id, row }] : [];
       });
@@ -175,10 +223,60 @@ function HistoryList({
       return macrocycles
         .slice()
         .reverse()
-        .map((macrocycle) => ({ kind: 'macrocycle', key: macrocycle.id, macrocycle }));
+        .map((macrocycle) => ({ kind: 'macrocycle', key: macrocycle.id, macrocycle, batch: importOf.get(macrocycle.id) }));
     }
     return [];
-  }, [tab, records, deferredSearch, setLift, listing, rows, tmEntries, tmLift, tmListing, macrocycles]);
+  }, [tab, records, deleted, deferredSearch, setLift, listing, rows, tmEntries, tmLift, tmListing, macrocycles, importOf]);
+
+  // The screen shrinks above the keyboard, but the list doesn't follow the focused field, so the
+  // set being edited is brought to the top of what's left (#3267).
+  const listRef = useRef<FlatList<Item>>(null);
+  const editIdRef = useRef<string | null>(null);
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    editIdRef.current = edit?.id ?? null;
+    itemsRef.current = items;
+  });
+  // Read when called, not when scheduled, so a list that changed since can't be scrolled out of range.
+  const scrollToEdit = useCallback(() => {
+    const index = itemsRef.current.findIndex((item) => item.key === editIdRef.current);
+    if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0 });
+  }, []);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', scrollToEdit);
+    return () => shown.remove();
+  }, [scrollToEdit]);
+
+  const closeEdit = useCallback(
+    (saved: boolean, id: string) => {
+      setEdit(null);
+      setSavedNote(saved ? 'Set saved.' : null);
+      setSavedId(saved ? id : null);
+      if (saved) onRefresh();
+    },
+    [onRefresh],
+  );
+  const removeDeleted = useCallback(
+    (id: string) => {
+      setEdit(null);
+      setDeleted((ids) => new Set(ids).add(id));
+      setSavedNote('Set deleted.');
+      onRefresh();
+    },
+    [onRefresh],
+  );
+  const openEdit = useCallback(
+    (id: string) => {
+      const row = rows.get(id);
+      if (!row) return;
+      setSavedNote(null);
+      setSavedId(null);
+      setEdit(startSetEdit(row.record, unit));
+    },
+    [rows, unit],
+  );
+  // A write's answer can land after its edit closed: it then changes nothing.
+  const changeEdit = useCallback((change: (e: SetEdit) => SetEdit) => setEdit((e) => (e === null ? e : change(e))), []);
 
   // In the app since #3240, as the web's History links to the workout's own page.
   const openNonCycle = useCallback((n: number) => router.push({ pathname: '/non-cycle/[workoutNum]', params: { workoutNum: String(n) } }), []);
@@ -186,6 +284,7 @@ function HistoryList({
     ({ item }) => {
       if (item.kind === 'set') {
         const { record, liftName, structureTags, phaseTag: tag } = item.row;
+        const macrocycleId = editMacrocycleId(record, editable);
         return (
           <LiftHistoryItem
             record={record}
@@ -194,13 +293,38 @@ function HistoryList({
             phaseTag={tag}
             unit={unit}
             onOpenNonCycle={openNonCycle}
+            onEdit={macrocycleId !== undefined ? openEdit : undefined}
+            editDisabled={writing}
+            saved={savedId === record.id}
+            editor={
+              macrocycleId !== undefined && edit?.id === record.id ? (
+                <EditSetForm
+                  record={record}
+                  liftName={liftName}
+                  macrocycleId={macrocycleId}
+                  unit={unit}
+                  edit={edit}
+                  onEdit={changeEdit}
+                  onDone={closeEdit}
+                  onDeleted={removeDeleted}
+                />
+              ) : undefined
+            }
           />
         );
       }
       if (item.kind === 'tm') return <TmTimelineItem group={item.group} unit={unit} />;
-      return <MacrocycleItem macrocycle={item.macrocycle} />;
+      const m = item.macrocycle;
+      return (
+        <MacrocycleItem macrocycle={m}>
+          {item.batch ? undoControl(m.id, item.batch, `Undo import of macrocycle ${m.macrocycleNum}`) : null}
+        </MacrocycleItem>
+      );
     },
-    [unit, openNonCycle],
+    // `edit` and `writing` re-run this for every row when an edit opens, is typed in or writes: the
+    // open row shows the edit, and every other row's Edit is disabled while a write runs. Each row
+    // is memoized, so only those whose props change draw again.
+    [unit, openNonCycle, editable, openEdit, writing, edit, savedId, changeEdit, closeEdit, removeDeleted, undoControl],
   );
 
   const liftOptions = (lifts: readonly string[]) => [
@@ -243,6 +367,33 @@ function HistoryList({
               its own Clear button, so this one shows only while there are results (#3148). */}
           {search !== '' && items.length > 0 ? <Button label="Clear search" variant="secondary" onPress={() => setSearch('')} /> : null}
           <ChoiceSheet label="Lift" options={liftOptions(setLifts)} value={setLift} onChange={setSetLift} />
+          <View accessibilityLiveRegion="polite">
+            {savedNote ? <Text style={{ fontSize: 14, color: theme.colorText }}>{savedNote}</Text> : null}
+          </View>
+        </>
+      ) : null}
+      {tab === 'macrocycles' ? (
+        <>
+          {/* Kept across the read that removes the undone rows, and announced. */}
+          <View accessibilityLiveRegion="polite">
+            {undo.result ? <Text style={{ fontSize: 16, color: theme.colorText }}>{undo.result}</Text> : null}
+          </View>
+          {imports === null ? (
+            <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorWarnText }}>
+              Undoing an import isn’t available right now. Pull down to try again.
+            </Text>
+          ) : null}
+          {otherImports.map((batch) => {
+            const day = batch.createdAt.slice(0, 10);
+            return (
+              <Card key={batch.id}>
+                <Text style={{ fontSize: 16, color: theme.colorText }}>
+                  Import of {day}, which replaced stored history and added no macrocycle here
+                </Text>
+                {undo.control(`batch-${batch.id}`, batch, `Undo import of ${day}`)}
+              </Card>
+            );
+          })}
         </>
       ) : null}
       {tab === 'timeline' ? (
@@ -290,6 +441,12 @@ function HistoryList({
 
   return (
     <FlatList
+      ref={listRef}
+      // A row not yet measured can't be scrolled to: scroll near it, then to it once drawn.
+      onScrollToIndexFailed={({ index, averageItemLength }) => {
+        listRef.current?.scrollToOffset({ offset: index * averageItemLength });
+        setTimeout(scrollToEdit, 100);
+      }}
       data={items}
       keyExtractor={(item) => item.key}
       ListHeaderComponent={header}

@@ -5,7 +5,7 @@ signs in with Clerk and reads from the API: the sign-in screen, [`app/sign-in.ts
 signs in with a link sent by email. Signed in, five bottom tabs
 ([`app/(authed)/(tabs)/_layout.tsx`](app/(authed)/(tabs)/_layout.tsx), #3128) hold Today (the latest
 weigh-in), the current Workout, History, Physique and More, which lists the rest and Sign out.
-History shows Lift History, TM Timeline and Macrocycles (#3148); its Measurements view and most places in More are placeholders until their mobile parity stream builds them;
+History shows Lift History, TM Timeline and Macrocycles (#3148), with a set's edit and delete and an import's undo (#3267); its Measurements view and most places in More are placeholders until their mobile parity stream builds them;
 Settings is a hub whose sections open their web page until each is built (#3160)
 ([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)). The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
