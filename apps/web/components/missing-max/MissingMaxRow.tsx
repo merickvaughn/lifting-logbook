@@ -15,12 +15,19 @@ import {
   undismissMissingTrainingMax,
   updateTrainingMaxes,
 } from '@/lib/client-api';
+import {
+  estimateLine,
+  initialValue,
+  loggedLine,
+  parseWeight,
+  rowUnit,
+  type MissingMaxEntry,
+} from '@lifting-logbook/view-models/trainingMaxes';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './MissingMaxRow.module.css';
 
-/** One lift on offer, as the missing list reports it, or from a progression `skipped` entry. */
-export type MissingMaxEntry = Pick<MissingTrainingMaxResponse, 'lift' | 'name' | 'liftId' | 'estimate' | 'dismissed'> &
-  Partial<Pick<MissingTrainingMaxResponse, 'setCount' | 'lastLoggedDate'>>;
+// The row's rules are shared with the mobile app (#3163); the workout dialog reads them from here.
+export { initialValue, parseWeight, rowUnit, missingMaxDate, type MissingMaxEntry } from '@lifting-logbook/view-models/trainingMaxes';
 
 /** What every place that asks passes to the row, besides the entry itself. */
 export interface MissingMaxRowOptions {
@@ -35,52 +42,6 @@ export interface MissingMaxRowOptions {
   onSetUp?: (lift: string, weight: number) => void;
   /** After a saved dismissal or its undo. */
   onDismissedChange?: (liftId: string, dismissed: boolean) => void;
-}
-
-/**
- * `2026-11-03` → `3 Nov`, with the year when it isn't this year's (`6 Jan 2025`), so an old
- * estimate doesn't read as a recent one. The date is a calendar day, so it is read as UTC.
- */
-export function shortDate(iso: string, now: Date = new Date()): string {
-  const sameYear = Number(iso.slice(0, 4)) === now.getFullYear();
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' }),
-    timeZone: 'UTC',
-  });
-}
-
-/** The weight a row starts with: the estimate, or empty with none. */
-export function initialValue(entry: MissingMaxEntry): string {
-  return entry.estimate ? String(entry.estimate.weight) : '';
-}
-
-/**
- * The unit a row's weight is entered and saved in: its estimate's, or the stored unit (lbs) with
- * none, as the Training Maxes table does (`docs/standards/training-max-precision.md`).
- */
-export function rowUnit(entry: MissingMaxEntry): WeightUnit {
-  return entry.estimate?.unit ?? 'lbs';
-}
-
-/** A typed weight as a positive number, or null when it isn't one. */
-export function parseWeight(value: string): number | null {
-  const weight = Number(value);
-  return value.trim() !== '' && Number.isFinite(weight) && weight > 0 ? weight : null;
-}
-
-function estimateLine(entry: MissingMaxEntry): string {
-  const { estimate } = entry;
-  if (!estimate) return 'No set to estimate from: enter a training max';
-  const { from } = estimate;
-  return `Estimated from ${from.weight} ${estimate.unit} × ${from.reps} on ${shortDate(from.date)}`;
-}
-
-function loggedLine(entry: MissingMaxEntry): string | null {
-  if (entry.setCount === undefined || entry.lastLoggedDate === undefined) return null;
-  const sets = `${entry.setCount} ${entry.setCount === 1 ? 'set' : 'sets'}`;
-  return `${sets}, last on ${shortDate(entry.lastLoggedDate)}`;
 }
 
 /**

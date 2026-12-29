@@ -528,7 +528,10 @@ resource "google_cloud_run_v2_job" "migrate" {
 #   2. ends other sessions on it, so the previous PR run's API (still serving it) can't hold a
 #      lock that would leave the reset waiting; a failure here only warns;
 #   3. resets it (`migrate reset` drops and recreates the schema, then applies every migration),
-#      so nothing from an earlier PR run stays, and `migrate status` checks the end state.
+#      so nothing from an earlier PR run stays, and `migrate status` checks the end state;
+#   4. seeds var.pr_seed_user_id, the mobile test account, with a macrocycle under way (#3215),
+#      so an emulator test signed in to it keeps data across PR runs. A failed seed only warns:
+#      the reset database still serves the PR's own tests.
 # The staging lock (#1208) means one run uses the PR database at a time. It routes PR runs away
 # from the shared database; it is not an access boundary, since both databases share an instance,
 # its roles and the owner login. scripts/test_staging_migrate_pre_step.py checks the wiring.
@@ -552,7 +555,7 @@ resource "google_cloud_run_v2_job" "migrate_pr" {
 
         command = ["/bin/sh", "-c"]
         args = [
-          "DB=$${DATABASE_URL##*/}; DB=$${DB%%\\?*}; echo \"[staging-migrate] Resetting and migrating database $DB (#1540)\" && case \"$DB\" in ${local.pr_db_name}) ;; *) echo \"[staging-migrate] Refusing to reset $DB: this job resets only ${local.pr_db_name}\" >&2; exit 1 ;; esac && { echo 'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid();' | npx prisma db execute --stdin --schema=prisma/schema.prisma || echo \"[staging-migrate] Could not end other sessions on $DB; resetting anyway\" >&2; } && npx prisma migrate reset --force --skip-seed --skip-generate --schema=prisma/schema.prisma && npx prisma migrate status --schema=prisma/schema.prisma"
+          "DB=$${DATABASE_URL##*/}; DB=$${DB%%\\?*}; echo \"[staging-migrate] Resetting and migrating database $DB (#1540)\" && case \"$DB\" in ${local.pr_db_name}) ;; *) echo \"[staging-migrate] Refusing to reset $DB: this job resets only ${local.pr_db_name}\" >&2; exit 1 ;; esac && { echo 'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid();' | npx prisma db execute --stdin --schema=prisma/schema.prisma || echo \"[staging-migrate] Could not end other sessions on $DB; resetting anyway\" >&2; } && npx prisma migrate reset --force --skip-seed --skip-generate --schema=prisma/schema.prisma && npx prisma migrate status --schema=prisma/schema.prisma && { SEED_USER_ID=${var.pr_seed_user_id} node dist/seed/seed-pr-database.job.js || echo \"[staging-seed] Seeding the test account failed; $DB is left unseeded (#3215)\" >&2; }"
         ]
 
         env {

@@ -4,7 +4,7 @@ import { join } from 'path';
 import { SETTINGS_SECTIONS } from '@lifting-logbook/view-models/settingsSections';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking } from 'react-native';
+import { Linking, Text } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -28,6 +28,9 @@ const ROUTES = {
   '(authed)/(tabs)/index': HomeScreen,
   '(authed)/(tabs)/more': MoreScreen,
   '(authed)/settings': SettingsScreen,
+  '(authed)/settings/training-maxes': () => <Text testID="training-maxes-screen">Training Maxes</Text>,
+  '(authed)/settings/strength-goals': () => <Text testID="strength-goals-screen">Strength Goals</Text>,
+  '(authed)/settings/data': () => <Text testID="data-settings-screen">Data</Text>,
 };
 
 const realFetch = global.fetch;
@@ -62,7 +65,9 @@ describe('the Settings hub (#3160)', () => {
     renderRouter(ROUTES, { initialUrl: '/settings' });
     await screen.findByTestId('settings-screen');
     expect(SETTINGS_SECTIONS).toHaveLength(13);
-    expect(rowNames()).toEqual(SETTINGS_SECTIONS.map((s) => `${s.label}, ${s.description}\nOn the web for now.`));
+    expect(rowNames()).toEqual(
+      SETTINGS_SECTIONS.filter((s) => !IN_APP_SETTINGS.has(s.href)).map((s) => `${s.label}, ${s.description}\nOn the web for now.`),
+    );
   });
 
   it('opens a section the app doesn’t have yet on the web, signed in, and says so before the tap', async () => {
@@ -71,6 +76,36 @@ describe('the Settings hub (#3160)', () => {
     expect(units.props.accessibilityHint).toBe('Opens in your browser');
     fireEvent.press(units);
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/units')));
+  });
+
+  // spec: requirement-291
+  it('opens Training Maxes in the app, not on the web (#3163)', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings' });
+    const row = await screen.findByRole('button', { name: /^Training Maxes, / });
+    expect(String(row.props.accessibilityLabel)).not.toMatch(/On the web for now/);
+    fireEvent.press(row);
+    expect(await screen.findByTestId('training-maxes-screen')).toBeTruthy();
+    expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/training-maxes'));
+  });
+
+  // spec: requirement-292
+  it('opens Strength Goals in the app, not on the web (#3165)', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings' });
+    const row = await screen.findByRole('button', { name: /^Strength Goals, / });
+    expect(String(row.props.accessibilityLabel)).not.toMatch(/On the web for now/);
+    fireEvent.press(row);
+    expect(await screen.findByTestId('strength-goals-screen')).toBeTruthy();
+    expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/strength-goals'));
+  });
+
+  // spec: requirement-301
+  it('opens Data in the app, not on the web (#3233)', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings' });
+    const row = await screen.findByRole('button', { name: /^Data, / });
+    expect(String(row.props.accessibilityLabel)).not.toMatch(/On the web for now/);
+    fireEvent.press(row);
+    expect(await screen.findByTestId('data-settings-screen')).toBeTruthy();
+    expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/data'));
   });
 });
 

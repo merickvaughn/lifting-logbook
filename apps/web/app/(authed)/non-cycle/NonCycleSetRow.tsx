@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { formatWeight } from '@lifting-logbook/core';
 import {
   type LiftRecordResponse,
   type UpdateLiftRecordRequest,
@@ -11,10 +10,10 @@ import {
   initialStageEntries,
   NO_STAGES,
   parseStageEntries,
-  stagesSummary,
   type InvalidStageInput,
   type StageEntries,
 } from '@lifting-logbook/view-models';
+import { complexTag, nonCycleSetLine } from '@lifting-logbook/view-models/nonCycle';
 import { selectOnFocus } from '@/lib/selectOnFocus';
 import StageRows from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
 import { NON_CYCLE_DROP_STEP } from './nonCycleGroups';
@@ -44,9 +43,7 @@ export default function NonCycleSetRow({
   const [stageError, setStageError] = useState<{ message: string; invalid?: InvalidStageInput | undefined } | null>(null);
   const label = `${name} set ${record.setNum}`;
   // A set of a complex with no card here says which complex and round it was.
-  const tag =
-    record.complex === undefined || record.complexRound === undefined ? ''
-    : ` (${record.complex}, round ${record.complexRound})`;
+  const tag = complexTag(record);
 
   // Each edit starts from the stored set, not from an edit left unsaved.
   function startEditing() {
@@ -60,11 +57,7 @@ export default function NonCycleSetRow({
   if (!editing) {
     return (
       <li className={styles.set}>
-        <span>
-          {label}: {formatWeight(record.weight, 'lbs', unit)} × {record.reps}
-          {tag}
-          {stagesSummary(record, (load) => formatWeight(load, 'lbs', unit))}
-        </span>
+        <span>{nonCycleSetLine(record, name, unit)}</span>
         <button type="button" className={styles.secondary} onClick={startEditing} aria-label={`Edit ${label}${tag}`}>
           Edit
         </button>
