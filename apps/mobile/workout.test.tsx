@@ -1,5 +1,4 @@
 import { localToday } from '@lifting-logbook/core';
-import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
@@ -13,7 +12,7 @@ import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { pressWhenReady } from './pressWhenReady';
 import { ThemeProvider } from './theme';
-import { install, MACROCYCLE_CHANGES, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
+import { install, MACROCYCLE_CHANGES, modification, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
 
 /** Day 1 with a Dip, a bodyweight lift, after the stub's own lifts. */
 const DIP_DAY = [...SPECS, row('Dip', 0, { order: 3 })];
@@ -236,6 +235,16 @@ describe('the workout screen (#3054)', () => {
     expect(mockTimerProps.logStateOf?.({ lift: 'Squat', setNum: 2 })).toEqual({ status: 'idle' });
   });
 
+  it('logs a set from the timer with the lift’s modifications, as its own Log does (#3110, #3107)', async () => {
+    api.specs = [row('Squat', 0, { amrap: true, modifications: ['m1'] }), ...SPECS.slice(1)];
+    api.modifications = { Squat: [modification('m1', 'Paused', 'Squat')] };
+    await show();
+    await squatSet(1).findByRole('button', { name: 'Log Squat set 1' });
+    act(() => mockTimerProps.onLogSet?.({ lift: 'Squat', setNum: 1 }));
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs · Paused')).toBeTruthy();
+    expect(api.logs.at(-1)?.body).toMatchObject({ lift: 'Squat', setNum: 1, modifications: ['m1'] });
+  });
+
   it('keeps the workout on screen when it reads again, with its logged and typed sets', async () => {
     await show();
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
@@ -442,41 +451,8 @@ describe('the workout screen (#3054)', () => {
   });
 
   describe('a lift the phone sends to the web, in the card’s words', () => {
-    const benchRow = (extra: Partial<LiftingProgramSpecResponse> = {}) => [...SPECS, row('Bench Press', 0, { order: 3, ...extra })];
     it.each([
       ['a complex', () => (api.extraLifts = [{ lift: 'complex:c1', sets: [], planned: true }]), 'A complex. Log it on the web for now.'],
-      [
-        'a row with modifications on',
-        () => {
-          api.specs = benchRow({ modifications: ['m1'] });
-          api.extraLifts = [{ lift: 'Bench Press', sets: [], planned: true }];
-        },
-        'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
-      ],
-      [
-        'a set logged with modifications on',
-        () => {
-          api.specs = benchRow();
-          api.extraLifts = [
-            {
-              lift: 'Bench Press',
-              planned: false,
-              sets: [{ id: 'r9', setNum: 1, weight: 200, reps: 5, amrap: false, notes: '', modifications: [{ id: 'm1', name: 'Paused' }] }],
-            },
-          ];
-        },
-        'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
-      ],
-      [
-        'a drop set',
-        () => {
-          api.specs = benchRow();
-          api.extraLifts = [
-            { lift: 'Bench Press', sets: [], planned: true, lastSet: { style: 'drop', stages: 1, reps: null, dropPct: 20, rule: 'first' } },
-          ];
-        },
-        'Its last set is a drop or rest-pause set. Log it on the web for now.',
-      ],
       [
         'a lift not in the day’s program, such as focus work',
         () => (api.extraLifts = [{ lift: 'Barbell Curl', planned: false, sets: [{ id: 'r8', setNum: 1, weight: 60, reps: 10, amrap: false, notes: '' }] }]),
