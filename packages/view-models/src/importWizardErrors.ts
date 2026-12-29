@@ -9,6 +9,11 @@ export interface ImportApiError {
   status: number;
   code?: string | undefined;
   body?: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * The same error with `message` in place of its own, of the client's error class, to report
+   * when the original message names the lifter's data (a request path naming a lift).
+   */
+  withMessage?: ((message: string) => unknown) | undefined;
 }
 
 /** A refused request's error list as the API sends it, counted when an older server sent no totals. */

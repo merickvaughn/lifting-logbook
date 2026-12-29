@@ -48,7 +48,10 @@ const WEB_PORTS: ImportWizardPorts<File> = {
   today: () => localToday(),
   csvFile: (csv, name) => new File([csv], name, { type: 'text/csv' }),
   fileName: (file) => file.name,
-  readApiError: (e) => (e instanceof ApiClientError ? { status: e.status, code: e.code, body: e.body } : null),
+  readApiError: (e) =>
+    e instanceof ApiClientError
+      ? { status: e.status, code: e.code, body: e.body, withMessage: (message) => new ApiClientError(message, e.status, e.code) }
+      : null,
   newAbortController: () => new AbortController(),
 };
 

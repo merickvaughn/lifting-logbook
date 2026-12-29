@@ -44,14 +44,14 @@ import { buildTrainingMaxesCsv, naturalKeyOf } from './trainingMaxCommit';
 
 /** The options an import request takes; the same shape as the API client's `CommitImportOpts`. */
 export interface ImportRequestOpts {
-  overrides?: Record<string, string>;
-  excludeKeys?: string[];
-  liftOverrides?: Record<number, string>;
-  liftNames?: Record<string, string>;
-  splitDest?: boolean;
-  breakdown?: ImportBreakdown;
-  today?: string;
-  rememberLifts?: Record<string, string>;
+  overrides?: Record<string, string> | undefined;
+  excludeKeys?: string[] | undefined;
+  liftOverrides?: Record<number, string> | undefined;
+  liftNames?: Record<string, string> | undefined;
+  splitDest?: boolean | undefined;
+  breakdown?: ImportBreakdown | undefined;
+  today?: string | undefined;
+  rememberLifts?: Record<string, string> | undefined;
 }
 
 type AssignOpts = Pick<ImportRequestOpts, 'overrides' | 'excludeKeys' | 'liftOverrides' | 'splitDest' | 'today'>;
@@ -288,11 +288,11 @@ export function buildCommitRequest<F>({ state, model, ports }: ImportWizardConte
   return {
     file: sourceFile,
     opts: {
-      ...(Object.keys(overrides).length > 0 && { overrides }),
-      ...(excludeKeys.length > 0 && { excludeKeys }),
-      ...(Object.keys(liftOverridesRecord).length > 0 && { liftOverrides: liftOverridesRecord }),
+      overrides: Object.keys(overrides).length > 0 ? overrides : undefined,
+      excludeKeys: excludeKeys.length > 0 ? excludeKeys : undefined,
+      liftOverrides: Object.keys(liftOverridesRecord).length > 0 ? liftOverridesRecord : undefined,
       // A name whose rows are all excluded is left out (#1575).
-      ...(model.mappedUnknownLifts.size > 0 && { liftNames: Object.fromEntries(model.mappedUnknownLifts) }),
+      liftNames: model.mappedUnknownLifts.size > 0 ? Object.fromEntries(model.mappedUnknownLifts) : undefined,
       // Always, so a 1RM row goes to training maxes whether or not it was remapped.
       splitDest: destination === 'lift-records',
     },
@@ -683,13 +683,8 @@ export function createAssignActions<F>(ctx: ImportWizardContext<F>, resets: Impo
       // A message the api-client builds names the request path, and so the lift: the file's lift
       // names are the lifter's data (proposal Observability), so only the status is reported.
       const api = ports.readApiError(e);
-      const reported = api
-        ? Object.assign(new Error(`Saving a lift progression failed (${api.status})`), {
-            name: 'ApiClientError',
-            status: api.status,
-            code: api.code,
-          })
-        : e;
+      const message = `Saving a lift progression failed (${api?.status})`;
+      const reported = api ? (api.withMessage?.(message) ?? new Error(message)) : e;
       ports.logError('patchLiftMetadata', reported, { step: 'import-assign' });
       dispatch({ type: 'liftSaveFailed', name: lift.name });
     } finally {
