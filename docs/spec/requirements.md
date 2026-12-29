@@ -2094,6 +2094,17 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-310
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Programs screen lists the lifter's own programs (My Programs), marks the active one,
+and opens a program editor on the phone to start a new program, copy a built-in one, or edit one;
+a program can be deleted after a confirm. The editor sets the name, description, macrocycle length,
+workout days and each lift's sets, reps, increment, load and back-off percentages, AMRAP and holds-max
+for each of the three weeks, and saves with the same checks and messages as the web editor ([#3251][i-3251]).
+Fields it doesn't edit yet are kept unchanged through a save.
+
 ## Operations
 
 ### requirement-204
@@ -2364,3 +2375,4 @@ rest of that proposal does.
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
+[i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251

@@ -48,6 +48,8 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     if (url.endsWith('/web-sign-in-tokens')) return json({ token: 'ticket-1' }, 201);
     if (url.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
+    // The lifter's own programs (#3251): none here; program-editor.test.tsx covers them.
+    if (url.endsWith('/programs/custom')) return json([]);
     if (url.endsWith('/users/me/settings')) return settingsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json(settings());
     const switching = /\/programs\/([^/]+)\/switch$/.exec(url)?.[1];
     if (method === 'POST' && switching) {
@@ -118,6 +120,7 @@ describe('the Programs screen (#3151)', () => {
       '10×10 (German Volume Training)',
       '5/3/1 Boring But Big',
       'Leangains (Berkhan)',
+      'My Programs',
       'On the web for now',
     ]);
     const current = screen.getByTestId('program-rpt');
@@ -135,7 +138,7 @@ describe('the Programs screen (#3151)', () => {
     expect(headers()).toContain('Leangains (Berkhan)');
     fireEvent.press(screen.getByRole('radio', { name: '🔥 Fat Loss' }));
     expect(screen.getByRole('radio', { name: '🔥 Fat Loss' }).props.accessibilityState).toEqual({ checked: true });
-    expect(headers()).toEqual(['Browse programs', 'Leangains (Berkhan)', 'On the web for now']);
+    expect(headers()).toEqual(['Browse programs', 'Leangains (Berkhan)', 'My Programs', 'On the web for now']);
   });
 
   it('points at "Show coming soon" when only coming-soon programs match, and shows them once asked', async () => {
@@ -291,12 +294,11 @@ describe('the Programs screen (#3151)', () => {
     expect(screen.getByRole('togglebutton', { name: 'Show coming soon' }).props.accessibilityState).toEqual({ checked: false });
   });
 
-  it('opens the program editor and focus work on the web, signed in', async () => {
+  it('opens focus work on the web, signed in, and builds programs in the app', async () => {
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Program editor' }));
-    await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms#ticket=ticket-1`),
-    );
+    // The program editor is in the app now (#3251).
+    expect(screen.queryByRole('link', { name: 'Program editor' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'New program' })).toBeTruthy();
     fireEvent.press(screen.getByRole('link', { name: 'Focus work' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms%2Ffocus#ticket=ticket-1`),

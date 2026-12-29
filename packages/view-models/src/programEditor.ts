@@ -35,6 +35,10 @@ import {
   WEEK_TYPES,
 } from '@lifting-logbook/types/values';
 
+// What a copy of a built-in program starts from, for the phone editor, which doesn't load the
+// package's main entry (#3251).
+export { CUSTOM_PROGRAM_WEEKS, PROGRAMS, catalogProgramFor, templateSeedSpecs, templateWeeks } from './programs';
+
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
 export const WEEKS = [1, 2, 3] as const;
 export type EditableWeek = (typeof WEEKS)[number];

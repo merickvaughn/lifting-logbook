@@ -15,7 +15,7 @@ import {
 } from '@lifting-logbook/view-models/programBrowse';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
@@ -23,8 +23,10 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Chip } from '../../components/Chip';
 import { ErrorRetry } from '../../components/LoadState';
+import { MyPrograms } from '../../components/MyPrograms';
 import { Screen } from '../../components/Screen';
 import { useOpenWeb } from '../../open-web';
+import { onProgramsChanged } from '../../lib/programsChanged';
 import { useUserSettings } from '../../lib/useUserSettings';
 import { useTheme, type Theme } from '../../theme';
 
@@ -33,8 +35,9 @@ type Switched = { program: Program; schedule: UserWorkoutSchedule | null };
 
 /**
  * Programs, from More (#3151): the built-in programs to browse, filtered by level and goal as on
- * the web's Programs → Browse Programs, each with its details and a way to switch to it. The
- * lifter's own programs and focus work are still built on the web, so they open there.
+ * the web's Programs → Browse Programs, each with its details and a way to switch to it, and the
+ * lifter's own programs (My Programs, #3251), built in the app's program editor. Focus work is
+ * still built on the web, so it opens there.
  *
  * The web's switch dialog becomes a confirm alert, and what it said after a switch is said in the
  * chosen program's card instead, where the lifter tapped: they stay on the list, with a way to
@@ -67,6 +70,19 @@ export default function ProgramsScreen() {
     () => browsePrograms({ experience, goal, showUnavailable }),
     [experience, goal, showUnavailable],
   );
+  // A save in the program editor can switch programs, so the badge reads the settings again
+  // rather than keeping the last switch made here.
+  const reloadSettings = settings.reload;
+  useEffect(
+    () =>
+      onProgramsChanged(() => {
+        setConfirmed(null);
+        setSwitched(null);
+        reloadSettings();
+      }),
+    [reloadSettings],
+  );
+
   const loaded = settings.status === 'loaded';
   const active = confirmed ?? settings.settings?.activeProgram ?? null;
 
@@ -170,7 +186,7 @@ export default function ProgramsScreen() {
   return (
     <Screen testID="programs-screen" align="start">
       <View style={styles.page}>
-        <Text style={styles.text}>A program sets your lifts, sets and reps. Choose a built-in one, or build your own on the web.</Text>
+        <Text style={styles.text}>A program sets your lifts, sets and reps. Choose a built-in one, or build your own.</Text>
         <Text accessibilityLiveRegion="polite" style={styles.said}>
           {said}
         </Text>
@@ -214,10 +230,11 @@ export default function ProgramsScreen() {
           <View style={styles.tier}>{programs.map(renderProgram)}</View>
         )}
 
+        <MyPrograms active={active} />
+
         <Text accessibilityRole="header" style={styles.heading}>
           On the web for now
         </Text>
-        <Button label="Program editor" variant="secondary" opensBrowser onPress={() => openWeb('/programs')} />
         <Button label="Focus work" variant="secondary" opensBrowser onPress={() => openWeb('/programs/focus')} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
