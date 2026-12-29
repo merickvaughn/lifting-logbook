@@ -31,6 +31,7 @@ const ROUTES = {
   '(authed)/settings': SettingsScreen,
   '(authed)/settings/training-maxes': () => <Text testID="training-maxes-screen">Training Maxes</Text>,
   '(authed)/settings/strength-goals': () => <Text testID="strength-goals-screen">Strength Goals</Text>,
+  '(authed)/settings/data': () => <Text testID="data-settings-screen">Data</Text>,
   '(authed)/settings/phases': PhasesScreen,
 };
 
@@ -97,6 +98,16 @@ describe('the Settings hub (#3160)', () => {
     fireEvent.press(row);
     expect(await screen.findByTestId('strength-goals-screen')).toBeTruthy();
     expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/strength-goals'));
+  });
+
+  // spec: requirement-301
+  it('opens Data in the app, not on the web (#3233)', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings' });
+    const row = await screen.findByRole('button', { name: /^Data, / });
+    expect(String(row.props.accessibilityLabel)).not.toMatch(/On the web for now/);
+    fireEvent.press(row);
+    expect(await screen.findByTestId('data-settings-screen')).toBeTruthy();
+    expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/data'));
   });
 
   // spec: requirement-300

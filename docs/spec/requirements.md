@@ -2126,6 +2126,15 @@ note when an add ends an open phase; the focus block a saved training phase sugg
 on Start; the note on focus blocks a change leaves planned; and the focus-block suggestion lead
 time.
 
+### requirement-301
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3233][i-3233]
+
+The mobile app's Settings > Data downloads the whole logbook as one zip and a filtered set of sets
+as CSV parts, with the web's file names, filters and failure messages, and hands each file to the
+phone's share sheet so the lifter saves it or sends it. When the phone can't share, it says so.
+What the screen doesn't have yet is one tap away on the web page, signed in.
+
 ### requirement-308
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
@@ -2413,6 +2422,7 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108

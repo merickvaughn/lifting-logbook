@@ -22,6 +22,7 @@ export const APP_REACT_NATIVE_IMPORTS = [
   'KeyboardAvoidingView',
   'Linking',
   'Modal',
+  'Platform',
   'Pressable',
   'RefreshControl',
   'ScrollView',
