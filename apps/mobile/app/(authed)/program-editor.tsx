@@ -54,10 +54,10 @@ import {
   proposedLiftChoices,
 } from '@lifting-logbook/view-models/proposedAdditions';
 import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
@@ -115,6 +115,10 @@ function seedOf(mode: Mode, existing: CustomProgramResponse | null, template: st
     warmUpBasis: specs[0]?.warmUpBasis ?? 'top_set',
   };
 }
+
+/** The fields a save sends, as one string, to tell whether the form differs from what was loaded or saved. */
+const formKey = (f: Pick<Seed, 'name' | 'description' | 'lengthText' | 'days'>): string =>
+  JSON.stringify([f.name, f.description, f.lengthText, f.days]);
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'loaded' };
 
@@ -177,6 +181,26 @@ export default function ProgramEditorScreen() {
     [],
   );
 
+  // Leaving with unsaved changes asks first, whether by Back, the header's arrow or Cancel. The
+  // form is compared with what it last loaded or saved; until a saved program is read there is
+  // nothing to lose.
+  const savedForm = useRef<string | null>(seed ? formKey(seed) : null);
+  const liveForm = useRef('');
+  liveForm.current = formKey({ name, description, lengthText, days });
+  const navigation = useNavigation();
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', (e) => {
+        if (savedForm.current === null || savedForm.current === liveForm.current) return;
+        e.preventDefault();
+        Alert.alert('Leave without saving?', 'Your changes to this program aren’t saved yet.', [
+          { text: 'Keep editing', style: 'cancel' },
+          { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
+        ]);
+      }),
+    [navigation],
+  );
+
   // The program to edit.
   useEffect(() => {
     if (mode !== 'edit') return;
@@ -192,6 +216,7 @@ export default function ProgramEditorScreen() {
         setLengthText(loaded.lengthText);
         setDays(loaded.days);
         setWarmUpBasis(loaded.warmUpBasis);
+        savedForm.current = formKey(loaded);
         setLoad({ status: 'loaded' });
       },
       () => {
@@ -350,6 +375,8 @@ export default function ProgramEditorScreen() {
     setGroupError(false);
     setListFailure(null);
     setBusy(true);
+    // The form as sent: once it's stored, leaving with it unchanged needs no question.
+    const sentForm = liveForm.current;
     const description_ = description.trim();
     let saved: CustomProgramResponse;
     try {
@@ -389,6 +416,7 @@ export default function ProgramEditorScreen() {
     // The days the save moved or dropped, read before `existing` becomes the saved program.
     const savedOffsetOf = savedDayOffsets(existing?.specs ?? [], days);
     // From here on the program exists, so a second save updates it rather than making another.
+    savedForm.current = sentForm;
     if (alive()) setExisting(saved);
     const finish = andSwitch ? () => void switchTo(saved) : leave;
     if (!daysMoved(savedOffsetOf)) {
@@ -419,11 +447,19 @@ export default function ProgramEditorScreen() {
   }
 
   const pickingDay = days.findIndex((d) => d.id === picking);
-  if (picking !== null && pickingDay >= 0) {
-    return (
-      <Screen testID="program-editor" align="start">
-        <Stack.Screen options={{ title }} />
-        <View style={styles.page}>
+  const copyWeeks = template !== undefined ? templateWeeks(template) : 0;
+
+  return (
+    <Screen testID="program-editor" align="start">
+      <Stack.Screen options={{ title }} />
+      {/* The picker opens over the days, at its own top, and closing it leaves the days where they were. */}
+      <Modal visible={picking !== null && pickingDay >= 0} animationType="slide" onRequestClose={() => setPicking(null)}>
+        <ScrollView
+          testID="lift-picker-sheet"
+          style={styles.sheet}
+          contentContainerStyle={styles.page}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text accessibilityRole="header" style={styles.heading}>
             Add a lift to Day {pickingDay + 1}
           </Text>
@@ -432,27 +468,21 @@ export default function ProgramEditorScreen() {
             catalog={pickNames}
             onPick={(label) => {
               const lift = pickable.get(label) ?? label;
-              editDay(picking, (d) =>
-                d.instances.length >= MAX_INSTANCES_PER_DAY
-                  ? d
-                  : { ...d, instances: [...d.instances, { id: uid(), lift, weeks: defaultWeeks(increment), modifications: [] }] },
-              );
+              if (picking !== null) {
+                editDay(picking, (d) =>
+                  d.instances.length >= MAX_INSTANCES_PER_DAY
+                    ? d
+                    : { ...d, instances: [...d.instances, { id: uid(), lift, weeks: defaultWeeks(increment), modifications: [] }] },
+                );
+              }
               setPicking(null);
               // The pick only changes the form, so it can't fail; the picker takes a promise.
               return Promise.resolve();
             }}
             failureMessage={() => ''}
           />
-        </View>
-      </Screen>
-    );
-  }
-
-  const copyWeeks = template !== undefined ? templateWeeks(template) : 0;
-
-  return (
-    <Screen testID="program-editor" align="start">
-      <Stack.Screen options={{ title }} />
+        </ScrollView>
+      </Modal>
       <View style={styles.page}>
         {mode === 'clone' && copyWeeks > CUSTOM_PROGRAM_WEEKS ? (
           <Text style={styles.text}>
@@ -519,6 +549,8 @@ export default function ProgramEditorScreen() {
                 const p = inst.weeks[week];
                 const label = liftLabel(inst.lift);
                 const backOff = backOffProblem(p);
+                // Every lift has the same boxes, so a screen reader hears which lift, day and week each is for.
+                const of = (field: string) => `${field}, ${label}, Day ${n}, ${WEEK_LABELS[week]}`;
                 return (
                   <View key={inst.id} testID={`day-${n}-lift-${i + 1}`} style={styles.lift}>
                     <View style={styles.cardHeader}>
@@ -539,18 +571,21 @@ export default function ProgramEditorScreen() {
                     <View key={week} style={styles.fields}>
                       <NumberBox
                         label="Sets"
+                        name={of('Sets')}
                         value={p.sets}
                         parse={(n) => (Number.isInteger(n) ? Math.min(Math.max(n, SETS_REPS_MIN), SETS_REPS_MAX) : null)}
                         onCommit={(v) => setWeekField(day.id, inst.id, 'sets', v)}
                       />
                       <NumberBox
                         label="Reps"
+                        name={of('Reps')}
                         value={p.reps}
                         parse={(n) => (Number.isInteger(n) ? Math.min(Math.max(n, SETS_REPS_MIN), SETS_REPS_MAX) : null)}
                         onCommit={(v) => setWeekField(day.id, inst.id, 'reps', v)}
                       />
                       <NumberBox
                         label="Increment"
+                        name={of('Increment')}
                         value={p.increment}
                         decimal
                         parse={(n) => Math.max(n, 0)}
@@ -558,6 +593,7 @@ export default function ProgramEditorScreen() {
                       />
                       <PercentBox
                         label="Load %"
+                        name={of('Load %')}
                         placeholder="100"
                         value={p.loadPct ?? null}
                         parse={(n) => Math.min(Math.max(n / 100, LOAD_PCT_MIN), LOAD_PCT_MAX)}
@@ -565,6 +601,7 @@ export default function ProgramEditorScreen() {
                       />
                       <PercentBox
                         label="Back-off %"
+                        name={of('Back-off %')}
                         value={p.wtDecrementPct}
                         required
                         error={backOff}
@@ -574,11 +611,13 @@ export default function ProgramEditorScreen() {
                     </View>
                     <Toggle
                       label="AMRAP: as many reps as possible on the last set"
+                      name={of('AMRAP: as many reps as possible on the last set')}
                       value={p.amrap}
                       onChange={(v) => setWeekField(day.id, inst.id, 'amrap', v)}
                     />
                     <Toggle
                       label="Holds max: this week’s sets don’t change the training max"
+                      name={of('Holds max: this week’s sets don’t change the training max')}
                       value={p.holdsMax === true}
                       onChange={(v) => setWeekField(day.id, inst.id, 'holdsMax', v)}
                     />
@@ -630,15 +669,18 @@ export default function ProgramEditorScreen() {
 /**
  * A number box that keeps the text as typed and commits only a number `parse` accepts, so a
  * cleared or partial entry is still being typed rather than a 0; leaving it shows the stored value.
+ * `name` is what a screen reader calls it: the label with its lift, day and week.
  */
 function NumberBox({
   label,
+  name,
   value,
   parse,
   onCommit,
   decimal = false,
 }: {
   label: string;
+  name: string;
   value: number;
   parse: (n: number) => number | null;
   onCommit: (value: number) => void;
@@ -649,6 +691,7 @@ function NumberBox({
     <View style={{ minWidth: 96, flexGrow: 1 }}>
       <TextField
         label={label}
+        accessibilityLabel={name}
         value={draft}
         keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
         onChangeText={(raw) => {
@@ -670,6 +713,7 @@ function NumberBox({
  */
 function PercentBox({
   label,
+  name,
   value,
   parse,
   onCommit,
@@ -678,6 +722,7 @@ function PercentBox({
   error,
 }: {
   label: string;
+  name: string;
   value: number | null;
   parse: (n: number) => number;
   onCommit: (value: number | null) => void;
@@ -690,6 +735,7 @@ function PercentBox({
     <View style={{ minWidth: 96, flexGrow: 1 }}>
       <TextField
         label={label}
+        accessibilityLabel={name}
         value={draft}
         keyboardType="decimal-pad"
         {...(placeholder !== undefined && { placeholder })}
@@ -709,14 +755,39 @@ function PercentBox({
   );
 }
 
-/** A labelled on/off switch, at least 48 dp tall. */
-function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
+/**
+ * A labelled on/off switch. The whole row, at least 48 dp tall, is the control, since the switch
+ * alone is smaller than that; its off track uses the field edge color, which keeps 3:1 in both themes.
+ */
+function Toggle({
+  label,
+  name,
+  value,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+}) {
   const { theme } = useTheme();
   return (
-    <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={name}
+      accessibilityState={{ checked: value }}
+      onPress={() => onChange(!value)}
+      style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+    >
       <Text style={{ flex: 1, fontSize: 16, color: theme.colorText }}>{label}</Text>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} />
-    </View>
+      <Switch
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        trackColor={{ false: theme.colorBorderField, true: theme.colorAccent }}
+        value={value}
+        onValueChange={onChange}
+      />
+    </Pressable>
   );
 }
 
@@ -733,5 +804,6 @@ function makeStyles(theme: Theme) {
     lift: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: theme.colorBorder },
     liftName: { flex: 1, fontSize: 16, fontWeight: '600', color: theme.colorTextHeading },
     fields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    sheet: { flex: 1, padding: 16, backgroundColor: theme.colorBg },
   });
 }

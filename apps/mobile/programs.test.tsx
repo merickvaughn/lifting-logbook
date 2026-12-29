@@ -137,7 +137,6 @@ describe('the Programs screen (#3151)', () => {
       '10×10 (German Volume Training)',
       '5/3/1 Boring But Big',
       'Leangains (Berkhan)',
-      'My Programs',
       'On the web for now',
     ]);
     const current = screen.getByTestId('program-rpt');
@@ -155,7 +154,7 @@ describe('the Programs screen (#3151)', () => {
     expect(headers()).toContain('Leangains (Berkhan)');
     fireEvent.press(screen.getByRole('radio', { name: '🔥 Fat Loss' }));
     expect(screen.getByRole('radio', { name: '🔥 Fat Loss' }).props.accessibilityState).toEqual({ checked: true });
-    expect(headers()).toEqual(['Browse programs', 'Leangains (Berkhan)', 'My Programs', 'On the web for now']);
+    expect(headers()).toEqual(['Browse programs', 'Leangains (Berkhan)', 'On the web for now']);
   });
 
   it('points at "Show coming soon" when only coming-soon programs match, and shows them once asked', async () => {
@@ -315,7 +314,12 @@ describe('the Programs screen (#3151)', () => {
     await show();
     // The program editor is in the app now (#3251).
     expect(screen.queryByRole('link', { name: 'Program editor' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'New program' })).toBeTruthy();
+    // The lifter's own programs are a second view, as the web's My Programs tab (#3251).
+    expect(screen.queryByRole('button', { name: 'New program' })).toBeNull();
+    fireEvent.press(screen.getByRole('tab', { name: 'My Programs' }));
+    expect(screen.getByRole('tab', { name: 'My Programs' }).props.accessibilityState).toEqual({ selected: true });
+    expect(await screen.findByRole('button', { name: 'New program' })).toBeTruthy();
+    expect(headers()).not.toContain('Browse programs');
     fireEvent.press(screen.getByRole('link', { name: 'Focus work' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms%2Ffocus#ticket=ticket-1`),

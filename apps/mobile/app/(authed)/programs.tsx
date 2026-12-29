@@ -32,6 +32,7 @@ import { Chip } from '../../components/Chip';
 import { ErrorRetry } from '../../components/LoadState';
 import { MyPrograms } from '../../components/MyPrograms';
 import { Screen } from '../../components/Screen';
+import { SegmentedControl } from '../../components/SegmentedControl';
 import { VolumeSummary } from '../../components/VolumeSummary';
 import { useOpenWeb } from '../../open-web';
 import { onProgramsChanged } from '../../lib/programsChanged';
@@ -41,6 +42,11 @@ import { useTheme, type Theme } from '../../theme';
 
 /** A switch that went through: the program now active, and the schedule its dates were spread by. */
 type Switched = { program: Program; schedule: UserWorkoutSchedule | null };
+
+const PROGRAM_VIEWS = [
+  { value: 'browse', label: 'Browse programs' },
+  { value: 'mine', label: 'My Programs' },
+] as const;
 
 /**
  * Programs, from More (#3151): the built-in programs to browse, filtered by level and goal as on
@@ -59,6 +65,8 @@ export default function ProgramsScreen() {
   const client = useApiClient();
   const settings = useUserSettings();
   const openWeb = useOpenWeb();
+  // The built-in programs or the lifter's own, as the web's Browse Programs and My Programs tabs.
+  const [view, setView] = useState<'browse' | 'mine'>('browse');
   const [experience, setExperience] = useState<Experience | 'all'>('all');
   const [goal, setGoal] = useState<Goal | 'all'>('all');
   const [showUnavailable, setShowUnavailable] = useState(false);
@@ -208,40 +216,46 @@ export default function ProgramsScreen() {
           />
         ) : null}
 
-        <Text accessibilityRole="header" style={styles.heading}>
-          Browse programs
-        </Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Experience level" style={styles.chips}>
-          <Chip role="radio" label="All Levels" on={experience === 'all'} onPress={() => setExperience('all')} />
-          {EXPERIENCE_LEVELS.map((level) => (
-            <Chip key={level} role="radio" label={experienceLabel(level)} on={experience === level} onPress={() => setExperience(level)} />
-          ))}
-        </View>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Goal" style={styles.chips}>
-          {GOAL_OPTIONS.map(({ label, value }) => (
-            <Chip key={value} role="radio" label={label} on={goal === value} onPress={() => setGoal(value)} />
-          ))}
-        </View>
-        <View style={styles.chips}>
-          <Chip label="Show coming soon" on={showUnavailable} onPress={() => setShowUnavailable((v) => !v)} />
-        </View>
+        <SegmentedControl label="Program views" options={PROGRAM_VIEWS} value={view} onChange={setView} />
 
-        {programs.length === 0 ? (
-          <Text style={styles.text}>{emptyMessage}</Text>
-        ) : tiers ? (
-          tiers.map(({ level, programs: inTier }) => (
-            <View key={level} style={styles.tier}>
-              <Text accessibilityRole="header" style={styles.tierLabel}>
-                {experienceLabel(level)}
-              </Text>
-              {inTier.map(renderProgram)}
-            </View>
-          ))
+        {view === 'mine' ? (
+          <MyPrograms active={active} />
         ) : (
-          <View style={styles.tier}>{programs.map(renderProgram)}</View>
-        )}
+          <>
+            <Text accessibilityRole="header" style={styles.heading}>
+              Browse programs
+            </Text>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Experience level" style={styles.chips}>
+              <Chip role="radio" label="All Levels" on={experience === 'all'} onPress={() => setExperience('all')} />
+              {EXPERIENCE_LEVELS.map((level) => (
+                <Chip key={level} role="radio" label={experienceLabel(level)} on={experience === level} onPress={() => setExperience(level)} />
+              ))}
+            </View>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Goal" style={styles.chips}>
+              {GOAL_OPTIONS.map(({ label, value }) => (
+                <Chip key={value} role="radio" label={label} on={goal === value} onPress={() => setGoal(value)} />
+              ))}
+            </View>
+            <View style={styles.chips}>
+              <Chip label="Show coming soon" on={showUnavailable} onPress={() => setShowUnavailable((v) => !v)} />
+            </View>
 
-        <MyPrograms active={active} />
+            {programs.length === 0 ? (
+              <Text style={styles.text}>{emptyMessage}</Text>
+            ) : tiers ? (
+              tiers.map(({ level, programs: inTier }) => (
+                <View key={level} style={styles.tier}>
+                  <Text accessibilityRole="header" style={styles.tierLabel}>
+                    {experienceLabel(level)}
+                  </Text>
+                  {inTier.map(renderProgram)}
+                </View>
+              ))
+            ) : (
+              <View style={styles.tier}>{programs.map(renderProgram)}</View>
+            )}
+          </>
+        )}
 
         <Text accessibilityRole="header" style={styles.heading}>
           On the web for now

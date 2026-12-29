@@ -148,6 +148,7 @@ const saves = () => writes.filter((w) => w.path.startsWith('/programs/custom'));
 describe('My Programs (#3251)', () => {
   it('lists the lifter’s programs, marks the active one, and deletes one after a confirm', async () => {
     renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
     const card = await screen.findByTestId('my-program-custom-1');
     expect(within(card).getByText('My Squat Plan')).toBeTruthy();
     await waitFor(() => expect(within(card).getByText('Active')).toBeTruthy());
@@ -165,6 +166,7 @@ describe('My Programs (#3251)', () => {
   it('lists every program with its own Edit and Delete, and marks only the active one', async () => {
     programs = [...programs, { id: 'custom-9', name: 'Upper Lower', description: 'Four days' } as CustomProgramSummaryResponse];
     renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
     const mine = await screen.findByTestId('my-program-custom-1');
     const other = screen.getByTestId('my-program-custom-9');
     expect(within(other).getByText('Upper Lower')).toBeTruthy();
@@ -179,6 +181,7 @@ describe('My Programs (#3251)', () => {
 
   it('opens the editor on a program, and a save goes back to the list', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
     expect(await screen.findByDisplayValue('My Squat Plan')).toBeTruthy();
     expect(router.getPathname()).toBe('/program-editor');
@@ -193,7 +196,7 @@ describe('the program editor (#3251)', () => {
     renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
     await screen.findByDisplayValue('My Squat Plan');
     fireEvent.press(screen.getByRole('tab', { name: 'Week 2' }));
-    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText('Sets'), '4');
+    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText(/^Sets, /), '4');
     fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
     await waitFor(() => expect(saves()).toHaveLength(1));
     const [put] = saves();
@@ -216,8 +219,8 @@ describe('the program editor (#3251)', () => {
     expect(within(screen.getByTestId('day-2')).getByText('1. Bench Press')).toBeTruthy();
     expect(screen.getByText(/change them in the web editor/)).toBeTruthy();
     fireEvent.press(screen.getByRole('tab', { name: 'Week 2' }));
-    expect(within(screen.getByTestId('day-2-lift-1')).getByLabelText('Sets').props.value).toBe('4');
-    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText('Reps'), '8');
+    expect(within(screen.getByTestId('day-2-lift-1')).getByLabelText(/^Sets, /).props.value).toBe('4');
+    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText(/^Reps, /), '8');
     fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
     await waitFor(() => expect(saves()).toHaveLength(1));
     type Sent = { lift: string; week: number; reps: number; group?: string; groupTiming?: unknown; lastSet?: unknown };
@@ -336,12 +339,80 @@ describe('the program editor (#3251)', () => {
     expect(saves()).toEqual([]);
   });
 
+  it('asks before leaving with unsaved changes, and leaves without asking when nothing changed', async () => {
+    const router = renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
+    await screen.findByDisplayValue('My Squat Plan');
+    jest.mocked(Alert.alert).mockClear();
+    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText(/^Sets, /), '4');
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[0]).toBe('Leave without saving?');
+    answer('Keep editing');
+    expect(router.getPathname()).toBe('/program-editor');
+    expect(within(screen.getByTestId('day-1-lift-1')).getByLabelText(/^Sets, /).props.value).toBe('4');
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    answer('Leave');
+    await waitFor(() => expect(router.getPathname()).toBe('/programs'));
+    expect(saves()).toEqual([]);
+
+    // Opened again and left untouched, it closes with no question.
+    jest.mocked(Alert.alert).mockClear();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/programs'));
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('leaves without asking once the changes are saved', async () => {
+    const router = renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
+    await screen.findByDisplayValue('My Squat Plan');
+    jest.mocked(Alert.alert).mockClear();
+    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText(/^Sets, /), '4');
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/programs'));
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('names each box and switch with its lift, day and week, and makes the switch’s row the control', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('tab', { name: 'Week 2' }));
+    const lift = screen.getByTestId('day-1-lift-1');
+    for (const field of ['Sets', 'Reps', 'Increment', 'Load %', 'Back-off %']) {
+      expect(within(lift).getByLabelText(`${field}, Back Squat, Day 1, Week 2`)).toBeTruthy();
+    }
+    const amrap = within(lift).getByRole('switch', {
+      name: 'AMRAP: as many reps as possible on the last set, Back Squat, Day 1, Week 2',
+    });
+    expect(amrap.props.accessibilityState).toEqual({ checked: false });
+    fireEvent.press(amrap);
+    expect(
+      within(lift).getByRole('switch', { name: /^AMRAP: .*, Week 2$/ }).props.accessibilityState,
+    ).toEqual({ checked: true });
+    expect(within(lift).getByRole('switch', { name: /^Holds max: .*, Back Squat, Day 1, Week 2$/ })).toBeTruthy();
+  });
+
+  it('opens the lift picker over the days, which stay as they were', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
+    expect(await screen.findByRole('header', { name: 'Add a lift to Day 1' })).toBeTruthy();
+    // The days are still there under the picker, so closing it doesn't move them.
+    expect(screen.getByTestId('day-1-lift-1')).toBeTruthy();
+    fireEvent.press(within(screen.getByTestId('lift-picker-sheet')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' })).toBeNull());
+  });
+
   it('refuses a back-off past its bound before sending anything', async () => {
     renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
     await screen.findByDisplayValue('My Squat Plan');
     const lift = screen.getByTestId('day-1-lift-1');
-    fireEvent.changeText(within(lift).getByLabelText('Sets'), '7');
-    fireEvent.changeText(within(lift).getByLabelText('Back-off %'), '20');
+    fireEvent.changeText(within(lift).getByLabelText(/^Sets, /), '7');
+    fireEvent.changeText(within(lift).getByLabelText(/^Back-off %, /), '20');
     expect(await within(lift).findByText('At most 16.6666% with 7 sets')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
     await act(async () => {});
