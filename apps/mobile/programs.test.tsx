@@ -1,8 +1,9 @@
-import type { UserSettingsResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import type { LiftMetadataResponse, UserSettingsResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import { VOLUME_INPUTS_TIMEOUT_MS } from '@lifting-logbook/view-models/volume';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, Linking, type AlertButton } from 'react-native';
+import { Alert, AppState, Linking, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -14,6 +15,12 @@ import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+/** A program whose built-in rows read as none, to show an empty preset gets no section. */
+let mockNoRowsFor: string | null = null;
+jest.mock('@lifting-logbook/view-models/volume', () => {
+  const actual = jest.requireActual('@lifting-logbook/view-models/volume');
+  return { ...actual, builtInProgramSpecs: (id: string) => (id === mockNoRowsFor ? [] : actual.builtInProgramSpecs(id)) };
+});
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -26,6 +33,9 @@ let schedule: UserWorkoutSchedule | null;
 let settingsFail: boolean;
 /** The API's refusal of a switch, if any. */
 let refuse: string | null;
+/** The lifter's muscle overrides, null for a failed read or 'hang' for one that never answers; likewise the custom lifts. */
+let overrides: LiftMetadataResponse[] | null | 'hang';
+let customLiftsFail: boolean;
 
 const settings = (): UserSettingsResponse =>
   ({ activeProgram, workoutSchedule: schedule, unit: 'lbs' }) as unknown as UserSettingsResponse;
@@ -43,11 +53,18 @@ beforeEach(() => {
   schedule = null;
   settingsFail = false;
   refuse = null;
+  overrides = [];
+  customLiftsFail = false;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url.endsWith('/web-sign-in-tokens')) return json({ token: 'ticket-1' }, 201);
     if (url.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
+    if (url.endsWith('/lifts/metadata')) {
+      if (overrides === 'hang') return new Promise<Response>(() => {});
+      return overrides ? json(overrides) : json({ code: 'internal-error', message: 'x' }, 500);
+    }
+    if (url.includes('/lifts/custom')) return customLiftsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
     if (url.endsWith('/users/me/settings')) return settingsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json(settings());
     const switching = /\/programs\/([^/]+)\/switch$/.exec(url)?.[1];
     if (method === 'POST' && switching) {
@@ -301,5 +318,170 @@ describe('the Programs screen (#3151)', () => {
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms%2Ffocus#ticket=ticket-1`),
     );
+  });
+});
+
+/** The volume table's rows, each as a screen reader reads it. */
+const volumeRows = (details: ReturnType<typeof screen.getByTestId>): string[] =>
+  within(within(details).getByTestId('volume-summary'))
+    // "Chest, Sets / week: 9": a name, then each column's heading and count.
+    .getAllByLabelText(/^[^,]+, .+: /)
+    .map((row) => row.props.accessibilityLabel as string);
+
+const reads = () =>
+  jest
+    .mocked(global.fetch)
+    .mock.calls.map(([url]) => String(url))
+    .filter((url) => url.includes('/lifts/'));
+
+// spec: requirement-308
+describe('a program’s weekly set counts (#3241)', () => {
+  async function openLeangains() {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+    const details = screen.getByTestId('program-details-leangains');
+    await within(details).findByTestId('volume-summary');
+    return details;
+  }
+
+  it('reads the muscle settings only once details open, then counts sets per muscle', async () => {
+    await show();
+    expect(reads()).toEqual([]);
+    const details = await openLeangains();
+    expect(within(details).getByText('Sets per week')).toBeTruthy();
+    expect(within(details).getByText('Weekly working sets by muscle group')).toBeTruthy();
+    // Every Leangains week is the same, so the weeks share one column, as on the web.
+    const rows = volumeRows(details);
+    expect(rows).toContain('Chest, Sets / week: 9');
+    expect(rows).toContain('Front Delts, Sets / week: 7.5');
+    expect(within(details).queryByText(/didn’t load/)).toBeNull();
+  });
+
+  it('switches to movement patterns', async () => {
+    const details = await openLeangains();
+    fireEvent.press(within(details).getByRole('tab', { name: 'Patterns' }));
+    expect(within(details).getByRole('tab', { name: 'Patterns' }).props.accessibilityState).toEqual({ selected: true });
+    expect(within(details).getByText('Weekly working sets by movement pattern')).toBeTruthy();
+    // Rows are patterns now, not muscles.
+    const rows = volumeRows(details);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.some((r) => r.startsWith('Chest,'))).toBe(false);
+  });
+
+  it("counts a lift by the lifter's muscle override", async () => {
+    overrides = [
+      {
+        lift: 'Bench Press',
+        muscleGroups: ['Lats'],
+        secondaryMuscleGroups: [],
+        substitutions: [],
+        foundational: false,
+        progression: null,
+        progressionIncrement: null,
+        repsLow: null,
+        repsHigh: null,
+        demoUrl: null,
+      },
+    ];
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'View details of 5/3/1 Boring But Big' }));
+    const details = screen.getByTestId('program-details-531-bbb');
+    await within(details).findByTestId('volume-summary');
+    const rows = volumeRows(details);
+    expect(rows.some((r) => r.startsWith('Lats,'))).toBe(true);
+    expect(rows.some((r) => r.startsWith('Chest,'))).toBe(false);
+  });
+
+  it('says when the muscle settings did not load', async () => {
+    overrides = null;
+    const details = await openLeangains();
+    expect(within(details).getByText('Your muscle settings didn’t load, so lifts are counted by their built-in muscles.')).toBeTruthy();
+    expect(volumeRows(details)).toContain('Chest, Sets / week: 9');
+  });
+
+  it('reads the muscle settings again for the next program opened after a failed read', async () => {
+    overrides = null;
+    const details = await openLeangains();
+    expect(within(details).getByText(/muscle settings didn’t load/)).toBeTruthy();
+    overrides = [];
+    fireEvent.press(screen.getByRole('button', { name: 'View details of 5/3/1 Boring But Big' }));
+    const next = screen.getByTestId('program-details-531-bbb');
+    await waitFor(() => expect(within(next).queryByText(/muscle settings didn’t load/)).toBeNull());
+    // Once both reads work, opening another program reads nothing more.
+    const count = reads().length;
+    fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+    await within(screen.getByTestId('program-details-leangains')).findByTestId('volume-summary');
+    expect(reads().length).toBe(count);
+  });
+
+  it('counts without the muscle settings when their read takes too long, as the web does', async () => {
+    overrides = 'hang';
+    await show();
+    jest.useFakeTimers();
+    try {
+      fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+      const details = screen.getByTestId('program-details-leangains');
+      expect(within(details).getByText('Counting with your muscle settings…')).toBeTruthy();
+      await act(() => jest.advanceTimersByTimeAsync(VOLUME_INPUTS_TIMEOUT_MS));
+      expect(within(details).getByText(/muscle settings didn’t load/)).toBeTruthy();
+      expect(volumeRows(details)).toContain('Chest, Sets / week: 9');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('opens a second program while the first reads without reading twice', async () => {
+    overrides = 'hang';
+    await show();
+    jest.useFakeTimers();
+    try {
+      fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+      fireEvent.press(screen.getByRole('button', { name: 'View details of 5/3/1 Boring But Big' }));
+      await act(() => jest.advanceTimersByTimeAsync(0));
+      expect(reads()).toHaveLength(2);
+      await act(() => jest.advanceTimersByTimeAsync(VOLUME_INPUTS_TIMEOUT_MS));
+      // The read it waited for still counts, for the program now open.
+      expect(within(screen.getByTestId('program-details-531-bbb')).getByText(/muscle settings didn’t load/)).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('reads the muscle settings again when the lifter comes back to the app, where they may have edited them', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    await openLeangains();
+    const before = reads().length;
+    const tell = (state: string) =>
+      jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+    act(() => tell('background'));
+    act(() => tell('active'));
+    await waitFor(() => expect(reads()).toHaveLength(before + 2));
+  });
+
+  it('says when the custom lifts did not load', async () => {
+    customLiftsFail = true;
+    const details = await openLeangains();
+    expect(within(details).getByText('Your custom lifts didn’t load, so they aren’t counted.')).toBeTruthy();
+  });
+
+  it('shows no section for a program with no rows, as the web shows none', async () => {
+    mockNoRowsFor = 'leangains';
+    try {
+      await show();
+      fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));
+      const details = screen.getByTestId('program-details-leangains');
+      expect(within(details).queryByText('Sets per week')).toBeNull();
+    } finally {
+      mockNoRowsFor = null;
+    }
+  });
+
+  it('labels merged weeks by their list, as on the web', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'View details of Javorek Barbell Complexes' }));
+    const details = screen.getByTestId('program-details-javorek-complexes');
+    await within(details).findByTestId('volume-summary');
+    // Weeks 3 and 4 count the same, so they share a column; weeks 1 and 2 each have their own.
+    expect(volumeRows(details)).toContain('Traps, Week 1: 12; Week 2: 18; Weeks 3, 4: 24');
   });
 });
