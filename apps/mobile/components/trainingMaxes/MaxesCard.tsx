@@ -10,7 +10,7 @@ import {
   type MaxRow,
 } from '@lifting-logbook/view-models/trainingMaxes';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Keyboard, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { openWeb } from '../../lib/openWeb';
@@ -63,6 +63,8 @@ export function MaxesCard({ program, maxes, customLifts, unit, stale }: Props) {
   }
 
   async function save() {
+    // The keyboard covers Save and the line that reports the result (usability run 2).
+    Keyboard.dismiss();
     const checked = checkMaxRows(lifts, rows);
     if (!checked.valid) {
       setRows(checked.rows);
