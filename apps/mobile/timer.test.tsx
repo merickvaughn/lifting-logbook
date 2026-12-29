@@ -286,6 +286,32 @@ describe('WorkoutTimerSheet (#3110)', () => {
     if (!activation || !prep) throw new Error('the plan has no activation or Prepare for Squat');
     expect(screen.getByText(formatDuration(prep.dur))).toBeTruthy();
     expect(screen.queryByText(formatDuration(activation.dur))).toBeNull();
+    // And it names the set, weight and reps Start begins at.
+    expect(screen.getByText('Starts at Set 1 · 225 lbs × 5')).toBeTruthy();
+    expect(screen.getByText('Tap start to begin')).toBeTruthy();
+  });
+
+  it('says so on Ready when every set is logged', async () => {
+    const lifts = toTimerLiftPlans(
+      [{ lift: 'Bench Press', tm: 200, activationMovement: undefined, plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 150, reps: 5 }] }],
+      'lbs',
+      [],
+      null,
+    );
+    function Done() {
+      const timer = useWorkoutTimer(client, lifts, WORKOUT);
+      return <WorkoutTimerSheet visible timer={timer} plan="ready" allLogged onRetry={() => {}} onClose={() => {}} onOpenSettings={() => {}} />;
+    }
+    render(
+      <ThemeProvider>
+        <Done />
+      </ThemeProvider>,
+    );
+    await screen.findByText('Ready');
+    expect(screen.getByText('Every set is logged')).toBeTruthy();
+    expect(screen.queryByText('Tap start to begin')).toBeNull();
+    // Start still times the workout from the top.
+    expect(screen.getByText('Starts at Set 1 · 150 lbs × 5')).toBeTruthy();
   });
 
   it('says why the plan is missing, with a retry', () => {
@@ -411,6 +437,17 @@ describe('WorkoutTimerEntry (#3110)', () => {
     expect(screen.getByText(/^Get ready: Set 2/)).toBeTruthy();
   });
 
+  it('says every set is logged, and Start times the workout from the top', async () => {
+    const plan = await loadTimerPlan(planClient, REF);
+    const logged = plan.lifts.flatMap((l) =>
+      l.sets.filter((s) => s.type === 'work').map((s) => ({ lift: l.lift, setNum: Number(s.setLabel.replace(/^Set /, '')) })),
+    );
+    render(show(logged));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    expect(await screen.findByText('Every set is logged')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByText('Before workout set 1 of 3')).toBeTruthy();
+  });
 
   it('offers no Log for a set the Workout tab sends to the web', async () => {
     render(show([], { onLogSet: jest.fn(), entryOf: () => '5 × 150 lbs', canLog: () => false }));

@@ -139,8 +139,10 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
   // logged. A lift the tab sends to the web says nothing of what is logged, so it counts as left
   // unless a later lift has a set logged, which shows the lifter is past it.
   const lifts = plan.status === 'ready' ? plan.plan.lifts : null;
-  const startSet = useMemo(() => {
-    if (lifts === null || loggedSets.length === 0) return null;
+  // With no set left to log, Start still times the workout from the top, and Ready says why.
+  const { startSet, allLogged } = useMemo((): { startSet: number | null; allLogged: boolean } => {
+    const at = (startSet: number | null) => ({ startSet, allLogged: false });
+    if (lifts === null || loggedSets.length === 0) return at(null);
     const logged = new Set(loggedSets.map(loggedKey));
     const setNumOf = (label: string) => Number(label.replace(/^Set /, ''));
     const views = lifts.map((lift, liftIndex) => {
@@ -164,14 +166,14 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
         earlier ||= view.lift.sets.length > 0;
         continue;
       }
-      if (view.anyLogged) return setIndexOf(liftIndex, open.setLabel);
+      if (view.anyLogged) return at(setIndexOf(liftIndex, open.setLabel));
       // Nothing to time before this lift: Start begins at the top, the workout's activation and all.
-      if (!earlier) return null;
+      if (!earlier) return at(null);
       // A warm-up skipped by the settings has no index, so fall back to the open set.
       const first = view.lift.sets[0]?.setLabel;
-      return (first === undefined ? null : setIndexOf(liftIndex, first)) ?? setIndexOf(liftIndex, open.setLabel);
+      return at((first === undefined ? null : setIndexOf(liftIndex, first)) ?? setIndexOf(liftIndex, open.setLabel));
     }
-    return null;
+    return { startSet: null, allLogged: true };
   }, [lifts, refOf, loggedSets, setIndexOf, canLog]);
 
   // The work set the timer is on, as the Workout tab names it, while it is still to log.
@@ -240,6 +242,7 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
         plan={plan.status === 'ready' ? 'ready' : plan.status === 'error' ? 'error' : 'loading'}
         onRetry={read}
         startSet={startSet}
+        allLogged={allLogged}
         logSet={logSet}
         logged={confirmed}
         onClose={() => setOpen(false)}

@@ -37,6 +37,8 @@ interface Props {
    * begin at the top. A lifter who opens the timer mid-workout carries on from there.
    */
   startSet?: number | null;
+  /** Every set the Workout tab logs is logged: Start then times the workout from the top. */
+  allLogged?: boolean;
   /** The work set on now, while it is still to log: its Log, and where that stands. */
   logSet?: { label: string; state: SetLogState; onPress: () => void } | null;
   /** The set just logged from here, said until the next set starts. */
@@ -52,7 +54,7 @@ interface Props {
  * as from the Workout tab behind it, with the weight and reps that tab shows, and either moves the
  * timer on to the set's rest.
  */
-export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, logSet = null, logged = null, onClose, onOpenSettings }: Props) {
+export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, allLogged = false, logSet = null, logged = null, onClose, onOpenSettings }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { phase, running, paused, overrun, remaining, queue, finished } = timer;
@@ -70,7 +72,7 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
     phase !== null ? phaseSubLabel(phase)
     : plan !== 'ready' || !timer.hydrated ? ''
     : finished ? WORKOUT_FINISHED_LABEL
-    : queue.length > 0 ? 'Tap start to begin'
+    : queue.length > 0 ? (allLogged ? 'Every set is logged' : 'Tap start to begin')
     : 'Nothing scheduled';
   const shown = phase ?? firstPhase;
   const place = shown ? groupPlaceLabel(shown) : undefined;
@@ -124,6 +126,8 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
                     {/* A rest before the next lift names it below the time, so no lift line here. */}
                     {shown && !(phase && restNamesNextLift(phase)) ? <Text style={styles.lift}>{phaseSubject(shown)}</Text> : null}
                     {place ? <Text style={styles.muted}>{place}</Text> : null}
+                    {/* Before Start, the set it begins at, which a lead-in's phase doesn't name. */}
+                    {!running && firstPhase ? <Text style={styles.muted}>{`Starts at ${firstPhase.set.setLabel} · ${firstPhase.set.spec}`}</Text> : null}
                     {shown && !(phase && (isRoundRest(phase) || restNamesNextLift(phase))) && shown.tm ? (
                       <Text style={styles.muted}>{shown.tm}</Text>
                     ) : null}
