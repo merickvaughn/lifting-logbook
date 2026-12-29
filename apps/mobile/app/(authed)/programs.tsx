@@ -13,6 +13,13 @@ import {
   type Goal,
   type Program,
 } from '@lifting-logbook/view-models/programBrowse';
+import {
+  builtInProgramSpecs,
+  programVolume,
+  volumeInputNotes,
+  type VolumeResolverInputs,
+  type VolumeSpecRow,
+} from '@lifting-logbook/view-models/volume';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useRef, useState } from 'react';
@@ -24,8 +31,10 @@ import { Card } from '../../components/Card';
 import { Chip } from '../../components/Chip';
 import { ErrorRetry } from '../../components/LoadState';
 import { Screen } from '../../components/Screen';
+import { VolumeSummary } from '../../components/VolumeSummary';
 import { useOpenWeb } from '../../open-web';
 import { useUserSettings } from '../../lib/useUserSettings';
+import { useVolumeInputs } from '../../lib/useVolumeInputs';
 import { useTheme, type Theme } from '../../theme';
 
 /** A switch that went through: the program now active, and the schedule its dates were spread by. */
@@ -62,6 +71,8 @@ export default function ProgramsScreen() {
   // Said to a screen reader: a live region that stays mounted, so its change is announced.
   const [said, setSaid] = useState('');
   const [error, setError] = useState<{ programId: string; message: string } | null>(null);
+  // The weekly set counts need the lifter's muscle settings: read once a program's details open.
+  const volumeInputs = useVolumeInputs(expanded);
 
   const { programs, tiers, emptyMessage } = useMemo(
     () => browsePrograms({ experience, goal, showUnavailable }),
@@ -132,7 +143,7 @@ export default function ProgramsScreen() {
           onPress={() => setExpanded(open ? null : p.id)}
         />
         {/* Under its own button, so Choose follows what the lifter just read. */}
-        {open ? <ProgramDetails program={p} styles={styles} /> : null}
+        {open ? <ProgramDetails program={p} styles={styles} volumeInputs={volumeInputs} /> : null}
         {!isActive && p.available ? (
           <Button
             label={switching === p.id ? 'Switching…' : 'Choose this program'}
@@ -225,8 +236,18 @@ export default function ProgramsScreen() {
   );
 }
 
-/** What a program is: its description, purposes, length, progression, deloads, lifts and a sample week. */
-function ProgramDetails({ program: p, styles }: { program: Program; styles: ReturnType<typeof makeStyles> }) {
+/** What a program is: its description, purposes, length, progression, deloads, lifts, weekly sets and a sample week. */
+function ProgramDetails({
+  program: p,
+  styles,
+  volumeInputs,
+}: {
+  program: Program;
+  styles: ReturnType<typeof makeStyles>;
+  /** The lifter's muscle settings and custom lifts, or null while they load. */
+  volumeInputs: VolumeResolverInputs | null;
+}) {
+  const specs = builtInProgramSpecs(p.id);
   return (
     <View testID={`program-details-${p.id}`} style={styles.details}>
       <Text style={styles.text}>{p.description}</Text>
@@ -265,6 +286,19 @@ function ProgramDetails({ program: p, styles }: { program: Program; styles: Retu
           </Text>
         ))}
       </View>
+      {/* No rows, no section, as on the web. */}
+      {specs && specs.length > 0 ? (
+        <>
+          <Text accessibilityRole="header" style={styles.section}>
+            Sets per week
+          </Text>
+          {volumeInputs === null ? (
+            <Text style={styles.muted}>Counting with your muscle settings…</Text>
+          ) : (
+            <ProgramVolume specs={specs} inputs={volumeInputs} styles={styles} />
+          )}
+        </>
+      ) : null}
       <Text accessibilityRole="header" style={styles.section}>
         Sample Schedule
       </Text>
@@ -275,6 +309,29 @@ function ProgramDetails({ program: p, styles }: { program: Program; styles: Retu
         </Text>
       ))}
     </View>
+  );
+}
+
+/** A program's weekly working sets per muscle group and per pattern, as on the web (#1018, #3241). */
+function ProgramVolume({
+  specs,
+  inputs,
+  styles,
+}: {
+  specs: readonly VolumeSpecRow[];
+  inputs: VolumeResolverInputs;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  const volume = useMemo(() => programVolume(specs, inputs), [specs, inputs]);
+  return (
+    <>
+      <VolumeSummary caption="Weekly working sets" volume={volume} />
+      {volumeInputNotes(inputs).map((note) => (
+        <Text key={note} style={styles.muted}>
+          {note}
+        </Text>
+      ))}
+    </>
   );
 }
 
