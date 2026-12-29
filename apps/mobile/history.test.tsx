@@ -355,6 +355,7 @@ describe('weigh-ins in Measurements (#3284)', () => {
     await show('/history?tab=measurements');
     expect(await screen.findByTestId('weigh-in-2026-12-01')).toBeTruthy();
     expect(screen.queryByTestId('weight-chart')).toBeNull();
+    expect(screen.getByText('The chart starts once there are two weigh-ins.')).toBeTruthy();
   });
 
   it('saves a corrected weight in the lifter’s unit, and saves nothing when it is unchanged', async () => {
@@ -375,6 +376,8 @@ describe('weigh-ins in Measurements (#3284)', () => {
     expect(await screen.findByText('Saved 179.5 lbs for 2026-12-08, replacing 180 lbs.')).toBeTruthy();
     expect(writes).toEqual([{ method: 'PUT', url: expect.stringMatching(/\/body-weight\/2026-12-08$/), body: { weight: 179.5, unit: 'lbs' } }]);
     expect(within(screen.getByTestId('weigh-in-2026-12-08')).getByText('179.5 lbs')).toBeTruthy();
+    // The card says so too, since the note above can be scrolled out of view.
+    expect(within(screen.getByTestId('weigh-in-2026-12-08')).getByText('Saved.')).toBeTruthy();
   });
 
   it('shows the API’s reason when a save is refused', async () => {

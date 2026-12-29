@@ -44,6 +44,8 @@ export function WeighInsView({
   const [busy, setBusy] = useState(false);
   /** What the last save or delete did, or why it failed; also for a row scrolled out of view. */
   const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
+  /** The weigh-in just saved, whose card says so: the note above can be scrolled out of view. */
+  const [savedDate, setSavedDate] = useState<string | null>(null);
   const entries = useMemo(() => (state.status === 'loaded' ? state.entries : []), [state]);
   const newestFirst = useMemo(() => entries.slice().reverse(), [entries]);
 
@@ -60,6 +62,7 @@ export function WeighInsView({
         onSaved({ date: e.date, weight: checked.value, unit });
         setEditing(null);
         setNote({ text: message, failed: false });
+        setSavedDate(e.date);
       } catch (err) {
         console.warn('[history] recordBodyWeight failed', { date: e.date }, err);
         setEditing({ ...e, error: bodyWeightError(err, 'Saving the weigh-in failed. Try again in a moment.') });
@@ -85,6 +88,7 @@ export function WeighInsView({
                 onDeleted(entry.date);
                 setEditing((e) => (e?.date === entry.date ? null : e));
                 setNote({ text: `Deleted the weigh-in of ${entry.date}.`, failed: false });
+                setSavedDate(null);
               },
               (err: unknown) => {
                 setBusy(false);
@@ -103,6 +107,7 @@ export function WeighInsView({
     (entry: BodyWeightResponse) => {
       const filled = String(displayWeight(entry.weight, entry.unit, unit));
       setNote(null);
+      setSavedDate(null);
       setEditing({ date: entry.date, filled, typed: filled, error: null });
     },
     [unit],
@@ -129,13 +134,14 @@ export function WeighInsView({
         unit={unit}
         editing={editing?.date === item.date ? editing : null}
         busy={busy}
+        saved={savedDate === item.date}
         onEdit={startEdit}
         onDelete={remove}
         onChange={setEditing}
         onSave={save}
       />
     ),
-    [unit, editing, busy, startEdit, remove, save],
+    [unit, editing, busy, savedDate, startEdit, remove, save],
   );
 
   if (state.status !== 'loaded') {
@@ -164,6 +170,9 @@ export function WeighInsView({
         Body weight
       </Text>
       {entries.length >= 2 ? <WeightChart entries={entries} unit={unit} /> : null}
+      {entries.length === 1 ? (
+        <Text style={{ fontSize: 14, color: theme.colorText }}>The chart starts once there are two weigh-ins.</Text>
+      ) : null}
       <View accessibilityLiveRegion="polite">
         {note ? <Text style={{ fontSize: 14, color: note.failed ? theme.colorErrorText : theme.colorText }}>{note.text}</Text> : null}
       </View>
@@ -193,6 +202,7 @@ const WeighInRow = memo(function WeighInRow({
   entry,
   unit,
   editing,
+  saved,
   busy,
   onEdit,
   onDelete,
@@ -202,6 +212,8 @@ const WeighInRow = memo(function WeighInRow({
   entry: BodyWeightResponse;
   unit: WeightUnit;
   editing: Editing | null;
+  /** Just saved: the card says so. */
+  saved: boolean;
   busy: boolean;
   onEdit: (entry: BodyWeightResponse) => void;
   onDelete: (entry: BodyWeightResponse) => void;
@@ -231,6 +243,7 @@ const WeighInRow = memo(function WeighInRow({
         ) : (
           <>
             <Text style={{ fontSize: 16, color: theme.colorText }}>{weight}</Text>
+            {saved ? <Text style={{ fontSize: 14, color: theme.colorText }}>Saved.</Text> : null}
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}>
                 <Button
