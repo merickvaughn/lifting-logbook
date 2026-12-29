@@ -1,3 +1,4 @@
+import { ApiClientError } from '@lifting-logbook/api-client';
 import { parseSuggestionDays } from '@lifting-logbook/view-models/phases';
 import { DEFAULT_PHASE_SUGGESTION_DAYS, PHASE_SUGGESTION_DAYS_LIMITS } from '@lifting-logbook/types/values';
 import { useState } from 'react';
@@ -37,7 +38,13 @@ export function SuggestionDaysCard({ initialDays }: { initialDays: number }) {
       setValue(String(result.phaseSuggestionDays));
       setSavedAt(new Date().toLocaleTimeString());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save the suggestion lead time.');
+      // The API's own refusal says what to change; anything else (a dropped connection) gets a plain line
+      // rather than a transport error, as the app's other settings cards do (#3271 review).
+      setError(
+        err instanceof ApiClientError && (err.status === 400 || err.status === 422) ?
+          err.message
+        : 'Couldn’t save the suggestion lead time. Check your connection and try again.',
+      );
     } finally {
       setSaving(false);
     }

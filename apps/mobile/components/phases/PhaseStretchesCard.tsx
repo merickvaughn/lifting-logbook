@@ -1,7 +1,12 @@
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { localToday } from '@lifting-logbook/core';
 import type { CreateFocusBlockRequest, FocusBlockResponse, PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
-import { leftoverFocusBlocks, phaseFocusBlock, phaseQuality } from '@lifting-logbook/view-models/phaseFocus';
+import {
+  leftoverFocusBlocks,
+  PHASE_BLOCKS_TIMEOUT_MS,
+  phaseFocusBlock,
+  phaseQuality,
+} from '@lifting-logbook/view-models/phaseFocus';
 import {
   DIET_PHASE_LABELS,
   PHASE_SETTING_LABELS,
@@ -23,8 +28,8 @@ import {
   type PhaseField,
   type PhaseStatus,
 } from '@lifting-logbook/view-models/phases';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { useOpenWeb } from '../../open-web';
@@ -36,12 +41,6 @@ import { TextField } from '../TextField';
 import { PhaseFocusOffer } from './PhaseFocusOffer';
 
 const LABELS: Record<PhaseSetting, Record<string, string>> = { diet: DIET_PHASE_LABELS, training: TRAINING_PHASE_LABELS };
-
-/**
- * How long a saved or deleted phase waits for the focus blocks, as on the web. They only add an
- * offer or a note, so a slow read is given up, and the Focus page still makes the offer.
- */
-export const BLOCKS_TIMEOUT_MS = 3_000;
 
 type Props = { setting: PhaseSetting; initialStretches: PhaseStretchResponse[] };
 
@@ -66,6 +65,21 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
   const heading = PHASE_SETTING_LABELS[setting];
   const noun = phaseNoun(setting);
   const options = Object.entries(LABELS[setting]).map(([value, label]) => ({ value, label }));
+  // See it on Focus work opens the web, where blocks and phases can change; read the list again when
+  // the lifter comes back, so the next save or delete starts from what is stored (#3271 review). Only
+  // after that link, so a trip to another app never resets a form being filled in.
+  const leftForWeb = useRef(false);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' || !leftForWeb.current) return;
+      leftForWeb.current = false;
+      client.fetchPhaseStretches().then(
+        (all) => setStretches(newestFirst(all.filter((s) => s.setting === setting))),
+        () => undefined, // the list on screen stays; the next save reads it back anyway
+      );
+    });
+    return () => subscription.remove();
+  }, [client, setting]);
 
   function edit(next: PhaseDraft | null) {
     setDraft(next);
@@ -88,8 +102,9 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
   function readBlocks(today: string): Promise<FocusBlockResponse[] | null> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), BLOCKS_TIMEOUT_MS);
+      timer = setTimeout(() => resolve(null), PHASE_BLOCKS_TIMEOUT_MS);
     });
+    // The api-client takes no AbortSignal, so a late read finishes unused, as on the web (#3271 review).
     // fallback-covered-by: apps/mobile/phases.test.tsx
     const read = client.fetchFocusBlocks(today).catch(() => null);
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
@@ -290,7 +305,10 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
           label={linked.text}
           variant="secondary"
           opensBrowser
-          onPress={() => openWeb(`/programs/focus?block=${encodeURIComponent(linked.id)}`)}
+          onPress={() => {
+            leftForWeb.current = true;
+            openWeb(`/programs/focus?block=${encodeURIComponent(linked.id)}`);
+          }}
         />
       : null}
       {offer ?

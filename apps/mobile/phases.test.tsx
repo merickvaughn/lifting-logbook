@@ -1,15 +1,16 @@
 import { localToday } from '@lifting-logbook/core';
 import type { FocusBlockResponse, PhaseStretchResponse } from '@lifting-logbook/types';
 import { PHASE_SUGGESTION_DAYS_LIMITS } from '@lifting-logbook/types/values';
-import { fireEvent, screen, within } from '@testing-library/react-native';
+import { PHASE_BLOCKS_TIMEOUT_MS } from '@lifting-logbook/view-models/phaseFocus';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
+import { AppState, Linking } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import PhasesScreen from './app/(authed)/settings/phases';
 import RootLayout from './app/_layout';
-import { BLOCKS_TIMEOUT_MS } from './components/phases/PhaseStretchesCard';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
@@ -222,6 +223,23 @@ describe('Settings → Phases (#3166)', () => {
       expect(screen.queryByTestId('phase-focus-offer')).toBeNull();
     });
 
+    it('reads the phases again on coming back from See it on Focus work (#3271 review)', async () => {
+      const listen = jest.spyOn(AppState, 'addEventListener');
+      jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+      const change = (state: string) =>
+        listen.mock.calls.forEach(([event, tell]) => event === 'change' && (tell as (s: string) => void)(state));
+      renderRouter(ROUTES, { initialUrl: '/settings/phases' });
+      const offer = await saveStrength();
+      fireEvent.press(offer.getByRole('button', { name: 'Start focus block' }));
+      const training = within(screen.getByTestId('phases-training'));
+      fireEvent.press(await training.findByRole('link', { name: 'See it on Focus work' }));
+      // On the web the lifter deletes the phase just saved, then returns to the app.
+      stretches = [stretch('training', 'hypertrophy', '2026-02-01', null)];
+      act(() => ['background', 'active'].forEach(change));
+      expect(await training.findByText(/Hypertrophy/)).toBeTruthy();
+      expect(training.queryByText(/^Strength, /)).toBeNull();
+    });
+
     it('creates nothing on Not now', async () => {
       renderRouter(ROUTES, { initialUrl: '/settings/phases' });
       const offer = await saveStrength();
@@ -238,9 +256,18 @@ describe('Settings → Phases (#3166)', () => {
       fireEvent.press(training.getByRole('button', { name: 'Add training phase' }));
       choose(training, 'Training phase', 'Strength');
       fireEvent.changeText(training.getByLabelText('Start date (YYYY-MM-DD)'), fromToday(7));
-      fireEvent.press(training.getByRole('button', { name: 'Save training phase' }));
       // The read never answers, so the save waits out the timeout and then says nothing about blocks.
-      expect(await training.findByText(/^Saved Strength, /, {}, { timeout: BLOCKS_TIMEOUT_MS + 2_000 })).toBeTruthy();
+      // Fake timers run the timeout at once, so the test doesn't sit out 3 s of real time (#3271 review).
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      try {
+        fireEvent.press(training.getByRole('button', { name: 'Save training phase' }));
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(PHASE_BLOCKS_TIMEOUT_MS);
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+      expect(await training.findByText(/^Saved Strength, /)).toBeTruthy();
       expect(screen.queryByTestId('phase-focus-offer')).toBeNull();
     });
   });
@@ -279,6 +306,32 @@ describe('Settings → Phases (#3166)', () => {
       expect(screen.getByText(/Couldn’t load when Focus work suggests/)).toBeTruthy();
       expect(screen.queryByTestId('phase-suggestion-days')).toBeNull();
       expect(screen.getByTestId('phases-training')).toBeTruthy();
+    });
+
+    it('retries only the lead time, keeping a phase form that is open (#3271 review)', async () => {
+      settingsFail = true;
+      await open();
+      const training = within(screen.getByTestId('phases-training'));
+      fireEvent.press(training.getByRole('button', { name: 'Add training phase' }));
+      fireEvent.changeText(training.getByLabelText('Start date (YYYY-MM-DD)'), '2026-05-01');
+      settingsFail = false;
+      fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByTestId('phase-suggestion-days')).toBeTruthy();
+      expect(training.getByDisplayValue('2026-05-01')).toBeTruthy();
+      expect(jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/phases'))).toHaveLength(1);
+    });
+
+    it('says a failed lead-time save plainly, not as a transport error (#3271 review)', async () => {
+      await open();
+      const days = within(await screen.findByTestId('phase-suggestion-days'));
+      const answer = jest.mocked(global.fetch).getMockImplementation() as typeof fetch;
+      jest.mocked(global.fetch).mockImplementation((input, init) =>
+        init?.method === 'PATCH' ? Promise.reject(new TypeError('Network request failed')) : answer(input, init),
+      );
+      fireEvent.changeText(days.getByLabelText('Suggest a phase’s focus block on Focus work this many days before it starts'), '10');
+      fireEvent.press(days.getByRole('button', { name: 'Save lead time' }));
+      expect(await days.findByText('Couldn’t save the suggestion lead time. Check your connection and try again.')).toBeTruthy();
+      expect(days.queryByText(/Network request failed/)).toBeNull();
     });
   });
 });

@@ -31,7 +31,7 @@ export default function PhasesScreen() {
           {state.settings === null ?
             <ErrorRetry
               message="Couldn’t load when Focus work suggests a phase’s focus block. Check your connection and try again."
-              onRetry={state.reload}
+              onRetry={state.reloadSettings}
             />
           : <SuggestionDaysCard initialDays={state.settings.phaseSuggestionDays} />}
         </View>

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { CreateFocusBlockRequest, FocusBlockResponse, PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
-import { leftoverFocusBlocks, phaseFocusBlock, phaseQuality } from '@lifting-logbook/view-models';
+import { leftoverFocusBlocks, PHASE_BLOCKS_TIMEOUT_MS, phaseFocusBlock, phaseQuality } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
 import {
   createPhaseStretch,
@@ -46,11 +46,7 @@ const LABELS: Record<PhaseSetting, Record<string, string>> = {
   training: TRAINING_PHASE_LABELS,
 };
 
-/**
- * How long a saved or deleted phase waits for the focus blocks. They only add an offer or a note, so
- * a slow read is given up, and the Focus page still makes the offer.
- */
-const BLOCKS_TIMEOUT_MS = 3_000;
+const BLOCKS_TIMEOUT_MS = PHASE_BLOCKS_TIMEOUT_MS;
 
 /**
  * One setting's stretches on Settings → Phases (#1563): list them newest first, add, edit and

@@ -1,3 +1,4 @@
+import { ApiClientError } from '@lifting-logbook/api-client';
 import { localToday } from '@lifting-logbook/core';
 import type { CreateFocusBlockRequest, FocusBlockResponse, PhaseStretchResponse } from '@lifting-logbook/types';
 import { focusBlockSummary, focusOfferQuestion } from '@lifting-logbook/view-models/phaseFocus';
@@ -42,7 +43,7 @@ export function PhaseFocusOffer({ stretch, block, disabled, onBusy, onAdded, onD
       onAdded(created);
     } catch (err) {
       // A failed create keeps its key for the retry, unless the API refused the key itself.
-      if (typeof err === 'object' && err !== null && (err as { status?: unknown }).status === 422) forgetIdempotencyKey(request);
+      if (err instanceof ApiClientError && err.status === 422) forgetIdempotencyKey(request);
       setFailed(true);
     } finally {
       setSaving(false);

@@ -19,6 +19,13 @@ import { prefilledFocusBlock } from './focusSetup';
  */
 export const PHASE_SUGGESTION_DAYS = DEFAULT_PHASE_SUGGESTION_DAYS;
 
+/**
+ * How long Settings → Phases waits for the focus blocks after saving or deleting a phase, on web and
+ * mobile. They only add an offer or a note, so a slow read is given up, and the Focus page still
+ * makes the offer.
+ */
+export const PHASE_BLOCKS_TIMEOUT_MS = 3_000;
+
 /** A phase with at least this many days left to train gets a quarter's block, not a month's. */
 const QUARTER_FROM_DAYS = 70;
 
