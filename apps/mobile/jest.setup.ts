@@ -28,6 +28,7 @@ export const APP_REACT_NATIVE_IMPORTS = [
   'RefreshControl',
   'ScrollView',
   'StyleSheet',
+  'Switch',
   'Text',
   'TextInput',
   'Vibration',

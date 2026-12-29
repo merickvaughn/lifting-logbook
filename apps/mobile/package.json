@@ -23,6 +23,7 @@
     "@lifting-logbook/design-tokens": "*",
     "@lifting-logbook/types": "*",
     "@lifting-logbook/view-models": "*",
+    "@react-navigation/native": "^7.1.33",
     "expo": "~55.0.27",
     "expo-constants": "~55.0.17",
     "expo-crypto": "~55.0.19",
