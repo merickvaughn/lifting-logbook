@@ -100,7 +100,10 @@ export function initialMaxRows(lifts: readonly string[], maxes: readonly Trainin
 
 export const MAX_ROW_ERROR = 'Enter a positive number';
 
-/** The rows with each filled one that isn't a positive number marked; `valid` when none is. */
+/**
+ * The rows with each filled one that isn't a positive number marked, and each stored max that was
+ * cleared, since a max can't be removed here; `valid` when none is.
+ */
 export function checkMaxRows(
   lifts: readonly string[],
   rows: Readonly<Record<string, MaxRow>>,
@@ -109,7 +112,15 @@ export function checkMaxRows(
   const next = { ...rows };
   for (const lift of lifts) {
     const row = rows[lift];
-    if (row === undefined || row.value === '') continue; // an empty row isn't saved
+    if (row === undefined) continue;
+    if (row.value === '') {
+      // A lift with no stored max may stay empty; a cleared stored max would be ignored by Save.
+      if (row.dateUpdated !== null) {
+        next[lift] = { ...row, error: MAX_ROW_ERROR };
+        valid = false;
+      }
+      continue;
+    }
     const n = Number(row.value);
     if (isNaN(n) || n <= 0) {
       next[lift] = { ...row, error: MAX_ROW_ERROR };

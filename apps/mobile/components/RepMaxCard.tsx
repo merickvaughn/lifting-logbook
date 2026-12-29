@@ -31,6 +31,14 @@ export function RepMaxCard({ unit }: { unit: WeightUnit }) {
       <SectionHeading>Rep max calculator</SectionHeading>
       <TextField label={`Weight (${unit})`} value={weight} onChangeText={(text) => setWeight(text.replace(',', '.'))} keyboardType="decimal-pad" error={weightError} />
       <TextField label="Reps" value={reps} onChangeText={setReps} keyboardType="number-pad" error={repsError} />
+      {/* Shown for sighted readers; the control announces the same label itself. */}
+      <Text
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ fontSize: 14, fontWeight: '600', color: theme.colorText }}
+      >
+        Round down to
+      </Text>
       <SegmentedControl
         label="Round down to"
         options={REP_MAX_ROUNDING_OPTIONS.map((o) => ({ value: String(o) as Rounding, label: display(o) }))}

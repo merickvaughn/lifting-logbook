@@ -62,6 +62,14 @@ describe('the maxes table', () => {
     expect(checkMaxRows(['C', 'D'], rows).valid).toBe(true);
   });
 
+  it('marks a stored max that was cleared, since Save would leave it unchanged (usability run 2)', () => {
+    const cleared: MaxRow = { value: '', unit: 'lbs', dateUpdated: '2026-12-01', error: null };
+    const checked = checkMaxRows(['Squat', 'Deadlift'], { Squat: cleared, Deadlift: typed('') });
+    expect(checked.valid).toBe(false);
+    expect(checked.rows.Squat?.error).toBe(MAX_ROW_ERROR);
+    expect(checked.rows.Deadlift?.error).toBeNull();
+  });
+
   it('saves only filled rows, unrounded and in their stored unit', () => {
     const rows = { Squat: typed('142.3', 'kg'), 'Bench Press': typed('') };
     expect(maxesToSave(['Squat', 'Bench Press'], rows)).toEqual([{ lift: 'Squat', weight: 142.3, unit: 'kg' }]);
