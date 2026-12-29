@@ -461,7 +461,12 @@ describe('weigh-ins in Measurements (#3284)', () => {
       { initialUrl: '/history?tab=measurements' },
     );
     await screen.findByTestId('weigh-in-2026-12-08');
-    weighIns = [...(weighIns as BodyWeightResponse[]), { date: '2026-12-22', weight: 179, unit: 'lbs' }];
+    weighIns = [
+      { date: '2026-12-01', weight: 181, unit: 'lbs' },
+      { date: '2026-12-08', weight: 180, unit: 'lbs' },
+      { date: '2026-12-15', weight: 82, unit: 'kg' },
+      { date: '2026-12-22', weight: 179, unit: 'lbs' },
+    ];
     act(() => router.push('/glossary'));
     await screen.findByText('Elsewhere');
     act(() => router.back());
