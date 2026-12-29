@@ -485,7 +485,7 @@ export function backOffProblem(params: WeekParams): string | null {
  * Rounded down to four decimals, so the maximum a message names is one a save accepts: 16.6667%
  * with 7 sets would still be refused, 16.6666% isn't.
  */
-export function backOffMax({ sets, wtDecrementPct }: WeekParams): number | null {
+function backOffMax({ sets, wtDecrementPct }: WeekParams): number | null {
   if (sets <= 1 || 1 - (sets - 1) * wtDecrementPct >= 0) return null;
   return Math.floor((100 / (sets - 1)) * 1e4) / 1e4;
 }
@@ -588,7 +588,7 @@ export function dayGroups(day: WorkoutDayModel): { group: string; lone: boolean 
 }
 
 /** Every week's timing draft of the slots of `day` in `group`, '' standing for none (#2067). */
-export function groupDrafts(day: WorkoutDayModel, group: string): (GroupTimingDraft | '')[] {
+function groupDrafts(day: WorkoutDayModel, group: string): (GroupTimingDraft | '')[] {
   return day.instances.flatMap((inst) =>
     WEEKS.flatMap((w) => (inst.weeks[w].group === group ? [inst.weeks[w].groupTiming ?? ''] : [])),
   );
