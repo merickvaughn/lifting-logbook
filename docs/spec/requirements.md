@@ -305,7 +305,7 @@ Custom) lists, read-only, the proposed additions that name it.
 The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
 additions under the custom program each names, then those naming no program, and adds, edits and
 removes entries, each kept at once. Promoting an entry and moving a row out of a program are done
-on the web until the mobile app has a program editor ([#3127][i-3127]).
+on the web until the phone's program editor gains them, piece 4 of [#3150][i-3150] ([#3127][i-3127]).
 
 ### requirement-241
 
@@ -2157,6 +2157,17 @@ numbered from 1. A plain set can be edited or deleted, and the workout deleted, 
 confirmation. Saving changes no training max. A set in a complex or group, or with drop or
 rest-pause stages, shows without Edit and is changed on the web.
 
+### requirement-310
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Programs screen lists the lifter's own programs (My Programs), marks the active one,
+and opens a program editor on the phone to start a new program, copy a built-in one, or edit one;
+a program can be deleted after a confirm. The editor sets the name, description, macrocycle length,
+workout days and each lift's sets, reps, increment, load and back-off percentages, AMRAP and holds-max
+for each of the three weeks, and saves with the same checks and messages as the web editor ([#3251][i-3251]).
+Fields it doesn't edit yet are kept unchanged through a save.
+
 ### requirement-313
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3267][i-3267]
@@ -2435,6 +2446,7 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3150]: https://github.com/merickvaughn/lifting-logbook/issues/3150
 [i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
@@ -2446,4 +2458,5 @@ rest of that proposal does.
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
 [i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
+[i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
