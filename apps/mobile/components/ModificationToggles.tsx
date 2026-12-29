@@ -1,6 +1,6 @@
 import type { LiftModificationResponse } from '@lifting-logbook/types';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
@@ -47,6 +47,13 @@ export function ModificationToggles({ liftName, modifications, active, onToggle,
     return <Text style={styles.muted}>Modifications didn’t load, so sets log without them.</Text>;
   }
 
+  // Closing the name field with the keyboard up would move Android's focus to the next field,
+  // a set's weight, and leave the keyboard open on it.
+  function close() {
+    Keyboard.dismiss();
+    setAdding(false);
+  }
+
   async function save() {
     const trimmed = name.trim();
     if (!trimmed) {
@@ -62,7 +69,7 @@ export function ModificationToggles({ liftName, modifications, active, onToggle,
     }
     setName('');
     setError(null);
-    setAdding(false);
+    close();
   }
 
   const on = modifications.filter((m) => active.includes(m.id));
@@ -112,7 +119,7 @@ export function ModificationToggles({ liftName, modifications, active, onToggle,
             variant="secondary"
             disabled={saving}
             onPress={() => {
-              setAdding(false);
+              close();
               setName('');
               setError(null);
             }}
