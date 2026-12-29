@@ -50,6 +50,7 @@ module.exports = {
     '^@lifting-logbook/view-models/physique$': '<rootDir>/../../packages/view-models/src/physique.ts',
     '^@lifting-logbook/view-models/nonCycle$': '<rootDir>/../../packages/view-models/src/nonCycle.ts',
     '^@lifting-logbook/view-models/trainingMaxes$': '<rootDir>/../../packages/view-models/src/trainingMaxes.ts',
+    '^@lifting-logbook/view-models/strengthGoals$': '<rootDir>/../../packages/view-models/src/strengthGoals.ts',
     '^@lifting-logbook/view-models/importUndo$': '<rootDir>/../../packages/view-models/src/importUndo.ts',
     '^@lifting-logbook/view-models/writeFailure$': '<rootDir>/../../packages/view-models/src/writeFailure.ts',
     '^@lifting-logbook/view-models/history$': '<rootDir>/../../packages/view-models/src/history.ts',
