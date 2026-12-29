@@ -5,10 +5,10 @@ import type {
   TrainingMaxHistoryEntryResponse,
 } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking, RefreshControl, Text } from 'react-native';
+import { RefreshControl, Text } from 'react-native';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
 import { ThemeProvider } from './theme';
@@ -133,11 +133,12 @@ describe('the History tab (#3148)', () => {
     expect(screen.getAllByText('Macrocycle 2, Workout 3').length).toBeGreaterThan(0);
     expect(screen.getByText('Complex: Bear Complex, round 1')).toBeTruthy();
     expect(screen.getByText('felt easy')).toBeTruthy();
-    // A non-cycle set has no max, and its workout opens on the web.
+    // A non-cycle set has no max, and its workout opens in the app (#3240).
     expect(screen.getByText('2026-12-05')).toBeTruthy();
-    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     fireEvent.press(screen.getByRole('link', { name: 'Non-cycle workout 4' }));
-    await waitFor(() => expect(open).toHaveBeenCalledWith(expect.stringContaining('to=%2Fnon-cycle%2F4')));
+    expect(push).toHaveBeenCalledWith({ pathname: '/non-cycle/[workoutNum]', params: { workoutNum: '4' } });
+    push.mockRestore();
   });
 
   it('reads each set to a screen reader as one item', async () => {

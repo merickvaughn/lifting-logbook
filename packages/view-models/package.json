@@ -77,6 +77,10 @@
       "types": "./dist/importUndo.d.ts",
       "default": "./dist/importUndo.js"
     },
+    "./nonCycle": {
+      "types": "./dist/nonCycle.d.ts",
+      "default": "./dist/nonCycle.js"
+    },
     "./writeFailure": {
       "types": "./dist/writeFailure.d.ts",
       "default": "./dist/writeFailure.js"
@@ -140,6 +144,9 @@
       ],
       "importUndo": [
         "dist/importUndo.d.ts"
+      ],
+      "nonCycle": [
+        "dist/nonCycle.d.ts"
       ],
       "writeFailure": [
         "dist/writeFailure.d.ts"
