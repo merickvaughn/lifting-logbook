@@ -409,6 +409,12 @@ export default function WorkoutScreen() {
     const found = timerSet(ref);
     return found ? `${found.entry.reps} × ${found.entry.weight} ${unit}` : undefined;
   };
+  // A drop or rest-pause set logs with its stages, which its row shows; the timer leaves it there.
+  const timerStaged = (ref: LoggedSetRef) => {
+    const lift = loggableLift(ref);
+    const stages = lift ? logOptionsOf(lift, ref.setNum).stages : undefined;
+    return stages !== undefined && (stages.setStyle !== null || stages.stages.length > 0);
+  };
   const timerLogState = (ref: LoggedSetRef) => {
     const lift = loggableLift(ref);
     return lift ? logger.sendOf(setKey(lift, ref.setNum)) : ({ status: 'idle' } as const);
@@ -472,6 +478,7 @@ export default function WorkoutScreen() {
         logStateOf={timerLogState}
         entryOf={timerEntry}
         canLog={canLogFromTimer}
+        stagedOf={timerStaged}
       />
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (

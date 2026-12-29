@@ -14,6 +14,7 @@ import {
   restNamesNextLift,
   signedTime,
   workoutProgressLabel,
+  type TimerPhase,
 } from '@lifting-logbook/core';
 import { LOG_YOUR_SETS_LABEL, TIMER_LOGS_NOTHING, WORKOUT_FINISHED_LABEL } from '@lifting-logbook/view-models/timer';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -37,10 +38,14 @@ interface Props {
    * begin at the top. A lifter who opens the timer mid-workout carries on from there.
    */
   startSet?: number | null;
-  /** Every set the Workout tab logs is logged: Start then times the workout from the top. */
+  /** Every lift's sets are logged: Start then times the workout from the top. */
   allLogged?: boolean;
+  /** What a work set sends as its fields on the Workout tab show it, for Ready's "Starts at". */
+  entryOfPhase?: (phase: TimerPhase) => string | undefined;
   /** The work set on now, while it is still to log: its Log, and where that stands. */
   logSet?: { label: string; state: SetLogState; onPress: () => void } | null;
+  /** The work set on now logs with its stages on the Workout tab, not here. */
+  logOnTab?: boolean;
   /** The set just logged from here, said until the next set starts. */
   logged?: string | null;
   onClose: () => void;
@@ -54,7 +59,7 @@ interface Props {
  * as from the Workout tab behind it, with the weight and reps that tab shows, and either moves the
  * timer on to the set's rest.
  */
-export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, allLogged = false, logSet = null, logged = null, onClose, onOpenSettings }: Props) {
+export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = null, allLogged = false, entryOfPhase, logSet = null, logOnTab = false, logged = null, onClose, onOpenSettings }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { phase, running, paused, overrun, remaining, queue, finished } = timer;
@@ -127,7 +132,7 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
                     {shown && !(phase && restNamesNextLift(phase)) ? <Text style={styles.lift}>{phaseSubject(shown)}</Text> : null}
                     {place ? <Text style={styles.muted}>{place}</Text> : null}
                     {/* Before Start, the set it begins at, which a lead-in's phase doesn't name. */}
-                    {!running && firstPhase ? <Text style={styles.muted}>{`Starts at ${firstPhase.set.setLabel} · ${firstPhase.set.spec}`}</Text> : null}
+                    {!running && firstPhase ? <Text style={styles.muted}>{`Starts at ${firstPhase.set.setLabel} · ${entryOfPhase?.(firstPhase) ?? firstPhase.set.spec}`}</Text> : null}
                     {shown && !(phase && (isRoundRest(phase) || restNamesNextLift(phase))) && shown.tm ? (
                       <Text style={styles.muted}>{shown.tm}</Text>
                     ) : null}
@@ -163,6 +168,7 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
                     )}
                   </>
                 ) : null}
+                {logOnTab ? <Text style={styles.muted}>Log this set and its stages on the Workout tab.</Text> : null}
                 <Button label={paused ? 'Resume' : 'Pause'} variant="secondary" onPress={timer.togglePause} disabled={!running} />
                 {/* While paused, skipping can keep the pause too (#2397). */}
                 {paused && phase ? (

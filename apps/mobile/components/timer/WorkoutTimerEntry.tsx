@@ -41,6 +41,11 @@ interface Props {
    * to the web; those get no Log here, and the tab can't say which of their sets are logged.
    */
   canLog: (set: LoggedSetRef) => boolean;
+  /**
+   * Whether the set logs with drop or rest-pause stages. Its Log stays on the Workout tab, where
+   * its stages show: the timer times a rest-pause set's mini-sets after the set's own phase.
+   */
+  stagedOf: (set: LoggedSetRef) => boolean;
 }
 
 /** Where a set's Log stands: not sent, on its way, or refused or lost with the reason. */
@@ -55,7 +60,7 @@ const loggedKey = ({ lift, occurrence, setNum }: LoggedSetRef) => `${liftOccurre
  * plan is read when the lifter opens the timer, or at once when a run they left going is saved for
  * this workout. A set logged on the tab moves the timer on to that set's rest, as on the web.
  */
-export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf, canLog }: Props) {
+export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf, canLog, stagedOf }: Props) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<Plan>({ status: 'idle' });
@@ -173,20 +178,46 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
       const first = view.lift.sets[0]?.setLabel;
       return at((first === undefined ? null : setIndexOf(liftIndex, first)) ?? setIndexOf(liftIndex, open.setLabel));
     }
-    return { startSet: null, allLogged: true };
+    // Only when every lift's sets are known: a lift the tab sends to the web may still be open.
+    return { startSet: null, allLogged: views.every((view) => view.tracked || view.work.length === 0) };
   }, [lifts, refOf, loggedSets, setIndexOf, canLog]);
 
-  // The work set the timer is on, as the Workout tab names it, while it is still to log.
+  // The work set a phase belongs to (its lead-in's, its rest's too), as the Workout tab names it,
+  // when the tab logs it.
+  const workSetOf = useCallback(
+    (phase: { liftIndex: number; set: { type: string; setLabel: string } }): LoggedSetRef | null => {
+      if (phase.set.type !== 'work') return null;
+      const setNum = Number(phase.set.setLabel.replace(/^Set /, ''));
+      const lift = refOf.get(phase.liftIndex);
+      if (!Number.isInteger(setNum) || lift === undefined) return null;
+      const ref: LoggedSetRef = { ...lift, setNum };
+      return canLog(ref) ? ref : null;
+    },
+    [refOf, canLog],
+  );
+  // The work set itself, while the timer is on it.
+  const tabSetOf = useCallback(
+    (phase: { kind: string; liftIndex: number; set: { type: string; setLabel: string } }) => (phase.kind === 'set' ? workSetOf(phase) : null),
+    [workSetOf],
+  );
+  // The work set the timer is on, while it is still to log: its Log here, or, for a set with
+  // stages, a pointer to the tab.
   const { phase: current, running: isRunning } = timer;
-  const toLog = useMemo((): LoggedSetRef | null => {
-    if (!isRunning || current === null || current.kind !== 'set' || current.set.type !== 'work' || positions === null) return null;
-    const setNum = Number(current.set.setLabel.replace(/^Set /, ''));
-    const lift = refOf.get(current.liftIndex);
-    if (!Number.isInteger(setNum) || lift === undefined) return null;
-    const ref: LoggedSetRef = { ...lift, setNum };
-    if (!canLog(ref)) return null;
-    return loggedSets.some((set) => loggedKey(set) === loggedKey(ref)) ? null : ref;
-  }, [isRunning, current, positions, refOf, loggedSets, canLog]);
+  const onOpenSet = useMemo((): LoggedSetRef | null => {
+    if (!isRunning || current === null || positions === null) return null;
+    const ref = tabSetOf(current);
+    return ref === null || loggedSets.some((set) => loggedKey(set) === loggedKey(ref)) ? null : ref;
+  }, [isRunning, current, positions, tabSetOf, loggedSets]);
+  const stagedHere = onOpenSet !== null && stagedOf(onOpenSet);
+  const toLog = stagedHere ? null : onOpenSet;
+  // Before Start, what the set Start begins at sends, as its fields on the tab show it.
+  const entryOfPhase = useCallback(
+    (phase: Parameters<typeof workSetOf>[0]) => {
+      const ref = workSetOf(phase);
+      return ref === null ? undefined : entryOf(ref);
+    },
+    [workSetOf, entryOf],
+  );
   // The set last logged from here, said once it shows logged, until the next set starts.
   const [asked, setAsked] = useState<{ ref: LoggedSetRef; text: string } | null>(null);
   const [confirmed, setConfirmed] = useState<string | null>(null);
@@ -202,7 +233,8 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
   useEffect(() => {
     if (onSet || (!isRunning && !finished)) setConfirmed(null);
   }, [onSet, isRunning, finished, current?.setIndex]);
-  const entry = toLog !== null ? entryOf(toLog) : undefined;
+  // Once per set, not per tick: the entry is planned from the lift's toggles.
+  const entry = useMemo(() => (toLog !== null ? entryOf(toLog) : undefined), [toLog, entryOf]);
   const setLabel = current?.set.setLabel ?? 'this set';
   const logSet =
     toLog !== null
@@ -243,7 +275,9 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
         onRetry={read}
         startSet={startSet}
         allLogged={allLogged}
+        entryOfPhase={entryOfPhase}
         logSet={logSet}
+        logOnTab={stagedHere}
         logged={confirmed}
         onClose={() => setOpen(false)}
         onOpenSettings={() => openWeb(`${webPath}?timer=settings`)}

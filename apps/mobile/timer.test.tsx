@@ -346,7 +346,7 @@ describe('WorkoutTimerEntry (#3110)', () => {
     fetchAllLiftMetadata: jest.fn(() => Promise.resolve([])),
   } as unknown as ApiClient;
 
-  type Extra = Partial<Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf' | 'canLog' | 'client' | 'workout'>>;
+  type Extra = Partial<Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf' | 'canLog' | 'stagedOf' | 'client' | 'workout'>>;
   function show(loggedSets: LoggedSetRef[], log: Extra = {}) {
     return (
       <ThemeProvider>
@@ -359,6 +359,7 @@ describe('WorkoutTimerEntry (#3110)', () => {
           logStateOf={() => ({ status: 'idle' })}
           entryOf={() => undefined}
           canLog={() => true}
+          stagedOf={() => false}
           {...log}
         />
       </ThemeProvider>
@@ -460,6 +461,23 @@ describe('WorkoutTimerEntry (#3110)', () => {
     expect(screen.queryByRole('button', { name: /^Log Set/ })).toBeNull();
   });
 
+  it('leaves a set with drop or rest-pause stages to its row on the Workout tab', async () => {
+    render(show([], { onLogSet: jest.fn(), entryOf: () => '5 × 150 lbs', stagedOf: () => true }));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    for (let i = 0; i < 5 && !screen.queryByRole('header', { name: 'Working set' }); i += 1) {
+      fireEvent.press(screen.getByRole('button', { name: /^Skip [a-z ]+$/ }));
+    }
+    expect(screen.queryByRole('button', { name: /^Log Set/ })).toBeNull();
+    expect(screen.getByText('Log this set and its stages on the Workout tab.')).toBeTruthy();
+  });
+
+  it('names, on Ready, what the set Start begins at sends, as the tab’s fields show it', async () => {
+    render(show([{ lift: 'Bench Press', setNum: 1 }], { entryOf: () => '6 × 150 lbs' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+    expect(await screen.findByText('Starts at Set 2 · 6 × 150 lbs')).toBeTruthy();
+  });
+
   it('starts past a lift the Workout tab can’t log, at the first set it can', async () => {
     const twoLifts = {
       ...planClient,
@@ -533,6 +551,14 @@ describe('WorkoutTimerEntry (#3110)', () => {
       await screen.findByRole('button', { name: 'Start' });
       expect(screen.getByText('Squat')).toBeTruthy();
       expect(screen.queryByText('Deadlift')).toBeNull();
+    });
+
+    it('doesn’t say every set is logged while a web lift may still be open', async () => {
+      const logged = await allSetsOf('Squat', 'Deadlift');
+      render(show(logged, { client: threeLifts, canLog: (set) => set.lift !== 'Bench Press' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+      expect(await screen.findByText('Tap start to begin')).toBeTruthy();
+      expect(screen.queryByText('Every set is logged')).toBeNull();
     });
   });
 

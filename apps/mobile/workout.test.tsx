@@ -29,9 +29,15 @@ jest.mock('expo-router', () => {
 // The timer has its own tests (timer.test.tsx); here only what the screen hands it is checked.
 let mockTimerSets: unknown;
 type MockSetRef = { lift: string; setNum: number };
-let mockTimerProps: { loggedSets?: unknown; onLogSet?: (set: MockSetRef) => void; logStateOf?: (set: MockSetRef) => unknown } = {};
+type MockTimerProps = {
+  loggedSets?: unknown;
+  onLogSet?: (set: MockSetRef) => void;
+  logStateOf?: (set: MockSetRef) => unknown;
+  stagedOf?: (set: MockSetRef) => boolean;
+};
+let mockTimerProps: MockTimerProps = {};
 jest.mock('./components/timer/WorkoutTimerEntry', () => ({
-  WorkoutTimerEntry: (props: { loggedSets: unknown; onLogSet?: (set: MockSetRef) => void; logStateOf?: (set: MockSetRef) => unknown }) => {
+  WorkoutTimerEntry: (props: MockTimerProps) => {
     mockTimerSets = props.loggedSets;
     mockTimerProps = props;
     return null;
@@ -243,6 +249,15 @@ describe('the workout screen (#3054)', () => {
     act(() => mockTimerProps.onLogSet?.({ lift: 'Squat', setNum: 1 }));
     expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs · Paused')).toBeTruthy();
     expect(api.logs.at(-1)?.body).toMatchObject({ lift: 'Squat', setNum: 1, modifications: ['m1'] });
+  });
+
+  it('tells the timer which sets log with drop or rest-pause stages, so their Log stays on the row (#3110)', async () => {
+    const DROP = { style: 'drop' as const, stages: 1, reps: null, dropPct: 20, rule: 'first' as const };
+    api.specs = [row('Squat', 0, { amrap: true, lastSet: DROP }), ...SPECS.slice(1)];
+    await show();
+    await squatSet(3).findByLabelText('Squat set 3 drop 1 weight in lbs');
+    expect(mockTimerProps.stagedOf?.({ lift: 'Squat', setNum: 3 })).toBe(true);
+    expect(mockTimerProps.stagedOf?.({ lift: 'Squat', setNum: 1 })).toBe(false);
   });
 
   it('keeps the workout on screen when it reads again, with its logged and typed sets', async () => {
