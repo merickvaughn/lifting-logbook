@@ -4,7 +4,6 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition } 
 import type { InputHTMLAttributes } from 'react';
 import {
   LIFT_CATALOG,
-  baseSpecMesocycleWeeks,
   complexIdOf,
   complexLift,
   expandComplexSlots,
@@ -66,7 +65,6 @@ import {
   WEEKS,
   WEEK_LABELS,
   WORK_REST_FIELDS,
-  backOffError,
   backOffProblem,
   capSeconds,
   dayFixes,
@@ -74,17 +72,14 @@ import {
   dayOffsets,
   daysFromSpecs,
   defaultWeeks,
+  editorSave,
   freshTiming,
   groupLetters,
-  groupTimingError,
   groupTimingOf,
-  lastSetError,
-  loneGroupError,
   memberTiming,
   percentOf,
   slotActivation,
   slotGroup,
-  specsFromDays,
   uid,
   weekGroups,
   withGroup,
@@ -929,57 +924,20 @@ export default function ProgramEditor({
   // is guaranteed by construction — offsets strictly increase across days and
   // order is the within-day position — so no duplicate-key guard is needed here.
   function collectSpecs(): { specs: CustomProgramSpecRow[]; length: number | null } | null {
-    if (!name.trim()) {
-      setError('Name is required.');
-      return null;
-    }
-    const length = lengthWeeks.trim() === '' ? null : Number(lengthWeeks);
-    if (
-      lengthInput.current?.validity.badInput ||
-      (length !== null &&
-        !(Number.isInteger(length) && length >= CUSTOM_PROGRAM_LENGTH_MIN && length <= CUSTOM_PROGRAM_LENGTH_MAX))
-    ) {
-      setError(
-        `Macrocycle length must be a whole number of weeks from ${CUSTOM_PROGRAM_LENGTH_MIN} to ${CUSTOM_PROGRAM_LENGTH_MAX}.`,
-      );
-      return null;
-    }
-    // Before the days are flattened: a last-set draft that can't be saved is refused here, never
-    // sent as no plan (#1740).
-    const lastSet = lastSetError(days, liftLabel);
-    if (lastSet !== null) {
-      setError(lastSet);
-      return null;
-    }
-    // A back-off decrement past its bound for the row's sets, which the API refuses (#2858).
-    const backOff = backOffError(days, liftLabel);
-    if (backOff !== null) {
-      setError(backOff);
-      return null;
-    }
-    // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
-    const timing = groupTimingError(days);
-    if (timing !== null) {
-      setError(timing);
-      return null;
-    }
-    const specs = specsFromDays(days, warmUpBasis);
-    if (specs.length === 0) {
-      setError('Add at least one lift to a workout day.');
-      return null;
-    }
-    const block = baseSpecMesocycleWeeks(specs);
-    if (length !== null && length < block) {
-      setError(`Macrocycle length can't be shorter than the ${block} weeks below.`);
-      return null;
-    }
-    const loneGroup = loneGroupError(days);
-    if (loneGroup !== null) {
-      setError(loneGroup);
+    const result = editorSave({
+      name,
+      lengthText: lengthWeeks,
+      lengthBadInput: lengthInput.current?.validity.badInput === true,
+      days,
+      warmUpBasis,
+      liftLabel,
+    });
+    if ('error' in result) {
+      setError(result.error);
       return null;
     }
     setError(null);
-    return { specs, length };
+    return result;
   }
 
   async function persist({ specs, length }: { specs: CustomProgramSpecRow[]; length: number | null }): Promise<CustomProgramResponse> {

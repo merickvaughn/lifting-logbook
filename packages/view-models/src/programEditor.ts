@@ -12,6 +12,7 @@
 // Next imports so they can be unit-tested directly. See issue #751. The editor's own checks and
 // helpers follow the mapping, so the web and phone editors share them (#3249).
 import {
+  baseSpecMesocycleWeeks,
   completeLastSetPlan,
   groupTimingProblem,
   lastSetRowProblem,
@@ -27,7 +28,12 @@ import type {
   WarmUpBasis,
   WeekType,
 } from '@lifting-logbook/types';
-import { GROUP_TIMING_LIMITS, WEEK_TYPES } from '@lifting-logbook/types/values';
+import {
+  CUSTOM_PROGRAM_LENGTH_MAX,
+  CUSTOM_PROGRAM_LENGTH_MIN,
+  GROUP_TIMING_LIMITS,
+  WEEK_TYPES,
+} from '@lifting-logbook/types/values';
 
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
 export const WEEKS = [1, 2, 3] as const;
@@ -677,4 +683,59 @@ export function loneGroupError(days: readonly WorkoutDayModel[]): string | null 
     'A group needs two or more: two make a superset, three or more a circuit. ' +
     'One lift on its own can be timed work/rest.'
   );
+}
+
+/** What the editor holds when the lifter saves (#3249). */
+export type EditorSaveInput = {
+  name: string;
+  /** The length box's text, '' for none. */
+  lengthText: string;
+  /** True when the length box holds text that isn't a number yet, such as "3e". */
+  lengthBadInput?: boolean;
+  days: WorkoutDayModel[];
+  warmUpBasis: WarmUpBasis;
+  /** A lift's name as the editor shows it, for the messages that name a lift. */
+  liftLabel: (lift: string) => string;
+};
+
+/** The rows and length a save sends, or the message that stops it. */
+export type EditorSaveResult = { specs: CustomProgramSpecRow[]; length: number | null } | { error: string };
+
+/**
+ * The checks a save runs before it sends anything, in the order the editor shows them, then the
+ * rows and length it sends (#3249). Moved from the web editor's `collectSpecs`, so the web and
+ * phone editors refuse the same programs with the same words.
+ */
+export function editorSave(input: EditorSaveInput): EditorSaveResult {
+  const { name, lengthText, lengthBadInput, days, warmUpBasis, liftLabel } = input;
+  if (!name.trim()) return { error: 'Name is required.' };
+  const length = lengthText.trim() === '' ? null : Number(lengthText);
+  if (
+    lengthBadInput === true ||
+    (length !== null &&
+      !(Number.isInteger(length) && length >= CUSTOM_PROGRAM_LENGTH_MIN && length <= CUSTOM_PROGRAM_LENGTH_MAX))
+  ) {
+    return {
+      error: `Macrocycle length must be a whole number of weeks from ${CUSTOM_PROGRAM_LENGTH_MIN} to ${CUSTOM_PROGRAM_LENGTH_MAX}.`,
+    };
+  }
+  // Before the days are flattened: a last-set draft that can't be saved is refused here, never
+  // sent as no plan (#1740).
+  const lastSet = lastSetError(days, liftLabel);
+  if (lastSet !== null) return { error: lastSet };
+  // A back-off decrement past its bound for the row's sets, which the API refuses (#2858).
+  const backOff = backOffError(days, liftLabel);
+  if (backOff !== null) return { error: backOff };
+  // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
+  const timing = groupTimingError(days);
+  if (timing !== null) return { error: timing };
+  const specs = specsFromDays(days, warmUpBasis);
+  if (specs.length === 0) return { error: 'Add at least one lift to a workout day.' };
+  const block = baseSpecMesocycleWeeks(specs);
+  if (length !== null && length < block) {
+    return { error: `Macrocycle length can't be shorter than the ${block} weeks below.` };
+  }
+  const loneGroup = loneGroupError(days);
+  if (loneGroup !== null) return { error: loneGroup };
+  return { specs, length };
 }
