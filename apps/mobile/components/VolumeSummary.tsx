@@ -88,7 +88,7 @@ function makeStyles(theme: Theme) {
     row: {
       flexDirection: 'row',
       alignItems: 'flex-start',
-      gap: 8,
+      gap: 4,
       paddingVertical: 6,
       borderBottomWidth: 1,
       borderColor: theme.colorBorder,
@@ -96,9 +96,10 @@ function makeStyles(theme: Theme) {
     head: { borderColor: theme.colorBorderStrong },
     headText: { fontWeight: '600', color: theme.colorTextHeading },
     cell: { fontSize: 15, color: theme.colorText },
-    // Every column gets an equal share of the width, so a merged-weeks heading ("Weeks 1, 2, 3")
-    // has room. Javorek's four columns are the most a built-in program has.
-    key: { flex: 1 },
+    // Near-equal shares, so a merged-weeks heading ("Weeks 3, 4") and the longest muscle name
+    // ("Hamstrings") each stay on one line at 412 dp with Javorek's four columns, the most a
+    // built-in program has. Checked on the emulator at font scale 1.0.
+    key: { flex: 1.1 },
     number: { flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
     uncountedHeading: { marginTop: 8, fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
   });
