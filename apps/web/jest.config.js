@@ -54,6 +54,7 @@ module.exports = {
     '^@lifting-logbook/view-models/userPrograms$': '<rootDir>/../../packages/view-models/src/userPrograms.ts',
     '^@lifting-logbook/view-models/programBrowse$': '<rootDir>/../../packages/view-models/src/programBrowse.ts',
     '^@lifting-logbook/view-models/volume$': '<rootDir>/../../packages/view-models/src/volume.ts',
+    '^@lifting-logbook/view-models/programEditor$': '<rootDir>/../../packages/view-models/src/programEditor.ts',
     '^@lifting-logbook/view-models/onboarding$': '<rootDir>/../../packages/view-models/src/onboarding.ts',
     '^@lifting-logbook/view-models/groupsEditor$': '<rootDir>/../../packages/view-models/src/groupsEditor.ts',
     '^@lifting-logbook/view-models/focusWorkout$': '<rootDir>/../../packages/view-models/src/focusWorkout.ts',
