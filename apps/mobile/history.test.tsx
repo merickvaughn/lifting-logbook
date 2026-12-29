@@ -9,7 +9,7 @@ import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, RefreshControl, Text } from 'react-native';
+import { Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
 import { ThemeProvider } from './theme';
@@ -423,6 +423,20 @@ describe('editing a set and undoing an import (#3267)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Undo import of macrocycle 2' }));
     confirmAlert();
     expect(await screen.findByText('Another change is running. Try again in a moment.')).toBeTruthy();
+  });
+
+  it('brings the set being edited to the top when the keyboard opens', async () => {
+    const scroll = jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => {});
+    await show();
+    act(() => DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }));
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Squat set of 2026-12-01' }));
+    act(() => DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    const { index } = scroll.mock.calls[0]![0];
+    const list = screen.UNSAFE_getByType(FlatList);
+    expect(list.props.data[index].key).toBe('s2');
+    scroll.mockRestore();
   });
 
   it('keeps an edit, still waiting on its save, when the view changes and comes back', async () => {

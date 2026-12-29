@@ -231,16 +231,21 @@ function HistoryList({
   // The screen shrinks above the keyboard, but the list doesn't follow the focused field, so the
   // set being edited is brought to the top of what's left (#3267).
   const listRef = useRef<FlatList<Item>>(null);
-  const editIndex = edit === null ? -1 : items.findIndex((item) => item.key === edit.id);
-  const editIndexRef = useRef(editIndex);
-  editIndexRef.current = editIndex;
+  const editIdRef = useRef<string | null>(null);
+  const itemsRef = useRef(items);
   useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', () => {
-      const index = editIndexRef.current;
-      if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0 });
-    });
-    return () => shown.remove();
+    editIdRef.current = edit?.id ?? null;
+    itemsRef.current = items;
+  });
+  // Read when called, not when scheduled, so a list that changed since can't be scrolled out of range.
+  const scrollToEdit = useCallback(() => {
+    const index = itemsRef.current.findIndex((item) => item.key === editIdRef.current);
+    if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0 });
   }, []);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', scrollToEdit);
+    return () => shown.remove();
+  }, [scrollToEdit]);
 
   const closeEdit = useCallback(
     (saved: boolean, id: string) => {
@@ -440,7 +445,7 @@ function HistoryList({
       // A row not yet measured can't be scrolled to: scroll near it, then to it once drawn.
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         listRef.current?.scrollToOffset({ offset: index * averageItemLength });
-        setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0 }), 100);
+        setTimeout(scrollToEdit, 100);
       }}
       data={items}
       keyExtractor={(item) => item.key}
