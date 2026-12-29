@@ -44,6 +44,23 @@ const MINE: CustomProgramResponse = {
   specs: [1, 2, 3].map((w) => row(0, 'Squat', w as 1 | 2 | 3)),
 } as unknown as CustomProgramResponse;
 
+/** Two days, a superset with its timing on day 1 and a last-set plan on day 2: settings the phone keeps. */
+const ADVANCED = {
+  id: 'custom-3',
+  name: 'Two Day Plan',
+  description: '',
+  baseTemplate: null,
+  lengthWeeks: null,
+  specs: [1, 2, 3].flatMap((w) => [
+    { ...row(0, 'Back Squat', w as 1 | 2 | 3), group: 'A', groupTiming: { kind: 'cap', seconds: 600 } },
+    { ...row(0, 'Front Squat', w as 1 | 2 | 3), order: 2, group: 'A', groupTiming: { kind: 'cap', seconds: 600 } },
+    {
+      ...row(2, 'Bench Press', w as 1 | 2 | 3, w === 2 ? 4 : 3),
+      lastSet: { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'first' },
+    },
+  ]),
+} as unknown as CustomProgramResponse;
+
 let programs: CustomProgramSummaryResponse[];
 let activeProgram: string | null;
 /** The writes sent: method, path and body. */
@@ -70,6 +87,9 @@ beforeEach(() => {
       programs = [...programs, { id: 'custom-2', name: body.name } as CustomProgramSummaryResponse];
       return json({ ...MINE, ...body, id: 'custom-2' }, 201);
     }
+    if (path.endsWith('/programs/custom/custom-3') && method === 'GET') return json(ADVANCED);
+    if (path.endsWith('/programs/custom/custom-3') && method === 'PUT') return json({ ...ADVANCED, ...JSON.parse(String(init?.body)) });
+    if (path.endsWith('/macrocycles/current/redate') && method === 'POST') return json({});
     if (path.endsWith('/programs/custom/custom-1') && method === 'GET') return json(MINE);
     if (path.endsWith('/programs/custom/custom-1') && method !== 'DELETE') return json({ ...MINE, ...JSON.parse(String(init?.body)) });
     if (path.endsWith('/programs/custom/custom-1') && method === 'DELETE') {
@@ -127,6 +147,21 @@ describe('My Programs (#3251)', () => {
     expect(screen.getByText(/No programs of your own yet/)).toBeTruthy();
   });
 
+  it('lists every program with its own Edit and Delete, and marks only the active one', async () => {
+    programs = [...programs, { id: 'custom-9', name: 'Upper Lower', description: 'Four days' } as CustomProgramSummaryResponse];
+    renderRouter(ROUTES, { initialUrl: '/programs' });
+    const mine = await screen.findByTestId('my-program-custom-1');
+    const other = screen.getByTestId('my-program-custom-9');
+    expect(within(other).getByText('Upper Lower')).toBeTruthy();
+    expect(within(other).getByText('Four days')).toBeTruthy();
+    await waitFor(() => expect(within(mine).getByText('Active')).toBeTruthy());
+    expect(within(other).queryByText('Active')).toBeNull();
+    for (const name of ['My Squat Plan', 'Upper Lower']) {
+      expect(screen.getByRole('button', { name: `Edit ${name}` })).toBeTruthy();
+      expect(screen.getByRole('button', { name: `Delete ${name}` })).toBeTruthy();
+    }
+  });
+
   it('opens the editor on a program, and a save goes back to the list', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/programs' });
     fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
@@ -156,6 +191,56 @@ describe('the program editor (#3251)', () => {
     ]);
     expect(specs.every((s) => s.progression === 'amrap_gated')).toBe(true);
     expect(put?.body).toMatchObject({ name: 'My Squat Plan', description: 'Twice a week', lengthWeeks: null });
+  });
+
+  it('opens a saved program with its days, lifts and weeks, and keeps its groups and last-set plans', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    expect(within(screen.getByTestId('day-1')).getByText('1. Back Squat')).toBeTruthy();
+    expect(within(screen.getByTestId('day-1')).getByText('2. Front Squat')).toBeTruthy();
+    expect(within(screen.getByTestId('day-2')).getByText('1. Bench Press')).toBeTruthy();
+    expect(screen.getByText(/change them in the web editor/)).toBeTruthy();
+    fireEvent.press(screen.getByRole('tab', { name: 'Week 2' }));
+    expect(within(screen.getByTestId('day-2-lift-1')).getByLabelText('Sets').props.value).toBe('4');
+    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText('Reps'), '8');
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    type Sent = { lift: string; week: number; reps: number; group?: string; groupTiming?: unknown; lastSet?: unknown };
+    const specs = (saves()[0]?.body as { specs: Sent[] }).specs;
+    expect(specs.find((s) => s.lift === 'Back Squat' && s.week === 2)?.reps).toBe(8);
+    expect(specs.find((s) => s.lift === 'Back Squat' && s.week === 1)?.reps).toBe(5);
+    for (const lift of ['Back Squat', 'Front Squat']) {
+      expect(specs.filter((s) => s.lift === lift).every((s) => s.group === 'A')).toBe(true);
+      expect(specs.filter((s) => s.lift === lift).every((s) => JSON.stringify(s.groupTiming) === '{"kind":"cap","seconds":600}')).toBe(true);
+    }
+    expect(specs.filter((s) => s.lift === 'Bench Press').map((s) => s.lastSet)).toEqual(
+      [1, 2, 3].map(() => ({ style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'first' })),
+    );
+    // The same two workouts a week, so nothing is re-dated.
+    expect(writes.some((w) => w.path.endsWith('/redate'))).toBe(false);
+  });
+
+  it('re-dates the current macrocycle when an edit changes the workout count, as the web does', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Add day' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 2' }));
+    fireEvent.changeText(await screen.findByLabelText(/Search/), 'bench');
+    fireEvent.press(await screen.findByText('Bench Press'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(writes.some((w) => w.path === '/programs/custom-1/macrocycles/current/redate')).toBe(true));
+  });
+
+  it('refuses a back-off past its bound before sending anything', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    const lift = screen.getByTestId('day-1-lift-1');
+    fireEvent.changeText(within(lift).getByLabelText('Sets'), '7');
+    fireEvent.changeText(within(lift).getByLabelText('Back-off %'), '20');
+    expect(await within(lift).findByText('At most 16.6666% with 7 sets')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await act(async () => {});
+    expect(saves()).toEqual([]);
   });
 
   it('refuses a save with the web’s messages', async () => {
