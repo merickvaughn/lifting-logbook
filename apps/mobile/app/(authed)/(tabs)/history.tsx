@@ -25,7 +25,7 @@ import { FlatList, RefreshControl, Text, View, type ListRenderItem } from 'react
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { ChoiceSheet } from '../../../components/ChoiceSheet';
-import { EditSetForm } from '../../../components/history/EditSetForm';
+import { EditSetForm, startSetEdit, type SetEdit } from '../../../components/history/EditSetForm';
 import { LiftHistoryItem, MacrocycleItem, TmTimelineItem } from '../../../components/history/HistoryItems';
 import { useImportUndo } from '../../../components/history/useImportUndo';
 import { LoadState } from '../../../components/LoadState';
@@ -138,23 +138,27 @@ function HistoryList({
   const [setLift, setSetLift] = useState(ALL_LIFTS);
   const [tmLift, setTmLift] = useState(ALL_LIFTS);
   const { records, tmEntries, macrocycles, imports, customLifts, phaseStretches, unit } = data;
-  /** The set whose edit form is open. */
-  const [editing, setEditing] = useState<string | null>(null);
+  /** The open edit, held here so its row can unmount and come back as it was (#3267). */
+  const [edit, setEdit] = useState<SetEdit | null>(null);
   /** True while a save or delete runs: no other set's Edit opens until it settles. */
-  const [writing, setWriting] = useState(false);
+  const writing = edit?.busy != null;
   /** Sets deleted here, left out at once rather than when the next read lands, as on the web. */
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   /** Says a save or delete went through, also for a set the search now hides. */
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const undo = useImportUndo(onRefresh);
+  const undoControl = undo.control;
 
   // Another program has other lifts, so its lift filters start at All lifts; the search stays.
+  // What was said about the last program's edits and undos goes, since it isn't about this one.
   const [shownProgram, setShownProgram] = useState(data.program);
   if (shownProgram !== data.program) {
     setShownProgram(data.program);
     setSetLift(ALL_LIFTS);
     setTmLift(ALL_LIFTS);
-    setEditing(null);
+    if (!writing) setEdit(null);
+    setSavedNote(null);
+    undo.reset();
   }
   // Once a read no longer holds a deleted set, its id is let go: an id is built from the set's place
   // in the program, so the same set logged again later comes back with it.
@@ -221,7 +225,7 @@ function HistoryList({
 
   const closeEdit = useCallback(
     (saved: boolean) => {
-      setEditing(null);
+      setEdit(null);
       setSavedNote(saved ? 'Set saved.' : null);
       if (saved) onRefresh();
     },
@@ -229,17 +233,24 @@ function HistoryList({
   );
   const removeDeleted = useCallback(
     (id: string) => {
-      setEditing(null);
+      setEdit(null);
       setDeleted((ids) => new Set(ids).add(id));
       setSavedNote('Set deleted.');
       onRefresh();
     },
     [onRefresh],
   );
-  const openEdit = useCallback((id: string) => {
-    setSavedNote(null);
-    setEditing(id);
-  }, []);
+  const openEdit = useCallback(
+    (id: string) => {
+      const row = rows.get(id);
+      if (!row) return;
+      setSavedNote(null);
+      setEdit(startSetEdit(row.record, unit));
+    },
+    [rows, unit],
+  );
+  // A write's answer can land after its edit closed: it then changes nothing.
+  const changeEdit = useCallback((change: (e: SetEdit) => SetEdit) => setEdit((e) => (e === null ? e : change(e))), []);
 
   // In the app since #3240, as the web's History links to the workout's own page.
   const openNonCycle = useCallback((n: number) => router.push({ pathname: '/non-cycle/[workoutNum]', params: { workoutNum: String(n) } }), []);
@@ -259,15 +270,16 @@ function HistoryList({
             onEdit={macrocycleId !== undefined ? openEdit : undefined}
             editDisabled={writing}
             editor={
-              macrocycleId !== undefined && editing === record.id ? (
+              macrocycleId !== undefined && edit?.id === record.id ? (
                 <EditSetForm
                   record={record}
                   liftName={liftName}
                   macrocycleId={macrocycleId}
                   unit={unit}
+                  edit={edit}
+                  onEdit={changeEdit}
                   onDone={closeEdit}
-                  onDeleted={() => removeDeleted(record.id)}
-                  onBusy={setWriting}
+                  onDeleted={removeDeleted}
                 />
               ) : undefined
             }
@@ -278,11 +290,14 @@ function HistoryList({
       const m = item.macrocycle;
       return (
         <MacrocycleItem macrocycle={m}>
-          {item.batch ? undo.control(m.id, item.batch, `Undo import of macrocycle ${m.macrocycleNum}`) : null}
+          {item.batch ? undoControl(m.id, item.batch, `Undo import of macrocycle ${m.macrocycleNum}`) : null}
         </MacrocycleItem>
       );
     },
-    [unit, openNonCycle, editable, openEdit, writing, editing, closeEdit, removeDeleted, undo],
+    // `edit` and `writing` re-run this for every row when an edit opens, is typed in or writes: the
+    // open row shows the edit, and every other row's Edit is disabled while a write runs. Each row
+    // is memoized, so only those whose props change draw again.
+    [unit, openNonCycle, editable, openEdit, writing, edit, changeEdit, closeEdit, removeDeleted, undoControl],
   );
 
   const liftOptions = (lifts: readonly string[]) => [

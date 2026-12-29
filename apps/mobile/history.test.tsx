@@ -6,7 +6,7 @@ import type {
   TrainingMaxHistoryEntryResponse,
 } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
-import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, RefreshControl, Text } from 'react-native';
@@ -62,6 +62,8 @@ let failing: boolean;
 let importBatches: ImportBatchSummary[] | 'fail';
 let writes: { method: string; url: string; body: unknown }[];
 let writeFailure: { status: number; body: unknown } | null;
+/** While set, every write waits for it before answering. */
+let holdWrites: Promise<void> | null;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -86,6 +88,7 @@ beforeEach(() => {
   importBatches = [];
   writes = [];
   writeFailure = null;
+  holdWrites = null;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -93,6 +96,7 @@ beforeEach(() => {
     if (failing) return json({ code: 'internal-error', message: 'x' }, 500);
     if (method !== 'GET') {
       writes.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (holdWrites) await holdWrites;
       if (writeFailure) return json(writeFailure.body, writeFailure.status);
       if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
       if (/\/undo\?today=/.test(url)) return json({ restored: 3, skipped: 1, flagged: [] });
@@ -315,7 +319,7 @@ function confirmAlert() {
 /** How many times the program's sets were read. */
 const setReads = () => jest.mocked(global.fetch).mock.calls.filter(([u]) => /\/programs\/lg\/lift-records$/.test(String(u))).length;
 
-// spec: requirement-PENDING
+// spec: requirement-313
 describe('editing a set and undoing an import (#3267)', () => {
   beforeEach(() => {
     // Macrocycle 2 was logged in the app, so its sets can be edited.
@@ -417,6 +421,40 @@ describe('editing a set and undoing an import (#3267)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Undo import of macrocycle 2' }));
     confirmAlert();
     expect(await screen.findByText('Another change is running. Try again in a moment.')).toBeTruthy();
+  });
+
+  it('keeps an edit, still waiting on its save, when the view changes and comes back', async () => {
+    let answer!: () => void;
+    holdWrites = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Squat set of 2026-12-01' }));
+    fireEvent.changeText(screen.getByLabelText('Notes'), 'belt');
+    fireEvent.press(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Macrocycles' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Lift History' }));
+    // The form came back as it was: the note typed, and no second save possible.
+    expect(screen.getByLabelText('Notes').props.value).toBe('belt');
+    expect(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit Squat set of 2026-11-10' })).toBeDisabled();
+    fireEvent.press(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    await act(async () => answer());
+    expect(writes).toHaveLength(1);
+    expect(await screen.findByText('Set saved.')).toBeTruthy();
+  });
+
+  it('forgets an undo’s outcome and a saved note when another program is chosen', async () => {
+    importBatches = [{ id: 'b1', program: 'lg', createdAt: '2026-12-20T10:00:00Z', macrocycleIds: ['m2'] }];
+    await show('/history?tab=macrocycles');
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo import of macrocycle 2' }));
+    confirmAlert();
+    expect(await screen.findByText('Undo complete: 3 restored, 1 skipped.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Program: LG (active)' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
+    expect(await screen.findByText('No macrocycles yet.')).toBeTruthy();
+    expect(screen.queryByText('Undo complete: 3 restored, 1 skipped.')).toBeNull();
   });
 
   it('says Undo isn’t available when the imports can’t be read', async () => {

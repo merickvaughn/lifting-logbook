@@ -12,9 +12,6 @@ import { writeFailureMessage } from './writeFailure';
 /** The API's longest set note (`MAX_NOTES_LENGTH` in apps/api/src/programs/lift-record.limits.ts). */
 export const MAX_SET_NOTES_LENGTH = 500;
 
-/** Refusals whose own message tells the lifter what happened and what to do (#1995). */
-const OWN_MESSAGE_CODES: ReadonlySet<string> = new Set(['macrocycle-read-only', 'macrocycle-moved']);
-
 /**
  * The id of each macrocycle whose sets can be edited from Lift History, by number. An imported
  * macrocycle can't be changed (ADR-042), so it isn't here.
@@ -97,7 +94,7 @@ export function editSetChanges(
   if (typed.weight.trim() === '' || !Number.isFinite(typedWeight) || typedWeight < 0) {
     return { ok: false, field: 'weight', message: 'Enter a weight of 0 or more.' };
   }
-  if (typed.reps.trim() === '' || !Number.isInteger(typedReps) || typedReps < 1) {
+  if (!Number.isInteger(typedReps) || typedReps < 1) {
     return { ok: false, field: 'reps', message: 'Enter reps as a whole number of 1 or more.' };
   }
   const weightChanged = !setWeightLocked(record) && typed.weight.trim() !== editSetStartingWeight(record, unit);
@@ -115,25 +112,25 @@ export function editSetChanges(
   return { ok: true, changes: { ...(weightChanged && { weight: addedLbs }), reps: typedReps, notes: typed.notes } };
 }
 
-/** An API refusal's own message, read by shape so this module needs no API client. */
-function refusal(err: unknown): { status?: unknown; code?: unknown; message: string } | null {
+/**
+ * The API's message when `err`, read by shape so this module needs no API client, is a refusal
+ * Lift History shows as is: a set moved to another macrocycle (#1995), or, for a save, any 400,
+ * which says what's wrong with the set, such as a weight over the API's ceiling. Null otherwise.
+ * A write to imported history is in {@link writeFailureMessage}'s own list.
+ */
+function ownMessage(err: unknown, any400: boolean): string | null {
   if (typeof err !== 'object' || err === null) return null;
-  const { message } = err as { message?: unknown };
-  return typeof message === 'string' && message !== '' ? (err as { status?: unknown; code?: unknown; message: string }) : null;
+  const { status, code, message } = err as { status?: unknown; code?: unknown; message?: unknown };
+  if (typeof message !== 'string' || message === '') return null;
+  return code === 'macrocycle-moved' || (any400 && status === 400) ? message : null;
 }
 
 /** The message for a refused save: the API's own words where they tell the lifter what to fix. */
 export function saveSetFailureMessage(err: unknown): string {
-  const r = refusal(err);
-  // A 400 says what's wrong with the set, such as a weight over the API's ceiling.
-  if (r && typeof r.code === 'string' && OWN_MESSAGE_CODES.has(r.code)) return r.message;
-  if (r && r.status === 400) return r.message;
-  return writeFailureMessage(err, 'Saving the set failed. Try again in a moment.');
+  return ownMessage(err, true) ?? writeFailureMessage(err, 'Saving the set failed. Try again in a moment.');
 }
 
 /** The message for a refused delete (#2158), such as a set in imported history. */
 export function deleteSetFailureMessage(err: unknown): string {
-  const r = refusal(err);
-  if (r && typeof r.code === 'string' && OWN_MESSAGE_CODES.has(r.code)) return r.message;
-  return writeFailureMessage(err, 'Deleting the set failed. Try again in a moment.');
+  return ownMessage(err, false) ?? writeFailureMessage(err, 'Deleting the set failed. Try again in a moment.');
 }

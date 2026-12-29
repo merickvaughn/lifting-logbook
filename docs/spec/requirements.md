@@ -2126,6 +2126,19 @@ numbered from 1. A plain set can be edited or deleted, and the workout deleted, 
 confirmation. Saving changes no training max. A set in a complex or group, or with drop or
 rest-pause stages, shows without Edit and is changed on the web.
 
+### requirement-313
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3267][i-3267]
+
+In the mobile app's History, a logged set in a macrocycle that wasn't imported has Edit, which opens
+its weight, reps and notes with the web's rules: a weight a complex round or group fixes is locked
+and says why, a bodyweight set's total can't go below the logged body weight, reps are a whole
+number of 1 or more, and only what changed is sent. Delete asks first. One save or delete runs at a
+time, and an edit survives its row leaving the screen. A set in an imported macrocycle, or a
+non-cycle set, has no Edit here. Each import that added a macrocycle, or added none, has Undo
+import, asked first, which says what it did and reads the history again; when the imports can't be
+read, History says Undo isn't available.
+
 ## Operations
 
 ### requirement-204
@@ -2399,3 +2412,4 @@ rest of that proposal does.
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
 [i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
+[i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267

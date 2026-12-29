@@ -12,7 +12,7 @@ import {
   setWeightLocked,
   type EnrichedRecord,
 } from '@lifting-logbook/view-models/history';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Alert, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
@@ -20,18 +20,38 @@ import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { TextField } from '../TextField';
 
+/**
+ * An open edit of one set: what's typed, the last refusal, and the write in flight. Held by the
+ * list, not the form, since the form sits in a list row that unmounts when it scrolls away or the
+ * view changes, and must come back as it was, still waiting on its write (#3267).
+ */
+export type SetEdit = {
+  id: string;
+  weight: string;
+  reps: string;
+  notes: string;
+  error: { field: 'weight' | 'reps' | null; message: string } | null;
+  busy: 'save' | 'delete' | null;
+};
+
+/** A new edit of `record`, its fields filled as Lift History shows the set. */
+export function startSetEdit(record: EnrichedRecord, unit: WeightUnit): SetEdit {
+  return { id: record.id, weight: editSetStartingWeight(record, unit), reps: String(record.reps), notes: record.notes, error: null, busy: null };
+}
+
 type Props = {
   record: EnrichedRecord;
   liftName: string;
   /** The set's macrocycle, which the write names. */
   macrocycleId: string;
   unit: WeightUnit;
+  edit: SetEdit;
+  /** Changes the edit; an updater, since a write's answer can arrive after later typing. */
+  onEdit: (change: (edit: SetEdit) => SetEdit) => void;
   /** Closes the form: `saved` is true after a save, false on Cancel. */
   onDone: (saved: boolean) => void;
   /** The set was deleted. */
-  onDeleted: () => void;
-  /** Told when a save or delete starts and ends, so no other set's form opens meanwhile. */
-  onBusy: (busy: boolean) => void;
+  onDeleted: (id: string) => void;
 };
 
 /**
@@ -39,17 +59,13 @@ type Props = {
  * weight, reps and notes, with Save, Cancel and Delete. The rules (which weights are locked, what's
  * checked, what's sent, what a refusal says) are `@lifting-logbook/view-models/history`'s.
  */
-export function EditSetForm({ record, liftName, macrocycleId, unit, onDone, onDeleted, onBusy }: Props) {
+export function EditSetForm({ record, liftName, macrocycleId, unit, edit, onEdit, onDone, onDeleted }: Props) {
   const { theme } = useTheme();
   const client = useApiClient();
   const locked = setWeightLocked(record);
   const lockHint = lockedWeightHint(record);
   const bodyWeightHint = bodyWeightIncludedHint(record, unit);
-  const [weight, setWeight] = useState(() => editSetStartingWeight(record, unit));
-  const [reps, setReps] = useState(String(record.reps));
-  const [notes, setNotes] = useState(record.notes);
-  const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
-  const [error, setError] = useState<{ field: 'weight' | 'reps' | null; message: string } | null>(null);
+  const { weight, reps, notes, error, busy } = edit;
   // True while the delete question is open, so a second tap doesn't stack another.
   const asking = useRef(false);
   const label = `${liftName} set of ${record.date}`;
@@ -57,35 +73,25 @@ export function EditSetForm({ record, liftName, macrocycleId, unit, onDone, onDe
   async function save() {
     const outcome = editSetChanges(record, { weight, reps, notes }, unit);
     if (!outcome.ok) {
-      setError({ field: outcome.field, message: outcome.message });
+      onEdit((e) => ({ ...e, error: { field: outcome.field, message: outcome.message } }));
       return;
     }
-    setError(null);
-    setBusy('save');
-    onBusy(true);
+    onEdit((e) => ({ ...e, error: null, busy: 'save' }));
     try {
       await client.updateLiftRecord(record.program, record.id, outcome.changes, macrocycleId);
-      onBusy(false);
       onDone(true);
     } catch (err) {
-      setError({ field: null, message: saveSetFailureMessage(err) });
-      setBusy(null);
-      onBusy(false);
+      onEdit((e) => ({ ...e, error: { field: null, message: saveSetFailureMessage(err) }, busy: null }));
     }
   }
 
   async function remove() {
-    setError(null);
-    setBusy('delete');
-    onBusy(true);
+    onEdit((e) => ({ ...e, error: null, busy: 'delete' }));
     try {
       await client.deleteLiftRecord(record.program, record.id, macrocycleId);
-      onBusy(false);
-      onDeleted();
+      onDeleted(record.id);
     } catch (err) {
-      setError({ field: null, message: deleteSetFailureMessage(err) });
-      setBusy(null);
-      onBusy(false);
+      onEdit((e) => ({ ...e, error: { field: null, message: deleteSetFailureMessage(err) }, busy: null }));
     }
   }
 
@@ -126,7 +132,7 @@ export function EditSetForm({ record, liftName, macrocycleId, unit, onDone, onDe
       <TextField
         label={editSetWeightLabel(record, unit)}
         value={weight}
-        onChangeText={setWeight}
+        onChangeText={(v) => onEdit((e) => ({ ...e, weight: v }))}
         keyboardType="decimal-pad"
         editable={!locked && busy === null}
         selectTextOnFocus
@@ -136,13 +142,19 @@ export function EditSetForm({ record, liftName, macrocycleId, unit, onDone, onDe
       <TextField
         label="Reps"
         value={reps}
-        onChangeText={setReps}
+        onChangeText={(v) => onEdit((e) => ({ ...e, reps: v }))}
         keyboardType="number-pad"
         editable={busy === null}
         selectTextOnFocus
         error={error?.field === 'reps' ? error.message : null}
       />
-      <TextField label="Notes" value={notes} onChangeText={setNotes} maxLength={MAX_SET_NOTES_LENGTH} editable={busy === null} />
+      <TextField
+        label="Notes"
+        value={notes}
+        onChangeText={(v) => onEdit((e) => ({ ...e, notes: v }))}
+        maxLength={MAX_SET_NOTES_LENGTH}
+        editable={busy === null}
+      />
       <Button label={busy === 'save' ? 'Saving…' : 'Save'} accessibilityLabel={`Save ${label}`} disabled={busy !== null} onPress={() => void save()} />
       <Button label="Cancel" accessibilityLabel={`Cancel editing ${label}`} variant="secondary" disabled={busy !== null} onPress={() => onDone(false)} />
       <Button
