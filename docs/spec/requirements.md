@@ -69,10 +69,20 @@ The API accepts browser calls only from an explicit list of allowed origins.
 
 ### requirement-4
 
-**Status:** accepted · **Authority:** [PRD non-goal: commercial SaaS][non-goals]
+**Status:** superseded by [requirement-316](#requirement-316) · **Authority:**
+[PRD non-goal: commercial SaaS][non-goals]; superseded by owner decision, [#3225][i-3225]
+(2026-12-28)
 
 Accounts exist for a known, small set of users. The app has no self-serve signup, billing or
 subscriptions.
+
+### requirement-316
+
+**Status:** accepted · **Authority:** [PRD non-goal: commercial SaaS][non-goals]; owner decision,
+[#3225][i-3225] (2026-12-28)
+
+Anyone may make an account, on the web app or in the mobile app ([use-case-25](use-cases.md#use-case-25)).
+The app has no billing or subscriptions.
 
 ## Data isolation
 
@@ -2435,3 +2445,4 @@ rest of that proposal does.
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
 [i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
+[i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225

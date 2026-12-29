@@ -1157,7 +1157,8 @@ phone.
 [requirement-167](requirements.md#requirement-167),
 [requirement-198](requirements.md#requirement-198),
 [requirement-199](requirements.md#requirement-199),
-[requirement-203](requirements.md#requirement-203)
+[requirement-203](requirements.md#requirement-203),
+[requirement-316](requirements.md#requirement-316)
 
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-042]: ../adr/ADR-042-macrocycle-table-and-numbering.md
