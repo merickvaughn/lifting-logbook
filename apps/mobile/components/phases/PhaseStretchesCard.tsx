@@ -32,6 +32,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
+import { dateKeyboard } from '../../lib/dateKeyboard';
 import { useOpenWeb } from '../../open-web';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
@@ -209,15 +210,18 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
                 <Text style={{ fontSize: 16, color: theme.colorText }}>{stretchSpan(s)}</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    label="Edit"
-                    variant="secondary"
-                    accessibilityLabel={`Edit ${label}`}
-                    disabled={busy}
-                    onPress={() => edit({ id: s.id, phase: s.phase, startDate: s.startDate, endDate: s.endDate ?? '' })}
-                  />
-                </View>
+                {/* While a delete is being confirmed, only its two answers show, so they fit a phone's row. */}
+                {confirmingDelete === s.id ? null : (
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      label="Edit"
+                      variant="secondary"
+                      accessibilityLabel={`Edit ${label}`}
+                      disabled={busy}
+                      onPress={() => edit({ id: s.id, phase: s.phase, startDate: s.startDate, endDate: s.endDate ?? '' })}
+                    />
+                  </View>
+                )}
                 {confirmingDelete === s.id ?
                   <>
                     <View style={{ flex: 1 }}>
@@ -254,6 +258,10 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
           onPress={() => edit({ id: null, phase: '', startDate: '', endDate: '' })}
         />
       : <View style={{ gap: 12 }} accessibilityLabel={draft.id === null ? `New ${noun}` : `Edit ${noun}`}>
+          {/* Said on screen too, so an open Edit form doesn't read as a second Add (usability run). */}
+          <Text accessibilityRole="header" style={{ fontSize: 16, fontWeight: '700', color: theme.colorTextHeading }}>
+            {draft.id === null ? `New ${noun}` : `Edit ${noun}`}
+          </Text>
           <ChoiceSheet
             label={heading}
             options={options}
@@ -270,12 +278,14 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
             value={draft.startDate}
             onChangeText={(startDate) => setDraft({ ...draft, startDate: startDate.trim() })}
             placeholder={localToday()}
+            keyboardType={dateKeyboard()}
             error={fieldError('start')}
           />
           <TextField
             label="End date (leave blank if it’s still going)"
             value={draft.endDate}
             onChangeText={(endDate) => setDraft({ ...draft, endDate: endDate.trim() })}
+            keyboardType={dateKeyboard()}
             error={fieldError('end')}
           />
           {draft.id === null ? <Text style={muted}>{addPhaseHint(setting)}</Text> : null}

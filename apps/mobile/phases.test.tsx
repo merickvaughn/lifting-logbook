@@ -10,6 +10,7 @@ import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import PhasesScreen from './app/(authed)/settings/phases';
+import { dateKeyboard } from './lib/dateKeyboard';
 import RootLayout from './app/_layout';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -165,6 +166,9 @@ describe('Settings → Phases (#3166)', () => {
   it('edits a phase with PATCH', async () => {
     const diet = within(await open());
     fireEvent.press(diet.getByRole('button', { name: 'Edit Cut, Jan 5, 2026 to Mar 31, 2026' }));
+    // The form says it edits, and the dates take the keyboard with digits and a hyphen (usability run).
+    expect(diet.getByRole('header', { name: 'Edit diet phase' })).toBeTruthy();
+    expect(diet.getByLabelText('End date (leave blank if it’s still going)').props.keyboardType).toBe(dateKeyboard());
     fireEvent.changeText(diet.getByLabelText('End date (leave blank if it’s still going)'), '2026-02-28');
     fireEvent.press(diet.getByRole('button', { name: 'Save diet phase' }));
     expect(await diet.findByText('Saved Cut, Jan 5, 2026 to Feb 28, 2026.')).toBeTruthy();
@@ -189,6 +193,8 @@ describe('Settings → Phases (#3166)', () => {
   it('asks before deleting, and Keep it deletes nothing', async () => {
     const diet = within(await open());
     fireEvent.press(diet.getByRole('button', { name: 'Delete Cut, Jan 5, 2026 to Mar 31, 2026' }));
+    // Only the two answers show while it asks, so they fit one row (usability run).
+    expect(diet.queryByRole('button', { name: 'Edit Cut, Jan 5, 2026 to Mar 31, 2026' })).toBeNull();
     fireEvent.press(diet.getByRole('button', { name: 'Keep it' }));
     expect(writes()).toEqual([]);
     fireEvent.press(diet.getByRole('button', { name: 'Delete Cut, Jan 5, 2026 to Mar 31, 2026' }));
