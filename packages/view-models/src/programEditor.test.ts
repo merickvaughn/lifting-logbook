@@ -450,6 +450,10 @@ describe('editorSave (#3249)', () => {
     expect(errorOf(save({ lengthText: '2' }))).toBe("Macrocycle length can't be shorter than the 3 weeks below.");
   });
 
+  it('takes a length equal to the block', () => {
+    expect(errorOf(save({ lengthText: '3' }))).toBeNull();
+  });
+
   it('refuses a back-off past its bound, naming the lift as the editor shows it', () => {
     const day = makeDay('Squat');
     const inst = day.instances[0];
