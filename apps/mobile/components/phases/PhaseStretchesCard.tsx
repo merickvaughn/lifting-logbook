@@ -174,7 +174,7 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
 
   const fieldError = (field: PhaseField) => (error?.field === field ? error.message : null);
   /** The focus block the status line names, to open on the web's Focus work. */
-  const linked = status?.block ?? null;
+  const linked = status ? status.block : null;
   const muted = { fontSize: 14, color: theme.colorTextMuted };
 
   return (
