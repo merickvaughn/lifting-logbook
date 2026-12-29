@@ -1,4 +1,12 @@
-import { modificationSuffix } from './liftModifications';
+import { modificationsAdded, modificationSuffix } from './modifications';
+
+describe('modificationsAdded', () => {
+  it('keeps only the ids the set doesn’t already carry', () => {
+    expect(modificationsAdded(['m1', 'm2'], ['m1'])).toEqual(['m2']);
+    expect(modificationsAdded(['m1'])).toEqual(['m1']);
+    expect(modificationsAdded(['m1'], ['m1'])).toEqual([]);
+  });
+});
 
 describe('modificationSuffix (#1152, #2157)', () => {
   it('is empty for a set without modifications', () => {

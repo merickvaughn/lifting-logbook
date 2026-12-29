@@ -1,5 +1,4 @@
 import { localToday } from '@lifting-logbook/core';
-import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
@@ -11,6 +10,7 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
+import { pressWhenReady } from './pressWhenReady';
 import { ThemeProvider } from './theme';
 import { install, MACROCYCLE_CHANGES, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
 
@@ -162,7 +162,7 @@ describe('the workout screen (#3054)', () => {
     // The typed values stay.
     expect(squatSet(2).getByLabelText('Squat set 2 weight (lbs)').props.value).toBe('300');
     api.logAnswer = 'ok';
-    fireEvent.press(squatSet(2).getByRole('button', { name: 'Retry Squat set 2' }));
+    await pressWhenReady(() => squatSet(2).getByRole('button', { name: 'Retry Squat set 2' }));
     expect(await squatSet(2).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(api.logs).toHaveLength(2);
     expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
@@ -255,7 +255,9 @@ describe('the workout screen (#3054)', () => {
     expect(squatSet(1).getByLabelText('Squat set 1 reps').props.value).toBe('6');
     api.readFails = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(screen.queryByText(/Couldn’t check this workout/)).toBeNull());
+    // A boolean, not `expect(element).toBeNull()`: each failed check of that prints the element's
+    // whole React fiber, which holds up the read it waits for (#3262).
+    await waitFor(() => expect(screen.queryByText(/Couldn’t check this workout/) === null).toBe(true));
   });
 
   it('reads again when the API already has the set, and shows it logged', async () => {
@@ -273,7 +275,7 @@ describe('the workout screen (#3054)', () => {
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
     expect(await squatSet(1).findByText('This set is still being logged. Try again in a moment.')).toBeTruthy();
     api.logAnswer = 'ok';
-    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry Squat set 1' }));
+    await pressWhenReady(() => squatSet(1).getByRole('button', { name: 'Retry Squat set 1' }));
     expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
   });
@@ -400,41 +402,8 @@ describe('the workout screen (#3054)', () => {
   });
 
   describe('a lift the phone sends to the web, in the card’s words', () => {
-    const benchRow = (extra: Partial<LiftingProgramSpecResponse> = {}) => [...SPECS, row('Bench Press', 0, { order: 3, ...extra })];
     it.each([
       ['a complex', () => (api.extraLifts = [{ lift: 'complex:c1', sets: [], planned: true }]), 'A complex. Log it on the web for now.'],
-      [
-        'a row with modifications on',
-        () => {
-          api.specs = benchRow({ modifications: ['m1'] });
-          api.extraLifts = [{ lift: 'Bench Press', sets: [], planned: true }];
-        },
-        'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
-      ],
-      [
-        'a set logged with modifications on',
-        () => {
-          api.specs = benchRow();
-          api.extraLifts = [
-            {
-              lift: 'Bench Press',
-              planned: false,
-              sets: [{ id: 'r9', setNum: 1, weight: 200, reps: 5, amrap: false, notes: '', modifications: [{ id: 'm1', name: 'Paused' }] }],
-            },
-          ];
-        },
-        'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
-      ],
-      [
-        'a drop set',
-        () => {
-          api.specs = benchRow();
-          api.extraLifts = [
-            { lift: 'Bench Press', sets: [], planned: true, lastSet: { style: 'drop', stages: 1, reps: null, dropPct: 20, rule: 'first' } },
-          ];
-        },
-        'Its last set is a drop or rest-pause set. Log it on the web for now.',
-      ],
       [
         'a lift not in the day’s program, such as focus work',
         () => (api.extraLifts = [{ lift: 'Barbell Curl', planned: false, sets: [{ id: 'r8', setNum: 1, weight: 60, reps: 10, amrap: false, notes: '' }] }]),

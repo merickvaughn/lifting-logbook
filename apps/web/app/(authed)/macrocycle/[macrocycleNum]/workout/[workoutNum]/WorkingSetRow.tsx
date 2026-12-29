@@ -17,6 +17,7 @@ import {
   formatWorkingWeight,
   initialStageEntries,
   modificationIds,
+  modificationSuffix,
   parseSetEntry,
   parseStageEntries,
   stagesSummary,
@@ -28,7 +29,6 @@ import {
 } from '@lifting-logbook/view-models';
 import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { newKey } from '@/lib/idempotencyKeys';
-import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { selectOnFocus } from '@/lib/selectOnFocus';
