@@ -37,6 +37,10 @@
       "types": "./dist/phases.d.ts",
       "default": "./dist/phases.js"
     },
+    "./phaseFocus": {
+      "types": "./dist/phaseFocus.d.ts",
+      "default": "./dist/phaseFocus.js"
+    },
     "./physique": {
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"
@@ -97,6 +101,9 @@
       ],
       "phases": [
         "dist/phases.d.ts"
+      ],
+      "phaseFocus": [
+        "dist/phaseFocus.d.ts"
       ],
       "physique": [
         "dist/physique.d.ts"

@@ -2094,6 +2094,17 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-300
+
+**Status:** accepted · **Authority:** [#3166][i-3166] (2026-12-29); [#3127][i-3127]
+
+The mobile app has Settings → Phases, at `/settings/phases`, with what the web page has, read and
+saved the same way and in the same words: the diet phases and the training phases, each newest
+first with Add, Edit and Delete (asked first); a refused overlap naming the phase in the way; the
+note when an add ends an open phase; the focus block a saved training phase suggests, created only
+on Start; the note on focus blocks a change leaves planned; and the focus-block suggestion lead
+time.
+
 ## Operations
 
 ### requirement-204
@@ -2363,4 +2374,5 @@ rest of that proposal does.
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
