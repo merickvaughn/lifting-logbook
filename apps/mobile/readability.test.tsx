@@ -130,7 +130,7 @@ describe.each([
       expect([text, contrast(color(text), theme.colorSurface) >= 4.5]).toEqual([text, true]);
     }
     // On the screen.
-    expect(contrast(color('Timers, training-max changes after a workout and extra lifts outside your program are on the web for now.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color('Timers, training-max changes after a workout and adding an extra lift to this workout are on the web for now.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color(`Day 1 · Today · ${localToday()}`), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
     const field = StyleSheet.flatten(screen.getByLabelText('Squat set 3 weight (lbs)').props.style);
     expect(field.borderWidth).toBeGreaterThanOrEqual(1);
