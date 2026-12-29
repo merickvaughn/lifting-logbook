@@ -156,7 +156,7 @@ describe('modifications (#1152)', () => {
     fireEvent.press(squatCard().getByRole('button', { name: 'Add a Squat modification' }));
     fireEvent.changeText(squatCard().getByLabelText('New Squat modification'), 'Tempo');
     fireEvent.press(squatCard().getByRole('button', { name: 'Save modification' }));
-    // On, so the Log below sends it: a Log without it refuses nothing it knows of, and reads nothing again.
+    // On, so the Log below sends it.
     await waitFor(() =>
       expect(squatCard().getByRole('togglebutton', { name: 'Tempo' }).props.accessibilityState).toMatchObject({ checked: true }),
     );
@@ -164,7 +164,10 @@ describe('modifications (#1152)', () => {
     api.modifications = { Squat: [] };
     api.logAnswer = 'no-such-modification';
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
-    await waitFor(() => expect(squatCard().queryByRole('togglebutton', { name: 'Tempo' })).toBeNull(), { timeout: 5000 });
+    // A boolean, not `expect(element).toBeNull()`: each failed check of that prints the element's
+    // whole React fiber, about 1.6 s here, which holds up the screen's own read until the wait
+    // runs out (#3262).
+    await waitFor(() => expect(squatCard().queryByRole('togglebutton', { name: 'Tempo' }) === null).toBe(true), { timeout: 5000 });
   });
 
   it('changes a logged set’s modifications from its Edit', async () => {
