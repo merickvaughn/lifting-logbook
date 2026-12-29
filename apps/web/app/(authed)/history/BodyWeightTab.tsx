@@ -13,12 +13,18 @@ import {
 } from 'react';
 import { displayWeight, formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
-import { MIN_WEIGHT_SPAN, timeChart, weighInSave, weighInSavedMessage } from '@lifting-logbook/view-models/measurements';
+import {
+  bodyWeightError,
+  MIN_WEIGHT_SPAN,
+  pickedIndex,
+  timeChart,
+  weighInSave,
+  weighInSavedMessage,
+} from '@lifting-logbook/view-models/measurements';
 import { deleteBodyWeight, recordBodyWeight } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
-import { bodyWeightError } from './bodyWeightError';
-import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
+import { ChartGuide, ChartReadout, PickedRing, pickFromClick, useChartPick } from './ChartPick';
 import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
 import WeighInNoteScan from './WeighInNoteScan';
@@ -94,11 +100,13 @@ export default function BodyWeightTab({
   async function save(day: string, raw: string): Promise<boolean> {
     setDone('');
     setSavedRow(null);
+    // With nothing it was filled with, the check can't answer 'unchanged'.
     const checked = weighInSave(raw);
-    if (checked.kind !== 'save') {
-      setError(checked.kind === 'invalid' ? checked.message : null);
+    if (checked.kind === 'invalid') {
+      setError(checked.message);
       return false;
     }
+    if (checked.kind !== 'save') return false;
     const value = checked.value;
     setBusy(true);
     setError(null);

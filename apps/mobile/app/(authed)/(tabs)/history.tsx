@@ -19,8 +19,8 @@ import {
 import { phaseTag, type PhaseTagText } from '@lifting-logbook/view-models/phases';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
+import { useCallback, useDeferredValue, useMemo, useState, type ReactElement } from 'react';
+import { FlatList, KeyboardAvoidingView, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
 
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
@@ -33,6 +33,7 @@ import { SegmentedControl } from '../../../components/SegmentedControl';
 import { TextField } from '../../../components/TextField';
 import { WeighInsView } from '../../../components/history/WeighInsView';
 import { useHistory, type HistoryData, type HistoryReadFailure } from '../../../lib/useHistory';
+import { useScrollToEditedRow } from '../../../lib/useScrollToEditedRow';
 import { useWeighIns } from '../../../lib/useWeighIns';
 import { useTheme } from '../../../theme';
 
@@ -51,6 +52,7 @@ type Item =
   | { kind: 'set'; key: string; row: SetRow }
   | { kind: 'tm'; key: string; group: TmTimelineGroup }
   | { kind: 'macrocycle'; key: string; macrocycle: MacrocycleSummaryResponse; batch: ImportBatchSummary | undefined };
+const itemKey = (item: Item) => item.key;
 
 /**
  * The History tab (#3148): the web's History page on the phone. Lift History lists every logged
@@ -231,24 +233,8 @@ function HistoryList({
     return [];
   }, [tab, records, deleted, deferredSearch, setLift, listing, rows, tmEntries, tmLift, tmListing, macrocycles, importOf]);
 
-  // The screen shrinks above the keyboard, but the list doesn't follow the focused field, so the
-  // set being edited is brought to the top of what's left (#3267).
-  const listRef = useRef<FlatList<Item>>(null);
-  const editIdRef = useRef<string | null>(null);
-  const itemsRef = useRef(items);
-  useEffect(() => {
-    editIdRef.current = edit?.id ?? null;
-    itemsRef.current = items;
-  });
-  // Read when called, not when scheduled, so a list that changed since can't be scrolled out of range.
-  const scrollToEdit = useCallback(() => {
-    const index = itemsRef.current.findIndex((item) => item.key === editIdRef.current);
-    if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0 });
-  }, []);
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', scrollToEdit);
-    return () => shown.remove();
-  }, [scrollToEdit]);
+  // The set being edited is brought to the top of what's left above the keyboard (#3267).
+  const { listRef, onScrollToIndexFailed } = useScrollToEditedRow(items, edit?.id, itemKey);
 
   const closeEdit = useCallback(
     (saved: boolean, id: string) => {
@@ -445,11 +431,7 @@ function HistoryList({
   return (
     <FlatList
       ref={listRef}
-      // A row not yet measured can't be scrolled to: scroll near it, then to it once drawn.
-      onScrollToIndexFailed={({ index, averageItemLength }) => {
-        listRef.current?.scrollToOffset({ offset: index * averageItemLength });
-        setTimeout(scrollToEdit, 100);
-      }}
+      onScrollToIndexFailed={onScrollToIndexFailed}
       data={items}
       keyExtractor={(item) => item.key}
       ListHeaderComponent={header}

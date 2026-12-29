@@ -5,9 +5,6 @@ import { nearestIndex } from '@lifting-logbook/view-models/measurements';
 import buttons from '@/components/button.module.css';
 import styles from './history.module.css';
 
-// Shared with the app's History since #3284.
-export { nearestIndex, pickedIndex } from '@lifting-logbook/view-models/measurements';
-
 /**
  * The index of the date nearest a click or tap on a chart, by its place along the time axis, so a
  * thumb needn't land on a point (#2991). `xs` are the dates' x in the chart's viewBox, `viewWidth` its width.

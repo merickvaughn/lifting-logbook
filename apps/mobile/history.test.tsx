@@ -67,6 +67,8 @@ let writes: { method: string; url: string; body: unknown }[];
 let writeFailure: { status: number; body: unknown } | null;
 /** While set, every write waits for it before answering. */
 let holdWrites: Promise<void> | null;
+/** While set, a weigh-in read waits for it, then answers with the weigh-ins as they were when asked. */
+let holdReads: Promise<void> | null;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -97,6 +99,7 @@ beforeEach(() => {
   writes = [];
   writeFailure = null;
   holdWrites = null;
+  holdReads = null;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -111,7 +114,11 @@ beforeEach(() => {
       const id = /\/lift-records\/([^/?]+)$/.exec(url)?.[1];
       return json({ ...records.lg!.find((r) => r.id === id), ...(init?.body ? JSON.parse(String(init.body)) : {}) });
     }
-    if (/\/body-weight(\?|$)/.test(url)) return weighIns === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(weighIns);
+    if (/\/body-weight(\?|$)/.test(url)) {
+      const answer = weighIns;
+      if (holdReads) await holdReads;
+      return answer === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(answer);
+    }
     if (url.includes('/import/batches')) return importBatches === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(importBatches);
     if (url.endsWith('/users/me/settings')) return json({ unit: 'lbs', activeProgram: 'lg' });
     if (url.endsWith('/programs/custom')) return json([program('lg', 'LG'), program('other', 'Other')]);
@@ -407,6 +414,58 @@ describe('weigh-ins in Measurements (#3284)', () => {
     weighIns = [{ date: '2026-12-01', weight: 181, unit: 'lbs' }];
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('weigh-in-2026-12-01')).toBeTruthy();
+  });
+
+  it('saves once when the keyboard’s return key is pressed again while saving', async () => {
+    let answer!: () => void;
+    holdWrites = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit the weigh-in of 2026-12-08' }));
+    fireEvent.changeText(screen.getByLabelText('Weight (lbs)'), '179.5');
+    fireEvent(screen.getByLabelText('Weight (lbs)'), 'submitEditing');
+    fireEvent(screen.getByLabelText('Weight (lbs)'), 'submitEditing');
+    await act(async () => answer());
+    expect(await screen.findByText('Saved 179.5 lbs for 2026-12-08, replacing 180 lbs.')).toBeTruthy();
+    expect(writes).toHaveLength(1);
+  });
+
+  it('keeps a delete when a refresh asked before it answers after it', async () => {
+    let answer!: () => void;
+    await show('/history?tab=measurements');
+    await screen.findByTestId('weigh-in-2026-12-08');
+    holdReads = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await act(async () => screen.UNSAFE_getByType(RefreshControl).props.onRefresh());
+    fireEvent.press(screen.getByRole('button', { name: 'Delete the weigh-in of 2026-12-08' }));
+    confirmAlert();
+    expect(await screen.findByText('Deleted the weigh-in of 2026-12-08.')).toBeTruthy();
+    // The read was answered before the delete, so it still has the weigh-in.
+    await act(async () => answer());
+    expect(listed()).toEqual(['weigh-in-2026-12-15', 'weigh-in-2026-12-01']);
+  });
+
+  it('reads again when the tab is opened again', async () => {
+    renderRouter(
+      {
+        _layout: () => (
+          <ThemeProvider>
+            <Stack />
+          </ThemeProvider>
+        ),
+        history: HistoryScreen,
+        glossary: () => <Text>Elsewhere</Text>,
+      },
+      { initialUrl: '/history?tab=measurements' },
+    );
+    await screen.findByTestId('weigh-in-2026-12-08');
+    weighIns = [...(weighIns as BodyWeightResponse[]), { date: '2026-12-22', weight: 179, unit: 'lbs' }];
+    act(() => router.push('/glossary'));
+    await screen.findByText('Elsewhere');
+    act(() => router.back());
+    expect(await screen.findByTestId('weigh-in-2026-12-22')).toBeTruthy();
   });
 
   it('opens nothing on the web', async () => {

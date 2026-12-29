@@ -12,10 +12,9 @@ describe('timeChart (#3284)', () => {
       box,
       10,
     );
-    // 180..181 centred in a 10 lb span: 175.5 to 185.5 over the 160 px between the paddings.
-    expect(chart.y(185.5)).toBeCloseTo(20);
-    expect(chart.y(175.5)).toBeCloseTo(180);
-    expect(chart.ys[1]! - chart.ys[0]!).toBeCloseTo(-16);
+    // 180..181 centred in a 10 lb span, 175.5 to 185.5, over the 160 px between the paddings: 1 lb is 16 px.
+    expect(chart.ys[0]).toBeCloseTo(108);
+    expect(chart.ys[1]).toBeCloseTo(92);
     expect(chart.xs).toEqual([72, 552]);
     expect([chart.first, chart.last]).toEqual(['2026-12-01', '2026-12-11']);
   });

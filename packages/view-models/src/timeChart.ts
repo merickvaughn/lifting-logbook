@@ -22,14 +22,13 @@ export type TimeChart = {
   ys: number[];
   min: number;
   max: number;
-  /** Every reading at one value: the line is labelled once, at `flatY` (#2848). */
+  /** Every reading at one value: each chart labels the line once, in its middle (#2848). */
   flat: boolean;
   /** Where the highest and lowest value labels sit, level with their points but held apart. */
   highY: number;
   lowY: number;
   first: string;
   last: string;
-  y: (value: number) => number;
 };
 
 /** The least gap between the highest and lowest labels, so they don't overlap. */
@@ -62,7 +61,6 @@ export function timeChart(points: readonly TimePoint[], box: TimeChartBox, minSp
     lowY: Math.max(y(min), middle + LABEL_GAP / 2),
     first: points[0]?.date ?? '',
     last: points[points.length - 1]?.date ?? '',
-    y,
   };
 }
 

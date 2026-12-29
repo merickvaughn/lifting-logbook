@@ -1,10 +1,11 @@
 import { displayWeight, formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { bodyWeightError, weighInSave, weighInSavedMessage } from '@lifting-logbook/view-models/measurements';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { Alert, FlatList, Keyboard, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
+import { memo, useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Alert, FlatList, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
 
 import { useApiClient } from '../../api';
+import { useScrollToEditedRow } from '../../lib/useScrollToEditedRow';
 import type { WeighInsState } from '../../lib/useWeighIns';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
@@ -15,6 +16,7 @@ import { WeightChart } from './WeightChart';
 
 /** The weigh-in being corrected: its date, the weight it was filled with, and what is typed. */
 type Editing = { date: string; filled: string; typed: string; error: string | null };
+const dateOf = (entry: BodyWeightResponse) => entry.date;
 
 /**
  * History → Measurements on the phone (#3284): the weigh-in chart, then every weigh-in newest
@@ -42,6 +44,7 @@ export function WeighInsView({
   const client = useApiClient();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   /** What the last save or delete did, or why it failed; also for a row scrolled out of view. */
   const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
   /** The weigh-in just saved, whose card says so: the note above can be scrolled out of view. */
@@ -55,6 +58,9 @@ export function WeighInsView({
       if (checked.kind === 'invalid') return setEditing({ ...e, error: checked.message });
       // The weight it was filled with: saving that rounded value would replace one stored in the other unit.
       if (checked.kind === 'unchanged') return setEditing(null);
+      // The field's return key still submits while Save is disabled: one save at a time.
+      if (saving.current) return;
+      saving.current = true;
       setBusy(true);
       const message = weighInSavedMessage(entries, e.date, checked.value, unit);
       try {
@@ -67,6 +73,7 @@ export function WeighInsView({
         console.warn('[history] recordBodyWeight failed', { date: e.date }, err);
         setEditing({ ...e, error: bodyWeightError(err, 'Saving the weigh-in failed. Try again in a moment.') });
       } finally {
+        saving.current = false;
         setBusy(false);
       }
     },
@@ -113,19 +120,8 @@ export function WeighInsView({
     [unit],
   );
 
-  // As Lift History does (#3267): the weigh-in being edited comes to the top when the keyboard opens.
-  const listRef = useRef<FlatList<BodyWeightResponse>>(null);
-  const editRef = useRef<{ date: string | null; rows: BodyWeightResponse[] }>({ date: null, rows: [] });
-  useEffect(() => {
-    editRef.current = { date: editing?.date ?? null, rows: newestFirst };
-  });
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', () => {
-      const index = editRef.current.rows.findIndex((r) => r.date === editRef.current.date);
-      if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0 });
-    });
-    return () => shown.remove();
-  }, []);
+  // As in Lift History (#3267): the weigh-in being edited comes to the top when the keyboard opens.
+  const { listRef, onScrollToIndexFailed } = useScrollToEditedRow(newestFirst, editing?.date, dateOf);
 
   const renderItem = useCallback<ListRenderItem<BodyWeightResponse>>(
     ({ item }) => (
@@ -182,7 +178,7 @@ export function WeighInsView({
   return (
     <FlatList
       ref={listRef}
-      onScrollToIndexFailed={({ index, averageItemLength }) => listRef.current?.scrollToOffset({ offset: index * averageItemLength })}
+      onScrollToIndexFailed={onScrollToIndexFailed}
       data={newestFirst}
       keyExtractor={(e) => e.date}
       ListHeaderComponent={listHeader}

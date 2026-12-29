@@ -38,7 +38,9 @@ export function weighInSavedMessage(entries: readonly BodyWeightResponse[], date
 /**
  * A rejected request (400 or 422) whose body gives the API's own reason, such as a weight out of
  * range or a bad date, shows that reason; anything else, including an expired session or a rate
- * limit, gets `fallback`.
+ * limit, gets `fallback`. It reads the shape of api-client's `ApiClientError` (`status`, `body`,
+ * `message`), which this package can't import; the mobile History test "shows the API's reason
+ * when a save is refused" sends a real 422 through api-client, so a change to that shape fails it.
  */
 export function bodyWeightError(err: unknown, fallback: string): string {
   if (typeof err !== 'object' || err === null) return fallback;
