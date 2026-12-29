@@ -97,6 +97,10 @@
       "types": "./dist/volume.d.ts",
       "default": "./dist/volume.js"
     },
+    "./dataExport": {
+      "types": "./dist/dataExport.d.ts",
+      "default": "./dist/dataExport.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -163,6 +167,9 @@
       ],
       "volume": [
         "dist/volume.d.ts"
+      ],
+      "dataExport": [
+        "dist/dataExport.d.ts"
       ]
     }
   },

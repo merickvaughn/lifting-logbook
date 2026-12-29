@@ -11,9 +11,3 @@ export function saveFile(blob: Blob, fileName: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 }
-
-/** What a failed request shows. The browser's own text for a timeout is about an aborted operation. */
-export function failureMessage(err: unknown, timedOut: string, fallback: string): string {
-  if (err instanceof Error && err.name === 'TimeoutError') return timedOut;
-  return err instanceof Error && err.message ? err.message : fallback;
-}

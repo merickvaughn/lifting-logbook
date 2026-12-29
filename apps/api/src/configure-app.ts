@@ -52,6 +52,16 @@ export async function configureApp(
     new PrismaTransactionTimeoutFilter(httpAdapter),
   );
   app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
+  // React Native's fetch (whatwg-fetch) appends a `_=<time>` cache-buster to every GET sent with
+  // `cache: 'no-store'`, which the api-client sends. A query DTO refuses unknown properties, so
+  // the mobile app's sets download failed with "property _ should not exist" (#3233). The value
+  // means nothing to a route, so it's dropped before any route reads the query.
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('preValidation', async (request: { query: unknown }) => {
+      if (request.query && typeof request.query === 'object') delete (request.query as Record<string, unknown>)._;
+    });
   // Every route is served under /v<API_VERSION>/ (ADR-052, #1658), so a mobile build that can't
   // be made to upgrade keeps the shapes it was built against. VERSION_NEUTRAL also serves each
   // route at its old unversioned path, for browser tabs still running a web bundle from before

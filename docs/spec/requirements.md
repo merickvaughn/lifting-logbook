@@ -2115,6 +2115,15 @@ body weight or a target weight, saved and removed under the lift spelling the go
 the same progress, hints and error messages as the web; and the goals no card reaches, each with
 Remove.
 
+### requirement-301
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3233][i-3233]
+
+The mobile app's Settings > Data downloads the whole logbook as one zip and a filtered set of sets
+as CSV parts, with the web's file names, filters and failure messages, and hands each file to the
+phone's share sheet so the lifter saves it or sends it. When the phone can't share, it says so.
+What the screen doesn't have yet is one tap away on the web page, signed in.
+
 ### requirement-308
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
@@ -2414,6 +2423,7 @@ rest of that proposal does.
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
 [i-3150]: https://github.com/merickvaughn/lifting-logbook/issues/3150
+[i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108

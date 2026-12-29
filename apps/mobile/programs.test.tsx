@@ -412,7 +412,9 @@ describe('a program’s weekly set counts (#3241)', () => {
     overrides = [];
     fireEvent.press(screen.getByRole('button', { name: 'View details of 5/3/1 Boring But Big' }));
     const next = screen.getByTestId('program-details-531-bbb');
-    await waitFor(() => expect(within(next).queryByText(/muscle settings didn’t load/)).toBeNull());
+    // A boolean, not `expect(element).toBeNull()`: each failed check of that prints the element's
+    // whole React fiber, which holds up the read it waits for (#3262).
+    await waitFor(() => expect(within(next).queryByText(/muscle settings didn’t load/) === null).toBe(true));
     // Once both reads work, opening another program reads nothing more.
     const count = reads().length;
     fireEvent.press(screen.getByRole('button', { name: 'View details of Leangains (Berkhan)' }));

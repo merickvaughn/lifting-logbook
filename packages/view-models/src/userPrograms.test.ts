@@ -42,4 +42,12 @@ describe('userPrograms', () => {
       { id: deleted, name: 'Deleted program (7d1e2f30)' },
     ]);
   });
+
+  // #1465: with the custom programs unread, every recorded custom id would look deleted.
+  it('leaves recorded custom ids out when the custom programs couldn’t be read', () => {
+    expect(userPrograms(null, 'rpt', [custom.id, 'rpt', '531'])).toEqual([
+      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true },
+      { id: '531', name: '5/3/1', isTemplate: true },
+    ]);
+  });
 });
