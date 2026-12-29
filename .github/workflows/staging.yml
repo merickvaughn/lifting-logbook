@@ -307,17 +307,16 @@ jobs:
               --jq ".[] | select(.createdAt >= \"$CUTOFF\") | .databaseId") || RUNS=""
             PREV_RUN=""
             for RUN in $RUNS; do
-              # The two build steps' conclusions, e.g. "success,success", or "skipped,skipped"
-              # for a run that reused; empty when the job itself was skipped.
+              # The `Images built` step's conclusion: "success" only after both images were
+              # pushed, "skipped" for a run that reused, empty when the job itself was skipped.
               BUILT=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" \
-                --jq '[.jobs[] | select(.name == "Build & Push Images") | .steps[]
-                       | select(.name == "Build and push API image" or .name == "Build and push web image")
-                       | .conclusion] | join(",")') || BUILT=""
-              if [[ "$BUILT" == "success,success" ]]; then
+                --jq '.jobs[] | select(.name == "Build & Push Images") | .steps[]
+                      | select(.name == "Images built") | .conclusion') || BUILT=""
+              if [[ "$BUILT" == "success" ]]; then
                 PREV_RUN="$RUN"
                 break
               fi
-              echo "Run $RUN succeeded but didn't build both images (steps: '${BUILT:-none}') — not a reuse source."
+              echo "Run $RUN succeeded but didn't build both images (Images built: '${BUILT:-none}') — not a reuse source."
             done
             if [[ -n "$PREV_RUN" ]]; then
               FLOATING_TAG="pr-$PR_NUMBER"
@@ -360,55 +359,91 @@ jobs:
         if: steps.image-tag.outputs.skip_build != 'true'
         uses: ./.github/actions/setup-buildx
 
-      # Bounded retry (Wandalen/wretry.action, pinned to v3.8.0 SHA) wraps the
-      # build+push to absorb transient Artifact Registry 504s on layer-blob push
-      # — the dominant real staging red-run driver per the #498 diagnosis (the
-      # workflow's own prereq-guard hints already named "Artifact Registry 504 on
-      # layer-blob push"). Cached layers make a push-retry cheap. The wrapped
-      # docker/build-push-action@v6 config is unchanged; tags are comma-separated
-      # to keep wretry's forwarded `with` a flat parse. See
-      # docs/runbooks/staging-ci-flakiness.md.
+      # Bounded retry: up to 3 attempts per image, 15 s apart, to absorb transient Artifact
+      # Registry 504s on layer-blob push — the dominant real staging red-run driver per the #498
+      # diagnosis. Cached layers make a push-retry cheap. The first two attempts are
+      # continue-on-error and each later one runs only if the one before it failed.
+      #
+      # Plain docker/build-push-action steps, not Wandalen/wretry.action as in deploy.yml: when a
+      # reuse run skips these steps, wretry's pre hook still runs at job start and its post hook
+      # then re-runs the build, unauthenticated, failing the job (#3246). A skipped plain action
+      # runs no hook. YAML anchors share each image's `with:` block across its attempts.
+      # See docs/runbooks/staging-ci-flakiness.md.
       - name: Build and push API image
+        id: api-1
         if: steps.image-tag.outputs.skip_build != 'true'
-        uses: Wandalen/wretry.action@e68c23e6309f2871ca8ae4763e7629b9c258e1ea  # v3.8.0
-        with:
-          action: docker/build-push-action@v6
-          attempt_limit: 3
-          attempt_delay: 15000
-          # Per-image cache scope (#407). Isolates the PR-branch API build
-          # from the deploy.yml main-branch API cache, mirroring the web scoping.
-          with: |
-            context: .
-            file: apps/api/Dockerfile
-            push: true
-            tags: ${{ steps.ar.outputs.repo }}/api:${{ steps.image-tag.outputs.image_tag }}${{ github.event_name == 'pull_request' && format(',{0}/api:pr-{1}', steps.ar.outputs.repo, github.event.pull_request.number) || '' }}
-            build-args: |
-              GIT_SHA=${{ steps.image-tag.outputs.image_tag }}
-            cache-from: type=gha,scope=api-pr-v2
-            cache-to: type=gha,scope=api-pr-v2,mode=max
+        continue-on-error: true
+        uses: docker/build-push-action@v6
+        # Per-image cache scope (#407). Isolates the PR-branch API build
+        # from the deploy.yml main-branch API cache, mirroring the web scoping.
+        with: &api-build
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: ${{ steps.ar.outputs.repo }}/api:${{ steps.image-tag.outputs.image_tag }}${{ github.event_name == 'pull_request' && format(',{0}/api:pr-{1}', steps.ar.outputs.repo, github.event.pull_request.number) || '' }}
+          build-args: |
+            GIT_SHA=${{ steps.image-tag.outputs.image_tag }}
+          cache-from: type=gha,scope=api-pr-v2
+          cache-to: type=gha,scope=api-pr-v2,mode=max
+      - name: Wait before retrying the API image
+        if: steps.image-tag.outputs.skip_build != 'true' && steps.api-1.outcome == 'failure'
+        run: sleep 15
+      - name: Build and push API image (attempt 2)
+        id: api-2
+        if: steps.image-tag.outputs.skip_build != 'true' && steps.api-1.outcome == 'failure'
+        continue-on-error: true
+        uses: docker/build-push-action@v6
+        with: *api-build
+      - name: Wait before the last API image attempt
+        if: steps.image-tag.outputs.skip_build != 'true' && steps.api-2.outcome == 'failure'
+        run: sleep 15
+      - name: Build and push API image (attempt 3)
+        if: steps.image-tag.outputs.skip_build != 'true' && steps.api-2.outcome == 'failure'
+        uses: docker/build-push-action@v6
+        with: *api-build
 
+      # Scoped cache (#407). Isolates PR-branch builds from the deploy.yml
+      # main-branch web caches so a stale layer in one workflow cannot
+      # silently poison the other. No NEXT_PUBLIC_*-style build-args for
+      # public config (injected at runtime, #396/ADR-028) — GIT_SHA IS
+      # passed as a build-arg (#671), since it's a build-invariant fact,
+      # not environment config.
       - name: Build and push web image
+        id: web-1
         if: steps.image-tag.outputs.skip_build != 'true'
-        uses: Wandalen/wretry.action@e68c23e6309f2871ca8ae4763e7629b9c258e1ea  # v3.8.0
-        with:
-          action: docker/build-push-action@v6
-          attempt_limit: 3
-          attempt_delay: 15000
-          # Scoped cache (#407). Isolates PR-branch builds from the deploy.yml
-          # main-branch web caches so a stale layer in one workflow cannot
-          # silently poison the other. No NEXT_PUBLIC_*-style build-args for
-          # public config (injected at runtime, #396/ADR-028) — GIT_SHA IS
-          # passed as a build-arg (#671), since it's a build-invariant fact,
-          # not environment config.
-          with: |
-            context: .
-            file: apps/web/Dockerfile
-            push: true
-            tags: ${{ steps.ar.outputs.repo }}/web:${{ steps.image-tag.outputs.image_tag }}${{ github.event_name == 'pull_request' && format(',{0}/web:pr-{1}', steps.ar.outputs.repo, github.event.pull_request.number) || '' }}
-            build-args: |
-              GIT_SHA=${{ steps.image-tag.outputs.image_tag }}
-            cache-from: type=gha,scope=web-pr-v2
-            cache-to: type=gha,scope=web-pr-v2,mode=max
+        continue-on-error: true
+        uses: docker/build-push-action@v6
+        with: &web-build
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          tags: ${{ steps.ar.outputs.repo }}/web:${{ steps.image-tag.outputs.image_tag }}${{ github.event_name == 'pull_request' && format(',{0}/web:pr-{1}', steps.ar.outputs.repo, github.event.pull_request.number) || '' }}
+          build-args: |
+            GIT_SHA=${{ steps.image-tag.outputs.image_tag }}
+          cache-from: type=gha,scope=web-pr-v2
+          cache-to: type=gha,scope=web-pr-v2,mode=max
+      - name: Wait before retrying the web image
+        if: steps.image-tag.outputs.skip_build != 'true' && steps.web-1.outcome == 'failure'
+        run: sleep 15
+      - name: Build and push web image (attempt 2)
+        id: web-2
+        if: steps.image-tag.outputs.skip_build != 'true' && steps.web-1.outcome == 'failure'
+        continue-on-error: true
+        uses: docker/build-push-action@v6
+        with: *web-build
+      - name: Wait before the last web image attempt
+        if: steps.image-tag.outputs.skip_build != 'true' && steps.web-2.outcome == 'failure'
+        run: sleep 15
+      - name: Build and push web image (attempt 3)
+        if: steps.image-tag.outputs.skip_build != 'true' && steps.web-2.outcome == 'failure'
+        uses: docker/build-push-action@v6
+        with: *web-build
+
+      # Reached only when both images were pushed: a failed last attempt fails the job first.
+      # Resolve image tag reads this step's conclusion to find a run that built pr-<N>.
+      - name: Images built
+        if: steps.image-tag.outputs.skip_build != 'true'
+        run: echo "Pushed api and web as ${{ steps.image-tag.outputs.image_tag }}."
 
   # ── 2b. Take the staging environment lock ───────────────────────────────
   # Staging is one shared environment. This run holds it from here until `unlock-staging` runs
