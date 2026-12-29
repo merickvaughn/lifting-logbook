@@ -123,12 +123,15 @@ jobs:
       # can affect build context and should rebuild to be safe.
       # The filter fetches the base commit itself, so it gets a step timeout too. If it stalls or
       # fails, image_affecting is empty, and build-images rebuilds unless it reads "false" (#3193).
+      # `every` makes a file count only when it matches all the negated patterns, i.e. none of the
+      # skip paths; the default `some` counted nearly every file, so reuse never happened (#3221).
       - id: filter
         uses: dorny/paths-filter@v3
         timeout-minutes: 3
         continue-on-error: true
         with:
           base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          predicate-quantifier: every
           filters: |
             image_affecting:
               - '!**/*.md'
@@ -221,6 +224,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      actions: read   # Resolve image tag reads this branch's earlier runs and their jobs
     outputs:
       ar_repo: ${{ steps.ar.outputs.repo }}
       image_tag: ${{ steps.image-tag.outputs.image_tag }}
@@ -253,17 +257,31 @@ jobs:
       #
       # On cold start (skip-eligible diff, no prior successful run on this PR),
       # we fall through to a fresh build — see issue #358 cold-start discussion.
+      #
+      # A successful run is not proof that `pr-<N>` was pushed: since #3215 a run whose files are
+      # all mobile or docs skips this job and still concludes success, and a run that reused
+      # pushed nothing. So reuse needs a successful run from the last 25 days whose two
+      # build-and-push steps both succeeded rather than being skipped. The age bound keeps the
+      # image inside Artifact Registry's 30-day cleanup policy (infra/terraform/main.tf). Any
+      # lookup failure rebuilds (#3221).
+      # scripts/test_staging_preflight_checkout.py runs this script against a fake `gh`.
       - name: Resolve image tag
         id: image-tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          MERGE_GROUP_SHA: ${{ github.event.merge_group.head_sha }}
+          IMAGE_AFFECTING: ${{ needs.preflight.outputs.image_affecting }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
         run: |
-          if [[ "${{ github.event_name }}" == "merge_group" ]]; then
+          if [[ "$EVENT" == "merge_group" ]]; then
             # No stable PR-branch floating tag exists for a merge-queue entry —
             # always rebuild fresh, tagged with the merge group's head SHA (#694).
             # Fail fast rather than fall through to a malformed (empty) Docker
             # tag two steps downstream if this field ever resolves empty.
-            MERGE_GROUP_SHA="${{ github.event.merge_group.head_sha }}"
             if [[ -z "$MERGE_GROUP_SHA" ]]; then
               echo "::error::github.event.merge_group.head_sha resolved empty — cannot tag image. See ADR-030's Escalation trigger."
               exit 1
@@ -273,29 +291,44 @@ jobs:
             echo "merge_group event — building fresh (no floating tag reuse)."
             exit 0
           fi
-          if [[ "${{ needs.preflight.outputs.image_affecting }}" == "false" ]]; then
+          if [[ "$IMAGE_AFFECTING" == "false" ]]; then
             # --branch is a ref filter, not a PR filter. Branch reuse across
             # closed PRs could surface stale runs; the per-session unique
             # `claude/<slug>` naming convention makes this effectively impossible
             # in practice, and the floating-tag fallback below would still point
             # at a real image even if it happened.
-            PREV_RUN=$(gh run list \
-              --branch "${{ github.event.pull_request.head.ref }}" \
+            CUTOFF=$(date -u -d '25 days ago' +%Y-%m-%dT%H:%M:%SZ)
+            RUNS=$(gh run list \
+              --branch "$HEAD_REF" \
               --workflow staging.yml \
               --status success \
-              --limit 1 \
-              --json databaseId \
-              --jq '.[0].databaseId // ""')
+              --limit 20 \
+              --json databaseId,createdAt \
+              --jq ".[] | select(.createdAt >= \"$CUTOFF\") | .databaseId") || RUNS=""
+            PREV_RUN=""
+            for RUN in $RUNS; do
+              # The two build steps' conclusions, e.g. "success,success", or "skipped,skipped"
+              # for a run that reused; empty when the job itself was skipped.
+              BUILT=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.name == "Build & Push Images") | .steps[]
+                       | select(.name == "Build and push API image" or .name == "Build and push web image")
+                       | .conclusion] | join(",")') || BUILT=""
+              if [[ "$BUILT" == "success,success" ]]; then
+                PREV_RUN="$RUN"
+                break
+              fi
+              echo "Run $RUN succeeded but didn't build both images (steps: '${BUILT:-none}') — not a reuse source."
+            done
             if [[ -n "$PREV_RUN" ]]; then
-              FLOATING_TAG="pr-${{ github.event.pull_request.number }}"
+              FLOATING_TAG="pr-$PR_NUMBER"
               echo "image_tag=$FLOATING_TAG" >> "$GITHUB_OUTPUT"
               echo "skip_build=true" >> "$GITHUB_OUTPUT"
               echo "Diff is non-image-affecting — reusing floating tag: $FLOATING_TAG (prior run id: $PREV_RUN)"
               exit 0
             fi
-            echo "Diff is non-image-affecting but no prior successful run found — building fresh."
+            echo "Diff is non-image-affecting but no prior run built pr-$PR_NUMBER — building fresh."
           fi
-          echo "image_tag=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=$HEAD_SHA" >> "$GITHUB_OUTPUT"
           echo "skip_build=false" >> "$GITHUB_OUTPUT"
 
       # GUARD-DISCIPLINE: every step below `Resolve image tag` except `Resolve
