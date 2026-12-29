@@ -1,5 +1,6 @@
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { LiftModificationResponse } from '@lifting-logbook/types';
+import { modificationsAdded } from '@lifting-logbook/view-models';
 
 /**
  * The message for a write that sent modifications and got a 400, when the refreshed list shows one
@@ -14,7 +15,7 @@ export async function staleModificationMessage(
   refresh: () => Promise<LiftModificationResponse[] | null>,
   known: readonly string[] = [],
 ): Promise<string | null> {
-  const added = sent.filter((id) => !known.includes(id));
+  const added = modificationsAdded(sent, known);
   // A coded 400 (`macrocycle-id-required`, `one-own-modification`) has its own message, and is
   // never about a modification removed elsewhere.
   if (added.length === 0 || !(err instanceof ApiClientError) || err.status !== 400 || err.code !== undefined) {
