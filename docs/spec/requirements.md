@@ -2094,6 +2094,27 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-291
+
+**Status:** accepted · **Authority:** [#3163][i-3163] (2026-12-27); [#3127][i-3127]
+
+The mobile app has Settings → Training Maxes, at `/settings/training-maxes`, with what the web page
+has, read and saved the same way: the lifts without a training max (set up, hide from prompts, ask
+again), the active program's maxes saved in each max's stored unit, unrounded, the training-max
+imports with an Undo asked before it runs, the max history with its filters and PR and goal-met
+marks, and the rep-max calculator, which saves nothing.
+
+### requirement-292
+
+**Status:** accepted · **Authority:** [#3165][i-3165] (2026-12-27); [#3127][i-3127]
+
+The mobile app has Settings → Strength Goals, at `/settings/strength-goals`, with what the web page
+has, read and saved the same way: the latest body weight, with Record new weight saving today's
+weight in the lifter's unit, unrounded; a card per lift with a training max, whose goal is a ratio of
+body weight or a target weight, saved and removed under the lift spelling the goal is stored by, with
+the same progress, hints and error messages as the web; and the goals no card reaches, each with
+Remove.
+
 ### requirement-300
 
 **Status:** accepted · **Authority:** [#3166][i-3166] (2026-12-29); [#3127][i-3127]
@@ -2104,6 +2125,28 @@ first with Add, Edit and Delete (asked first); a refused overlap naming the phas
 note when an add ends an open phase; the focus block a saved training phase suggests, created only
 on Start; the note on focus blocks a change leaves planned; and the focus-block suggestion lead
 time.
+
+### requirement-308
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
+
+A built-in program's details in the mobile app's Programs screen show its weekly working sets as
+the web's "Sets per week" does: per muscle group or per movement pattern, chosen by the lifter;
+weeks with the same counts sharing a column labelled by its week list; the lifts no row counts
+listed apart; counted with the lifter's own muscle settings and custom lifts; and a line saying so
+when either fails to load, in which case the sets are counted without it.
+
+### requirement-309
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3240][i-3240]
+
+The mobile app's Workout tab offers a non-cycle workout, and History's link on a non-cycle set opens
+that workout in the app, at the web's paths (`/non-cycle/new`, `/non-cycle/N`). The lifter picks a
+date (today by default, no later than today), a lift from the lift picker, a weight and reps; the
+first set saved starts the workout and fixes its date, and later sets go into it, each lift's sets
+numbered from 1. A plain set can be edited or deleted, and the workout deleted, each delete after a
+confirmation. Saving changes no training max. A set in a complex or group, or with drop or
+rest-pause stages, shows without Edit and is changed on the web.
 
 ## Operations
 
@@ -2370,9 +2413,13 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
+[i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
+[i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
+[i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240

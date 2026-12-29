@@ -3,45 +3,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
-import {
-  ESTIMATE_FLOOR_INCREMENT,
-  MAX_ESTIMATE_REPS,
-  estimateOneRepMax,
-  estimateRepMax,
-  formatWeight,
-} from '@lifting-logbook/core';
+import { ESTIMATE_FLOOR_INCREMENT, formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
+import { REP_MAX_ROUNDING_OPTIONS as ROUNDING_OPTIONS, repMaxResult } from '@lifting-logbook/view-models/trainingMaxes';
 import { APP_NAV_TOOLS_ID } from '@/lib/app-nav-tools';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import styles from './RepMaxCalculator.module.css';
-
-/** The rep counts the table estimates a weight for. */
-const REP_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-
-/** What the lifter can round estimates down to, in their preferred unit. */
-const ROUNDING_OPTIONS = [1.25, 2.5, 5, 10] as const;
-
-/** Past this, a weight is a typing slip, such as a stray exponent. */
-const MAX_WEIGHT = 9999;
-
-const UNREADABLE_MESSAGE = 'Enter a number.';
-
-function weightMessage(text: string, unit: WeightUnit): string | null {
-  if (text === '') return null;
-  const weight = Number(text);
-  if (!(weight > 0)) return 'Enter a weight above 0.';
-  if (weight > MAX_WEIGHT) return `Enter a weight up to ${formatWeight(MAX_WEIGHT, unit, unit)}.`;
-  return null;
-}
-
-function repsMessage(text: string): string | null {
-  if (text === '') return null;
-  const reps = Number(text);
-  if (!Number.isFinite(reps) || reps <= 0) return 'Enter at least 1 rep.';
-  if (!Number.isInteger(reps)) return 'Enter a whole number of reps.';
-  if (reps > MAX_ESTIMATE_REPS) return `The estimate only works up to ${MAX_ESTIMATE_REPS} reps.`;
-  return null;
-}
 
 /**
  * A button that opens a dialog estimating rep maxes from one set. It only calculates:
@@ -98,17 +65,10 @@ export default function RepMaxCalculator({ unit }: { unit: WeightUnit }) {
 
   const display = (value: number) => formatWeight(value, unit, unit);
 
-  const weightInputError = weightUnreadable ? UNREADABLE_MESSAGE : weightMessage(weight, unit);
-  const repsError = repsUnreadable ? UNREADABLE_MESSAGE : repsMessage(reps);
-  const canEstimate = weight !== '' && reps !== '' && !weightInputError && !repsError;
-  const oneRepMax = canEstimate ? estimateOneRepMax(Number(weight), Number(reps), increment) : 0;
-
-  // A valid set can still floor to nothing: 2 lbs × 1 is under one increment.
-  const weightError =
-    weightInputError ??
-    (canEstimate && oneRepMax === 0 ?
-      `Too light to estimate: estimates round down to the nearest ${display(increment)}.`
-    : null);
+  const { weightError, repsError, oneRepMax, rows } = repMaxResult(weight, reps, increment, unit, {
+    weight: weightUnreadable,
+    reps: repsUnreadable,
+  });
 
   return (
     <>
@@ -246,15 +206,12 @@ export default function RepMaxCalculator({ unit }: { unit: WeightUnit }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {REP_COUNTS.map((count) => {
-                    const estimate = estimateRepMax(Number(weight), Number(reps), count, increment);
-                    return (
-                      <tr key={count}>
-                        <th scope="row">{count}</th>
-                        <td>{estimate > 0 ? display(estimate) : '—'}</td>
-                      </tr>
-                    );
-                  })}
+                  {rows.map(({ reps: count, weight: estimate }) => (
+                    <tr key={count}>
+                      <th scope="row">{count}</th>
+                      <td>{estimate > 0 ? display(estimate) : '—'}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             : !weightError && !repsError && (
