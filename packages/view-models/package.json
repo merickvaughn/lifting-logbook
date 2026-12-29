@@ -77,6 +77,10 @@
       "types": "./dist/settingsSections.d.ts",
       "default": "./dist/settingsSections.js"
     },
+    "./volume": {
+      "types": "./dist/volume.d.ts",
+      "default": "./dist/volume.js"
+    },
     "./dashboard": {
       "types": "./dist/dashboard.d.ts",
       "default": "./dist/dashboard.js"
@@ -132,6 +136,9 @@
       ],
       "settingsSections": [
         "dist/settingsSections.d.ts"
+      ],
+      "volume": [
+        "dist/volume.d.ts"
       ],
       "dashboard": [
         "dist/dashboard.d.ts"
