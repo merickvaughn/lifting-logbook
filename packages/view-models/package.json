@@ -73,6 +73,10 @@
       "types": "./dist/settingsSections.d.ts",
       "default": "./dist/settingsSections.js"
     },
+    "./dataExport": {
+      "types": "./dist/dataExport.d.ts",
+      "default": "./dist/dataExport.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -121,6 +125,9 @@
       ],
       "settingsSections": [
         "dist/settingsSections.d.ts"
+      ],
+      "dataExport": [
+        "dist/dataExport.d.ts"
       ]
     }
   },

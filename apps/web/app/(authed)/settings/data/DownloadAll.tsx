@@ -1,13 +1,13 @@
 'use client';
 
-import { ApiClientError } from '@lifting-logbook/api-client';
+import { dataExportFailure, dataExportFileName } from '@lifting-logbook/view-models/dataExport';
 import Link from 'next/link';
 import { useState } from 'react';
 import { downloadDataExport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import BusyButton from './BusyButton';
-import { failureMessage, saveFile } from './saveFile';
+import { saveFile } from './saveFile';
 
 /** The whole logbook as one zip (#947). */
 export default function DownloadAll() {
@@ -21,26 +21,13 @@ export default function DownloadAll() {
     setDownloading(true);
     try {
       const archive = await downloadDataExport();
-      const fileName = `lifting-logbook-export-${localToday()}.zip`;
+      const fileName = dataExportFileName(localToday());
       saveFile(archive, fileName);
       setSaved(`Your download has started: ${fileName}.`);
     } catch (err) {
       logClientError('downloadDataExport', err);
-      // The API refuses a second download while one is being built (#1188). Said in the past
-      // tense, so it still reads true after that other download has finished (#1869).
-      if (err instanceof ApiClientError && err.status === 429) {
-        setError(
-          'Another download, perhaps in another tab, was still being prepared, so this one didn’t start. Check your downloads, or try again in a minute.',
-        );
-        return;
-      }
-      setError(
-        failureMessage(
-          err,
-          'Your download took too long, so nothing was saved. Please try again in a moment.',
-          'Failed to download your data.',
-        ),
-      );
+      // A 429 is another download still being built (#1188, #1869).
+      setError(dataExportFailure(err));
     } finally {
       setDownloading(false);
     }

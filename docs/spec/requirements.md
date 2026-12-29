@@ -2094,6 +2094,15 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-301
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3233][i-3233]
+
+The mobile app's Settings > Data downloads the whole logbook as one zip and a filtered set of sets
+as CSV parts, with the web's file names, filters and failure messages, and hands each file to the
+phone's share sheet so the lifter saves it or sends it. When the phone can't share, it says so.
+What the screen doesn't have yet is one tap away on the web page, signed in.
+
 ## Operations
 
 ### requirement-204
@@ -2359,6 +2368,7 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121

@@ -11,6 +11,8 @@ module.exports = {
     '^@lifting-logbook/design-tokens$': '<rootDir>/../../packages/design-tokens/src/index.ts',
     '^@lifting-logbook/api-client$': '<rootDir>/../../packages/api-client/src/index.ts',
     '^@lifting-logbook/core$': '<rootDir>/../../packages/core/src/index.ts',
+    // view-models/dataExport names a sets download with core's CSV helper (#3233).
+    '^@lifting-logbook/core/csv$': '<rootDir>/../../packages/core/src/csv.ts',
     // core's own source imports itself by this alias.
     '^@src/core/(.*)$': '<rootDir>/../../packages/core/src/$1',
     '^@lifting-logbook/view-models/(.*)$': '<rootDir>/../../packages/view-models/src/$1.ts',
