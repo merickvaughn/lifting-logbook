@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Alert, type AlertButton, AppState, ScrollView } from 'react-native';
 
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
+import { pressWhenReady } from './pressWhenReady';
 import { ThemeProvider } from './theme';
 import { install, row, SPECS, type WorkoutApi } from './workoutApi.stub';
 
@@ -172,7 +173,7 @@ describe('finishing a workout (#3108)', () => {
     expect(await screen.findByText('Couldn’t finish the workout. Check your connection and try again.')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
     api.endAnswer = 'ok';
-    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await pressWhenReady(() => screen.getByRole('button', { name: 'Finish workout' }));
     expect(await screen.findByRole('header', { name: 'Workout 2 · Week 1' })).toBeTruthy();
     expect(api.ends).toHaveLength(2);
   });
@@ -204,7 +205,7 @@ describe('editing or removing a logged set (#3109)', () => {
     expect(await squatSet(1).findByText('Couldn’t save this set. Check your connection and try again.')).toBeTruthy();
     expect(squatSet(1).getByLabelText('Squat set 1 reps').props.value).toBe('3');
     api.changeAnswer = 'ok';
-    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry saving Squat set 1' }));
+    await pressWhenReady(() => squatSet(1).getByRole('button', { name: 'Retry saving Squat set 1' }));
     expect(await squatSet(1).findByText('✓ Logged 3 × 300 lbs')).toBeTruthy();
     expect(api.edits.map((e) => e.body)).toEqual([
       { weight: 300, reps: 3 },
@@ -260,7 +261,7 @@ describe('editing or removing a logged set (#3109)', () => {
     // Retry removes, not saves: a failed remove's Retry sends the DELETE again.
     expect(squatSet(1).getByRole('button', { name: 'Save Squat set 1' })).toBeTruthy();
     api.changeAnswer = 'ok';
-    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry removing Squat set 1' }));
+    await pressWhenReady(() => squatSet(1).getByRole('button', { name: 'Retry removing Squat set 1' }));
     confirm('Remove');
     expect(await squatSet(1).findByRole('button', { name: 'Log Squat set 1' })).toBeTruthy();
     expect(api.deletes).toEqual(['s1', 's1']);
@@ -434,9 +435,11 @@ describe('editing or removing, when the answer isn’t the one hoped for (#3109)
     api.squatSets = [];
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Save Squat set 1' }));
     expect(await squatSet(1).findByText('This set was removed elsewhere. Log it again to keep these values.')).toBeTruthy();
-    await waitFor(() => expect(squatSet(1).queryByText(/Logged/)).toBeNull());
+    // A boolean, not `expect(element).toBeNull()`: each failed check of that prints the element's
+    // whole React fiber, which holds up the read it waits for (#3262).
+    await waitFor(() => expect(squatSet(1).queryByText(/Logged/) === null).toBe(true));
     expect(squatSet(1).getByLabelText('Squat set 1 reps').props.value).toBe('3');
-    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry Squat set 1' }));
+    await pressWhenReady(() => squatSet(1).getByRole('button', { name: 'Retry Squat set 1' }));
     expect(await squatSet(1).findByText('✓ Logged 3 × 300 lbs')).toBeTruthy();
     expect(api.logs[0]?.body).toMatchObject({ setNum: 1, reps: 3 });
   });
@@ -470,7 +473,7 @@ describe('editing or removing, when the answer isn’t the one hoped for (#3109)
     fireEvent.press(dip().getByRole('button', { name: 'Save Dip set 1' }));
     expect(await dip().findByText('This set was removed elsewhere. Log it again to keep these values.')).toBeTruthy();
     await waitFor(() => expect(dip().getByLabelText('Dip set 1 added weight (lbs)').props.value).toBe('30'));
-    fireEvent.press(dip().getByRole('button', { name: 'Retry Dip set 1' }));
+    await pressWhenReady(() => dip().getByRole('button', { name: 'Retry Dip set 1' }));
     await waitFor(() => expect(api.logs).toHaveLength(1));
     expect(api.logs[0]?.body).toMatchObject({ weight: 30, loggedBodyWeight: 180 });
   });
