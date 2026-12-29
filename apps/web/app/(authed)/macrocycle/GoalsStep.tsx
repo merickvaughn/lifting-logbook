@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { formatWeight, lookupByStoredId } from '@lifting-logbook/core';
 import type { BodyWeightResponse, StrengthGoalResponse, WeightUnit } from '@lifting-logbook/types';
-import StrengthGoalsForm, { goalText } from '@/app/(authed)/settings/strength-goals/StrengthGoalsForm';
+import { goalText } from '@lifting-logbook/view-models/strengthGoals';
+import StrengthGoalsForm from '@/app/(authed)/settings/strength-goals/StrengthGoalsForm';
 import { deleteStrengthGoal, upsertStrengthGoal } from '@/lib/client-api';
 import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
 import { SettingsLink, StepCard, WhenLoaded } from './StepCard';

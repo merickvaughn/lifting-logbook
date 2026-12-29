@@ -10,6 +10,7 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
+import { pressWhenReady } from './pressWhenReady';
 import { ThemeProvider } from './theme';
 import { install, MACROCYCLE_CHANGES, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
 
@@ -161,7 +162,7 @@ describe('the workout screen (#3054)', () => {
     // The typed values stay.
     expect(squatSet(2).getByLabelText('Squat set 2 weight (lbs)').props.value).toBe('300');
     api.logAnswer = 'ok';
-    fireEvent.press(squatSet(2).getByRole('button', { name: 'Retry Squat set 2' }));
+    await pressWhenReady(() => squatSet(2).getByRole('button', { name: 'Retry Squat set 2' }));
     expect(await squatSet(2).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(api.logs).toHaveLength(2);
     expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
@@ -254,7 +255,9 @@ describe('the workout screen (#3054)', () => {
     expect(squatSet(1).getByLabelText('Squat set 1 reps').props.value).toBe('6');
     api.readFails = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(screen.queryByText(/Couldn’t check this workout/)).toBeNull());
+    // A boolean, not `expect(element).toBeNull()`: each failed check of that prints the element's
+    // whole React fiber, which holds up the read it waits for (#3262).
+    await waitFor(() => expect(screen.queryByText(/Couldn’t check this workout/) === null).toBe(true));
   });
 
   it('reads again when the API already has the set, and shows it logged', async () => {
@@ -272,7 +275,7 @@ describe('the workout screen (#3054)', () => {
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
     expect(await squatSet(1).findByText('This set is still being logged. Try again in a moment.')).toBeTruthy();
     api.logAnswer = 'ok';
-    fireEvent.press(squatSet(1).getByRole('button', { name: 'Retry Squat set 1' }));
+    await pressWhenReady(() => squatSet(1).getByRole('button', { name: 'Retry Squat set 1' }));
     expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
     expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
   });

@@ -119,7 +119,9 @@ async function chooseLift(lift: string, current = 'Choose a lift') {
   fireEvent.press(screen.getByRole('button', { name: current }));
   const sheet = await screen.findByTestId('non-cycle-lift-sheet');
   fireEvent.press(within(sheet).getByRole('button', { name: lift }));
-  await waitFor(() => expect(screen.queryByTestId('non-cycle-lift-sheet')).toBeNull());
+  // A boolean, not `expect(element).toBeNull()`: each failed check of that prints the element's
+  // whole React fiber, which holds up the screen while it waits (#3262).
+  await waitFor(() => expect(screen.queryByTestId('non-cycle-lift-sheet') === null).toBe(true));
 }
 
 /** Presses the destructive button of the confirmation `Alert.alert` was last called with. */

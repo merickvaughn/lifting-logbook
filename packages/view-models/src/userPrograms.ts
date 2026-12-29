@@ -28,16 +28,18 @@ export function isCustomProgramId(id: string): boolean {
  *
  * A recorded UUID that isn't among `customPrograms` is a custom program that was deleted: deleting
  * one leaves its sets stored under its id, so it's listed under a name that says so (#1465). A
- * caller that couldn't read the custom programs must leave their ids out of `recorded`.
+ * caller that couldn't read the custom programs passes `null`: every recorded custom id would look
+ * deleted, so they're left out (#3233 moved this rule here from its three callers).
  */
 export function userPrograms(
-  customPrograms: CustomProgramSummaryResponse[],
+  customPrograms: CustomProgramSummaryResponse[] | null,
   activeProgram: string | null,
-  recorded: readonly string[] = [],
+  allRecorded: readonly string[] = [],
 ): UserProgram[] {
-  const programs: UserProgram[] = [...customPrograms];
+  const recorded = customPrograms === null ? allRecorded.filter((id) => !isCustomProgramId(id)) : allRecorded;
+  const programs: UserProgram[] = [...(customPrograms ?? [])];
   const templates = new Set([activeProgram ?? '', ...recorded]);
-  const customIds = new Set(customPrograms.map((p) => p.id));
+  const customIds = new Set(programs.map((p) => p.id));
   for (const id of templates) {
     if (!id || customIds.has(id)) continue;
     if (isCustomProgramId(id)) {
