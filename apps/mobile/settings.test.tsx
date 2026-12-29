@@ -11,6 +11,7 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import MoreScreen from './app/(authed)/(tabs)/more';
 import SettingsScreen from './app/(authed)/settings';
+import PhasesScreen from './app/(authed)/settings/phases';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { IN_APP_SETTINGS, settingsHubRows } from './lib/settings';
@@ -31,6 +32,7 @@ const ROUTES = {
   '(authed)/settings/training-maxes': () => <Text testID="training-maxes-screen">Training Maxes</Text>,
   '(authed)/settings/strength-goals': () => <Text testID="strength-goals-screen">Strength Goals</Text>,
   '(authed)/settings/data': () => <Text testID="data-settings-screen">Data</Text>,
+  '(authed)/settings/phases': PhasesScreen,
 };
 
 const realFetch = global.fetch;
@@ -106,6 +108,16 @@ describe('the Settings hub (#3160)', () => {
     fireEvent.press(row);
     expect(await screen.findByTestId('data-settings-screen')).toBeTruthy();
     expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/data'));
+  });
+
+  // spec: requirement-300
+  it('opens Phases in the app, not on the web (#3166)', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings' });
+    const row = await screen.findByRole('button', { name: /^Phases, / });
+    expect(String(row.props.accessibilityLabel)).not.toMatch(/On the web for now/);
+    fireEvent.press(row);
+    expect(await screen.findByTestId('phases-screen')).toBeTruthy();
+    expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/phases'));
   });
 });
 
