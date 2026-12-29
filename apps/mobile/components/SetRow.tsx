@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
 import type { SendState } from '../lib/useSetLogger';
@@ -35,6 +35,8 @@ type Props = {
   onRemove?: () => void;
   send: SendState;
   onLayout?: (e: LayoutChangeEvent) => void;
+  /** Shown under the weight and reps while they are: a set's stages, and an edit's modifications (#3107). */
+  children?: ReactNode;
 };
 
 /**
@@ -60,6 +62,7 @@ export function SetRow({
   onRemove,
   send,
   onLayout,
+  children,
 }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -115,6 +118,7 @@ export function SetRow({
               />
             </View>
           </View>
+          {children}
           {send.status === 'failed' ? (
             <Text accessibilityRole="alert" style={styles.error}>
               {send.message}
