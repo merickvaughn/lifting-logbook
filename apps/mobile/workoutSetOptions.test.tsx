@@ -156,7 +156,10 @@ describe('modifications (#1152)', () => {
     fireEvent.press(squatCard().getByRole('button', { name: 'Add a Squat modification' }));
     fireEvent.changeText(squatCard().getByLabelText('New Squat modification'), 'Tempo');
     fireEvent.press(squatCard().getByRole('button', { name: 'Save modification' }));
-    await squatCard().findByRole('togglebutton', { name: 'Tempo' });
+    // On, so the Log below sends it: a Log without it refuses nothing it knows of, and reads nothing again.
+    await waitFor(() =>
+      expect(squatCard().getByRole('togglebutton', { name: 'Tempo' }).props.accessibilityState).toMatchObject({ checked: true }),
+    );
     // Removed elsewhere: the Log is refused, and the read after it no longer has it.
     api.modifications = { Squat: [] };
     api.logAnswer = 'no-such-modification';
