@@ -90,17 +90,24 @@ export default function ProgramsScreen() {
     [experience, goal, showUnavailable],
   );
   // A save in the program editor can switch programs, so the badge reads the settings again
-  // rather than keeping the last switch made here.
+  // rather than keeping the last switch made here. The switch made here is dropped only once
+  // they arrive: a failed read keeps the badge where it is.
   const reloadSettings = settings.reload;
+  const rereading = useRef(false);
   useEffect(
     () =>
       onProgramsChanged(() => {
-        setConfirmed(null);
-        setSwitched(null);
+        rereading.current = true;
         reloadSettings();
       }),
     [reloadSettings],
   );
+  useEffect(() => {
+    if (!rereading.current) return;
+    rereading.current = false;
+    setConfirmed(null);
+    setSwitched(null);
+  }, [settings.settings]);
 
   const loaded = settings.status === 'loaded';
   const active = confirmed ?? settings.settings?.activeProgram ?? null;

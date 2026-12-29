@@ -305,7 +305,7 @@ Custom) lists, read-only, the proposed additions that name it.
 The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
 additions under the custom program each names, then those naming no program, and adds, edits and
 removes entries, each kept at once. Promoting an entry and moving a row out of a program are done
-on the web until the mobile app has a program editor ([#3127][i-3127]).
+on the web until the phone's program editor gains them, piece 4 of [#3150][i-3150] ([#3127][i-3127]).
 
 ### requirement-241
 
@@ -2380,6 +2380,7 @@ rest of that proposal does.
 [i-3013]: https://github.com/merickvaughn/lifting-logbook/issues/3013
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
+[i-3150]: https://github.com/merickvaughn/lifting-logbook/issues/3150
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121

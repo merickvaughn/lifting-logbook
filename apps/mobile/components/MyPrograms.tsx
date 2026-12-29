@@ -34,6 +34,10 @@ export function MyPrograms({ active }: { active: string | null }) {
   // Only the newest read may set the list.
   const requests = useLatestRequest();
   const confirming = useRef(false);
+  // One editor at a time: a second tap before the first shows replaces it rather than stacking
+  // another on top (both are new, so nothing typed is lost).
+  const openEditor = (params: { mode: 'new' } | { mode: 'edit'; id: string } | { mode: 'clone'; template: string }) =>
+    router.push({ pathname: '/program-editor', params }, { dangerouslySingular: true });
 
   const load = useCallback(() => {
     const id = requests.begin();
@@ -116,7 +120,7 @@ export function MyPrograms({ active }: { active: string | null }) {
                 accessibilityLabel={`Edit ${p.name}`}
                 variant="secondary"
                 disabled={deleting !== null}
-                onPress={() => router.push({ pathname: '/program-editor', params: { mode: 'edit', id: p.id } })}
+                onPress={() => openEditor({ mode: 'edit', id: p.id })}
               />
               <Button
                 label={deleting === p.id ? 'Deleting…' : 'Delete'}
@@ -134,13 +138,13 @@ export function MyPrograms({ active }: { active: string | null }) {
           {error}
         </Text>
       ) : null}
-      <Button label="New program" onPress={() => router.push({ pathname: '/program-editor', params: { mode: 'new' } })} />
+      <Button label="New program" onPress={() => openEditor({ mode: 'new' })} />
       <Text style={styles.text}>A built-in program can’t be changed. Copy one, and the copy is yours to edit.</Text>
       <ChoiceSheet label="Program to copy" options={TEMPLATES} value={template} onChange={setTemplate} />
       <Button
         label="Copy program"
         variant="secondary"
-        onPress={() => router.push({ pathname: '/program-editor', params: { mode: 'clone', template } })}
+        onPress={() => openEditor({ mode: 'clone', template })}
       />
     </View>
   );

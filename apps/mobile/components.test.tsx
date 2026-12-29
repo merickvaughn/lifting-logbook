@@ -42,6 +42,14 @@ describe('the shared components (#3128)', () => {
     expect(style(screen.getByLabelText('Waist (cm)')).borderColor).toBe(light.colorErrorText);
   });
 
+  it('TextField takes a fuller name for a screen reader, in place of its label link', () => {
+    inTheme(<TextField label="Sets" accessibilityLabel="Sets, Back Squat, Day 1, Week 2" value="3" onChangeText={jest.fn()} />);
+    const field = screen.getByLabelText('Sets, Back Squat, Day 1, Week 2');
+    // Android would read a labelled-by field by the label's text alone, so the link is left off.
+    expect(field.props.accessibilityLabelledBy).toBeUndefined();
+    expect(screen.getByText('Sets')).toBeTruthy();
+  });
+
   it('SegmentedControl announces tabs with the chosen one selected, and changes on press', () => {
     function Range() {
       const [value, setValue] = useState<'4w' | '12w'>('4w');

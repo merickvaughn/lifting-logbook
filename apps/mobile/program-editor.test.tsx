@@ -1,7 +1,8 @@
 import type { CustomProgramResponse, CustomProgramSummaryResponse, UserSettingsResponse } from '@lifting-logbook/types';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, Modal, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -64,6 +65,8 @@ const ADVANCED = {
 /** The lifter's proposed additions, and how many of the next PATCHes to them fail. */
 let proposed: { id: string; lift: string; liftName: string; programId: string | null; day: number | null }[];
 let failPatches: number;
+/** Requests, as "METHOD /path", whose next call fails with a 500. */
+let failNext: Set<string>;
 
 let programs: CustomProgramSummaryResponse[];
 let activeProgram: string | null;
@@ -77,11 +80,13 @@ beforeEach(() => {
   writes = [];
   proposed = [];
   failPatches = 0;
+  failNext = new Set();
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const path = new URL(url).pathname.replace(/^\/v1/, '');
     const method = init?.method ?? 'GET';
     if (method !== 'GET') writes.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (failNext.delete(`${method} ${path}`)) return json({ code: 'internal', message: 'down' }, 500);
     if (path.endsWith('/users/me/settings'))
       return json({ activeProgram, workoutSchedule: null, unit: 'lbs', defaultWeightIncrement: 5 } as unknown as UserSettingsResponse);
     if (path.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
@@ -456,5 +461,216 @@ describe('the program editor (#3251)', () => {
     renderRouter(ROUTES, { initialUrl: '/program-editor?mode=clone&template=rpt' });
     expect(await screen.findByDisplayValue(/\(copy\)$/)).toBeTruthy();
     expect(screen.getByTestId('day-1-lift-1')).toBeTruthy();
+  });
+
+  it('saves again after a failed switch without moving a proposed addition on the new day', async () => {
+    proposed = [{ id: 'pa-3', lift: 'Row', liftName: 'Row', programId: 'custom-3', day: 3 }];
+    failNext.add('POST /programs/custom-3/switch');
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Add day' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 3' }));
+    fireEvent.changeText(await screen.findByLabelText(/Search/), 'bench');
+    fireEvent.press(await screen.findByText('Bench Press'));
+    fireEvent.press(screen.getByRole('button', { name: 'Save and switch to it' }));
+    expect(await screen.findByText(/is saved\./)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(saves().filter((w) => w.method === 'PUT')).toHaveLength(2));
+    await act(async () => {});
+    // Day 3 was stored at offset 2 both times, so the entry naming it keeps its day.
+    expect(writes.filter((w) => w.method === 'PATCH')).toEqual([]);
+  });
+
+  it('holds Save while a proposed addition’s day is unsent, and goes on without it when asked', async () => {
+    proposed = [{ id: 'pa-2', lift: 'Curl', liftName: 'Curl', programId: 'custom-3', day: 1 }];
+    failPatches = 1;
+    const router = renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Day 1' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    expect(await screen.findByText(/^The program is saved\./)).toBeTruthy();
+    // As on web, only the list's own choices are offered until it's settled.
+    expect(screen.queryByRole('button', { name: 'Save program' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save and switch to it' })).toBeNull();
+    expect(screen.getByText(/Going on without trying again/)).toBeTruthy();
+
+    // Leaving another way asks first.
+    jest.mocked(Alert.alert).mockClear();
+    act(() => appRouter.back());
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[0]).toBe('Leave without updating the list?');
+    answer('Keep editing');
+    expect(router.getPathname()).toBe('/program-editor');
+
+    fireEvent.press(screen.getByRole('button', { name: 'Go on without' }));
+    await waitFor(() => expect(router.getPathname()).not.toBe('/program-editor'));
+    expect(writes.filter((w) => w.method === 'PATCH')).toHaveLength(1);
+    expect(saves().filter((w) => w.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('leaves without asking when a switch or a load % is turned back to how it was', async () => {
+    const router = renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
+    await screen.findByDisplayValue('My Squat Plan');
+    const lift = screen.getByTestId('day-1-lift-1');
+    const holds = () => within(lift).getByRole('switch', { name: /^Holds max: / });
+    fireEvent.press(holds());
+    fireEvent.press(holds());
+    fireEvent.changeText(within(lift).getByLabelText(/^Load %, /), '80');
+    fireEvent.changeText(within(lift).getByLabelText(/^Load %, /), '');
+    jest.mocked(Alert.alert).mockClear();
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/programs'));
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('marks a number out of range and saves nothing until it’s fixed', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    const lift = screen.getByTestId('day-1-lift-1');
+    fireEvent.changeText(within(lift).getByLabelText(/^Sets, /), '25');
+    expect(within(lift).getByText('From 1 to 20.')).toBeTruthy();
+    fireEvent.changeText(within(lift).getByLabelText(/^Load %, /), '0');
+    expect(within(lift).getByText('From 1 to 100.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    expect(await screen.findByText(/A number is out of range/)).toBeTruthy();
+    await act(async () => {});
+    expect(saves()).toEqual([]);
+
+    fireEvent.changeText(within(lift).getByLabelText(/^Sets, /), '4');
+    fireEvent.changeText(within(lift).getByLabelText(/^Load %, /), '90');
+    expect(within(lift).queryByText('From 1 to 20.')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    const week1 = (saves()[0]?.body as { specs: { week: number; sets: number; loadPct?: number }[] }).specs.find(
+      (s) => s.week === 1,
+    );
+    expect(week1).toMatchObject({ sets: 4, loadPct: 0.9 });
+  });
+
+  it('saves every number and switch of a week as the web stores it', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('tab', { name: 'Week 2' }));
+    const lift = screen.getByTestId('day-1-lift-1');
+    fireEvent.changeText(within(lift).getByLabelText(/^Reps, /), '8');
+    fireEvent.changeText(within(lift).getByLabelText(/^Increment, /), '2.5');
+    fireEvent.changeText(within(lift).getByLabelText(/^Load %, /), '85');
+    fireEvent.changeText(within(lift).getByLabelText(/^Back-off %, /), '5');
+    fireEvent.press(within(lift).getByRole('switch', { name: /^AMRAP: / }));
+    fireEvent.press(within(lift).getByRole('switch', { name: /^Holds max: / }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    const specs = (saves()[0]?.body as { specs: Record<string, unknown>[] }).specs;
+    expect(specs.find((s) => s.week === 2)).toMatchObject({
+      reps: 8,
+      increment: 2.5,
+      loadPct: 0.85,
+      wtDecrementPct: 0.05,
+      amrap: true,
+      holdsMax: true,
+    });
+    // The other weeks are left as they were.
+    expect(specs.find((s) => s.week === 1)).toMatchObject({ amrap: false });
+    expect(specs.find((s) => s.week === 1)?.holdsMax ?? false).toBe(false);
+  });
+
+  it('starts a new program with one empty day, and stops adding days at seven', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=new' });
+    await screen.findByLabelText('Program name');
+    expect(screen.getByTestId('day-1')).toBeTruthy();
+    expect(screen.queryByTestId('day-2')).toBeNull();
+    expect(within(screen.getByTestId('day-1')).getByText('No lifts yet.')).toBeTruthy();
+    for (let i = 0; i < 6; i++) fireEvent.press(screen.getByRole('button', { name: 'Add day' }));
+    expect(screen.getByTestId('day-7')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add day' })).toBeDisabled();
+  });
+
+  it('names a copy after its program, notes the weeks it leaves out, and saves it as a copy', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=clone&template=531-bbb' });
+    expect(await screen.findByDisplayValue('5/3/1 Boring But Big (copy)')).toBeTruthy();
+    expect(screen.getByText(/This program plans 4 weeks, but a copy holds 3\./)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]).toMatchObject({
+      method: 'POST',
+      body: { name: '5/3/1 Boring But Big (copy)', baseTemplate: '531-bbb' },
+    });
+  });
+
+  it('keeps the edits and says so when a save fails', async () => {
+    failNext.add('PUT /programs/custom/custom-1');
+    const router = renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText(/^Sets, /), '4');
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(router.getPathname()).toBe('/program-editor');
+    expect(within(screen.getByTestId('day-1-lift-1')).getByLabelText(/^Sets, /).props.value).toBe('4');
+    // Trying again sends the same edit.
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(router.getPathname()).not.toBe('/program-editor'));
+    expect(saves()).toHaveLength(2);
+  });
+
+  it('keeps the save when the re-date fails', async () => {
+    failNext.add('POST /programs/custom-1/macrocycles/current/redate');
+    const router = renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Add day' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 2' }));
+    fireEvent.changeText(await screen.findByLabelText(/Search/), 'bench');
+    fireEvent.press(await screen.findByText('Bench Press'));
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(router.getPathname()).not.toBe('/program-editor'));
+    expect(writes.map((w) => `${w.method} ${w.path}`)).toEqual([
+      'PUT /programs/custom/custom-1',
+      'POST /programs/custom-1/macrocycles/current/redate',
+    ]);
+  });
+
+  it('offers a retry when the program couldn’t be read', async () => {
+    let reads = 0;
+    const served = global.fetch;
+    global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
+      if (String(input).endsWith('/programs/custom/custom-1') && (init?.method ?? 'GET') === 'GET' && reads++ === 0)
+        return json({ code: 'internal', message: 'down' }, 500);
+      return served(input as RequestInfo, init);
+    }) as typeof fetch;
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    expect(await screen.findByText(/Couldn’t load the program/)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: /Try again|Retry/ }));
+    expect(await screen.findByDisplayValue('My Squat Plan')).toBeTruthy();
+  });
+
+  it('closes the lift picker with the system Back, adding nothing', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
+    await screen.findByRole('header', { name: 'Add a lift to Day 1' });
+    act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' })).toBeNull());
+    expect(screen.queryByTestId('day-1-lift-2')).toBeNull();
+  });
+
+  it('opens one editor when Edit is pressed twice before it shows', async () => {
+    const router = renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
+    const edit = await screen.findByRole('button', { name: 'Edit My Squat Plan' });
+    fireEvent.press(edit);
+    fireEvent.press(edit);
+    await screen.findByDisplayValue('My Squat Plan');
+    act(() => appRouter.back());
+    await waitFor(() => expect(router.getPathname()).toBe('/programs'));
+  });
+
+  it('says so when a delete fails, and keeps the program', async () => {
+    failNext.add('DELETE /programs/custom/custom-1');
+    renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete My Squat Plan' }));
+    answer('Delete');
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByTestId('my-program-custom-1')).toBeTruthy();
   });
 });

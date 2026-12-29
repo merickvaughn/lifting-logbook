@@ -32,6 +32,7 @@ import {
   backOffProblem,
   catalogProgramFor,
   dayFixes,
+  dayOffsets,
   daysFromSpecs,
   daysMoved,
   defaultWeeks,
@@ -54,10 +55,12 @@ import {
   proposedLiftChoices,
 } from '@lifting-logbook/view-models/proposedAdditions';
 import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
+import { usePreventRemove } from '@react-navigation/native';
 import { Stack, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
@@ -76,6 +79,10 @@ type Mode = 'new' | 'clone' | 'edit';
 type Params = { mode?: string; id?: string; template?: string };
 
 const CATALOG_NAMES: readonly string[] = LIFT_CATALOG.map((l) => l.name as string);
+const SETS_REPS_RANGE = `From ${SETS_REPS_MIN} to ${SETS_REPS_MAX}.`;
+/** A sets or reps entry the API takes: a whole number in range, or null. */
+const wholeInRange = (n: number): number | null =>
+  Number.isInteger(n) && n >= SETS_REPS_MIN && n <= SETS_REPS_MAX ? n : null;
 const WEEK_OPTIONS = WEEKS.map((w) => ({ value: String(w) as `${EditableWeek}`, label: WEEK_LABELS[w] }));
 
 /** How many workouts a macrocycle of the program has, as the API numbers them (as on web). */
@@ -167,6 +174,8 @@ export default function ProgramEditorScreen() {
   // A save refused for a lone group: groups are changed on the web, so the message links there.
   const [groupError, setGroupError] = useState(false);
   const [listFailure, setListFailure] = useState<ListFailure | null>(null);
+  // The boxes whose entry can't be saved yet, by lift, week and field: Save waits for them.
+  const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set());
   const [customLifts, setCustomLifts] = useState<readonly CustomLiftResponse[]>([]);
   // Undefined while they load, null when they couldn't be read.
   const [complexes, setComplexes] = useState<readonly BarbellComplexResponse[] | null | undefined>(undefined);
@@ -174,32 +183,38 @@ export default function ProgramEditorScreen() {
   const saving = useRef(false);
   // Leaving the screen mid-save lets the writes finish, but nothing then sets state or navigates.
   const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
-  // Leaving with unsaved changes asks first, whether by Back, the header's arrow or Cancel. The
-  // form is compared with what it last loaded or saved; until a saved program is read there is
-  // nothing to lose.
+  // Leaving with unsaved changes asks first, whether by Back, a swipe, the header's arrow or
+  // Cancel; so does leaving a save whose day fixes weren't sent. The form is compared with what it
+  // last loaded or saved; until a saved program is read there is nothing to lose.
   const savedForm = useRef<string | null>(seed ? formKey(seed) : null);
   const liveForm = useRef('');
   liveForm.current = formKey({ name, description, lengthText, days });
+  const unsentFixes = useRef(false);
+  unsentFixes.current = listFailure !== null;
   const navigation = useNavigation();
-  useEffect(
-    () =>
-      navigation.addListener('beforeRemove', (e) => {
-        if (savedForm.current === null || savedForm.current === liveForm.current) return;
-        e.preventDefault();
-        Alert.alert('Leave without saving?', 'Your changes to this program aren’t saved yet.', [
-          { text: 'Keep editing', style: 'cancel' },
-          { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-        ]);
-      }),
-    [navigation],
-  );
+  const changed = () => savedForm.current !== null && savedForm.current !== liveForm.current;
+  // Kept on while anything could be lost, so iOS holds its swipe and back button for the question.
+  usePreventRemove(changed() || unsentFixes.current, ({ data }) => {
+    // A save that just ended leaves before this screen renders again: nothing is lost then.
+    if (!changed() && !unsentFixes.current) {
+      navigation.dispatch(data.action);
+      return;
+    }
+    const [title, message] = unsentFixes.current
+      ? ['Leave without updating the list?', 'The program is saved, but your proposed additions still name the days it had before. Leaving now leaves them as they are.']
+      : ['Leave without saving?', 'Your changes to this program aren’t saved yet.'];
+    Alert.alert(title, message, [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   // The program to edit.
   useEffect(() => {
@@ -280,11 +295,26 @@ export default function ProgramEditorScreen() {
   function setWeekField<K extends keyof WeekParams>(dayId: string, instId: string, field: K, value: WeekParams[K]) {
     editDay(dayId, (d) => ({
       ...d,
-      instances: d.instances.map((inst) =>
-        inst.id === instId ? { ...inst, weeks: { ...inst.weeks, [week]: { ...inst.weeks[week], [field]: value } } } : inst,
-      ),
+      instances: d.instances.map((inst) => {
+        if (inst.id !== instId) return inst;
+        const params: WeekParams = { ...inst.weeks[week], [field]: value };
+        // Stored and loaded, holds max is set only when on and load % only when given; written the
+        // same way here, a value turned off again leaves the form as it was.
+        if (params.holdsMax === false) delete params.holdsMax;
+        if (params.loadPct === null) delete params.loadPct;
+        return { ...inst, weeks: { ...inst.weeks, [week]: params } };
+      }),
     }));
   }
+
+  const validity = (key: string) => (bad: boolean) =>
+    setInvalid((prev) => {
+      if (prev.has(key) === bad) return prev;
+      const next = new Set(prev);
+      if (bad) next.add(key);
+      else next.delete(key);
+      return next;
+    });
 
   /** Sets state only while the screen is open. */
   const alive = () => mounted.current;
@@ -364,6 +394,11 @@ export default function ProgramEditorScreen() {
 
   async function save(andSwitch: boolean) {
     if (saving.current) return;
+    if (invalid.size > 0) {
+      setError('A number is out of range. Fix the boxes marked in red, then save.');
+      setGroupError(false);
+      return;
+    }
     const result = editorSave({ name, lengthText, days, warmUpBasis, liftLabel });
     if ('error' in result) {
       setError(result.error);
@@ -375,8 +410,17 @@ export default function ProgramEditorScreen() {
     setGroupError(false);
     setListFailure(null);
     setBusy(true);
-    // The form as sent: once it's stored, leaving with it unchanged needs no question.
-    const sentForm = liveForm.current;
+    // Each day's offset as this save stores it. Once stored, the days take these offsets, so a
+    // second save compares like with like, and the form as sent is the one leaving needn't ask about.
+    const sentOffsets = new Map(dayOffsets(days).map((offset, i) => [days[i]?.id, offset ?? undefined]));
+    const withSavedOffsets = (ds: readonly WorkoutDayModel[]): WorkoutDayModel[] =>
+      ds.map((d) => {
+        if (!sentOffsets.has(d.id)) return d;
+        const { offset: _, ...rest } = d;
+        const offset = sentOffsets.get(d.id);
+        return offset === undefined ? rest : { ...rest, offset };
+      });
+    const sentForm = formKey({ name, description, lengthText, days: withSavedOffsets(days) });
     const description_ = description.trim();
     let saved: CustomProgramResponse;
     try {
@@ -417,7 +461,10 @@ export default function ProgramEditorScreen() {
     const savedOffsetOf = savedDayOffsets(existing?.specs ?? [], days);
     // From here on the program exists, so a second save updates it rather than making another.
     savedForm.current = sentForm;
-    if (alive()) setExisting(saved);
+    if (alive()) {
+      setExisting(saved);
+      setDays(withSavedOffsets);
+    }
     const finish = andSwitch ? () => void switchTo(saved) : leave;
     if (!daysMoved(savedOffsetOf)) {
       finish();
@@ -454,34 +501,36 @@ export default function ProgramEditorScreen() {
       <Stack.Screen options={{ title }} />
       {/* The picker opens over the days, at its own top, and closing it leaves the days where they were. */}
       <Modal visible={picking !== null && pickingDay >= 0} animationType="slide" onRequestClose={() => setPicking(null)}>
-        <ScrollView
-          testID="lift-picker-sheet"
-          style={styles.sheet}
-          contentContainerStyle={styles.page}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text accessibilityRole="header" style={styles.heading}>
-            Add a lift to Day {pickingDay + 1}
-          </Text>
-          <Button label="Cancel" variant="secondary" onPress={() => setPicking(null)} />
-          <LiftPicker
-            catalog={pickNames}
-            onPick={(label) => {
-              const lift = pickable.get(label) ?? label;
-              if (picking !== null) {
-                editDay(picking, (d) =>
-                  d.instances.length >= MAX_INSTANCES_PER_DAY
-                    ? d
-                    : { ...d, instances: [...d.instances, { id: uid(), lift, weeks: defaultWeeks(increment), modifications: [] }] },
-                );
-              }
-              setPicking(null);
-              // The pick only changes the form, so it can't fail; the picker takes a promise.
-              return Promise.resolve();
-            }}
-            failureMessage={() => ''}
-          />
-        </ScrollView>
+        <SafeAreaView style={styles.sheet}>
+          <ScrollView
+            testID="lift-picker-sheet"
+            contentContainerStyle={[styles.page, styles.sheetContent]}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text accessibilityRole="header" style={styles.heading}>
+              Add a lift to Day {pickingDay + 1}
+            </Text>
+            <Button label="Cancel" variant="secondary" onPress={() => setPicking(null)} />
+            <LiftPicker
+              catalog={pickNames}
+              onPick={(label) => {
+                // Every name offered is a key of `pickable`; the fallback is only for the type.
+                const lift = pickable.get(label) ?? label;
+                if (picking !== null) {
+                  editDay(picking, (d) =>
+                    d.instances.length >= MAX_INSTANCES_PER_DAY
+                      ? d
+                      : { ...d, instances: [...d.instances, { id: uid(), lift, weeks: defaultWeeks(increment), modifications: [] }] },
+                  );
+                }
+                setPicking(null);
+                // The pick only changes the form, so it can't fail; the picker takes a promise.
+                return Promise.resolve();
+              }}
+              failureMessage={() => ''}
+            />
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
       <View style={styles.page}>
         {mode === 'clone' && copyWeeks > CUSTOM_PROGRAM_WEEKS ? (
@@ -551,6 +600,7 @@ export default function ProgramEditorScreen() {
                 const backOff = backOffProblem(p);
                 // Every lift has the same boxes, so a screen reader hears which lift, day and week each is for.
                 const of = (field: string) => `${field}, ${label}, Day ${n}, ${WEEK_LABELS[week]}`;
+                const check = (field: string) => validity(`${inst.id} ${week} ${field}`);
                 return (
                   <View key={inst.id} testID={`day-${n}-lift-${i + 1}`} style={styles.lift}>
                     <View style={styles.cardHeader}>
@@ -573,14 +623,18 @@ export default function ProgramEditorScreen() {
                         label="Sets"
                         name={of('Sets')}
                         value={p.sets}
-                        parse={(n) => (Number.isInteger(n) ? Math.min(Math.max(n, SETS_REPS_MIN), SETS_REPS_MAX) : null)}
+                        parse={wholeInRange}
+                        range={SETS_REPS_RANGE}
+                        onValidity={check('sets')}
                         onCommit={(v) => setWeekField(day.id, inst.id, 'sets', v)}
                       />
                       <NumberBox
                         label="Reps"
                         name={of('Reps')}
                         value={p.reps}
-                        parse={(n) => (Number.isInteger(n) ? Math.min(Math.max(n, SETS_REPS_MIN), SETS_REPS_MAX) : null)}
+                        parse={wholeInRange}
+                        range={SETS_REPS_RANGE}
+                        onValidity={check('reps')}
                         onCommit={(v) => setWeekField(day.id, inst.id, 'reps', v)}
                       />
                       <NumberBox
@@ -588,7 +642,9 @@ export default function ProgramEditorScreen() {
                         name={of('Increment')}
                         value={p.increment}
                         decimal
-                        parse={(n) => Math.max(n, 0)}
+                        parse={(n) => (n >= 0 ? n : null)}
+                        range="Zero or more."
+                        onValidity={check('increment')}
                         onCommit={(v) => setWeekField(day.id, inst.id, 'increment', v)}
                       />
                       <PercentBox
@@ -596,7 +652,9 @@ export default function ProgramEditorScreen() {
                         name={of('Load %')}
                         placeholder="100"
                         value={p.loadPct ?? null}
-                        parse={(n) => Math.min(Math.max(n / 100, LOAD_PCT_MIN), LOAD_PCT_MAX)}
+                        parse={(n) => (n / 100 >= LOAD_PCT_MIN && n / 100 <= LOAD_PCT_MAX ? n / 100 : null)}
+                        range={`From ${LOAD_PCT_MIN * 100} to ${LOAD_PCT_MAX * 100}.`}
+                        onValidity={check('loadPct')}
                         onCommit={(v) => setWeekField(day.id, inst.id, 'loadPct', v)}
                       />
                       <PercentBox
@@ -605,7 +663,9 @@ export default function ProgramEditorScreen() {
                         value={p.wtDecrementPct}
                         required
                         error={backOff}
-                        parse={(n) => Math.min(Math.max(n / 100, 0), 1)}
+                        parse={(n) => (n >= 0 && n <= 100 ? n / 100 : null)}
+                        range="From 0 to 100."
+                        onValidity={check('wtDecrementPct')}
                         onCommit={(v) => v !== null && setWeekField(day.id, inst.id, 'wtDecrementPct', v)}
                       />
                     </View>
@@ -650,58 +710,111 @@ export default function ProgramEditorScreen() {
           <Button label="Open the web editor" variant="secondary" opensBrowser onPress={() => openWeb('/programs')} />
         ) : null}
         {listFailure !== null ? (
-          <Button label="Try again" variant="secondary" disabled={busy} onPress={retryListChanges} />
-        ) : null}
-        <Button label={busy ? 'Saving…' : 'Save program'} disabled={busy} onPress={() => void save(false)} />
-        <Button
-          label="Save and switch to it"
-          variant="secondary"
-          disabled={busy}
-          onPress={() => void save(true)}
-        />
-        <Button label="Cancel" variant="secondary" disabled={busy} onPress={() => router.back()} />
+          // The save stands; the lifter tries the list again or goes on without it, as on web (#2854).
+          <View style={styles.note}>
+            <Text style={styles.text}>
+              Going on without trying again leaves your proposed additions as they are: one naming a day this save
+              moved or removed keeps the old day. Changes made in the editor now aren’t saved.
+            </Text>
+            <Button label={busy ? 'Trying…' : 'Try again'} disabled={busy} onPress={retryListChanges} />
+            <Button
+              label="Go on without"
+              variant="secondary"
+              disabled={busy}
+              onPress={() => {
+                const { finish } = listFailure;
+                setListFailure(null);
+                finish();
+              }}
+            />
+          </View>
+        ) : (
+          <>
+            <Button label={busy ? 'Saving…' : 'Save program'} disabled={busy} onPress={() => void save(false)} />
+            <Button
+              label="Save and switch to it"
+              variant="secondary"
+              disabled={busy}
+              onPress={() => void save(true)}
+            />
+            <Button label="Cancel" variant="secondary" disabled={busy} onPress={() => router.back()} />
+          </>
+        )}
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>
   );
 }
 
+/** Layout the field components share; colors come from the theme. */
+const fieldStyles = StyleSheet.create({
+  box: { minWidth: 96, flexGrow: 1 },
+  toggle: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  toggleLabel: { flex: 1, fontSize: 16 },
+});
+
 /**
- * A number box that keeps the text as typed and commits only a number `parse` accepts, so a
- * cleared or partial entry is still being typed rather than a 0; leaving it shows the stored value.
- * `name` is what a screen reader calls it: the label with its lift, day and week.
+ * Reports a box's entry that can't be saved, and withdraws it when the box goes, so a week switch
+ * or a removed lift doesn't leave Save refused.
+ */
+function useValidity(onValidity: (bad: boolean) => void): (bad: boolean) => void {
+  const report = useRef(onValidity);
+  report.current = onValidity;
+  useEffect(() => () => report.current(false), []);
+  return (bad: boolean) => report.current(bad);
+}
+
+/**
+ * A number box that keeps the text as typed and commits only a number `parse` accepts. An entry it
+ * refuses, or a blank, shows `range` under the box and is reported through `onValidity`, so Save
+ * waits for it rather than storing a number the box doesn't show; leaving the box shows the stored
+ * value again. `name` is what a screen reader calls it: the label with its lift, day and week.
  */
 function NumberBox({
   label,
   name,
   value,
   parse,
+  range,
   onCommit,
+  onValidity,
   decimal = false,
 }: {
   label: string;
   name: string;
   value: number;
   parse: (n: number) => number | null;
+  range: string;
   onCommit: (value: number) => void;
+  onValidity: (bad: boolean) => void;
   decimal?: boolean;
 }) {
   const [draft, setDraft] = useState(String(value));
+  const [bad, setBad] = useState(false);
+  const report = useValidity(onValidity);
+  const mark = (b: boolean) => {
+    setBad(b);
+    report(b);
+  };
   return (
-    <View style={{ minWidth: 96, flexGrow: 1 }}>
+    <View style={fieldStyles.box}>
       <TextField
         label={label}
         accessibilityLabel={name}
         value={draft}
         keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
+        error={bad ? range : null}
         onChangeText={(raw) => {
           setDraft(raw);
           const n = Number(raw);
-          if (raw.trim() === '' || !Number.isFinite(n)) return;
-          const parsed = parse(n);
+          const parsed = raw.trim() === '' || !Number.isFinite(n) ? null : parse(n);
+          mark(parsed === null);
           if (parsed !== null) onCommit(parsed);
         }}
-        onBlur={() => setDraft(String(value))}
+        onBlur={() => {
+          setDraft(String(value));
+          mark(false);
+        }}
       />
     </View>
   );
@@ -709,14 +822,17 @@ function NumberBox({
 
 /**
  * A share edited as a percent and stored as a fraction (load %, back-off %), as on web. Blank
- * commits null unless the share is `required`, when it commits nothing.
+ * commits null unless the share is `required`; an entry `parse` refuses, or a required blank,
+ * shows `range` and is reported through `onValidity`, as in {@link NumberBox}.
  */
 function PercentBox({
   label,
   name,
   value,
   parse,
+  range,
   onCommit,
+  onValidity,
   placeholder,
   required = false,
   error,
@@ -724,32 +840,46 @@ function PercentBox({
   label: string;
   name: string;
   value: number | null;
-  parse: (n: number) => number;
+  parse: (n: number) => number | null;
+  range: string;
   onCommit: (value: number | null) => void;
+  onValidity: (bad: boolean) => void;
   placeholder?: string;
   required?: boolean;
   error?: string | null;
 }) {
   const [draft, setDraft] = useState(percentOf(value));
+  const [bad, setBad] = useState(false);
+  const report = useValidity(onValidity);
+  const mark = (b: boolean) => {
+    setBad(b);
+    report(b);
+  };
   return (
-    <View style={{ minWidth: 96, flexGrow: 1 }}>
+    <View style={fieldStyles.box}>
       <TextField
         label={label}
         accessibilityLabel={name}
         value={draft}
         keyboardType="decimal-pad"
         {...(placeholder !== undefined && { placeholder })}
-        error={error ?? null}
+        error={bad ? range : (error ?? null)}
         onChangeText={(raw) => {
           setDraft(raw);
           if (raw.trim() === '') {
+            mark(required);
             if (!required) onCommit(null);
             return;
           }
           const n = Number(raw);
-          if (Number.isFinite(n)) onCommit(parse(n));
+          const parsed = Number.isFinite(n) ? parse(n) : null;
+          mark(parsed === null);
+          if (parsed !== null) onCommit(parsed);
         }}
-        onBlur={() => setDraft(percentOf(value))}
+        onBlur={() => {
+          setDraft(percentOf(value));
+          mark(false);
+        }}
       />
     </View>
   );
@@ -777,9 +907,9 @@ function Toggle({
       accessibilityLabel={name}
       accessibilityState={{ checked: value }}
       onPress={() => onChange(!value)}
-      style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      style={fieldStyles.toggle}
     >
-      <Text style={{ flex: 1, fontSize: 16, color: theme.colorText }}>{label}</Text>
+      <Text style={[fieldStyles.toggleLabel, { color: theme.colorText }]}>{label}</Text>
       <Switch
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden
@@ -804,6 +934,7 @@ function makeStyles(theme: Theme) {
     lift: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: theme.colorBorder },
     liftName: { flex: 1, fontSize: 16, fontWeight: '600', color: theme.colorTextHeading },
     fields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    sheet: { flex: 1, padding: 16, backgroundColor: theme.colorBg },
+    sheet: { flex: 1, backgroundColor: theme.colorBg },
+    sheetContent: { padding: 16 },
   });
 }
