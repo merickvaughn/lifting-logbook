@@ -22,7 +22,10 @@ type User = ReturnType<typeof userEvent.setup>;
 /** A new program whose Day 1 has Bench Press and Barbell Row in group A, and Back Squat in none. */
 async function renderGroupA(user: User) {
   render(<ProgramEditor mode="new" activeProgram={null} defaultWeightIncrement={null} onSaved={() => {}} onCancel={() => {}} />);
-  await user.type(screen.getByLabelText('Program Name'), 'Test');
+  // Pasted, not typed: each keystroke re-renders the whole editor, and on a loaded runner the
+  // typing alone pushed a test past Jest's 5 s limit (#3252; CLAUDE.md, long strings in web tests).
+  await user.click(screen.getByLabelText('Program Name'));
+  await user.paste('Test');
   for (const lift of ['Bench Press', 'Barbell Row', 'Back Squat']) {
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), lift);
   }
@@ -50,7 +53,7 @@ const everyRow = (member: unknown, other: unknown = null) =>
 async function replace(user: User, label: string, text: string) {
   const field = screen.getByLabelText(label);
   await user.clear(field);
-  if (text !== '') await user.type(field, text);
+  if (text !== '') await user.paste(text);
 }
 
 // #2067: one Timing select per group of a day, written to every slot of the group on every week.
@@ -95,7 +98,8 @@ describe('ProgramEditor — group timing', () => {
   it('saves one lift on its own with a work/rest timing, and refuses it with none', async () => {
     const user = userEvent.setup();
     render(<ProgramEditor mode="new" activeProgram={null} defaultWeightIncrement={null} onSaved={() => {}} onCancel={() => {}} />);
-    await user.type(screen.getByLabelText('Program Name'), 'Test');
+    await user.click(screen.getByLabelText('Program Name'));
+    await user.paste('Test');
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
     await user.selectOptions(screen.getByLabelText(GROUP('Bench Press', 1)), 'A');
 
@@ -150,22 +154,19 @@ describe('ProgramEditor — group timing', () => {
     expect(await savedTimings(user)).toEqual(everyRow({ kind: 'interval', seconds: 45, rounds: 8 }));
   });
 
-  it('refuses a blank or out-of-bounds number before saving, naming the day and group', async () => {
+  // One case per test, so no test runs three saves inside Jest's 5 s limit (#3252).
+  // '0.995': just under a minute is refused, not rounded up into range.
+  it.each([
+    ['a blank', '', "Day 1, group A: Give the time cap's minutes."],
+    ['an over-60', '61', "Day 1, group A: A group's time cap runs from 1 to 60 minutes."],
+    ['a just-under-1', '0.995', "Day 1, group A: A group's time cap runs from 1 to 60 minutes."],
+  ])('refuses %s cap before saving, naming the day and group', async (_case, minutes, message) => {
     const user = userEvent.setup();
     await renderGroupA(user);
     await user.selectOptions(screen.getByLabelText(TIMING), 'cap');
-    await replace(user, 'Day 1 group A cap minutes', '');
+    await replace(user, 'Day 1 group A cap minutes', minutes);
     await user.click(screen.getByRole('button', { name: /^Save$/ }));
-    expect(await screen.findByText("Day 1, group A: Give the time cap's minutes.")).toBeInTheDocument();
-
-    await replace(user, 'Day 1 group A cap minutes', '61');
-    await user.click(screen.getByRole('button', { name: /^Save$/ }));
-    expect(await screen.findByText("Day 1, group A: A group's time cap runs from 1 to 60 minutes.")).toBeInTheDocument();
-
-    // Just under a minute is refused, not rounded up into range.
-    await replace(user, 'Day 1 group A cap minutes', '0.995');
-    await user.click(screen.getByRole('button', { name: /^Save$/ }));
-    expect(await screen.findByText("Day 1, group A: A group's time cap runs from 1 to 60 minutes.")).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(createCustomProgram).not.toHaveBeenCalled();
   });
 
