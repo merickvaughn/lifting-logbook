@@ -272,7 +272,7 @@ describe('drop and rest-pause sets (#1741)', () => {
     api.squatSets = [];
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Save Squat set 1' }));
     expect(await squatSet(1).findByText('This set was removed elsewhere. Log it again to keep these values.')).toBeTruthy();
-    await waitFor(() => expect(squatSet(1).queryByText(/Logged/)).toBeNull());
+    await waitFor(() => expect(squatSet(1).queryByText(/Logged/) === null).toBe(true));
     expect(squatSet(1).getByLabelText('Squat set 1 drop 1 reps').props.value).toBe('7');
     expect(squatSet(1).getByLabelText('Squat set 1 drop 1 weight in lbs').props.value).toBe('240');
   });
