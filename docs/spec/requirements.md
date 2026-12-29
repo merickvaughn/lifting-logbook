@@ -2094,6 +2094,18 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-309
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3240][i-3240]
+
+The mobile app's Workout tab offers a non-cycle workout, and History's link on a non-cycle set opens
+that workout in the app, at the web's paths (`/non-cycle/new`, `/non-cycle/N`). The lifter picks a
+date (today by default, no later than today), a lift from the lift picker, a weight and reps; the
+first set saved starts the workout and fixes its date, and later sets go into it, each lift's sets
+numbered from 1. A plain set can be edited or deleted, and the workout deleted, each delete after a
+confirmation. Saving changes no training max. A set in a complex or group, or with drop or
+rest-pause stages, shows without Edit and is changed on the web.
+
 ## Operations
 
 ### requirement-204
@@ -2364,3 +2376,4 @@ rest of that proposal does.
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
+[i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240

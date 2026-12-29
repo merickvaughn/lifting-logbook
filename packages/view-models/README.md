@@ -40,6 +40,8 @@ picker on web and mobile, and `@lifting-logbook/view-models/writeFailure` row 35
 programs on web and mobile ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)).
 `@lifting-logbook/view-models/onboarding` is row 38 on its own, for the Get Started flow on web
 and mobile ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)).
+`@lifting-logbook/view-models/nonCycle` is row 39 on its own, for the non-cycle workout pages on
+web and mobile ([#3240](https://github.com/merickvaughn/lifting-logbook/issues/3240)).
 
 | # | Module | What it holds |
 |---|---|---|
@@ -81,6 +83,7 @@ and mobile ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)
 | 36 | [`programBrowse.ts`](src/programBrowse.ts) | Browsing the built-in programs and switching to one ([#3155](https://github.com/merickvaughn/lifting-logbook/pull/3155)): the level and goal filters and their labels, the matching programs grouped by level, why the list is empty, what a switch asks and says when it fails, and a schedule in a line (`browsePrograms`, `browseEmptyMessage`, `experienceLabel`, `switchProgramBody`, `switchProgramError`, `workoutsPerWeekLabel`, `formatSchedule`) |
 | 37 | [`settingsSections.ts`](src/settingsSections.ts) | The settings sections in display order, each with its route, label and one-line description (`SETTINGS_SECTIONS`); the web settings sub-nav and hub and the mobile Settings hub read it, moved from `apps/web/app/(authed)/settings/sections.ts` ([#3160](https://github.com/merickvaughn/lifting-logbook/issues/3160)) |
 | 38 | [`onboarding.ts`](src/onboarding.ts) | The Get Started flow ([#3204](https://github.com/merickvaughn/lifting-logbook/issues/3204)), moved from `apps/web/app/(authed)/onboarding/lib.ts` and its steps: the ways to find maxes and what each takes, the lifts a program seeds, the tier the program step opens on and the programs it can start, the lifts step's hint and its advance check, each lift's 1RM and training max, the maxes Start My Program saves and the confirm step's words (`METHOD_OPTIONS`, `isWeightOnly`, `valuesAreTrainingMax`, `getSeedLiftsByProgramId`, `FIRST_TIER`, `isStartableProgram`, `isDumbbell`, `liftsStepHint`, `canAdvanceFromLifts`, `computeMaxes`, `maxesToSave`, `confirmHint`, `confirmRowValue`) |
+| 39 | [`nonCycle.ts`](src/nonCycle.ts) | A non-cycle workout's sets ([#3240](https://github.com/merickvaughn/lifting-logbook/issues/3240)): the next set number of a lift, counting sets stored under its id; a set's line in the set list; whether a set is a plain one the mobile app edits; and why a typed workout date can't start one (`nextNonCycleSetNum`, `nonCycleSetLine`, `complexTag`, `plainNonCycleSet`, `nonCycleDateError`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.

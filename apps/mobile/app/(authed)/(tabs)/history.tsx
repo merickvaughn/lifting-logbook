@@ -15,7 +15,7 @@ import {
   type TmTimelineGroup,
 } from '@lifting-logbook/view-models/history';
 import { phaseTag, type PhaseTagText } from '@lifting-logbook/view-models/phases';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useDeferredValue, useMemo, useState, type ReactElement } from 'react';
 import { FlatList, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
@@ -180,7 +180,8 @@ function HistoryList({
     return [];
   }, [tab, records, deferredSearch, setLift, listing, rows, tmEntries, tmLift, tmListing, macrocycles]);
 
-  const openNonCycle = useCallback((n: number) => openWeb(`/non-cycle/${n}`), [openWeb]);
+  // In the app since #3240, as the web's History links to the workout's own page.
+  const openNonCycle = useCallback((n: number) => router.push({ pathname: '/non-cycle/[workoutNum]', params: { workoutNum: String(n) } }), []);
   const renderItem = useCallback<ListRenderItem<Item>>(
     ({ item }) => {
       if (item.kind === 'set') {
