@@ -259,9 +259,11 @@ jobs:
       # we fall through to a fresh build — see issue #358 cold-start discussion.
       #
       # A successful run is not proof that `pr-<N>` was pushed: since #3215 a run whose files are
-      # all mobile or docs skips this job and still concludes success. So reuse needs an earlier
-      # successful run in which this job itself succeeded, by building or by reusing a tag an
-      # earlier run built. Any lookup failure rebuilds (#3221).
+      # all mobile or docs skips this job and still concludes success, and a run that reused
+      # pushed nothing. So reuse needs a successful run from the last 25 days whose two
+      # build-and-push steps both succeeded rather than being skipped. The age bound keeps the
+      # image inside Artifact Registry's 30-day cleanup policy (infra/terraform/main.tf). Any
+      # lookup failure rebuilds (#3221).
       # scripts/test_staging_preflight_checkout.py runs this script against a fake `gh`.
       - name: Resolve image tag
         id: image-tag
@@ -295,22 +297,27 @@ jobs:
             # `claude/<slug>` naming convention makes this effectively impossible
             # in practice, and the floating-tag fallback below would still point
             # at a real image even if it happened.
+            CUTOFF=$(date -u -d '25 days ago' +%Y-%m-%dT%H:%M:%SZ)
             RUNS=$(gh run list \
               --branch "$HEAD_REF" \
               --workflow staging.yml \
               --status success \
               --limit 20 \
-              --json databaseId \
-              --jq '.[].databaseId') || RUNS=""
+              --json databaseId,createdAt \
+              --jq ".[] | select(.createdAt >= \"$CUTOFF\") | .databaseId") || RUNS=""
             PREV_RUN=""
             for RUN in $RUNS; do
-              BUILD=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" \
-                --jq '.jobs[] | select(.name == "Build & Push Images") | .conclusion') || BUILD=""
-              if [[ "$BUILD" == "success" ]]; then
+              # The two build steps' conclusions, e.g. "success,success", or "skipped,skipped"
+              # for a run that reused; empty when the job itself was skipped.
+              BUILT=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.name == "Build & Push Images") | .steps[]
+                       | select(.name == "Build and push API image" or .name == "Build and push web image")
+                       | .conclusion] | join(",")') || BUILT=""
+              if [[ "$BUILT" == "success,success" ]]; then
                 PREV_RUN="$RUN"
                 break
               fi
-              echo "Run $RUN succeeded but its Build & Push Images job concluded '${BUILD:-unknown}' — not a reuse source."
+              echo "Run $RUN succeeded but didn't build both images (steps: '${BUILT:-none}') — not a reuse source."
             done
             if [[ -n "$PREV_RUN" ]]; then
               FLOATING_TAG="pr-$PR_NUMBER"

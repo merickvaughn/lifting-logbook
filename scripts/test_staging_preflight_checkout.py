@@ -20,9 +20,11 @@ This reads .github/workflows/staging.yml and checks:
 5. The paths-filter step uses `predicate-quantifier: every`: with the default `some`, a file counts
    when it matches any negated pattern, so nearly every diff was image-affecting and the PR's
    floating `pr-<N>` image was never reused (#3221).
-6. build-images' `Resolve image tag` script, run against a fake `gh`, reuses `pr-<N>` only after an
-   earlier successful run whose `Build & Push Images` job succeeded. A run that skipped that job,
-   as a mobile- or docs-only run has since #3215, pushed no tag, so it doesn't count (#3221).
+6. build-images' `Resolve image tag` script, run against a fake `gh`, reuses `pr-<N>` only after a
+   successful run from the last 25 days whose two build-and-push steps both succeeded. A run that
+   skipped the job, as a mobile- or docs-only run has since #3215, or that reused an image, pushed
+   nothing, so it doesn't count; the age bound keeps the image inside Artifact Registry's 30-day
+   cleanup policy (#3221).
 
 Run locally:  ``python scripts/test_staging_preflight_checkout.py -v``   (needs PyYAML, bash)
 CI:           ``.github/workflows/ci.yml`` -> ``lint-and-test`` job.
@@ -104,7 +106,7 @@ class PreflightCheckoutTest(unittest.TestCase):
 
 
 # A stand-in for the gh CLI. `gh run list` prints FAKE_RUNS, one id per line, as its --jq would;
-# `gh api .../runs/<id>/jobs` prints FAKE_BUILD_<id>, the Build & Push Images job's conclusion.
+# `gh api .../runs/<id>/jobs` prints FAKE_BUILD_<id>, the two build steps' conclusions joined by ",".
 # FAKE_FAIL makes every call fail. Each call's arguments go to gh.log.
 FAKE_GH = """#!/usr/bin/env bash
 echo "$*" >> gh.log
@@ -138,7 +140,8 @@ def resolve(**env):
         with open(os.path.join(tmp, "github_output"), encoding="utf-8") as f:
             outputs = dict(line.split("=", 1) for line in f.read().split())
         with open(os.path.join(tmp, "gh.log"), encoding="utf-8") as f:
-            return outputs, f.read().splitlines()
+            # One entry per call; a multi-line --jq filter continues on the lines after it.
+            return outputs, [line for line in f.read().splitlines() if line.startswith(("run ", "api "))]
 
 
 @unittest.skipUnless(BASH, "needs bash")
@@ -147,18 +150,30 @@ class ResolveImageTagTest(unittest.TestCase):
     REUSE = {"image_tag": "pr-42", "skip_build": "true"}
 
     def test_reuses_after_a_run_that_built(self):
-        outputs, calls = resolve(FAKE_RUNS="7", FAKE_BUILD_7="success")
+        outputs, calls = resolve(FAKE_RUNS="7", FAKE_BUILD_7="success,success")
         self.assertEqual(outputs, self.REUSE)
         self.assertIn("--branch claude/some-branch", calls[0])
         self.assertIn("--status success", calls[0])
+        # Only runs from the last 25 days, inside Artifact Registry's 30-day cleanup.
+        self.assertRegex(calls[0], r'select\(\.createdAt >= "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"\)')
 
     def test_skips_a_run_whose_build_job_was_skipped(self):
         # The #3221 hazard: a docs-only first push succeeds without pushing pr-<N>.
-        outputs, _ = resolve(FAKE_RUNS="9", FAKE_BUILD_9="skipped")
+        outputs, _ = resolve(FAKE_RUNS="9", FAKE_BUILD_9="")
         self.assertEqual(outputs, self.REBUILD)
 
-    def test_looks_past_skipped_runs_to_one_that_built(self):
-        outputs, calls = resolve(FAKE_RUNS="9 8 7", FAKE_BUILD_9="skipped", FAKE_BUILD_8="", FAKE_BUILD_7="success")
+    def test_skips_a_run_that_reused(self):
+        # It pushed nothing, and the image it reused may be past the cleanup policy's age.
+        outputs, _ = resolve(FAKE_RUNS="9", FAKE_BUILD_9="skipped,skipped")
+        self.assertEqual(outputs, self.REBUILD)
+
+    def test_skips_a_run_that_built_only_one_image(self):
+        outputs, _ = resolve(FAKE_RUNS="9", FAKE_BUILD_9="success,skipped")
+        self.assertEqual(outputs, self.REBUILD)
+
+    def test_looks_past_runs_that_pushed_nothing_to_one_that_built(self):
+        outputs, calls = resolve(FAKE_RUNS="9 8 7", FAKE_BUILD_9="", FAKE_BUILD_8="skipped,skipped",
+                                 FAKE_BUILD_7="success,success")
         self.assertEqual(outputs, self.REUSE)
         self.assertEqual(len(calls), 4)
 
@@ -167,17 +182,17 @@ class ResolveImageTagTest(unittest.TestCase):
         self.assertEqual(outputs, self.REBUILD)
 
     def test_gh_failure_rebuilds(self):
-        outputs, _ = resolve(FAKE_RUNS="7", FAKE_BUILD_7="success", FAKE_FAIL="1")
+        outputs, _ = resolve(FAKE_RUNS="7", FAKE_BUILD_7="success,success", FAKE_FAIL="1")
         self.assertEqual(outputs, self.REBUILD)
 
     def test_image_affecting_or_unset_rebuilds_without_asking(self):
         for value in ("true", ""):
-            outputs, calls = resolve(IMAGE_AFFECTING=value, FAKE_RUNS="7", FAKE_BUILD_7="success")
+            outputs, calls = resolve(IMAGE_AFFECTING=value, FAKE_RUNS="7", FAKE_BUILD_7="success,success")
             self.assertEqual(outputs, self.REBUILD)
             self.assertEqual(calls, [])
 
     def test_merge_group_builds_its_head_sha(self):
-        outputs, calls = resolve(EVENT="merge_group", MERGE_GROUP_SHA="def456", FAKE_RUNS="7", FAKE_BUILD_7="success")
+        outputs, calls = resolve(EVENT="merge_group", MERGE_GROUP_SHA="def456", FAKE_RUNS="7", FAKE_BUILD_7="success,success")
         self.assertEqual(outputs, {"image_tag": "def456", "skip_build": "false"})
         self.assertEqual(calls, [])
 
