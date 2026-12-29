@@ -159,6 +159,16 @@ describe('Settings → Training Maxes (#3163)', () => {
     expect(writes()).toEqual([]);
   });
 
+  it('refuses a cleared stored max rather than saying it saved (usability run 2)', async () => {
+    await show();
+    const card = within(screen.getByTestId('maxes-card'));
+    fireEvent.changeText(card.getByLabelText('Back Squat (lbs)'), '');
+    fireEvent.press(card.getByRole('button', { name: 'Save' }));
+    expect(await card.findByText('Enter a positive number')).toBeTruthy();
+    expect(card.queryByText('Training maxes saved.')).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
   it('says a failed save failed', async () => {
     await show();
     failWrites = true;
