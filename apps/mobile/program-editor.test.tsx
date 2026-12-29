@@ -61,6 +61,10 @@ const ADVANCED = {
   ]),
 } as unknown as CustomProgramResponse;
 
+/** The lifter's proposed additions, and how many of the next PATCHes to them fail. */
+let proposed: { id: string; lift: string; liftName: string; programId: string | null; day: number | null }[];
+let failPatches: number;
+
 let programs: CustomProgramSummaryResponse[];
 let activeProgram: string | null;
 /** The writes sent: method, path and body. */
@@ -71,6 +75,8 @@ beforeEach(() => {
   programs = [{ id: 'custom-1', name: 'My Squat Plan', description: 'Twice a week' } as CustomProgramSummaryResponse];
   activeProgram = 'custom-1';
   writes = [];
+  proposed = [];
+  failPatches = 0;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const path = new URL(url).pathname.replace(/^\/v1/, '');
@@ -79,8 +85,17 @@ beforeEach(() => {
     if (path.endsWith('/users/me/settings'))
       return json({ activeProgram, workoutSchedule: null, unit: 'lbs', defaultWeightIncrement: 5 } as unknown as UserSettingsResponse);
     if (path.endsWith('/body-weight/latest')) return new Response(null, { status: 204 });
-    if (path.endsWith('/lifts/custom')) return json([]);
-    if (path.endsWith('/barbell-complexes')) return json([]);
+    if (path.endsWith('/lifts/custom')) return json([{ id: 'cl-1', name: 'Sled Push', archivedAt: null }]);
+    if (path.endsWith('/lifts/complexes')) return json([{ id: 'cx-1', name: 'Bear Complex' }]);
+    if (path.endsWith('/proposed-additions') && method === 'GET') return json(proposed);
+    const entry = /\/proposed-additions\/([^/]+)$/.exec(path)?.[1];
+    if (entry && method === 'PATCH') {
+      if (failPatches > 0) {
+        failPatches--;
+        return json({ code: 'internal', message: 'down' }, 500);
+      }
+      return json({ ...proposed.find((e) => e.id === entry), ...JSON.parse(String(init?.body)) });
+    }
     if (path.endsWith('/programs/custom') && method === 'GET') return json(programs);
     if (path.endsWith('/programs/custom') && method === 'POST') {
       const body = JSON.parse(String(init?.body)) as { name: string };
@@ -229,6 +244,96 @@ describe('the program editor (#3251)', () => {
     fireEvent.press(await screen.findByText('Bench Press'));
     fireEvent.press(await screen.findByRole('button', { name: 'Save program' }));
     await waitFor(() => expect(writes.some((w) => w.path === '/programs/custom-1/macrocycles/current/redate')).toBe(true));
+  });
+
+  it('does not re-date when Save and switch changes the workout count, as the web does', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Add day' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 2' }));
+    fireEvent.changeText(await screen.findByLabelText(/Search/), 'bench');
+    fireEvent.press(await screen.findByText('Bench Press'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Save and switch to it' }));
+    await waitFor(() => expect(writes.some((w) => w.path === '/programs/custom-1/switch')).toBe(true));
+    expect(writes.some((w) => w.path.endsWith('/redate'))).toBe(false);
+  });
+
+  it('moves the lifter’s proposed additions with their day, and drops the day of a removed one', async () => {
+    proposed = [
+      { id: 'pa-1', lift: 'Row', liftName: 'Row', programId: 'custom-3', day: 3 },
+      { id: 'pa-2', lift: 'Curl', liftName: 'Curl', programId: 'custom-3', day: 1 },
+      { id: 'pa-3', lift: 'Dip', liftName: 'Dip', programId: 'other', day: 1 },
+    ];
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Day 1' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(writes.filter((w) => w.method === 'PATCH')).toHaveLength(1));
+    // Day 3 (offset 2) stays at offset 2, so only Day 1's entry changes: it loses its day.
+    expect(writes.filter((w) => w.method === 'PATCH')).toEqual([
+      { method: 'PATCH', path: '/proposed-additions/pa-2', body: { day: null } },
+    ]);
+  });
+
+  it('offers a retry when a proposed addition’s day couldn’t be updated', async () => {
+    proposed = [{ id: 'pa-2', lift: 'Curl', liftName: 'Curl', programId: 'custom-3', day: 1 }];
+    failPatches = 1;
+    const router = renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Day 1' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    expect(await screen.findByText(/^The program is saved\./)).toBeTruthy();
+    expect(router.getPathname()).toBe('/program-editor');
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(writes.filter((w) => w.method === 'PATCH')).toHaveLength(2));
+    // The retry resends the fix only, not the program.
+    expect(writes.filter((w) => w.method === 'PUT')).toHaveLength(1);
+    // Then the editor closes, as a save with nothing left over does.
+    await waitFor(() => expect(router.getPathname()).not.toBe('/program-editor'));
+  });
+
+  it('adds the lifter’s own lift by its id, and a complex', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=new' });
+    fireEvent.changeText(await screen.findByLabelText('Program name'), 'Mine');
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
+    fireEvent.changeText(await screen.findByLabelText(/Search/), 'sled');
+    fireEvent.press(await screen.findByText('Sled Push'));
+    expect(await screen.findByText('1. Sled Push')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
+    fireEvent.changeText(await screen.findByLabelText(/Search/), 'bear');
+    fireEvent.press(await screen.findByText('Bear Complex'));
+    expect(await screen.findByText('2. Bear Complex')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    const lifts = new Set((saves()[0]?.body as { specs: { lift: string }[] }).specs.map((s) => s.lift));
+    expect(lifts.has('cl-1')).toBe(true);
+    expect([...lifts].some((l) => l.includes('cx-1'))).toBe(true);
+  });
+
+  it('sends one create when Save is pressed twice before the screen updates', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=new' });
+    fireEvent.changeText(await screen.findByLabelText('Program name'), 'Fresh');
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
+    fireEvent.changeText(await screen.findByLabelText(/Search/), 'bench');
+    fireEvent.press(await screen.findByText('Bench Press'));
+    const save = await screen.findByRole('button', { name: 'Save program' });
+    act(() => {
+      fireEvent.press(save);
+      fireEvent.press(save);
+    });
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    await act(async () => {});
+    expect(saves().filter((w) => w.method === 'POST')).toHaveLength(1);
+  });
+
+  it('points a group left with one lift to the web editor', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Front Squat from Day 1' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    expect(await screen.findByText(/has only one lift\..*Groups are changed in the web editor\./)).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Open the web editor' })).toHaveLength(2);
+    expect(saves()).toEqual([]);
   });
 
   it('refuses a back-off past its bound before sending anything', async () => {

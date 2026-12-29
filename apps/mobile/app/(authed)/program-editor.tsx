@@ -1,4 +1,12 @@
-import { LIFT_CATALOG, complexIdOf, localToday, lookupLift, programWorkoutKeys, withLengthWeeks } from '@lifting-logbook/core';
+import {
+  LIFT_CATALOG,
+  complexIdOf,
+  complexLift,
+  localToday,
+  lookupLift,
+  programWorkoutKeys,
+  withLengthWeeks,
+} from '@lifting-logbook/core';
 import type {
   BarbellComplexResponse,
   CustomLiftResponse,
@@ -17,26 +25,38 @@ import {
   CUSTOM_PROGRAM_WEEKS,
   MAX_DAYS,
   MAX_INSTANCES_PER_DAY,
+  SETS_REPS_MAX,
+  SETS_REPS_MIN,
   WEEKS,
   WEEK_LABELS,
   backOffProblem,
   catalogProgramFor,
+  dayFixes,
   daysFromSpecs,
+  daysMoved,
   defaultWeeks,
   editorSave,
+  loneGroupError,
   percentOf,
+  savedDayOffsets,
   templateSeedSpecs,
   templateWeeks,
   uid,
+  type DayFix,
   type EditableWeek,
   type WeekParams,
   type WorkoutDayModel,
 } from '@lifting-logbook/view-models/programEditor';
 import { switchProgramError } from '@lifting-logbook/view-models/programBrowse';
+import {
+  proposedAdditionError,
+  proposedAdditionGone,
+  proposedLiftChoices,
+} from '@lifting-logbook/view-models/proposedAdditions';
 import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
@@ -98,6 +118,14 @@ function seedOf(mode: Mode, existing: CustomProgramResponse | null, template: st
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'loaded' };
 
+/** Day fixes a save left unsent: the loaded days' new offsets, and the fixes, or null to read the list again. */
+type ListFailure = {
+  programId: string;
+  savedOffsetOf: ReadonlyMap<number, number | null>;
+  fixes: readonly DayFix[] | null;
+  finish: () => void;
+};
+
 /**
  * The custom program editor on the phone (#3251), as the web's Programs → My Programs editor, with
  * the same day model, checks and words (`@lifting-logbook/view-models/programEditor`). One week is
@@ -117,43 +145,53 @@ export default function ProgramEditorScreen() {
   const mode: Mode = params.mode === 'edit' || params.mode === 'clone' ? params.mode : 'new';
   const template = mode === 'clone' ? params.template : undefined;
 
+  // A new program or a copy starts from its seed on the first render; a saved one once it's read.
+  const [seed] = useState(() => (mode === 'edit' ? null : seedOf(mode, null, template)));
   const [load, setLoad] = useState<Load>(mode === 'edit' ? { status: 'loading' } : { status: 'loaded' });
   const [attempt, setAttempt] = useState(0);
   const [existing, setExisting] = useState<CustomProgramResponse | null>(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [lengthText, setLengthText] = useState('');
-  const [days, setDays] = useState<WorkoutDayModel[]>([]);
-  const [warmUpBasis, setWarmUpBasis] = useState<WarmUpBasis>('top_set');
+  const [name, setName] = useState(seed?.name ?? '');
+  const [description, setDescription] = useState(seed?.description ?? '');
+  const [lengthText, setLengthText] = useState(seed?.lengthText ?? '');
+  const [days, setDays] = useState<WorkoutDayModel[]>(seed?.days ?? []);
+  const [warmUpBasis, setWarmUpBasis] = useState<WarmUpBasis>(seed?.warmUpBasis ?? 'top_set');
   const [week, setWeek] = useState<EditableWeek>(1);
   // The day a lift is being picked for, if any: the picker shows in place of the days.
   const [picking, setPicking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A save refused for a lone group: groups are changed on the web, so the message links there.
+  const [groupError, setGroupError] = useState(false);
+  const [listFailure, setListFailure] = useState<ListFailure | null>(null);
   const [customLifts, setCustomLifts] = useState<readonly CustomLiftResponse[]>([]);
-  const [complexes, setComplexes] = useState<readonly BarbellComplexResponse[] | null>([]);
+  // Undefined while they load, null when they couldn't be read.
+  const [complexes, setComplexes] = useState<readonly BarbellComplexResponse[] | null | undefined>(undefined);
+  // A save in flight: a second tap before the next render mustn't send another create.
+  const saving = useRef(false);
+  // Leaving the screen mid-save lets the writes finish, but nothing then sets state or navigates.
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
 
-  function apply(seed: Seed) {
-    setExisting(seed.existing);
-    setName(seed.name);
-    setDescription(seed.description);
-    setLengthText(seed.lengthText);
-    setDays(seed.days);
-    setWarmUpBasis(seed.warmUpBasis);
-  }
-
-  // The program to edit, or the seed of a new one or a copy.
+  // The program to edit.
   useEffect(() => {
-    if (mode !== 'edit') {
-      apply(seedOf(mode, null, template));
-      return;
-    }
+    if (mode !== 'edit') return;
     let current = true;
     setLoad({ status: 'loading' });
     client.fetchCustomProgram(params.id ?? '').then(
       (program) => {
         if (!current) return;
-        apply(seedOf('edit', program, undefined));
+        const loaded = seedOf('edit', program, undefined);
+        setExisting(loaded.existing);
+        setName(loaded.name);
+        setDescription(loaded.description);
+        setLengthText(loaded.lengthText);
+        setDays(loaded.days);
+        setWarmUpBasis(loaded.warmUpBasis);
         setLoad({ status: 'loaded' });
       },
       () => {
@@ -164,7 +202,7 @@ export default function ProgramEditorScreen() {
       current = false;
     };
     // `client` is stable; a new id or attempt reads again.
-  }, [mode, params.id, template, attempt]);
+  }, [mode, params.id, attempt]);
 
   // Names for the rows: a custom lift's id shows its name, a complex its name. A failed read only
   // leaves the stored names showing.
@@ -186,12 +224,26 @@ export default function ProgramEditorScreen() {
   const liftLabel = (lift: string): string => {
     const complexId = complexIdOf(lift);
     if (complexId !== undefined) {
+      if (complexes === undefined) return 'Complex (loading…)';
       if (complexes === null) return 'Complex (couldn’t load)';
       return complexes.find((c) => c.id === complexId)?.name ?? 'Deleted complex';
     }
     const { builtIn, custom } = lookupLift(lift, customLifts);
     return custom?.name ?? builtIn?.name ?? lift;
   };
+
+  // What Add lift offers, by name: the catalog, the lifter's own lifts (stored by id) and their
+  // complexes, as the web offers the catalog and complexes. The first lift of a name wins.
+  const pickable = useMemo(() => {
+    const byLabel = new Map<string, string>();
+    const choices = [
+      ...proposedLiftChoices(CATALOG_NAMES, customLifts),
+      ...(complexes ?? []).map((c) => ({ value: complexLift(c.id), label: c.name })),
+    ];
+    for (const { value, label } of choices) if (!byLabel.has(label)) byLabel.set(label, value);
+    return byLabel;
+  }, [customLifts, complexes]);
+  const pickNames = useMemo(() => [...pickable.keys()], [pickable]);
 
   const increment = settings.settings?.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
   const title = mode === 'edit' ? 'Edit program' : mode === 'clone' ? 'Copy program' : 'New program';
@@ -209,13 +261,94 @@ export default function ProgramEditorScreen() {
     }));
   }
 
+  /** Sets state only while the screen is open. */
+  const alive = () => mounted.current;
+
+  /** Ends a save that got as far as storing the program: the lists reload, and the buttons free up. */
+  function settled(message?: string) {
+    saving.current = false;
+    programsChanged();
+    if (!alive()) return;
+    setBusy(false);
+    if (message !== undefined) setError(message);
+  }
+
+  /**
+   * Sends the day fixes for the lifter's proposed additions, reading the list first when `fixes`
+   * is null. Returns the part left unsent, with what to say, or null when all of it landed. An
+   * entry removed on another device is dropped with its fix, as the web does.
+   */
+  async function sendDayFixes(
+    programId: string,
+    savedOffsetOf: ReadonlyMap<number, number | null>,
+    fixes: readonly DayFix[] | null,
+  ): Promise<{ message: string; fixes: readonly DayFix[] | null } | null> {
+    let list = fixes;
+    if (list === null) {
+      try {
+        list = dayFixes(await client.fetchProposedAdditions(), programId, savedOffsetOf, new Set());
+      } catch (err) {
+        return { message: proposedAdditionError(err, 'check the lifts naming a day this save changed'), fixes: null };
+      }
+    }
+    const sent = list;
+    const results = await Promise.allSettled(sent.map((f) => client.updateProposedAddition(f.id, { day: f.day })));
+    const failed = (r: PromiseSettledResult<unknown> | undefined) =>
+      r?.status === 'rejected' && !proposedAdditionGone(r.reason);
+    const left = sent.filter((_, i) => failed(results[i]));
+    const first = results.find((r): r is PromiseRejectedResult => failed(r));
+    if (first === undefined) return null;
+    return { message: proposedAdditionError(first.reason, 'update the day of a lift whose day this save changed'), fixes: left };
+  }
+
+  /** After a save: fix the days its proposed additions name, then `finish`, or offer a retry. */
+  async function afterSave(failure: ListFailure) {
+    const left = await sendDayFixes(failure.programId, failure.savedOffsetOf, failure.fixes);
+    if (left === null) {
+      if (alive()) setListFailure(null);
+      failure.finish();
+      return;
+    }
+    if (alive()) setListFailure({ ...failure, fixes: left.fixes });
+    settled(`The program is saved. ${left.message}`);
+  }
+
+  function retryListChanges() {
+    if (listFailure === null || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError(null);
+    void afterSave(listFailure);
+  }
+
+  async function switchTo(saved: CustomProgramResponse) {
+    try {
+      await client.switchProgram(saved.id);
+    } catch (e) {
+      settled(`${saved.name} is saved. ${switchProgramError(e)}`);
+      return;
+    }
+    settled();
+    if (alive()) router.navigate('/workout');
+  }
+
+  function leave() {
+    settled();
+    if (alive()) router.back();
+  }
+
   async function save(andSwitch: boolean) {
+    if (saving.current) return;
     const result = editorSave({ name, lengthText, days, warmUpBasis, liftLabel });
     if ('error' in result) {
       setError(result.error);
+      setGroupError(result.error === loneGroupError(days));
       return;
     }
+    saving.current = true;
     setError(null);
+    setGroupError(false);
+    setListFailure(null);
     setBusy(true);
     const description_ = description.trim();
     let saved: CustomProgramResponse;
@@ -236,37 +369,33 @@ export default function ProgramEditorScreen() {
             specs: result.specs,
           });
     } catch (e) {
-      setError(writeFailureMessage(e, 'Couldn’t save the program. Check your connection and try again.'));
-      setBusy(false);
+      saving.current = false;
+      if (alive()) {
+        setError(writeFailureMessage(e, 'Couldn’t save the program. Check your connection and try again.'));
+        setBusy(false);
+      }
       return;
     }
     // A change in the workout count moves the current macrocycle's end, so its days are re-dated,
-    // as on web (#1552). The save stands if the re-date fails.
-    if (existing && workoutCount(saved) !== workoutCount(existing)) {
+    // as on web (#1552); Save and switch starts a new macrocycle instead, so it doesn't, as on web.
+    // The save stands if the re-date fails.
+    if (!andSwitch && existing && workoutCount(saved) !== workoutCount(existing)) {
       try {
         await client.redateCurrentMacrocycle(saved.id, localToday());
       } catch {
         // The save stands; the dates are put right by the next schedule save.
       }
     }
+    // The days the save moved or dropped, read before `existing` becomes the saved program.
+    const savedOffsetOf = savedDayOffsets(existing?.specs ?? [], days);
     // From here on the program exists, so a second save updates it rather than making another.
-    setExisting(saved);
-    programsChanged();
-    if (!andSwitch) {
-      setBusy(false);
-      router.back();
+    if (alive()) setExisting(saved);
+    const finish = andSwitch ? () => void switchTo(saved) : leave;
+    if (!daysMoved(savedOffsetOf)) {
+      finish();
       return;
     }
-    try {
-      await client.switchProgram(saved.id);
-    } catch (e) {
-      setError(`${saved.name} is saved. ${switchProgramError(e)}`);
-      setBusy(false);
-      return;
-    }
-    programsChanged();
-    setBusy(false);
-    router.navigate('/workout');
+    await afterSave({ programId: saved.id, savedOffsetOf, fixes: null, finish });
   }
 
   if (load.status === 'loading') {
@@ -300,16 +429,19 @@ export default function ProgramEditorScreen() {
           </Text>
           <Button label="Cancel" variant="secondary" onPress={() => setPicking(null)} />
           <LiftPicker
-            catalog={CATALOG_NAMES}
-            onPick={async (lift) => {
+            catalog={pickNames}
+            onPick={(label) => {
+              const lift = pickable.get(label) ?? label;
               editDay(picking, (d) =>
                 d.instances.length >= MAX_INSTANCES_PER_DAY
                   ? d
                   : { ...d, instances: [...d.instances, { id: uid(), lift, weeks: defaultWeeks(increment), modifications: [] }] },
               );
               setPicking(null);
+              // The pick only changes the form, so it can't fail; the picker takes a promise.
+              return Promise.resolve();
             }}
-            failureMessage={() => 'Couldn’t add the lift.'}
+            failureMessage={() => ''}
           />
         </View>
       </Screen>
@@ -408,13 +540,13 @@ export default function ProgramEditorScreen() {
                       <NumberBox
                         label="Sets"
                         value={p.sets}
-                        parse={(n) => (Number.isInteger(n) ? Math.min(Math.max(n, 1), 20) : null)}
+                        parse={(n) => (Number.isInteger(n) ? Math.min(Math.max(n, SETS_REPS_MIN), SETS_REPS_MAX) : null)}
                         onCommit={(v) => setWeekField(day.id, inst.id, 'sets', v)}
                       />
                       <NumberBox
                         label="Reps"
                         value={p.reps}
-                        parse={(n) => (Number.isInteger(n) ? Math.min(Math.max(n, 1), 20) : null)}
+                        parse={(n) => (Number.isInteger(n) ? Math.min(Math.max(n, SETS_REPS_MIN), SETS_REPS_MAX) : null)}
                         onCommit={(v) => setWeekField(day.id, inst.id, 'reps', v)}
                       />
                       <NumberBox
@@ -472,7 +604,14 @@ export default function ProgramEditorScreen() {
         {error !== null ? (
           <Text accessibilityRole="alert" style={styles.error}>
             {error}
+            {groupError ? ' Groups are changed in the web editor.' : ''}
           </Text>
+        ) : null}
+        {groupError ? (
+          <Button label="Open the web editor" variant="secondary" opensBrowser onPress={() => openWeb('/programs')} />
+        ) : null}
+        {listFailure !== null ? (
+          <Button label="Try again" variant="secondary" disabled={busy} onPress={retryListChanges} />
         ) : null}
         <Button label={busy ? 'Saving…' : 'Save program'} disabled={busy} onPress={() => void save(false)} />
         <Button

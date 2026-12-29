@@ -46,6 +46,9 @@ export type EditableWeek = (typeof WEEKS)[number];
 /** Defensive UI bounds — the API imposes no array max, so the client caps size. */
 export const MAX_DAYS = 7;
 export const MAX_INSTANCES_PER_DAY = 12;
+/** A week's sets and reps, each from 1 to 20, as both editors' number boxes take them. */
+export const SETS_REPS_MIN = 1;
+export const SETS_REPS_MAX = 20;
 
 /**
  * All CustomProgramSpecRow loading fields — including wtDecrementPct / weekType
@@ -405,6 +408,28 @@ export function daysFromSpecs(specs: CustomProgramSpecResponseRow[]): WorkoutDay
 
       return { id: uid(), offset, instances };
     });
+}
+
+/**
+ * Each loaded day's offset, and the offset a save of `days` gives it: null for a day removed, or
+ * left with no lifts, which isn't saved. `loadedSpecs` are the rows the editor opened with.
+ */
+export function savedDayOffsets(
+  loadedSpecs: readonly { offset: number }[],
+  days: readonly WorkoutDayModel[],
+): Map<number, number | null> {
+  const offsets = dayOffsets(days);
+  const savedOffsetOf = new Map<number, number | null>();
+  for (const s of loadedSpecs) savedOffsetOf.set(s.offset, null);
+  days.forEach((d, idx) => {
+    if (d.offset !== undefined && savedOffsetOf.has(d.offset)) savedOffsetOf.set(d.offset, offsets[idx] ?? null);
+  });
+  return savedOffsetOf;
+}
+
+/** Whether a save moved or dropped any loaded day, so proposed additions may name a day it changed. */
+export function daysMoved(savedOffsetOf: ReadonlyMap<number, number | null>): boolean {
+  return [...savedOffsetOf].some(([loaded, saved]) => loaded !== saved);
 }
 
 /** A proposed addition's day, changed because the save moved or dropped the day it named. */

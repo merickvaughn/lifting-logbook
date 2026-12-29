@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../api';
 import { onProgramsChanged, programsChanged } from '../lib/programsChanged';
+import { useLatestRequest } from '../lib/useLatestRequest';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
 import { Card } from './Card';
@@ -31,20 +32,20 @@ export function MyPrograms({ active }: { active: string | null }) {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Only the newest read may set the list.
-  const latest = useRef(0);
+  const requests = useLatestRequest();
   const confirming = useRef(false);
 
   const load = useCallback(() => {
-    const ticket = ++latest.current;
+    const id = requests.begin();
     client.fetchCustomPrograms().then(
       (programs) => {
-        if (ticket === latest.current) setState({ status: 'loaded', programs });
+        if (requests.isLatest(id)) setState({ status: 'loaded', programs });
       },
       () => {
-        if (ticket === latest.current) setState({ status: 'error' });
+        if (requests.isLatest(id)) setState({ status: 'error' });
       },
     );
-  }, [client]);
+  }, [client, requests]);
 
   useEffect(() => {
     load();
