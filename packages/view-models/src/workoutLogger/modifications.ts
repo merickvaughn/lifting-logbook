@@ -1,4 +1,4 @@
-import type { LiftModificationResponse } from '@lifting-logbook/types';
+import type { LiftModificationRef, LiftModificationResponse } from '@lifting-logbook/types';
 import { groupIntervalRounds, liftSets, planLift, type StagePlan } from '../workoutPlan';
 import { modificationIds, setKey } from './sets';
 import type { LiftData, LoggedSet, WorkingSetData } from './types';
@@ -21,6 +21,15 @@ export function toggleModification(
   if (ids.includes(id)) return ids.filter((x) => x !== id);
   const ownMax = (x: string) => modifications.find((m) => m.id === x)?.maxMode === 'own';
   return [...ids.filter((x) => !(ownMax(id) && ownMax(x))), id];
+}
+
+/**
+ * ` · Wide grip, Paused` for a logged set with modifications, `''` for one without, so a set
+ * reads `65 lbs × 10 · Wide grip` (#1152). Moved from apps/web for the mobile logger (#3107).
+ */
+export function modificationSuffix(record: { modifications?: readonly LiftModificationRef[] } | undefined): string {
+  const names = (record?.modifications ?? []).map((m) => (m.amount === undefined ? m.name : `${m.name} ${m.amount} lb`));
+  return names.length > 0 ? ` · ${names.join(', ')}` : '';
 }
 
 /** `byLift` with each of `lifts` set to `list(lift)`. */

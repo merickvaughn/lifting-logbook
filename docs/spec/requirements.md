@@ -2094,6 +2094,17 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-304
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
+
+On the mobile Workout tab a lift's modifications can be turned on and off for its next sets, as
+on the web: a row's start-on modifications and the lift's last logged set's start on, one that
+takes an amount opens at its last or default amount, one with its own max re-plans the lift from
+that max and says so, and a new one can be added by name. Any set can take drops or rest-pauses,
+and a row's planned last-set stages open on its last set. A set logs with its modifications,
+amounts and stages, shows them once logged, and its Edit changes them.
+
 ## Operations
 
 ### requirement-204
@@ -2362,5 +2373,6 @@ rest of that proposal does.
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
 [i-3109]: https://github.com/merickvaughn/lifting-logbook/issues/3109
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
+[i-3107]: https://github.com/merickvaughn/lifting-logbook/issues/3107
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067

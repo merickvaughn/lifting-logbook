@@ -1,7 +1,14 @@
 import { ApiClientError, type ApiClient } from '@lifting-logbook/api-client';
 import { withOccurrence } from '@lifting-logbook/core';
 import type { CreateLiftRecordRequest, UpdateLiftRecordRequest } from '@lifting-logbook/types';
-import { parseSetEntry, setKey, type LoggedSet, type WorkingSetData } from '@lifting-logbook/view-models/logger';
+import {
+  parseSetEntry,
+  parseStageEntries,
+  setKey,
+  type LoggedSet,
+  type StageEntries,
+  type WorkingSetData,
+} from '@lifting-logbook/view-models/logger';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
@@ -37,6 +44,36 @@ export function refusal(e: unknown): string | undefined {
 }
 
 const UNPARSED = 'Enter a weight of 0 or more and reps above 0.';
+
+/**
+ * What a set logs besides its weight and reps (#3107): the modifications on for it with their
+ * amounts (#1152, #2157), and a drop or rest-pause set's later stages (#1741), as typed.
+ */
+export type SetOptions = {
+  modifications?: readonly string[];
+  modificationAmounts?: Readonly<Record<string, number>>;
+  stages?: StageEntries;
+};
+
+/**
+ * What a save of a logged set changes besides its weight and reps: its modifications, only when
+ * changed (an empty list clears them), and its stages as edited, when the row shows them.
+ */
+export type EditOptions = { modifications?: readonly string[]; stages?: StageEntries };
+
+/** A drop or rest-pause set's stages as the API takes them, or the message to show instead. */
+function stagesToSend(stages: StageEntries | undefined, weight: number) {
+  return stages ? parseStageEntries(stages, weight) : { setStyle: null };
+}
+
+/**
+ * Whether a refusal may be for a modification removed elsewhere since the toggles were read: an
+ * uncoded 400 for a write that sent modifications (a coded one has its own reason), as the web
+ * reads it (`staleModificationMessage`).
+ */
+function maybeStaleModification(e: unknown, sent: readonly string[] | undefined): boolean {
+  return (sent?.length ?? 0) > 0 && e instanceof ApiClientError && e.status === 400 && e.body?.code === undefined;
+}
 
 /** The workout a write is for: what its request names. */
 type Workout = Pick<CurrentWorkoutView, 'program' | 'macrocycleNum' | 'macrocycleId' | 'workoutNum' | 'date' | 'bodyWeight'>;
@@ -118,17 +155,31 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
   );
 
   /**
-   * Logs a set as its fields show it (`entry`, the typed values or the plan they open at). Resolves
-   * true once the set is stored, so the timer can move on to the rest (#2709, #3110).
+   * Logs a set as its fields show it (`entry`, the typed values or the plan they open at), with
+   * `options`, its modifications and stages (#3107). Resolves true once the set is stored, so the
+   * timer can move on to the rest (#2709, #3110).
    */
   const logSet = useCallback(
-    async (workout: Workout, lift: LoggableLift, set: WorkingSetData, plannedWeight: number, entry: SetEntryText): Promise<boolean> => {
+    async (
+      workout: Workout,
+      lift: LoggableLift,
+      set: WorkingSetData,
+      plannedWeight: number,
+      entry: SetEntryText,
+      options: SetOptions = {},
+    ): Promise<boolean> => {
       const key = setKey(lift, set.setNum);
       const parsed = parseSetEntry(entry.weight.replace(',', '.'), entry.reps);
       if (!parsed) {
         send(key, { status: 'failed', op: 'log', message: UNPARSED });
         return false;
       }
+      const staged = stagesToSend(options.stages, parsed.weight);
+      if ('message' in staged) {
+        send(key, { status: 'failed', op: 'log', message: staged.message });
+        return false;
+      }
+      const { modifications = [], modificationAmounts = {} } = options;
       const body: CreateLiftRecordRequest = {
         program: workout.program,
         macrocycleNum: workout.macrocycleNum,
@@ -144,6 +195,11 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         setNum: set.setNum,
         weight: parsed.weight,
         reps: parsed.reps,
+        // Left out when empty, so a set with none sends what it always did (#1152, #2157).
+        ...(modifications.length > 0 && { modifications: [...modifications] }),
+        ...(Object.keys(modificationAmounts).length > 0 && { modificationAmounts: { ...modificationAmounts } }),
+        // A drop or rest-pause set is one set, its later stages on it (#1741).
+        ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
         // An added lift's sets move no max (#1579); a planned set says what it was offered at (#1609).
         ...(lift.added ? { holdsMax: true } : { plannedWeight }),
         // A bodyweight lift logs the added load with the body weight it took off (#1613).
@@ -178,26 +234,42 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
           reread(key);
           return false;
         }
+        // The toggles are read again, so one removed elsewhere goes before the next Log.
+        if (maybeStaleModification(e, modifications)) readAgain();
         failed(key, 'log', e, 'Couldn’t log this set. Check your connection and try again.');
         return false;
       }
     },
-    [client, failed, reread, send, stored],
+    [client, failed, readAgain, reread, send, stored],
   );
 
   /**
-   * Saves a logged set's new weight and reps (#3109), through the web logger's PATCH. `saved` lets
-   * the row close its edit; `failed` keeps the typed values with the reason; `removed` means the set
-   * was removed elsewhere, so the screen keeps the typed values to log it again.
+   * Saves a logged set's new weight and reps (#3109), and `options`, its modifications and stages
+   * as edited (#3107), through the web logger's PATCH. `saved` lets the row close its edit;
+   * `failed` keeps the typed values with the reason; `removed` means the set was removed elsewhere,
+   * so the screen keeps the typed values to log it again.
    */
   const editSet = useCallback(
-    async (workout: Workout, key: string, record: LoggedSet, entry: SetEntryText): Promise<EditOutcome> => {
+    async (workout: Workout, key: string, record: LoggedSet, entry: SetEntryText, options: EditOptions = {}): Promise<EditOutcome> => {
       const parsed = parseSetEntry(entry.weight.replace(',', '.'), entry.reps);
       if (!parsed) {
         send(key, { status: 'failed', op: 'save', message: UNPARSED });
         return 'failed';
       }
-      const changes: UpdateLiftRecordRequest = { weight: parsed.weight, reps: parsed.reps };
+      const staged = stagesToSend(options.stages, parsed.weight);
+      if ('message' in staged) {
+        send(key, { status: 'failed', op: 'save', message: staged.message });
+        return 'failed';
+      }
+      const changes: UpdateLiftRecordRequest = {
+        weight: parsed.weight,
+        reps: parsed.reps,
+        ...(options.modifications && { modifications: [...options.modifications] }),
+        // The stages as edited; every stage removed makes it a set of one stage again (#1741).
+        ...(staged.setStyle !== null
+          ? { setStyle: staged.setStyle, stages: staged.stages }
+          : options.stages && record.setStyle && { setStyle: null, stages: null }),
+      };
       send(key, { status: 'sending', op: 'save' });
       const at = showing.current;
       try {
@@ -214,6 +286,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
           send(key, { status: 'failed', op: 'log', message: 'This set was removed elsewhere. Log it again to keep these values.' });
           return 'removed';
         }
+        if (maybeStaleModification(e, options.modifications?.filter((id) => !record.modifications?.some((m) => m.id === id)))) readAgain();
         failed(key, 'save', e, 'Couldn’t save this set. Check your connection and try again.');
         return 'failed';
       }

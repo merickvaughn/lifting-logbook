@@ -3,9 +3,8 @@
 import { useState } from 'react';
 import { convertWeight, formatWeight } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
-import { addedLoadNote, loggedTotalLoad } from '@lifting-logbook/view-models';
+import { addedLoadNote, loggedTotalLoad, modificationSuffix } from '@lifting-logbook/view-models';
 import { complexTag } from '@/lib/complexTag';
-import { modificationSuffix } from '@/lib/liftModifications';
 import { setStructureTags } from '@/lib/setStructureTags';
 import styles from './lift.module.css';
 

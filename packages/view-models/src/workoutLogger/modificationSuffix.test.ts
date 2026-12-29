@@ -1,4 +1,4 @@
-import { modificationSuffix } from './liftModifications';
+import { modificationSuffix } from './modifications';
 
 describe('modificationSuffix (#1152, #2157)', () => {
   it('is empty for a set without modifications', () => {
