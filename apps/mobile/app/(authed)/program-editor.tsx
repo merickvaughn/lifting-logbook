@@ -145,8 +145,16 @@ type ListFailure = {
  * A row's warm-ups, group and its timing, activation movement, last-set plan and starting
  * modifications aren't edited here yet: they are carried through a save unchanged, and a note
  * says where to change them.
+ *
+ * My Programs opens it as one screen (`dangerouslySingular`), so a second tap reuses this screen
+ * with new params; the key starts the editor afresh for each program, as its state assumes.
  */
 export default function ProgramEditorScreen() {
+  const params = useLocalSearchParams<Params>();
+  return <ProgramEditor key={`${params.mode ?? ''}:${params.id ?? ''}:${params.template ?? ''}`} />;
+}
+
+function ProgramEditor() {
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
@@ -722,7 +730,11 @@ export default function ProgramEditorScreen() {
               variant="secondary"
               disabled={busy}
               onPress={() => {
+                if (saving.current) return;
                 const { finish } = listFailure;
+                // Held until the switch or the leave it finishes with settles, as Try again is.
+                saving.current = true;
+                setBusy(true);
                 setListFailure(null);
                 finish();
               }}
@@ -806,7 +818,8 @@ function NumberBox({
         error={bad ? range : null}
         onChangeText={(raw) => {
           setDraft(raw);
-          const n = Number(raw);
+          // A decimal pad types a comma in some locales; the app reads it as a point, as elsewhere.
+          const n = Number(raw.trim().replace(',', '.'));
           const parsed = raw.trim() === '' || !Number.isFinite(n) ? null : parse(n);
           mark(parsed === null);
           if (parsed !== null) onCommit(parsed);
@@ -871,7 +884,7 @@ function PercentBox({
             if (!required) onCommit(null);
             return;
           }
-          const n = Number(raw);
+          const n = Number(raw.trim().replace(',', '.'));
           const parsed = Number.isFinite(n) ? parse(n) : null;
           mark(parsed === null);
           if (parsed !== null) onCommit(parsed);

@@ -137,6 +137,8 @@ export default function ProgramsScreen() {
   }
 
   async function runSwitch(p: Program) {
+    // A switch made here is newer than any editor save, so its own re-read keeps what it says.
+    rereading.current = false;
     setSwitching(p.id);
     setSwitched(null);
     setSaid('');

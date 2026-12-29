@@ -653,6 +653,73 @@ describe('the program editor (#3251)', () => {
     expect(screen.queryByTestId('day-1-lift-2')).toBeNull();
   });
 
+  it('keeps a switch made on Programs after the editor’s re-read of the settings failed', async () => {
+    const router = renderRouter(ROUTES, { initialUrl: '/programs' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.changeText(within(screen.getByTestId('day-1-lift-1')).getByLabelText(/^Sets, /), '4');
+    failNext.add('GET /users/me/settings');
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/programs'));
+    await waitFor(() => expect(failNext.size).toBe(0));
+    fireEvent.press(screen.getByRole('tab', { name: 'Browse programs' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Choose Leangains (Berkhan)' }));
+    answer('Confirm switch');
+    const done = await within(screen.getByTestId('program-leangains')).findByTestId('switched');
+    // The switch's own re-read of the settings lands without clearing what it just said.
+    await act(async () => {});
+    await act(async () => {});
+    expect(within(done).getByText('You’re now on Leangains (Berkhan)')).toBeTruthy();
+    expect(within(screen.getByTestId('program-leangains')).getByTestId('switched')).toBeTruthy();
+  });
+
+  it('starts afresh when My Programs opens a different program into the open editor', async () => {
+    const router = renderRouter(ROUTES, { initialUrl: '/programs' });
+    await screen.findByRole('tab', { name: 'My Programs' });
+    const open = (params: Record<string, string>) =>
+      act(() => appRouter.push({ pathname: '/program-editor', params }, { dangerouslySingular: true }));
+    // Edit, then New before the program has loaded: no spinner left waiting.
+    open({ mode: 'edit', id: 'custom-1' });
+    open({ mode: 'new' });
+    expect((await screen.findByLabelText('Program name')).props.value).toBe('');
+    // New, then Edit once it shows: the saved program, saved in place.
+    open({ mode: 'edit', id: 'custom-1' });
+    expect(await screen.findByDisplayValue('My Squat Plan')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(router.getPathname()).not.toBe('/program-editor'));
+    expect(saves().map((w) => `${w.method} ${w.path}`)).toEqual(['PUT /programs/custom/custom-1']);
+  });
+
+  it('reads a comma as a decimal point', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    const lift = screen.getByTestId('day-1-lift-1');
+    fireEvent.changeText(within(lift).getByLabelText(/^Increment, /), '2,5');
+    fireEvent.changeText(within(lift).getByLabelText(/^Back-off %, /), '7,5');
+    expect(within(lift).queryByText('Zero or more.')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    const week1 = (saves()[0]?.body as { specs: Record<string, unknown>[] }).specs.find((s) => s.week === 1);
+    expect(week1).toMatchObject({ increment: 2.5, wtDecrementPct: 0.075 });
+  });
+
+  it('holds Save while Go on without finishes a switch', async () => {
+    proposed = [{ id: 'pa-2', lift: 'Curl', liftName: 'Curl', programId: 'custom-3', day: 1 }];
+    failPatches = 1;
+    const router = renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Remove Day 1' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save and switch to it' }));
+    expect(await screen.findByText(/^The program is saved\./)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Go on without' }));
+    // The switch is under way: nothing can start a second save or leave over it.
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save program' })).toBeNull();
+    await waitFor(() => expect(router.getPathname()).toBe('/workout'));
+    expect(writes.filter((w) => w.path === '/programs/custom-3/switch')).toHaveLength(1);
+  });
+
   it('opens one editor when Edit is pressed twice before it shows', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/programs' });
     fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
