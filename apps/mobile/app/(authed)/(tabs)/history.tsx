@@ -19,8 +19,8 @@ import {
 import { phaseTag, type PhaseTagText } from '@lifting-logbook/view-models/phases';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useDeferredValue, useMemo, useState, type ReactElement } from 'react';
-import { FlatList, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { FlatList, Keyboard, KeyboardAvoidingView, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
 
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
@@ -76,8 +76,10 @@ export default function HistoryScreen() {
   }
   const history = useHistory();
 
+  // Pads the list up by the keyboard's height, as `Screen` does (#2102), so a set's edit form
+  // isn't hidden under the keyboard: the app draws edge to edge and Android doesn't resize (#3267).
   return (
-    <View testID="history-screen" style={{ flex: 1, backgroundColor: theme.colorBg }}>
+    <KeyboardAvoidingView testID="history-screen" behavior="padding" style={{ flex: 1, backgroundColor: theme.colorBg }}>
       {history.status === 'loaded' ? (
         <HistoryList
           data={history}
@@ -99,7 +101,7 @@ export default function HistoryScreen() {
         </View>
       )}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -146,6 +148,8 @@ function HistoryList({
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   /** Says a save or delete went through, also for a set the search now hides. */
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  /** The set just saved, whose card says so where the form was: the note above may be scrolled away. */
+  const [savedId, setSavedId] = useState<string | null>(null);
   const undo = useImportUndo(onRefresh);
   const undoControl = undo.control;
 
@@ -158,6 +162,7 @@ function HistoryList({
     setTmLift(ALL_LIFTS);
     if (!writing) setEdit(null);
     setSavedNote(null);
+    setSavedId(null);
     undo.reset();
   }
   // Once a read no longer holds a deleted set, its id is let go: an id is built from the set's place
@@ -223,10 +228,25 @@ function HistoryList({
     return [];
   }, [tab, records, deleted, deferredSearch, setLift, listing, rows, tmEntries, tmLift, tmListing, macrocycles, importOf]);
 
+  // The screen shrinks above the keyboard, but the list doesn't follow the focused field, so the
+  // set being edited is brought to the top of what's left (#3267).
+  const listRef = useRef<FlatList<Item>>(null);
+  const editIndex = edit === null ? -1 : items.findIndex((item) => item.key === edit.id);
+  const editIndexRef = useRef(editIndex);
+  editIndexRef.current = editIndex;
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      const index = editIndexRef.current;
+      if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0 });
+    });
+    return () => shown.remove();
+  }, []);
+
   const closeEdit = useCallback(
-    (saved: boolean) => {
+    (saved: boolean, id: string) => {
       setEdit(null);
       setSavedNote(saved ? 'Set saved.' : null);
+      setSavedId(saved ? id : null);
       if (saved) onRefresh();
     },
     [onRefresh],
@@ -245,6 +265,7 @@ function HistoryList({
       const row = rows.get(id);
       if (!row) return;
       setSavedNote(null);
+      setSavedId(null);
       setEdit(startSetEdit(row.record, unit));
     },
     [rows, unit],
@@ -269,6 +290,7 @@ function HistoryList({
             onOpenNonCycle={openNonCycle}
             onEdit={macrocycleId !== undefined ? openEdit : undefined}
             editDisabled={writing}
+            saved={savedId === record.id}
             editor={
               macrocycleId !== undefined && edit?.id === record.id ? (
                 <EditSetForm
@@ -297,7 +319,7 @@ function HistoryList({
     // `edit` and `writing` re-run this for every row when an edit opens, is typed in or writes: the
     // open row shows the edit, and every other row's Edit is disabled while a write runs. Each row
     // is memoized, so only those whose props change draw again.
-    [unit, openNonCycle, editable, openEdit, writing, edit, changeEdit, closeEdit, removeDeleted, undoControl],
+    [unit, openNonCycle, editable, openEdit, writing, edit, savedId, changeEdit, closeEdit, removeDeleted, undoControl],
   );
 
   const liftOptions = (lifts: readonly string[]) => [
@@ -414,6 +436,12 @@ function HistoryList({
 
   return (
     <FlatList
+      ref={listRef}
+      // A row not yet measured can't be scrolled to: scroll near it, then to it once drawn.
+      onScrollToIndexFailed={({ index, averageItemLength }) => {
+        listRef.current?.scrollToOffset({ offset: index * averageItemLength });
+        setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0 }), 100);
+      }}
       data={items}
       keyExtractor={(item) => item.key}
       ListHeaderComponent={header}

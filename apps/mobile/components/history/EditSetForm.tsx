@@ -49,7 +49,7 @@ type Props = {
   /** Changes the edit; an updater, since a write's answer can arrive after later typing. */
   onEdit: (change: (edit: SetEdit) => SetEdit) => void;
   /** Closes the form: `saved` is true after a save, false on Cancel. */
-  onDone: (saved: boolean) => void;
+  onDone: (saved: boolean, id: string) => void;
   /** The set was deleted. */
   onDeleted: (id: string) => void;
 };
@@ -79,7 +79,7 @@ export function EditSetForm({ record, liftName, macrocycleId, unit, edit, onEdit
     onEdit((e) => ({ ...e, error: null, busy: 'save' }));
     try {
       await client.updateLiftRecord(record.program, record.id, outcome.changes, macrocycleId);
-      onDone(true);
+      onDone(true, record.id);
     } catch (err) {
       onEdit((e) => ({ ...e, error: { field: null, message: saveSetFailureMessage(err) }, busy: null }));
     }
@@ -156,7 +156,7 @@ export function EditSetForm({ record, liftName, macrocycleId, unit, edit, onEdit
         editable={busy === null}
       />
       <Button label={busy === 'save' ? 'Saving…' : 'Save'} accessibilityLabel={`Save ${label}`} disabled={busy !== null} onPress={() => void save()} />
-      <Button label="Cancel" accessibilityLabel={`Cancel editing ${label}`} variant="secondary" disabled={busy !== null} onPress={() => onDone(false)} />
+      <Button label="Cancel" accessibilityLabel={`Cancel editing ${label}`} variant="secondary" disabled={busy !== null} onPress={() => onDone(false, record.id)} />
       <Button
         label={busy === 'delete' ? 'Deleting…' : 'Delete'}
         accessibilityLabel={`Delete ${label}`}

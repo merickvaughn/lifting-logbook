@@ -336,6 +336,8 @@ describe('editing a set and undoing an import (#3267)', () => {
     const reads = setReads();
     fireEvent.press(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' }));
     expect(await screen.findByText('Set saved.')).toBeTruthy();
+    // The set's own card says so too, for a lifter scrolled away from the note above the list.
+    expect(within(screen.getByTestId('set-s2')).getByText('Saved.')).toBeTruthy();
     expect(writes).toEqual([
       { method: 'PATCH', url: expect.stringMatching(/\/programs\/lg\/lift-records\/s2$/), body: { reps: 6, notes: 'paused' } },
     ]);

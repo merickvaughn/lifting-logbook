@@ -64,6 +64,8 @@ type SetItemProps = {
   editDisabled?: boolean;
   /** The set's open edit form, shown in its card in place of its Edit button. */
   editor?: ReactNode;
+  /** The set was just saved: its card says so, since the list's own note may be scrolled away. */
+  saved?: boolean;
 };
 
 /**
@@ -82,6 +84,7 @@ export const LiftHistoryItem = memo(function LiftHistoryItem({
   onEdit,
   editDisabled = false,
   editor,
+  saved = false,
 }: SetItemProps) {
   const { theme } = useTheme();
   const tm = r.tmAtTime !== null ? `TM ${formatWeight(r.tmAtTime, r.tmUnit ?? 'lbs', unit)}` : null;
@@ -108,7 +111,7 @@ export const LiftHistoryItem = memo(function LiftHistoryItem({
     .filter(Boolean)
     .join(', ');
   return (
-    <Card style={{ marginBottom: 12, gap: 6 }}>
+    <Card testID={`set-${r.id}`} style={{ marginBottom: 12, gap: 6 }}>
       <View accessible accessibilityLabel={spoken} style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ flex: 1, fontSize: 16, fontWeight: '700', color: theme.colorTextHeading }}>{liftName}</Text>
@@ -140,6 +143,7 @@ export const LiftHistoryItem = memo(function LiftHistoryItem({
           </Text>
         </Pressable>
       ) : null}
+      {saved ? <Text style={{ fontSize: 14, color: theme.colorText }}>Saved.</Text> : null}
       {editor ??
         (onEdit ? (
           <Button
