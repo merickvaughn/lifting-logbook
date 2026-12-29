@@ -17,13 +17,25 @@ This reads .github/workflows/staging.yml and checks:
 4. The paths-filter step comes after both checkouts, and it too has a step timeout and
    `continue-on-error`: it fetches the base commit itself, and an empty `image_affecting` output
    means build-images rebuilds, the safe fallback.
+5. The paths-filter step uses `predicate-quantifier: every`: with the default `some`, a file counts
+   when it matches any negated pattern, so nearly every diff was image-affecting and the PR's
+   floating `pr-<N>` image was never reused (#3221).
+6. build-images' `Resolve image tag` script, run against a fake `gh`, reuses `pr-<N>` only after an
+   earlier successful run whose `Build & Push Images` job succeeded. A run that skipped that job,
+   as a mobile- or docs-only run has since #3215, pushed no tag, so it doesn't count (#3221).
 
-Run locally:  ``python scripts/test_staging_preflight_checkout.py -v``   (needs PyYAML)
+Run locally:  ``python scripts/test_staging_preflight_checkout.py -v``   (needs PyYAML, bash)
 CI:           ``.github/workflows/ci.yml`` -> ``lint-and-test`` job.
 """
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 from test_staging_terraform_under_lock import load
+
+BASH = shutil.which("bash")
 
 
 def is_checkout(step):
@@ -77,10 +89,97 @@ class PreflightCheckoutTest(unittest.TestCase):
         self.assertIs(step.get("continue-on-error"), True)
         self.assertLess(step["timeout-minutes"], self.job["timeout-minutes"])
         build = load("staging.yml")["jobs"]["build-images"]
-        reads = [s.get("run", "") for s in build["steps"] if "image_affecting" in s.get("run", "")]
-        self.assertTrue(reads, "build-images should read preflight's image_affecting")
-        for run in reads:
-            self.assertIn('image_affecting }}" == "false"', run)
+        reads = [s for s in build["steps"]
+                 if "image_affecting" in s.get("run", "") + str((s.get("env") or {}).values())]
+        self.assertEqual([s.get("id") for s in reads], ["image-tag"],
+                         "only Resolve image tag should read preflight's image_affecting")
+        self.assertEqual(reads[0]["env"]["IMAGE_AFFECTING"], "${{ needs.preflight.outputs.image_affecting }}")
+        self.assertIn('"$IMAGE_AFFECTING" == "false"', reads[0]["run"])
+
+    def test_filter_counts_a_file_only_outside_every_skip_path(self):
+        # The patterns are all negations, so only `every` makes a docs- or test-only diff false.
+        step = next(s for s in self.steps if s.get("id") == "filter")
+        self.assertEqual(step["with"].get("predicate-quantifier"), "every")
+        self.assertIn("image_affecting:", step["with"]["filters"])
+
+
+# A stand-in for the gh CLI. `gh run list` prints FAKE_RUNS, one id per line, as its --jq would;
+# `gh api .../runs/<id>/jobs` prints FAKE_BUILD_<id>, the Build & Push Images job's conclusion.
+# FAKE_FAIL makes every call fail. Each call's arguments go to gh.log.
+FAKE_GH = """#!/usr/bin/env bash
+echo "$*" >> gh.log
+[[ -n "$FAKE_FAIL" ]] && exit 1
+case "$1" in
+  run) for id in $FAKE_RUNS; do echo "$id"; done ;;
+  api) id=$(echo "$2" | sed -E 's#.*/runs/([0-9]+)/jobs.*#\\1#'); var="FAKE_BUILD_$id"; echo "${!var}" ;;
+esac
+"""
+
+PULL_REQUEST = dict(
+    EVENT="pull_request", IMAGE_AFFECTING="false", HEAD_REF="claude/some-branch",
+    HEAD_SHA="abc123", PR_NUMBER="42", REPO="owner/repo", MERGE_GROUP_SHA="",
+)
+
+
+def resolve(**env):
+    """Run build-images' Resolve image tag script as Actions does; return (outputs, gh calls)."""
+    build = load("staging.yml")["jobs"]["build-images"]
+    script = next(s for s in build["steps"] if s.get("id") == "image-tag")["run"]
+    with tempfile.TemporaryDirectory() as tmp:
+        os.mkdir(os.path.join(tmp, "bin"))
+        with open(os.path.join(tmp, "bin", "gh"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(FAKE_GH)
+        merged = {**os.environ, **PULL_REQUEST, **env, "GITHUB_OUTPUT": "github_output"}
+        # Relative paths, which any bash can open; the resolved bash, since a bare "bash" on
+        # Windows can start WSL's, which drops this environment.
+        wrapped = 'chmod +x bin/gh; PATH="$PWD/bin:$PATH"; touch gh.log\n' + script
+        subprocess.run([BASH, "--noprofile", "--norc", "-eo", "pipefail", "-c", wrapped],
+                       env=merged, cwd=tmp, check=True, capture_output=True, encoding="utf-8")
+        with open(os.path.join(tmp, "github_output"), encoding="utf-8") as f:
+            outputs = dict(line.split("=", 1) for line in f.read().split())
+        with open(os.path.join(tmp, "gh.log"), encoding="utf-8") as f:
+            return outputs, f.read().splitlines()
+
+
+@unittest.skipUnless(BASH, "needs bash")
+class ResolveImageTagTest(unittest.TestCase):
+    REBUILD = {"image_tag": "abc123", "skip_build": "false"}
+    REUSE = {"image_tag": "pr-42", "skip_build": "true"}
+
+    def test_reuses_after_a_run_that_built(self):
+        outputs, calls = resolve(FAKE_RUNS="7", FAKE_BUILD_7="success")
+        self.assertEqual(outputs, self.REUSE)
+        self.assertIn("--branch claude/some-branch", calls[0])
+        self.assertIn("--status success", calls[0])
+
+    def test_skips_a_run_whose_build_job_was_skipped(self):
+        # The #3221 hazard: a docs-only first push succeeds without pushing pr-<N>.
+        outputs, _ = resolve(FAKE_RUNS="9", FAKE_BUILD_9="skipped")
+        self.assertEqual(outputs, self.REBUILD)
+
+    def test_looks_past_skipped_runs_to_one_that_built(self):
+        outputs, calls = resolve(FAKE_RUNS="9 8 7", FAKE_BUILD_9="skipped", FAKE_BUILD_8="", FAKE_BUILD_7="success")
+        self.assertEqual(outputs, self.REUSE)
+        self.assertEqual(len(calls), 4)
+
+    def test_cold_start_rebuilds(self):
+        outputs, _ = resolve(FAKE_RUNS="")
+        self.assertEqual(outputs, self.REBUILD)
+
+    def test_gh_failure_rebuilds(self):
+        outputs, _ = resolve(FAKE_RUNS="7", FAKE_BUILD_7="success", FAKE_FAIL="1")
+        self.assertEqual(outputs, self.REBUILD)
+
+    def test_image_affecting_or_unset_rebuilds_without_asking(self):
+        for value in ("true", ""):
+            outputs, calls = resolve(IMAGE_AFFECTING=value, FAKE_RUNS="7", FAKE_BUILD_7="success")
+            self.assertEqual(outputs, self.REBUILD)
+            self.assertEqual(calls, [])
+
+    def test_merge_group_builds_its_head_sha(self):
+        outputs, calls = resolve(EVENT="merge_group", MERGE_GROUP_SHA="def456", FAKE_RUNS="7", FAKE_BUILD_7="success")
+        self.assertEqual(outputs, {"image_tag": "def456", "skip_build": "false"})
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":
