@@ -1,7 +1,7 @@
 import type { CustomProgramSummaryResponse } from '@lifting-logbook/types';
 import { getUserSettings } from './active-program';
 import { fetchCustomPrograms, fetchRecordedPrograms } from './api';
-import { isCustomProgramId, userPrograms, type UserProgram } from './user-programs';
+import { userPrograms, type UserProgram } from './user-programs';
 
 /**
  * The lifter's programs for a server page (History, Settings > Data). It reads settings rather
@@ -40,7 +40,6 @@ export async function readUserPrograms(
       return [];
     }),
   ]);
-  // Unread custom programs would make every recorded custom id look deleted (#1465).
-  const listable = customFailed ? recorded.filter((id) => !isCustomProgramId(id)) : recorded;
-  return { activeProgram, programs: userPrograms(customPrograms, activeProgram, listable), failed };
+  // Unread custom programs pass as null, so their recorded ids aren't listed as deleted (#1465).
+  return { activeProgram, programs: userPrograms(customFailed ? null : customPrograms, activeProgram, recorded), failed };
 }
