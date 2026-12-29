@@ -1,13 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { nearestIndex } from '@lifting-logbook/view-models/measurements';
 import buttons from '@/components/button.module.css';
 import styles from './history.module.css';
 
-/** The index of the x nearest `at`; the first of a tie. */
-export function nearestIndex(xs: readonly number[], at: number): number {
-  return xs.reduce((best, x, i) => (Math.abs(x - at) < Math.abs((xs[best] ?? x) - at) ? i : best), 0);
-}
+// Shared with the app's History since #3284.
+export { nearestIndex, pickedIndex } from '@lifting-logbook/view-models/measurements';
 
 /**
  * The index of the date nearest a click or tap on a chart, by its place along the time axis, so a
@@ -17,12 +16,6 @@ export function pickFromClick(event: MouseEvent<SVGSVGElement>, viewWidth: numbe
   const box = event.currentTarget.getBoundingClientRect();
   const at = box.width > 0 ? ((event.clientX - box.left) / box.width) * viewWidth : viewWidth;
   return nearestIndex(xs, at);
-}
-
-/** The picked date's index: `picked` when it is one of `dates`, else the newest (#2991). */
-export function pickedIndex(dates: readonly string[], picked: string | undefined): number {
-  const at = picked === undefined ? -1 : dates.indexOf(picked);
-  return at >= 0 ? at : dates.length - 1;
 }
 
 /** A dashed line across the chart at the picked date's x (#2991). */

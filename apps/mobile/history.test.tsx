@@ -1,4 +1,5 @@
 import type {
+  BodyWeightResponse,
   CustomProgramSummaryResponse,
   ImportBatchSummary,
   LiftRecordResponse,
@@ -10,6 +11,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-
 import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
+import { Text as SvgText } from 'react-native-svg';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
 import { ThemeProvider } from './theme';
@@ -59,6 +61,7 @@ let nonCycle: LiftRecordResponse[];
 let tm: TrainingMaxHistoryEntryResponse[];
 let macrocycles: MacrocycleSummaryResponse[];
 let failing: boolean;
+let weighIns: BodyWeightResponse[] | 'fail';
 let importBatches: ImportBatchSummary[] | 'fail';
 let writes: { method: string; url: string; body: unknown }[];
 let writeFailure: { status: number; body: unknown } | null;
@@ -85,6 +88,11 @@ beforeEach(() => {
   ];
   macrocycles = [macrocycle(1), macrocycle(2, { current: true, status: 'in-progress', origin: 'imported' })];
   failing = false;
+  weighIns = [
+    { date: '2026-12-01', weight: 181, unit: 'lbs' },
+    { date: '2026-12-08', weight: 180, unit: 'lbs' },
+    { date: '2026-12-15', weight: 82, unit: 'kg' },
+  ];
   importBatches = [];
   writes = [];
   writeFailure = null;
@@ -103,6 +111,7 @@ beforeEach(() => {
       const id = /\/lift-records\/([^/?]+)$/.exec(url)?.[1];
       return json({ ...records.lg!.find((r) => r.id === id), ...(init?.body ? JSON.parse(String(init.body)) : {}) });
     }
+    if (/\/body-weight(\?|$)/.test(url)) return weighIns === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(weighIns);
     if (url.includes('/import/batches')) return importBatches === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(importBatches);
     if (url.endsWith('/users/me/settings')) return json({ unit: 'lbs', activeProgram: 'lg' });
     if (url.endsWith('/programs/custom')) return json([program('lg', 'LG'), program('other', 'Other')]);
@@ -303,9 +312,103 @@ describe('the History tab (#3148)', () => {
     expect(await screen.findByText('225 lbs × 5')).toBeTruthy();
   });
 
-  it('opens Measurements on the web until it is in the app', async () => {
+});
+
+// spec: requirement-314
+describe('weigh-ins in Measurements (#3284)', () => {
+  beforeEach(() => {
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+
+  /** The weigh-in dates in the list, top to bottom. */
+  const listed = () => screen.getAllByTestId(/^weigh-in-/).map((v) => v.props.testID as string);
+
+  it('lists the weigh-ins newest first in the lifter’s unit, under a chart whose labels carry the unit and dates', async () => {
     await show('/history?tab=measurements');
-    expect(await screen.findByRole('header', { name: 'Measurements isn’t in the app yet' })).toBeTruthy();
+    expect(await screen.findByTestId('weigh-in-2026-12-15')).toBeTruthy();
+    expect(listed()).toEqual(['weigh-in-2026-12-15', 'weigh-in-2026-12-08', 'weigh-in-2026-12-01']);
+    // 82 kg shows in pounds, the lifter's unit.
+    expect(within(screen.getByTestId('weigh-in-2026-12-15')).getByText('180.78 lbs')).toBeTruthy();
+    const chart = screen.getByTestId('weight-chart');
+    expect(chart.props.accessibilityLabel).toBe('Body weight from 2026-12-01 to 2026-12-15, between 180 and 181 lbs');
+    // The svg's labels aren't host text, so they're read from its Text elements.
+    expect(within(chart).UNSAFE_getAllByType(SvgText).map((t) => t.props.children)).toEqual(['181 lbs', '180 lbs', '2026-12-01', '2026-12-15']);
+    // The readout starts at the newest weigh-in.
+    expect(screen.getByText('2026-12-15: 180.78 lbs')).toBeTruthy();
+  });
+
+  it('moves the readout with Earlier and Later, stopping at the ends', async () => {
+    await show('/history?tab=measurements');
+    const later = await screen.findByRole('button', { name: 'Later weigh-in' });
+    expect(later.props.accessibilityState?.disabled).toBe(true);
+    fireEvent.press(screen.getByRole('button', { name: 'Earlier weigh-in' }));
+    expect(screen.getByText('2026-12-08: 180 lbs')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Earlier weigh-in' }));
+    expect(screen.getByText('2026-12-01: 181 lbs')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Earlier weigh-in' }).props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('draws no chart for one weigh-in', async () => {
+    weighIns = [{ date: '2026-12-01', weight: 181, unit: 'lbs' }];
+    await show('/history?tab=measurements');
+    expect(await screen.findByTestId('weigh-in-2026-12-01')).toBeTruthy();
+    expect(screen.queryByTestId('weight-chart')).toBeNull();
+  });
+
+  it('saves a corrected weight in the lifter’s unit, and saves nothing when it is unchanged', async () => {
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit the weigh-in of 2026-12-08' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(writes).toEqual([]);
+    expect(await screen.findByRole('button', { name: 'Edit the weigh-in of 2026-12-08' })).toBeTruthy();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Edit the weigh-in of 2026-12-08' }));
+    fireEvent.changeText(screen.getByLabelText('Weight (lbs)'), '0');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Enter a weight above 0.')).toBeTruthy();
+    expect(writes).toEqual([]);
+
+    fireEvent.changeText(screen.getByLabelText('Weight (lbs)'), '179.5');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved 179.5 lbs for 2026-12-08, replacing 180 lbs.')).toBeTruthy();
+    expect(writes).toEqual([{ method: 'PUT', url: expect.stringMatching(/\/body-weight\/2026-12-08$/), body: { weight: 179.5, unit: 'lbs' } }]);
+    expect(within(screen.getByTestId('weigh-in-2026-12-08')).getByText('179.5 lbs')).toBeTruthy();
+  });
+
+  it('shows the API’s reason when a save is refused', async () => {
+    writeFailure = { status: 422, body: { code: 'validation-failed', message: 'Weight must be under 1500 lbs.' } };
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit the weigh-in of 2026-12-08' }));
+    fireEvent.changeText(screen.getByLabelText('Weight (lbs)'), '2000');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Weight must be under 1500 lbs.')).toBeTruthy();
+  });
+
+  it('deletes a weigh-in only once the confirmation’s Delete is pressed', async () => {
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete the weigh-in of 2026-12-08' }));
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[0]).toBe('Delete the weigh-in of 2026-12-08?');
+    expect(writes).toEqual([]);
+    confirmAlert();
+    expect(await screen.findByText('Deleted the weigh-in of 2026-12-08.')).toBeTruthy();
+    expect(writes).toEqual([{ method: 'DELETE', url: expect.stringMatching(/\/body-weight\/2026-12-08$/), body: undefined }]);
+    expect(listed()).toEqual(['weigh-in-2026-12-15', 'weigh-in-2026-12-01']);
+  });
+
+  it('says so when the weigh-ins can’t be read, and reads again on Retry', async () => {
+    weighIns = 'fail';
+    await show('/history?tab=measurements');
+    expect(await screen.findByText('Your weigh-ins couldn’t be loaded. Check your connection and try again.')).toBeTruthy();
+    weighIns = [{ date: '2026-12-01', weight: 181, unit: 'lbs' }];
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('weigh-in-2026-12-01')).toBeTruthy();
+  });
+
+  it('opens nothing on the web', async () => {
+    await show('/history?tab=measurements');
+    expect(await screen.findByTestId('weigh-in-2026-12-15')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(jest.mocked(global.fetch).mock.calls.some(([u]) => String(u).endsWith('/web-sign-in-tokens'))).toBe(false);
   });
 });
 

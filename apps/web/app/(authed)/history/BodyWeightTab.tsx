@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { displayWeight, formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
+import { MIN_WEIGHT_SPAN, timeChart, weighInSave, weighInSavedMessage } from '@lifting-logbook/view-models/measurements';
 import { deleteBodyWeight, recordBodyWeight } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
@@ -93,24 +94,19 @@ export default function BodyWeightTab({
   async function save(day: string, raw: string): Promise<boolean> {
     setDone('');
     setSavedRow(null);
-    const value = Number(raw);
-    if (raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
-      setError('Enter a weight above 0.');
+    const checked = weighInSave(raw);
+    if (checked.kind !== 'save') {
+      setError(checked.kind === 'invalid' ? checked.message : null);
       return false;
     }
+    const value = checked.value;
     setBusy(true);
     setError(null);
-    // Named with the weight, and what it replaced, so saving the same date again says something new (#2872).
-    const before = entries.find((e) => e.date === day);
-    const replacing = !before
-      ? ''
-      : displayWeight(before.weight, before.unit, unit) === value
-        ? ', the weight it already had'
-        : `, replacing ${formatWeight(before.weight, before.unit, unit)}`;
+    const savedMessage = weighInSavedMessage(entries, day, value, unit);
     try {
       await recordBodyWeight({ date: day, weight: value, unit });
       onSaved([{ date: day, weight: value, unit }]);
-      setDone(`Saved ${value} ${unit} for ${day}${replacing}.`);
+      setDone(savedMessage);
       return true;
     } catch (e) {
       logClientError('recordBodyWeight', e, { date: day });
@@ -145,7 +141,7 @@ export default function BodyWeightTab({
     if (busy) return;
     // Unchanged: saving the rounded value it was filled with would replace a weigh-in stored in the
     // other unit with a rounded one.
-    if (editing && editWeight.trim() !== '' && Number(editWeight) === Number(editing.filled)) {
+    if (editing && weighInSave(editWeight, editing.filled).kind === 'unchanged') {
       closeEdit(day);
       return;
     }
@@ -463,11 +459,6 @@ function AddWeighIn({
 
 // padLeft holds a weight with its unit, "1000.5 lbs" (#2864).
 const CHART = { width: 600, height: 200, padLeft: 72, padX: 48, padY: 20 };
-const DAY_MS = 86_400_000;
-/** The least the weight axis spans, so a small change looks small (#2864). */
-const MIN_WEIGHT_SPAN: Record<WeightUnit, number> = { lbs: 10, kg: 5 };
-/** The least gap between the highest and lowest labels, so they don't overlap. */
-const LABEL_GAP = 16;
 
 /**
  * Weight over time, x by date and y by weight in the preferred unit. Drawn as SVG, as the rest of
@@ -486,39 +477,24 @@ const BodyWeightChart = memo(function BodyWeightChart({
   const [chartRef, width] = useChartWidth(CHART.width);
   // The date whose weight the line under the chart reads; the newest until one is picked (#2991).
   const { pickedDate, pick: setPickedDate, pickOnChart, readoutRef } = useChartPick();
-  const points = entries.map((e) => ({
-    date: e.date,
-    day: Date.parse(`${e.date}T00:00:00Z`) / DAY_MS,
-    weight: displayWeight(e.weight, e.unit, unit),
-  }));
-  const days = points.map((p) => p.day);
-  const weights = points.map((p) => p.weight);
-  const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
-  const [minWeight, maxWeight] = [Math.min(...weights), Math.max(...weights)];
-  const { height, padLeft, padX, padY } = CHART;
-  // The axis spans at least MIN_WEIGHT_SPAN, centred on the weigh-ins (#2864).
-  const span = Math.max(maxWeight - minWeight, MIN_WEIGHT_SPAN[unit]);
-  const top = (maxWeight + minWeight) / 2 + span / 2;
-  // One date sits in the middle of its axis.
-  const x = (day: number) =>
-    maxDay === minDay ? width / 2 : padLeft + ((day - minDay) / (maxDay - minDay)) * (width - padLeft - padX);
-  const y = (w: number) => padY + ((top - w) / span) * (height - 2 * padY);
-  const line = points.map((p) => `${x(p.day)},${y(p.weight)}`).join(' ');
-  // The highest and lowest labels sit level with their points, held LABEL_GAP apart.
-  const middle = (y(maxWeight) + y(minWeight)) / 2;
-  const [highY, lowY] = [Math.min(y(maxWeight), middle - LABEL_GAP / 2), Math.max(y(minWeight), middle + LABEL_GAP / 2)];
-
-  const first = points[0]?.date;
-  const last = points[points.length - 1]?.date;
+  const points = entries.map((e) => ({ date: e.date, value: displayWeight(e.weight, e.unit, unit) }));
+  const { height, padLeft, padX } = CHART;
+  // The layout, shared with the app's chart (#3284): a minimum span (#2864), labels held apart.
+  const { xs, ys, min: minWeight, max: maxWeight, flat, highY, lowY, first, last } = timeChart(
+    points,
+    { ...CHART, width },
+    MIN_WEIGHT_SPAN[unit],
+  );
+  const line = points.map((_, i) => `${xs[i]},${ys[i]}`).join(' ');
   // Every weigh-in at one weight: a flat line, labelled once beside it (#2848).
-  const flat = maxWeight === minWeight;
   const label = flat
     ? `Body weight from ${first} to ${last}, steady at ${minWeight} ${unit}`
     : `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
   const dates = points.map((p) => p.date);
-  const xs = points.map((p) => x(p.day));
   const picked = pickedIndex(dates, pickedDate);
   const pick = points[picked];
+  const pickX = xs[picked] ?? 0;
+  const pickY = ys[picked] ?? 0;
   return (
     <>
       <svg
@@ -549,14 +525,14 @@ const BodyWeightChart = memo(function BodyWeightChart({
         <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
           {last}
         </text>
-        {pick && <ChartGuide x={x(pick.day)} height={height} />}
+        {pick && <ChartGuide x={pickX} height={height} />}
         <polyline points={line} className={styles.chartLine} />
-        {points.map((p) => (
-          <circle key={p.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />
+        {points.map((p, i) => (
+          <circle key={p.date} cx={xs[i]} cy={ys[i]} r={3} className={styles.chartPoint} />
         ))}
-        {pick && <PickedRing cx={x(pick.day)} cy={y(pick.weight)} />}
+        {pick && <PickedRing cx={pickX} cy={pickY} />}
       </svg>
-      {pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={picked} onPick={setPickedDate} text={`${pick.date}: ${pick.weight} ${unit}`} />}
+      {pick && <ChartReadout boxRef={readoutRef} dates={dates} picked={picked} onPick={setPickedDate} text={`${pick.date}: ${pick.value} ${unit}`} />}
     </>
   );
 });

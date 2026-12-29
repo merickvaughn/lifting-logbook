@@ -181,3 +181,7 @@ export function measurementSeries(
     .filter((side) => bySide.has(side))
     .map((side) => ({ side, points: (bySide.get(side) ?? []).sort((a, b) => a.date.localeCompare(b.date)) }));
 }
+
+// Weigh-ins and the time-chart layout their chart uses (#3284).
+export * from './timeChart';
+export * from './weighIns';

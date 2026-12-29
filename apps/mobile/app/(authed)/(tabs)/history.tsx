@@ -31,8 +31,9 @@ import { useImportUndo } from '../../../components/history/useImportUndo';
 import { LoadState } from '../../../components/LoadState';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { TextField } from '../../../components/TextField';
+import { WeighInsView } from '../../../components/history/WeighInsView';
 import { useHistory, type HistoryData, type HistoryReadFailure } from '../../../lib/useHistory';
-import { useOpenWeb } from '../../../open-web';
+import { useWeighIns } from '../../../lib/useWeighIns';
 import { useTheme } from '../../../theme';
 
 const ALL_LIFTS = '';
@@ -62,7 +63,8 @@ type Item =
  * an import touched has an Undo for that import (#3267), as on the web. Each reads the history
  * again, since PRs and % of TM come from every set.
  *
- * Measurements isn't in the app yet (#3147), so its view opens it on the web meanwhile.
+ * Measurements shows the weigh-in chart and list, with an Edit and a Delete for each (#3284); its
+ * body measurement charts are still to come (#3147).
  */
 export default function HistoryScreen() {
   const { theme, scheme } = useTheme();
@@ -133,7 +135,8 @@ function HistoryList({
   onRefresh: () => void;
 }) {
   const { theme } = useTheme();
-  const openWeb = useOpenWeb();
+  // Read when Measurements first opens, and kept when another view is shown, as on the web (#3284).
+  const weighIns = useWeighIns(tab === 'measurements');
   const [search, setSearch] = useState('');
   // The list filters behind the typing, so the field stays quick on a long history.
   const deferredSearch = useDeferredValue(search);
@@ -426,16 +429,15 @@ function HistoryList({
   } else if (tab === 'timeline') empty = <EmptyText>No TM history recorded yet.</EmptyText>;
   else if (tab === 'macrocycles') empty = <EmptyText>No macrocycles yet.</EmptyText>;
   else {
-    empty = (
-      <Card>
-        <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600', color: theme.colorTextHeading }}>
-          Measurements isn’t in the app yet
-        </Text>
-        <Text style={{ fontSize: 16, color: theme.colorText }}>
-          Your weigh-ins and body measurements are on the web until then. Today’s weigh-in is on the Physique tab.
-        </Text>
-        <Button label="Open Measurements on the web" variant="secondary" opensBrowser onPress={() => openWeb('/history?tab=measurements')} />
-      </Card>
+    return (
+      <WeighInsView
+        header={header}
+        unit={unit}
+        state={weighIns.state}
+        onRefresh={weighIns.refresh}
+        onSaved={weighIns.saved}
+        onDeleted={weighIns.deleted}
+      />
     );
   }
 
