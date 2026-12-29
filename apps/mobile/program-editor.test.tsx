@@ -640,6 +640,8 @@ describe('the program editor (#3251)', () => {
     renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
     expect(await screen.findByText(/Couldn’t load the program/)).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: /Try again|Retry/ }));
+    // The second read shows the loading sign while it runs.
+    expect(screen.getByLabelText('Loading the program')).toBeTruthy();
     expect(await screen.findByDisplayValue('My Squat Plan')).toBeTruthy();
   });
 
