@@ -74,8 +74,12 @@ container: see [P1001](#p1001-the-migrate-job-cant-reach-the-database).
 The pipeline now self-heals the transient classes; manual action is the exception:
 
 1. **AR build/push + Terraform apply** are wrapped in bounded retries
-   (`Wandalen/wretry.action`, 3 attempts on the build steps; a 2-attempt shell loop on
-   `terraform apply`). A single transient 504 no longer reds the run. The same hardening was
+   (3 attempts on the build steps; a 2-attempt shell loop on `terraform apply`). A single
+   transient 504 no longer reds the run. In `staging.yml` the 3 attempts are plain
+   `docker/build-push-action` steps, the first two `continue-on-error`, since a run that reuses
+   its image skips them and `Wandalen/wretry.action`'s hooks re-ran a skipped build
+   ([#3246](https://github.com/merickvaughn/lifting-logbook/issues/3246)); `deploy.yml` never
+   skips its builds and keeps `Wandalen/wretry.action`. The same hardening was
    applied to `deploy.yml` (the push-to-`main` prod + staging-promote pipeline) for parity
    ([#504](https://github.com/merickvaughn/lifting-logbook/issues/504)) — including bounded retries on
    the two `terraform apply` steps and every `docker/build-push-action` build. The latter now
