@@ -101,8 +101,8 @@ it('saves a limb by side, a flat span as around and body fat with its method, fo
   type('Neck (collar) (in)', '15.5');
   open(/^Around the body, /);
   fireEvent.press(screen.getByRole('button', { name: 'Upper arm: add other side' }));
-  type('Left (in)', '14');
-  type('Right (in)', '14,2');
+  type('Upper arm, left (in)', '14');
+  type('Upper arm, right (in)', '14,2');
   fireEvent.press(screen.getAllByRole('tab', { name: 'Flat' })[0]);
   type('Chest (in, flat)', '20');
   expect(screen.getByText('Flat 20 in → saves 40 in around')).toBeTruthy();
@@ -112,7 +112,11 @@ it('saves a limb by side, a flat span as around and body fat with its method, fo
   type('Body fat (%)', '18');
   fireEvent.press(screen.getByRole('button', { name: 'Save measurements' }));
 
-  expect(await screen.findByText(/^Saved 5 measurements for /)).toBeTruthy();
+  expect(
+    await screen.findByText(
+      `Saved 5 measurements for ${yesterday()}: Neck (collar) 15.5 in; Chest 40 in around (from 20 in flat); Upper arm (left) 14 in; Upper arm (right) 14.2 in; Body fat: DEXA (dual-energy X-ray absorptiometry) 18 %.`,
+    ),
+  ).toBeTruthy();
   const [[url, init]] = saves() as [[string, RequestInit]];
   expect(url).toMatch(new RegExp(`/measurements/${yesterday()}$`));
   expect(JSON.parse(String(init.body))).toEqual({

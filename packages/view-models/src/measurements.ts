@@ -310,12 +310,22 @@ export function collectMeasurements({ fields, split, flat, fatMethod, lengthUnit
   return values.length === 0 ? 'Enter at least one measurement.' : values;
 }
 
-/** What a save recorded, naming each value as the Latest table does (#2938). */
-export function measurementsSavedText(date: string, values: readonly BodyMeasurementValue[]): string {
+/**
+ * What a save recorded, naming each value as the Latest table does (#2938). A kind in `flat` was
+ * entered flat and saved as around, so its value says both, or the doubled number reads as a
+ * wrong one (#3210).
+ */
+export function measurementsSavedText(
+  date: string,
+  values: readonly BodyMeasurementValue[],
+  flat: ReadonlySet<string> = new Set(),
+): string {
   const named = values.map((v) => {
     const kind = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === v.kind);
     // The API reads a missing side as 'none'; collectMeasurements always sets one.
-    return `${kind ? measurementRowName({ kind, side: v.side ?? 'none', method: v.method }) : v.kind} ${v.value} ${v.unit}`;
+    const name = kind ? measurementRowName({ kind, side: v.side ?? 'none', method: v.method }) : v.kind;
+    const fromFlat = flat.has(v.kind) ? ` around (from ${aroundToFlat(v.kind, v.value)} ${v.unit} flat)` : '';
+    return `${name} ${v.value} ${v.unit}${fromFlat}`;
   });
   return `${values.length} measurement${values.length === 1 ? '' : 's'} for ${date}: ${named.join('; ')}.`;
 }

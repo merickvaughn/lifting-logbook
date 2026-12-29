@@ -12,7 +12,6 @@ import {
   displayUnitFor,
   flatToAround,
   FORM_BODY_FAT_METHODS,
-  MEASUREMENT_SIDE_LABELS,
   measurementFieldKey,
   measurementFieldName,
   measurementFormSections,
@@ -126,7 +125,7 @@ export function MeasurementsForm({ settings, onSaved }: Props) {
     try {
       await client.recordMeasurements(date, values);
       setFields({});
-      const message = measurementsSavedText(date, values);
+      const message = measurementsSavedText(date, values, flat);
       // A repeat of the last save says so, or it would read as the old message left on screen (#2938).
       setSaved(lastSaved.current === message ? `Saved again: ${message}` : `Saved ${message}`);
       lastSaved.current = message;
@@ -226,7 +225,8 @@ export function MeasurementsForm({ settings, onSaved }: Props) {
                         const key = measurementFieldKey(kind.id, side);
                         const raw = fields[key] ?? '';
                         const n = Number(raw.trim().replace(',', '.'));
-                        const name = side === 'none' ? measurementFieldName(kind, side) : MEASUREMENT_SIDE_LABELS[side];
+                        // A side's field names its body part too, or a screen reader hears only "Left".
+                        const name = measurementFieldName(kind, side);
                         return (
                           <View key={side} style={styles.field}>
                             <TextField

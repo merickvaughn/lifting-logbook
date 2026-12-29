@@ -579,7 +579,7 @@ function RecordMeasurements({
       onRecorded(date, values);
       setFields({});
       // Names each value as the Latest table does, so the lifter sees what changed here (#2938).
-      const message = measurementsSavedText(date, values);
+      const message = measurementsSavedText(date, values, flat);
       // A repeat of the last save says so, or it would read as the old message left on screen.
       setSaved(lastSaved.current === message ? `Saved again: ${message}` : `Saved ${message}`);
       lastSaved.current = message;

@@ -260,6 +260,14 @@ describe('the form’s words', () => {
     ).toBe('2 measurements for 2026-12-28: Upper arm (left) 14 in; Body fat: DEXA (dual-energy X-ray absorptiometry) 18 %.');
   });
 
+  it('says a value entered flat was saved as around, and the flat value typed', () => {
+    const values = [{ kind: 'chest', side: 'none' as const, value: 40, unit: 'in' as const }];
+    expect(measurementsSavedText('2026-12-28', values, new Set(['chest']))).toBe(
+      '1 measurement for 2026-12-28: Chest 40 in around (from 20 in flat).',
+    );
+    expect(measurementsSavedText('2026-12-28', values)).toBe('1 measurement for 2026-12-28: Chest 40 in.');
+  });
+
   it('says which methods the app calculates, and from what', () => {
     expect(bodyFatMethodChoiceLabel('dexa')).toBe('DEXA (dual-energy X-ray absorptiometry)');
     expect(bodyFatMethodChoiceLabel('us_navy')).toBe('US Navy tape method (calculated from tape)');
