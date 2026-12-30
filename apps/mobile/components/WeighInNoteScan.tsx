@@ -17,7 +17,7 @@ import {
   tickedWeighIns,
   toggleNoteTick,
 } from '@lifting-logbook/view-models/weighInNotes';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../api';
@@ -29,6 +29,10 @@ type Props = {
   unit: WeightUnit;
   /** Called after weigh-ins are saved, so the screen can read its findings again. */
   onSaved: () => void;
+  /** Whether the scan's tab is shown. */
+  active: boolean;
+  /** Bumped when a weigh-in is saved elsewhere on the screen (Physique's weigh-in form). */
+  weighInsSaved: number;
 };
 
 type Scan =
@@ -44,7 +48,7 @@ type Scan =
  * Which start ticked, and the words, come from `@lifting-logbook/view-models/weighInNotes`, so the two
  * apps agree.
  */
-export function WeighInNoteScan({ unit, onSaved }: Props) {
+export function WeighInNoteScan({ unit, onSaved, active, weighInsSaved }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
@@ -52,6 +56,13 @@ export function WeighInNoteScan({ unit, onSaved }: Props) {
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // A found list is a reading of the weigh-ins at that moment. Once the tab is left, or a weigh-in is
+  // saved elsewhere, a date it shows as new may have one now, and Save would replace it unannounced;
+  // so the list goes, and Find reads again (#3336 review). A saved message stays.
+  useEffect(() => {
+    setScan((s) => (s.state === 'found' ? { state: 'idle' } : s));
+  }, [active, weighInsSaved]);
 
   async function find() {
     setScan({ state: 'loading' });

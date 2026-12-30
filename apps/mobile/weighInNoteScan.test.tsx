@@ -50,14 +50,16 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+const tree = (onSaved: () => void, active: boolean, weighInsSaved: number) => (
+  <ThemeProvider>
+    <Screen>
+      <WeighInNoteScan unit="lbs" onSaved={onSaved} active={active} weighInsSaved={weighInsSaved} />
+    </Screen>
+  </ThemeProvider>
+);
+
 function show(onSaved = jest.fn()) {
-  render(
-    <ThemeProvider>
-      <Screen>
-        <WeighInNoteScan unit="lbs" onSaved={onSaved} />
-      </Screen>
-    </ThemeProvider>,
-  );
+  render(tree(onSaved, true, 0));
   return onSaved;
 }
 
@@ -180,4 +182,22 @@ it('shows the API’s own reason when it refuses a weigh-in', async () => {
   await screen.findByText('2026-12-01: 180 lbs');
   fireEvent.press(screen.getByRole('button', { name: 'Save 1 weigh-in' }));
   expect(await screen.findByText('entries[0]: weight must be at most 1000 lbs.')).toBeTruthy();
+});
+
+// #3336 review: a found list is a reading of the weigh-ins at that moment. A date it shows as new may
+// have a weigh-in once the tab is left or one is saved above it, and Save would replace that unannounced.
+it.each([
+  ['the tab is left', false, 0],
+  ['a weigh-in is saved elsewhere on the screen', true, 1],
+])('drops a found list when %s, so Find reads again', async (_when, active, weighInsSaved) => {
+  const onSaved = show();
+  find();
+  await screen.findByText('2026-12-01: 180 lbs');
+  screen.rerender(tree(onSaved, active, weighInsSaved));
+  expect(screen.queryByText('2026-12-01: 180 lbs')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Save \d weigh-in/ })).toBeNull();
+  screen.rerender(tree(onSaved, true, weighInsSaved));
+  find();
+  expect(await screen.findByText('2026-12-01: 180 lbs')).toBeTruthy();
+  expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/body-weight/note-candidates'))).toHaveLength(2);
 });

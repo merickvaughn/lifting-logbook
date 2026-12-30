@@ -69,9 +69,10 @@ describe('tickedWeighIns', () => {
 
 describe('words', () => {
   it('says why a weigh-in starts unticked, in the lifter’s unit', () => {
-    expect(noteCandidateStatus(fresh, 'lbs')).toBe('');
-    expect(noteCandidateStatus(conflictA, 'lbs')).toBe('Conflict: another weight on this date; only one can be saved');
-    expect(noteCandidateStatus(recorded, 'lbs')).toMatch(/^Already recorded: 180\.78 lbs; saving replaces it$/);
+    const none = new Set<string>();
+    expect(noteCandidateStatus(fresh, 'lbs', none, [fresh])).toBe('');
+    expect(noteCandidateStatus(conflictA, 'lbs', none, [conflictA])).toBe('Conflict: another weight on this date; only one can be saved');
+    expect(noteCandidateStatus(recorded, 'lbs', none, [recorded])).toMatch(/^Already recorded: 180\.78 lbs; saving replaces it$/);
   });
 
   it('says which of a conflict’s weights is ticked to save', () => {

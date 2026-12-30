@@ -4,12 +4,13 @@ import type { BodyWeightNoteCandidate, BodyWeightResponse, WeightUnit } from '@l
 // **Find weigh-ins in my notes** (#1630): the weigh-ins written in the notes of the lifter's
 // bodyweight-lift sets, listed to tick and saved in one request. Moved from web's
 // `WeighInNoteScan.tsx` so the phone's Physique tab (#3211) ticks and words them the same way.
+// Only the scan's own words are here: Saving…, Cancel and Close are each app's usual button words.
 
 /** A candidate's identity in the ticked set: its date and weight, since a conflict has two on a date. */
 export const noteCandidateKey = (c: BodyWeightNoteCandidate): string => `${c.date}:${c.weight}`;
 
 /** Ticked to start with: a new date with one weight. A conflict or a recorded date waits for the lifter. */
-export const startsTicked = (c: BodyWeightNoteCandidate): boolean => !c.conflict && c.recorded === undefined;
+const startsTicked = (c: BodyWeightNoteCandidate): boolean => !c.conflict && c.recorded === undefined;
 
 /** The keys ticked when the candidates are first shown. */
 export function initialNoteTicks(candidates: readonly BodyWeightNoteCandidate[]): Set<string> {
@@ -60,8 +61,8 @@ export function noteScanFoundText(count: number, unit: WeightUnit): string {
 export function noteCandidateStatus(
   c: BodyWeightNoteCandidate,
   unit: WeightUnit,
-  ticked: ReadonlySet<string> = new Set(),
-  candidates: readonly BodyWeightNoteCandidate[] = [],
+  ticked: ReadonlySet<string>,
+  candidates: readonly BodyWeightNoteCandidate[],
 ): string {
   // Says that ticking one unticks the other, and which one is ticked (#3211 usability tests).
   if (c.conflict) {
