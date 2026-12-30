@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { STACK, dose, item } from '@/lib/__tests__/supplementsTestStack';
+import { STACK, dose, item } from '@lifting-logbook/view-models/test-support/supplementsTestStack';
 import SupplementsView from './SupplementsView';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));

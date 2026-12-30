@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SupplementCatalogEntry, SupplementItem } from '@lifting-logbook/types';
-import { STACK } from '@/lib/__tests__/supplementsTestStack';
+import { STACK } from '@lifting-logbook/view-models/test-support/supplementsTestStack';
 import SupplementForm, { type FormMode } from './SupplementForm';
 
 const refresh = jest.fn();

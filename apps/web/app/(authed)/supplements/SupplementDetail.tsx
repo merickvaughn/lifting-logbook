@@ -19,7 +19,7 @@ import {
   num,
   type AdvisoryNote,
   type Stack,
-} from '@/lib/supplementsView';
+} from '@lifting-logbook/view-models/supplements';
 import styles from './supplements.module.css';
 
 const EVIDENCE_LABEL = { strong: 'Strong evidence', moderate: 'Moderate evidence', limited: 'Limited evidence' } as const;
