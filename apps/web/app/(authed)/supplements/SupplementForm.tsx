@@ -36,9 +36,9 @@ import {
   type FormValues,
   type Preset,
   type ReplaceHow,
+  type Stack,
   type TieredSuggestion,
-} from '@/lib/supplementForm';
-import type { Stack } from '@/lib/supplementsView';
+} from '@lifting-logbook/view-models/supplements';
 import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
 

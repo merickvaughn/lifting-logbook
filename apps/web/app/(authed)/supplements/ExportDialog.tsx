@@ -5,7 +5,7 @@ import { DEFAULT_EXPORT_COLUMNS, EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, suppl
 import type { SupplementExportColumn } from '@lifting-logbook/core';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
-import type { Stack } from '@/lib/supplementsView';
+import type { Stack } from '@lifting-logbook/view-models/supplements';
 import { saveFile } from '../settings/data/saveFile';
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';

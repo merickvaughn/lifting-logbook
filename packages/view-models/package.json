@@ -113,6 +113,10 @@
       "types": "./dist/dataExport.d.ts",
       "default": "./dist/dataExport.js"
     },
+    "./supplements": {
+      "types": "./dist/supplements.d.ts",
+      "default": "./dist/supplements.js"
+    },
     "./dashboard": {
       "types": "./dist/dashboard.d.ts",
       "default": "./dist/dashboard.js"
@@ -195,6 +199,9 @@
       ],
       "dataExport": [
         "dist/dataExport.d.ts"
+      ],
+      "supplements": [
+        "dist/supplements.d.ts"
       ],
       "dashboard": [
         "dist/dashboard.d.ts"
