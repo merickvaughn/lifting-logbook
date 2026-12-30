@@ -4,17 +4,16 @@ import type {
   ImportSpellingCollision,
   LiftClassification,
 } from '@lifting-logbook/types';
-import { naturalKeyOf } from '@lifting-logbook/view-models/import';
-import { createCustomLift, fetchCustomLifts, previewImport } from '@/lib/client-api';
-import { logClientError } from '@/lib/log-client-error';
-import type { WizardContext } from './types';
+import { type ImportWizardContext, messageOf } from './importWizardPorts';
+import { naturalKeyOf } from './trainingMaxCommit';
 
 /**
  * Review's handlers that reach the server: creating a lift for an ambiguous row (#911), and
  * keeping a spelling-collision row as a custom lift (#1135, #1169).
  */
-export function createReviewActions(ctx: WizardContext) {
-  const { state, dispatch, refs, model } = ctx;
+export function createReviewActions<F>(ctx: ImportWizardContext<F>) {
+  const { state, dispatch, refs, model, ports } = ctx;
+  const { client } = ports;
   const { programId, file, excludedKeys } = state;
   const deltas = model.previewBody?.deltas ?? [];
 
@@ -23,7 +22,7 @@ export function createReviewActions(ctx: WizardContext) {
   // this preview (#911 review, fifth pass). The reducer merges it with lifts this session created
   // that the refetch may have raced (#921).
   async function refetchCustomLifts(): Promise<CustomLiftResponse[]> {
-    const fetched = await fetchCustomLifts();
+    const fetched = await client.fetchCustomLifts();
     dispatch({ type: 'customLiftsRefetched', fetched, sessionCreated: refs.sessionCreatedLiftIds.current });
     return fetched;
   }
@@ -45,7 +44,7 @@ export function createReviewActions(ctx: WizardContext) {
 
     dispatch({ type: 'createStarted', rowIndex, classification, name });
     try {
-      const result = await createCustomLift({ name, classification });
+      const result = await client.createCustomLift({ name, classification });
       if (!result.ok) {
         if (refs.previewGeneration.current !== startGeneration) return; // preview discarded mid-request
         // 409: a lift with this name already exists, or the name is reserved. Re-fetch the live
@@ -61,7 +60,7 @@ export function createReviewActions(ctx: WizardContext) {
           refetchFailed = true;
           // Never `name`: it is free text from the lifter's file, and the beacon becomes a
           // retained span (CLAUDE.md Observability, #783).
-          logClientError('fetchCustomLifts', fetchErr, { programId, rowIndex });
+          ports.logError('fetchCustomLifts', fetchErr, { programId, rowIndex });
         }
         // The rows are preview-keyed again from here (#911 review, sixth pass).
         if (refs.previewGeneration.current !== startGeneration) return;
@@ -91,9 +90,9 @@ export function createReviewActions(ctx: WizardContext) {
     } catch (e) {
       // Logged before the generation check, so a real POST failure always reaches Observability
       // (#911 review, eighth pass). Never `name`.
-      logClientError('createCustomLift', e, { programId, rowIndex });
+      ports.logError('createCustomLift', e, { programId, rowIndex });
       if (refs.previewGeneration.current !== startGeneration) return; // preview discarded mid-request
-      dispatch({ type: 'createDraftFailed', rowIndex, error: e instanceof Error ? e.message : 'Failed to create lift' });
+      dispatch({ type: 'createDraftFailed', rowIndex, error: messageOf(e, 'Failed to create lift') });
     }
   }
 
@@ -108,7 +107,7 @@ export function createReviewActions(ctx: WizardContext) {
   ): Promise<string | null> {
     dispatch({ type: 'requestStarted', clearError: false });
     try {
-      const result = await createCustomLift({ name, classification });
+      const result = await client.createCustomLift({ name, classification });
       if (result.ok) {
         refs.sessionCreatedLiftIds.current.add(result.data.id);
         dispatch({ type: 'customLiftAdded', lift: result.data });
@@ -119,7 +118,7 @@ export function createReviewActions(ctx: WizardContext) {
       try {
         existing = (await refetchCustomLifts()).find((lift) => lift.name === name);
       } catch (e) {
-        logClientError('fetchCustomLifts', e, { programId, source: 'spelling-collision' });
+        ports.logError('fetchCustomLifts', e, { programId, source: 'spelling-collision' });
       }
       if (!existing) return result.conflictMessage;
       const reusedId = existing.id;
@@ -130,7 +129,7 @@ export function createReviewActions(ctx: WizardContext) {
       return await apply(existing);
     } catch (e) {
       // No lift name in the context: it is free text from the lifter's file.
-      logClientError('createCustomLift', e, { programId, source: 'spelling-collision' });
+      ports.logError('createCustomLift', e, { programId, source: 'spelling-collision' });
       return 'Could not create the lift. Try again.';
     } finally {
       dispatch({ type: 'requestEnded' });
@@ -156,7 +155,7 @@ export function createReviewActions(ctx: WizardContext) {
     const overrides = new Map(state.liftOverrides);
     for (const rowIndex of row.rowIndexes) overrides.set(rowIndex, lift.id);
     try {
-      const res = await previewImport(programId, file, 'strength-goals', {
+      const res = await client.previewImport(programId, file, 'strength-goals', {
         overrides: model.columns.overridesRecord,
         liftOverrides: Object.fromEntries(overrides),
       });
@@ -171,7 +170,7 @@ export function createReviewActions(ctx: WizardContext) {
       dispatch({ type: 'goalRowKept', overrides, res, excludedRows });
       return null;
     } catch (e) {
-      logClientError('previewImport', e, { programId, source: 'spelling-collision' });
+      ports.logError('previewImport', e, { programId, source: 'spelling-collision' });
       return 'Could not update the preview. Try again.';
     }
   }
