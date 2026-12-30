@@ -393,10 +393,10 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
       />
       {/* One live region, so each lookup answer is announced as it arrives. */}
       <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
-        {matched && filledCount > 0 ? banner(catalogFilledText(filledCount, editing !== undefined), 'info') : null}
+        {matched && filledCount > 0 ? banner(catalogFilledText(filledCount, editing !== undefined, 'label'), 'info') : null}
         {suggestedBy ?
           banner(
-            tierFilledText(filledCount, suggestedBy.tier),
+            tierFilledText(filledCount, suggestedBy.tier, 'label'),
             aiFilled ? 'ai' : 'info',
             suggestedBy.suggestion.sources.map((s) => (
               <Text

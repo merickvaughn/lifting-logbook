@@ -4,6 +4,7 @@ import {
   AI_UNAVAILABLE,
   aiAnswerMessage,
   candidateItem,
+  catalogFilledText,
   missSentences,
   overlapsFor,
   presetValues,
@@ -11,6 +12,7 @@ import {
   replaceRows,
   sharesLine,
   sharesSlotWith,
+  tierFilledText,
   withAiFill,
   withoutAiFill,
   withoutField,
@@ -155,5 +157,19 @@ describe('supplementForm lookup state', () => {
     expect(rows({ ticks: { old: false, other: false } }).map((r) => r.on)).toEqual([false, false]);
     expect(replacedText('New pre', 2, 'pending')).toBe('Added New pre; moved 2 items to Pending.');
     expect(replacedText('New pre', 1, 'remove')).toBe('Added New pre; removed 1 item.');
+  });
+});
+
+describe('supplementForm fill banners', () => {
+  it('names the mark each form shows: the web’s colors, the phone’s label tags', () => {
+    expect(catalogFilledText(5, false)).toMatch(/\. Blue fields are suggestions; change anything\.$/);
+    expect(catalogFilledText(5, false, 'label')).toMatch(/\. Fields marked “suggested” are suggestions; change anything\.$/);
+    expect(catalogFilledText(1, true, 'label')).toBe(
+      'Filled 1 field from the shared catalog. Fields marked “suggested” are suggestions; change anything.',
+    );
+    expect(tierFilledText(6, 'ai')).toMatch(/^Filled 6 fields from an AI suggestion\. Purple fields are the AI’s\./);
+    expect(tierFilledText(6, 'ai', 'label')).toMatch(/^Filled 6 fields from an AI suggestion\. Fields marked “AI, unverified” are the AI’s\./);
+    // A label fill has no mark to name, so both forms say the same.
+    expect(tierFilledText(4, 'label', 'label')).toBe(tierFilledText(4, 'label'));
   });
 });

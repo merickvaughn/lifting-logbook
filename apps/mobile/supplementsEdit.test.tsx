@@ -134,7 +134,7 @@ describe('adding a supplement on the phone (#3306)', () => {
     expect(
       await screen.findByText(
         // Key compound, amount, typical range, timing and the store-search link.
-        'Filled 5 fields from the shared catalog; label facts, uses and sources will be attached. Blue fields are suggestions; change anything.',
+        'Filled 5 fields from the shared catalog; label facts, uses and sources will be attached. Fields marked “suggested” are suggestions; change anything.',
       ),
     ).toBeTruthy();
     expect(screen.getByLabelText('Key compound · suggested').props.value).toBe('Creatine');
@@ -181,7 +181,7 @@ describe('adding a supplement on the phone (#3306)', () => {
     expect(await screen.findByText('Not in the shared catalog. No matching product label either.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Suggest with AI' }));
     // Those five, and the slot: the AI's is pre-workout, which ticks the day the list showed.
-    expect(await screen.findByText(/^Filled 6 fields from an AI suggestion\. Purple fields are the AI’s\./)).toBeTruthy();
+    expect(await screen.findByText(/^Filled 6 fields from an AI suggestion\. Fields marked “AI, unverified” are the AI’s\./)).toBeTruthy();
     expect(screen.getByLabelText('Key compound · AI, unverified').props.value).toBe('Nitrates');
     expect(screen.getByRole('link', { name: 'Product label ↗' })).toBeTruthy();
     // Changing a field makes it the lifter's.

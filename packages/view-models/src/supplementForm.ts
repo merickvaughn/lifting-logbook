@@ -439,15 +439,25 @@ export function aiAnswerMessage(res: Exclude<SupplementAiSuggestionResponse, { s
 
 export const AI_UNAVAILABLE = 'AI suggestions aren’t available right now.';
 
+/**
+ * How a form marks a filled field: the web tints it (blue, or purple for the AI), the phone tags
+ * its label ("· suggested", "· AI, unverified"), so each banner names the mark its form shows.
+ */
+export type FillMarks = 'color' | 'label';
+
 /** The banner over the fields a catalog entry filled. */
-export const catalogFilledText = (filled: number, editing: boolean): string =>
-  `Filled ${filled} field${filled === 1 ? '' : 's'} from the shared catalog${editing ? '' : '; label facts, uses and sources will be attached'}. Blue fields are suggestions; change anything.`;
+export const catalogFilledText = (filled: number, editing: boolean, marks: FillMarks = 'color'): string =>
+  `Filled ${filled} field${filled === 1 ? '' : 's'} from the shared catalog${editing ? '' : '; label facts, uses and sources will be attached'}. ${
+    marks === 'color' ? 'Blue fields are suggestions' : 'Fields marked “suggested” are suggestions'
+  }; change anything.`;
 
 /** The banner over the fields a product label or the AI filled (its sources follow it as links). */
-export const tierFilledText = (filled: number, tier: TieredSuggestion['tier']): string =>
+export const tierFilledText = (filled: number, tier: TieredSuggestion['tier'], marks: FillMarks = 'color'): string =>
   `Filled ${filled} field${filled === 1 ? '' : 's'} from ${TIER_NAME[tier]}. ${
     tier === 'ai'
-      ? 'Purple fields are the AI’s. It saves as unverified and isn’t counted in totals until you press Confirm on its detail panel; check it against your label.'
+      ? marks === 'color'
+        ? 'Purple fields are the AI’s. It saves as unverified and isn’t counted in totals until you press Confirm on its detail panel; check it against your label.'
+        : 'Fields marked “AI, unverified” are the AI’s. It saves as unverified and isn’t counted in totals until you press Confirm on its details; check it against your label.'
       : 'Ingredients and amounts will be saved. Check them against your product; change anything.'
   }`;
 
