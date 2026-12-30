@@ -2,17 +2,8 @@
 
 import { useState } from 'react';
 import type { LiftClassification } from '@lifting-logbook/types';
-import { LIFT_CLASSIFICATIONS } from '@lifting-logbook/view-models/import';
+import { LIFT_CLASSIFICATIONS, collisionMessage, type CollisionKind, type CollisionRow } from '@lifting-logbook/view-models/import';
 import styles from './import.module.css';
-
-interface CollisionRow {
-  spelling: string;
-  /** The stored `lift` this row writes to. Two rows can share one, and the first stores. */
-  lift: string;
-  /** What the row sets, as the warning shows it: `300 lbs`. */
-  value: string;
-  date?: string;
-}
 
 function KeepRowForm({
   row,
@@ -74,44 +65,6 @@ function KeepRowForm({
   );
 }
 
-const list = (names: readonly string[]) =>
-  `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-
-// Maxes and goals differ in which row wins a shared lift, and in who reads them.
-const COPY = {
-  max: {
-    stored: 'most recent max',
-    separate:
-      'Their maxes are stored separately, but a program uses one of them for this lift, and not always the most recent.',
-  },
-  goal: {
-    stored: 'first goal',
-    // The goals page lists every goal, but a lift's card tracks progress toward one (#1179).
-    separate: 'Their goals are stored separately, but the goals page may show progress toward only one of them.',
-  },
-};
-
-// What the warning says depends on where the rows store: under one stored lift only one row is
-// written, while under two both are written, and which one is read depends on the name asked
-// for. Each stored lift's first row in `rows` is the one written.
-function collisionMessage(kind: keyof typeof COPY, label: string, rows: readonly CollisionRow[]): string {
-  const copy = COPY[kind];
-  const byLift = new Map<string, CollisionRow[]>();
-  for (const row of rows) byLift.set(row.lift, [...(byLift.get(row.lift) ?? []), row]);
-  const onlyOne = (shared: readonly CollisionRow[]) => {
-    const [written] = shared;
-    return `only the ${copy.stored} in this file is stored (${written?.spelling}, ${written?.value})`;
-  };
-  const named = `${list(rows.map((row) => row.spelling))} are both ${label}`;
-  if (byLift.size === 1) {
-    return `${named}, so ${onlyOne(rows)}. To keep another ${kind}, keep its row as a custom lift.`;
-  }
-  const shared = [...byLift.values()]
-    .filter((group) => group.length > 1)
-    .map((group) => `Of ${list(group.map((row) => row.spelling))}, ${onlyOne(group)}.`);
-  return [`${named}. ${copy.separate}`, ...shared, 'To keep them apart, keep a row as a custom lift.'].join(' ');
-}
-
 /**
  * Warns that rows of a training-max or strength-goal file spell one lift differently, and lets
  * the user keep any of them as a custom lift instead (#1135, #1169).
@@ -125,7 +78,7 @@ export default function SpellingCollisionNotice<R extends CollisionRow>({
   rows,
   onKeep,
 }: {
-  kind: keyof typeof COPY;
+  kind: CollisionKind;
   label: string;
   rows: readonly R[];
   onKeep: (row: R, name: string, classification: LiftClassification) => Promise<string | null>;

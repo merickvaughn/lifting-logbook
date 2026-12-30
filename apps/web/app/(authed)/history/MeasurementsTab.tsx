@@ -17,17 +17,32 @@ import type {
 } from '@lifting-logbook/types';
 import {
   aroundToFlat,
+  BODY_FAT_FORMULA_LABELS as FORMULA_LABEL,
+  BODY_FAT_FORMULA_NOTE,
   BODY_FAT_METHOD_LABELS,
+  bodyFatCalculatedFrom as calculatedFrom,
+  bodyFatMethodChoiceLabel,
   bodyFatMethodOf,
+  bodyWeightError,
+  CALCULATED_BODY_FAT_METHODS as CALCULATED_METHODS,
+  collectMeasurements,
   convertMeasurement,
   displayUnitFor,
   flatToAround,
+  FORM_BODY_FAT_METHODS,
   latestMeasurements,
+  MEASUREMENT_SIDE_LABELS as SIDE_LABEL,
+  measurementFieldName as fieldName,
+  measurementFormSections,
   measurementHint,
+  measurementRowName as rowName,
   measurementSeries,
-  MEASUREMENT_GROUP_LABELS,
+  pickedIndex,
+  measurementsSavedText,
   RECORDABLE_MEASUREMENT_KINDS,
   recordedBodyFatMethods,
+  SKINFOLD_BODY_FAT_METHOD as SKINFOLD_METHOD,
+  withoutValueIndex,
   type LatestMeasurement,
   type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
@@ -37,12 +52,10 @@ import { deleteMeasurement, fetchBodyFatHistory, fetchPhysiqueSettings, recordMe
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
-import { bodyWeightError } from './bodyWeightError';
-import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
+import { ChartGuide, ChartReadout, PickedRing, pickFromClick, useChartPick } from './ChartPick';
 import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
 
-const SIDE_LABEL: Record<BodyMeasurementSide, string> = { none: '', left: 'Left', right: 'Right' };
 /** Each side's line, told apart by its pattern and its points' shape, which the legend draws (#2939). */
 const SIDE_LINE: Record<BodyMeasurementSide, { className: string; legend: string }> = {
   none: { className: styles.chartLine, legend: 'solid line, round points' },
@@ -58,13 +71,6 @@ function SidePoint({ side, cx, cy }: { side: BodyMeasurementSide; cx: number; cy
   ) : (
     <circle cx={cx} cy={cy} r={3} className={styles.chartPoint} />
   );
-}
-const GROUPS = Object.entries(MEASUREMENT_GROUP_LABELS) as [MeasurementKindDef['group'], string][];
-
-/** A latest row's name, its side in brackets: "Upper arm (left)"; a body-fat row's method after a colon. */
-function rowName(row: { kind: { label: string }; side: BodyMeasurementSide; method?: BodyFatMethod }): string {
-  const name = [row.kind.label, row.side === 'none' ? '' : `(${SIDE_LABEL[row.side].toLowerCase()})`].filter(Boolean).join(' ');
-  return row.method ? `${name}: ${BODY_FAT_METHOD_LABELS[row.method]}` : name;
 }
 
 /** One stored value, as its Delete names it and the API finds it. */
@@ -97,24 +103,6 @@ function withCalculated(recorded: readonly LatestMeasurement[], calculated: read
   return [...recorded, ...rows].sort((a, b) => place(a) - place(b));
 }
 
-/** The recordable methods the form offers, then the two the app calculates (#2072). */
-const FORM_BODY_FAT_METHODS = BODY_FAT_METHODS.filter((m) => m !== 'not_recorded' && !isCalculatedBodyFatMethod(m));
-/** The calculated methods the form offers: those from tape, then Jackson-Pollock from skinfolds (#2276). */
-const CALCULATED_METHODS = BODY_FAT_METHODS.filter(isCalculatedBodyFatMethod);
-/** Worked out from skinfolds and the lifter's age, which Settings > Physique holds (#2276). */
-const SKINFOLD_METHOD: BodyFatMethod = 'jackson_pollock_7';
-/** What a calculated method is worked out from, by formula setting (null while unknown). */
-function calculatedFrom(method: BodyFatMethod, formula: BodyFatFormula | null): string {
-  if (method === 'us_navy') {
-    if (formula === 'male') return 'your height, neck and natural waist';
-    if (formula === 'female') return 'your height, neck, natural waist and hips';
-    return 'your height, neck and natural waist, and your hips too with the female formula';
-  }
-  if (method === 'relative_fat_mass') return 'your height and natural waist';
-  if (method === SKINFOLD_METHOD) return 'your seven skinfolds, recorded on one date, and your age';
-  return 'your tape measurements';
-}
-const FORMULA_LABEL: Record<BodyFatFormula, string> = { male: 'Male', female: 'Female' };
 /** The values a calculated body-fat reading is worked out from, as one string that changes when they do. */
 function bodyFatSourcesKey(measurements: readonly BodyMeasurementResponse[]): string {
   return measurements
@@ -513,23 +501,6 @@ export default function MeasurementsTab({
 
 type Fields = Record<string, string>;
 
-/**
- * The form's field groups: the kinds in `recorded` first, as "Measurements you record", then each
- * catalog group with the rest. A group left with no kinds isn't shown.
- */
-function formSections(recorded: ReadonlySet<string>): [string, string, MeasurementKindDef[]][] {
-  const yours = RECORDABLE_MEASUREMENT_KINDS.filter((k) => recorded.has(k.id));
-  const sections: [string, string, MeasurementKindDef[]][] = [
-    ['yours', 'Measurements you record', yours],
-    ...GROUPS.map(([group, legend]): [string, string, MeasurementKindDef[]] => [
-      group,
-      legend,
-      RECORDABLE_MEASUREMENT_KINDS.filter((k) => k.group === group && !recorded.has(k.id)),
-    ]),
-  ];
-  return sections.filter(([, , kinds]) => kinds.length > 0);
-}
-
 /** The dated form: every field optional, grouped by catalog group, limbs split on request. */
 function RecordMeasurements({
   measurements,
@@ -551,7 +522,7 @@ function RecordMeasurements({
   const [date, setDate] = useState(localToday);
   // The kinds the lifter has recorded come first, so one measured now and then is the first field
   // after the date, not two swipes down (#2988). Read once, so a save doesn't move fields about.
-  const [sections] = useState(() => formSections(new Set(measurements.map((m) => m.kind))));
+  const [sections] = useState(() => measurementFormSections(new Set(measurements.map((m) => m.kind))));
   const [fields, setFields] = useState<Fields>({});
   const [split, setSplit] = useState<ReadonlySet<string>>(new Set());
   const [flat, setFlat] = useState<ReadonlySet<string>>(new Set());
@@ -594,32 +565,11 @@ function RecordMeasurements({
       return next;
     });
 
-  /** The values to send, or a message naming the first field that isn't a number. */
-  function collect(): BodyMeasurementValue[] | string {
-    const values: BodyMeasurementValue[] = [];
-    for (const kind of RECORDABLE_MEASUREMENT_KINDS) {
-      const sides: BodyMeasurementSide[] = split.has(kind.id) ? ['left', 'right'] : ['none'];
-      for (const side of sides) {
-        const raw = (fields[`${kind.id}|${side}`] ?? '').trim();
-        if (raw === '') continue;
-        const isFat = kind.id === BODY_FAT_KIND;
-        if (isFat && fatCalculated) continue;
-        if (isFat && fatMethod === '') return 'Choose how body fat was measured.';
-        const n = Number(raw);
-        if (!Number.isFinite(n) || n <= 0) return `${fieldName(kind, side)} needs a number above 0.`;
-        const value = flat.has(kind.id) ? flatToAround(kind.id, n) : n;
-        const method = isFat && fatMethod !== '' ? { method: fatMethod } : {};
-        values.push({ kind: kind.id, side, value, unit: displayUnitFor(kind, lengthUnit), ...method });
-      }
-    }
-    return values.length === 0 ? 'Enter at least one measurement.' : values;
-  }
-
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     setSaved(null);
-    const values = collect();
+    const values = collectMeasurements({ fields, split, flat, fatMethod, lengthUnit });
     if (typeof values === 'string') {
       setError(values);
       return;
@@ -630,20 +580,14 @@ function RecordMeasurements({
       onRecorded(date, values);
       setFields({});
       // Names each value as the Latest table does, so the lifter sees what changed here (#2938).
-      const named = values.map((v) => {
-        const kind = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === v.kind);
-        // The API reads a missing side as 'none'; collect() always sets one.
-        return `${kind ? rowName({ kind, side: v.side ?? 'none', method: v.method }) : v.kind} ${v.value} ${v.unit}`;
-      });
-      const message = `${values.length} measurement${values.length === 1 ? '' : 's'} for ${date}: ${named.join('; ')}.`;
+      const message = measurementsSavedText(date, values, flat);
       // A repeat of the last save says so, or it would read as the old message left on screen.
       setSaved(lastSaved.current === message ? `Saved again: ${message}` : `Saved ${message}`);
       lastSaved.current = message;
     } catch (e) {
       logClientError('recordMeasurements', e, { date, count: values.length });
       const message = bodyWeightError(e, 'Saving the measurements failed. Try again in a moment.');
-      // The API names the rejected entry (`values[2]: …`, `values[2].kind …`); the form names the field.
-      setError(message.replace(/^values\[\d+\](?:: |\.)/, ''));
+      setError(withoutValueIndex(message));
     } finally {
       setBusy(false);
     }
@@ -667,7 +611,7 @@ function RecordMeasurements({
           required
         />
       </label>
-      {sections.map(([key, legend, kinds]) => (
+      {sections.map(({ key, legend, kinds }) => (
         <fieldset key={key} className={styles.measureGroup}>
           <legend>{legend}</legend>
           {key === 'yours' && (
@@ -696,16 +640,9 @@ function RecordMeasurements({
                       }}
                     >
                       <option value="">Choose…</option>
-                      {FORM_BODY_FAT_METHODS.map((m) => (
+                      {[...FORM_BODY_FAT_METHODS, ...CALCULATED_METHODS].map((m) => (
                         <option key={m} value={m}>
-                          {BODY_FAT_METHOD_LABELS[m]}
-                        </option>
-                      ))}
-                      {CALCULATED_METHODS.map((m) => (
-                        <option key={m} value={m}>
-                          {m === SKINFOLD_METHOD ?
-                            `${BODY_FAT_METHOD_LABELS[m]} (calculated)`
-                          : `${BODY_FAT_METHOD_LABELS[m]} (calculated from tape)`}
+                          {bodyFatMethodChoiceLabel(m)}
                         </option>
                       ))}
                     </select>
@@ -908,9 +845,7 @@ function FormulaPrompt({
     <fieldset className={styles.measureGroup} aria-describedby={noteId}>
       <legend>Body-fat formula: male / female</legend>
       <p id={noteId} className={styles.bodyWeightHint}>
-        These formulas were developed on groups of men and women. For most people, pick your sex at birth. If hormone
-        therapy has changed your body composition, neither is validated for you; pick the one that matches your results
-        from other methods, or use another method.
+        {BODY_FAT_FORMULA_NOTE}
       </p>
       <div className={styles.formulaChoices}>
         {BODY_FAT_FORMULAS.map((f) => (
@@ -930,10 +865,6 @@ function FormulaPrompt({
       )}
     </fieldset>
   );
-}
-
-function fieldName(kind: MeasurementKindDef, side: BodyMeasurementSide): string {
-  return side === 'none' ? kind.label : `${kind.label}, ${SIDE_LABEL[side].toLowerCase()}`;
 }
 
 // padY leaves room under the lowest point for the 13 px date labels (#2863).

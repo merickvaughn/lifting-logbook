@@ -12,7 +12,7 @@
 // mutation failures and beacons every call, so sending it a benign browser condition
 // would spam telemetry for something that is not a production incident.
 
-import { createTimerStorage, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
+import { createTimerStorage, hasSavedTimerSettings, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import { saveTimerSettings as saveSettings, syncTimerSettings as syncSettings } from '@lifting-logbook/view-models/timer';
 import type { KeyValueStore, TimerSettings } from '@lifting-logbook/core';
 import { fetchTimerSettings, putTimerSettings } from './client-api';
@@ -52,9 +52,7 @@ const server = {
 /** Whether this browser has settings the lifter saved, as opposed to none (read as defaults). */
 function hasLocalSettings(): boolean {
   try {
-    const raw = window.localStorage.getItem(TIMER_STORAGE_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return typeof parsed === 'object' && parsed !== null && (parsed as { settings?: unknown }).settings != null;
+    return hasSavedTimerSettings(window.localStorage.getItem(TIMER_STORAGE_KEY));
   } catch {
     return false;
   }

@@ -128,6 +128,19 @@ function isRunShape(value: unknown): value is UnvalidatedRun {
  * decides, so a run follows its macrocycle when its number changes (#1198). A key without
  * one, such as a run saved before ids, falls back to the number.
  */
+/**
+ * Whether a stored timer blob (`TIMER_STORAGE_KEY`'s raw value) holds settings the lifter saved, as
+ * opposed to none, which load as the defaults. Each app's settings sync uploads only saved ones.
+ */
+export function hasSavedTimerSettings(raw: string | null): boolean {
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return isRecord(parsed) && parsed.settings != null;
+  } catch {
+    return false;
+  }
+}
+
 export function sameWorkout(a: TimerWorkoutKey, b: TimerWorkoutKey): boolean {
   if (a.program !== b.program || a.workoutNum !== b.workoutNum) return false;
   return a.macrocycleId !== undefined && b.macrocycleId !== undefined

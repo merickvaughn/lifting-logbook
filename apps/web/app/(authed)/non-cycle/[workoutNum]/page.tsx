@@ -9,7 +9,7 @@ import {
   fetchPhaseStretches,
   fetchProgramSpec,
 } from '@/lib/api';
-import { attachTargets, type AttachOffer } from '../attachTargets';
+import { readAttachOffer, type AttachOffer } from '../attachTargets';
 import { getActiveProgram } from '@/lib/active-program';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { phaseTag } from '@/lib/phases';
@@ -80,20 +80,7 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
  */
 async function loadAttachOffer(program: string): Promise<AttachOffer | null> {
   try {
-    const [dashboard, specs, macrocycles] = await Promise.all([
-      fetchMacrocycleDashboard(program),
-      fetchProgramSpec(program),
-      fetchMacrocycles(program),
-    ]);
-    const current = macrocycles.find((m) => m.current);
-    if (!dashboard || !current) return null;
-    return {
-      program,
-      macrocycleNum: dashboard.macrocycleNum,
-      macrocycleId: current.id,
-      startDate: dashboard.macrocycleStartDate,
-      targets: attachTargets(program, specs, dashboard),
-    };
+    return await readAttachOffer({ fetchMacrocycleDashboard, fetchProgramSpec, fetchMacrocycles }, program);
   } catch (err) {
     // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
     console.error('[NonCycleWorkoutPage] macrocycle read failed, offering no Add to macrocycle', err);
