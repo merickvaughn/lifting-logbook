@@ -20,7 +20,8 @@ export default function GlossaryScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { term: target } = useLocalSearchParams<{ term?: string }>();
   const scrollRef = useRef<ScrollView>(null);
-  const targetRef = useRef<View>(null);
+  // The named term's heading: TalkBack can focus it, where the card around it isn't focusable.
+  const targetRef = useRef<Text>(null);
   // Where each section sits in the list, so the named term's place in its section can be scrolled to.
   const sectionY = useRef<Record<string, number>>({});
   const targetY = useRef<{ section: string; y: number } | null>(null);
@@ -64,7 +65,6 @@ export default function GlossaryScreen() {
             return (
               <View
                 key={t.id}
-                ref={targeted ? targetRef : undefined}
                 testID={`glossary-term-${t.id}`}
                 accessibilityState={targeted ? { selected: true } : undefined}
                 onLayout={
@@ -78,7 +78,7 @@ export default function GlossaryScreen() {
                 }
               >
                 <Card style={targeted ? styles.targeted : undefined}>
-                  <Text accessibilityRole="header" style={styles.term}>
+                  <Text ref={targeted ? targetRef : undefined} accessibilityRole="header" style={styles.term}>
                     {t.term}
                   </Text>
                   {t.aka ? <Text style={styles.muted}>Also: {t.aka.join(', ')}</Text> : null}

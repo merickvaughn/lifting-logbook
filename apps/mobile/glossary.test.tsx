@@ -65,7 +65,8 @@ describe('the Glossary screen (#3201)', () => {
     fireEvent(screen.getByTestId(`glossary-section-${section.id}`), 'layout', { nativeEvent: { layout: { y: 400 } } });
     fireEvent(entry, 'layout', { nativeEvent: { layout: { y: 120 } } });
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 520, animated: false });
-    expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
+    // On the term's heading, which TalkBack can focus; the card around it can't take focus.
+    expect(focus).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ accessibilityRole: 'header', children: target.term }) }), 'focus');
     // Once only: a later layout (a rotation) doesn't pull a screen reader back.
     fireEvent(entry, 'layout', { nativeEvent: { layout: { y: 130 } } });
     fireEvent(screen.getByTestId(`glossary-section-${section.id}`), 'layout', { nativeEvent: { layout: { y: 410 } } });
