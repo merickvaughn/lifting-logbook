@@ -1,18 +1,24 @@
 import {
+  buildMuscleTargetResolver,
   currentMaxLookup,
   expandComplexSlots,
   formatWeight,
   isBodyweightLift,
+  movementPatternsFor,
   PROGRAM_LENGTHS,
+  weeklySetsByMuscleGroup,
+  weeklySetsByPattern,
   withMacrocycleLength,
   workoutVolumeSlots,
   type LoggedSetGroup,
   type VolumeSlot,
+  type WeeklyVolume,
 } from '@lifting-logbook/core';
 import type {
   BarbellComplexResponse,
   CustomLiftResponse,
   LiftingProgramSpecResponse,
+  LiftMetadataResponse,
   MacrocycleDashboardResponse,
   TrainingMaxResponse,
   WeightUnit,
@@ -28,6 +34,7 @@ import {
   planComplex,
   workoutDateResolver,
   type WeekRow,
+  type WeekVolumeCounts,
   type WorkoutCell,
 } from './workoutPlan';
 import { pickUpNext, workoutStatus } from './workoutStatus';
@@ -175,6 +182,42 @@ export function buildDashboardWeeks(input: DashboardWeeksInput): DashboardWeeks 
     return latest === null || date > latest ? date : latest;
   }, null);
   return { weeks, unlistedLogged, lastDate, liftName };
+}
+
+/**
+ * The dashboard's weeks with each one's working sets, Planned and Done, per muscle group and per
+ * movement pattern (#1019), counted with the lifter's muscle settings and custom lifts. A lift the
+ * counts can't place is named as the cards name it (#1963). Shared by the web dashboard and the
+ * mobile Today tab (#3198).
+ */
+export function weeksWithVolume(
+  built: Pick<DashboardWeeks, 'weeks' | 'liftName'>,
+  overrides: readonly LiftMetadataResponse[],
+  customLifts: readonly CustomLiftResponse[],
+): WeekRow[] {
+  const targetsFor = buildMuscleTargetResolver(overrides, customLifts);
+  const patternsFor = (lift: string) => movementPatternsFor(lift, customLifts);
+  const countsOf = (week: number, slots: VolumeSlot[]): WeekVolumeCounts => {
+    const named = ({ counts, uncounted }: WeeklyVolume = { week, counts: [], uncounted: [] }): WeeklyVolume => ({
+      week,
+      counts,
+      uncounted: uncounted.map((u) => ({ ...u, lift: built.liftName(u.lift) })),
+    });
+    return {
+      muscles: named(weeklySetsByMuscleGroup(slots, targetsFor)[0]),
+      patterns: named(weeklySetsByPattern(slots, patternsFor)[0]),
+    };
+  };
+  return built.weeks.map(({ week, workouts, planned, done }) => ({
+    week,
+    workouts,
+    volume: { planned: countsOf(week, planned), done: countsOf(week, done) },
+  }));
+}
+
+/** Whether a week has any set to count, planned or done, or a lift it couldn't count. */
+export function hasWeekVolume(volume: NonNullable<WeekRow['volume']>): boolean {
+  return [volume.planned.muscles, volume.done.muscles].some((v) => v.counts.length > 0 || v.uncounted.length > 0);
 }
 
 /**

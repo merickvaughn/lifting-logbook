@@ -13,6 +13,7 @@ import {
   findOpenWeek,
   findUpNext,
   groupWeeksIntoBlocks,
+  hasWeekVolume,
   isTimeable,
   plannedSetWeight,
   WORKOUT_STATUS_LABELS,
@@ -20,11 +21,6 @@ import {
   type WorkoutCell,
 } from '@lifting-logbook/view-models/dashboard';
 import styles from './MacrocycleDashboardGrid.module.css';
-
-/** Whether a week has any set to count, planned or done, or a lift it couldn't count. */
-function hasVolume(volume: NonNullable<WeekRow['volume']>): boolean {
-  return [volume.planned.muscles, volume.done.muscles].some((v) => v.counts.length > 0 || v.uncounted.length > 0);
-}
 
 function StatusBadge({ status }: { status: WorkoutCell['status'] }) {
   return (
@@ -212,7 +208,7 @@ export default function MacrocycleDashboardGrid({
             {row.workouts.map((cell) => (
               <WorkoutCard key={cell.workoutNum} cell={cell} macrocycleNum={macrocycleNum} unit={unit} />
             ))}
-            {row.volume && hasVolume(row.volume) && (
+            {row.volume && hasWeekVolume(row.volume) && (
               <div className={styles.weekVolume}>
                 <VolumeSummary
                   caption={`Week ${row.week} working sets`}
