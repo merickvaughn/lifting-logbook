@@ -214,6 +214,21 @@ export default function HomeScreen() {
               />
             </Card>
           )}
+          <View testID="quick-links" style={styles.nav}>
+            {/* Above the grid, as on the web, so they aren't below every week (#3198 usability run). */}
+            <Text accessibilityRole="header" style={styles.label}>
+              Your training
+            </Text>
+            <View>
+              {quickLinks(dashboard.result.macrocycleNum).map((link) =>
+                'web' in link ? (
+                  <ListRow key={link.label} label={link.label} detail="On the web" opensBrowser onPress={() => openWeb(link.web)} />
+                ) : (
+                  <ListRow key={link.label} label={link.label} onPress={() => router.push(link.href)} />
+                ),
+              )}
+            </View>
+          </View>
           <MacrocycleGrid
             // A new macrocycle mounts a fresh grid, so the weeks opened or closed in the last one don't carry over.
             key={dashboard.result.macrocycleNum}
@@ -240,20 +255,6 @@ export default function HomeScreen() {
               .
             </Text>
           )}
-          <View testID="quick-links" style={styles.nav}>
-            <Text accessibilityRole="header" style={styles.label}>
-              Macrocycle pages
-            </Text>
-            <View>
-              {quickLinks(dashboard.result.macrocycleNum).map((link) =>
-                'web' in link ? (
-                  <ListRow key={link.label} label={link.label} detail="On the web" opensBrowser onPress={() => openWeb(link.web)} />
-                ) : (
-                  <ListRow key={link.label} label={link.label} onPress={() => router.push(link.href)} />
-                ),
-              )}
-            </View>
-          </View>
         </>
       )}
       {/* Light status-bar content on the dark theme, dark content on the light one. */}
@@ -270,6 +271,6 @@ function makeStyles(theme: Theme) {
     cardBody: { minHeight: WEIGH_IN_BODY_MIN_HEIGHT, justifyContent: 'center' },
     label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
     value: { fontSize: 20, fontWeight: '600', color: theme.colorText },
-    nav: { marginTop: 12, gap: 12 },
+    nav: { marginBottom: 24, gap: 8 },
   });
 }

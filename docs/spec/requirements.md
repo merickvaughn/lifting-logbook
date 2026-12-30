@@ -2521,7 +2521,7 @@ programming's intensity and volume.
 The mobile app's Today tab shows, under each open week of the macrocycle grid
 ([requirement-294](#requirement-294)), the week's working sets, Planned and Done, per muscle group and
 per movement pattern, counted by the web dashboard's rules with the lifter's muscle settings and custom
-lifts. When either read fails, the counts go on without it and the tab says what they miss. Below the
+lifts. When either read fails, the counts go on without it and the tab says what they miss. Above the
 grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
 where there is one, else the web page, and says "On the web" before the tap.
 
