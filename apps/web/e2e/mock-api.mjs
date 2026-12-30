@@ -3318,6 +3318,7 @@ const server = createServer(async (req, res) => {
     state.macrocycleLengthWeeks = body.lengthWeeks;
     const dashboard = {
       ...MACROCYCLE_DASHBOARD,
+      program: body.program,
       macrocycleNum: state.macrocycleNum,
       ...(body.lengthWeeks !== undefined && { lengthWeeks: body.lengthWeeks }),
     };
@@ -3372,7 +3373,8 @@ const server = createServer(async (req, res) => {
       if (state.noCurrentMacrocycle) {
         json(res, { statusCode: 404, message: 'No active macrocycle' }, 404);
       } else {
-        const dashboard = structuredClone(MACROCYCLE_DASHBOARD);
+        // As the API, which reads the dashboard of the program in the route (#3206).
+        const dashboard = { ...structuredClone(MACROCYCLE_DASHBOARD), program: decodeURIComponent(parts[1]) };
         if (state.scheduledWeeks) dashboard.weeks = structuredClone(state.scheduledWeeks);
         for (const week of dashboard.weeks) {
           for (const wo of week.workouts) {
