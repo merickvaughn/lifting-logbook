@@ -67,7 +67,7 @@ import {
   withoutWithdrawnContinue,
   type AssignDraft,
   type ContinueMaxChoice,
-  type CountsRead,
+  type OverwriteCountsLoader,
 } from '@lifting-logbook/view-models/import';
 import AssignSuggestions from './AssignSuggestions';
 import styles from './AssignStep.module.css';
@@ -336,17 +336,6 @@ function EveryPanel({
 }
 
 const OVERWRITE_ID = 'assign-overwrite';
-
-/** Reading what the scopes hold from the server, which the wizard does. */
-export interface OverwriteCountsLoader {
-  /** Reads what all and all imported history hold. */
-  loadScopes: () => void;
-  loadRange: (from: string, to: string) => void;
-  scopes: CountsRead;
-  range: CountsRead;
-}
-
-export { RANGE_COUNT_DELAY_MS };
 
 /**
  * Adding this import to stored history, the default, or replacing some of it (#1182, decision 19):

@@ -639,6 +639,35 @@ describe('Mobile import wizard: the Assign step (#3290)', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
   });
 
+  it('empties the range days when replacing is turned off and on again, as the draft does', async () => {
+    await toAssign();
+    fireEvent.press(screen.getByRole('radio', { name: 'Replace stored history with this import' }));
+    fireEvent.press(await screen.findByRole('radio', { name: /^A date range/ }));
+    fireEvent.changeText(screen.getByLabelText('From (YYYY-MM-DD)'), '2026-01-01');
+    fireEvent.changeText(screen.getByLabelText('To (YYYY-MM-DD)'), '2026-01-31');
+
+    fireEvent.press(screen.getByRole('radio', { name: 'Add this import to my stored history' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Replace stored history with this import' }));
+    fireEvent.press(await screen.findByRole('radio', { name: /^A date range/ }));
+    expect(screen.getByLabelText('From (YYYY-MM-DD)').props.value).toBe('');
+    expect(screen.getByLabelText('To (YYYY-MM-DD)').props.value).toBe('');
+    expect(screen.getByTestId('overwrite-counts')).toHaveTextContent('Enter the first and last day to replace.', { exact: false });
+  });
+
+  it('reads a comma-decimal training max, and starts a fresh entry empty', async () => {
+    assignAnswer = assignRes({ continue: { stretch: 1, live: null, maxes: [{ lift: 'Squat', name: 'Squat', current: 200, computed: null }] } });
+    await toAssign();
+    fireEvent.press(screen.getByRole('checkbox', { name: /^Continue .* as my current macrocycle$/ }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Enter a value' }));
+    expect(screen.getByText('Enter a training max above 0.')).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('New training max for Squat'), '102,5');
+    expect(screen.queryByText('Enter a training max above 0.')).toBeNull();
+
+    fireEvent.press(screen.getByRole('radio', { name: /^Keep current/ }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Enter a value' }));
+    expect(screen.getByLabelText('New training max for Squat').props.value).toBe('');
+  });
+
   it('asks before sending anything for suggestions, and applies an accepted one', async () => {
     assignAnswer = assignRes({ suggestions: { provider: 'Test Model' } });
     await toAssign();

@@ -150,11 +150,10 @@ export function LiftNameField({
 }
 
 /** A tick box and its label, the web's checkbox: the whole row is the control, at least 48 dp tall. */
-export function CheckRow({ label, checked, onChange, testID }: { label: string; checked: boolean; onChange: (checked: boolean) => void; testID?: string }) {
+export function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   const { theme } = useTheme();
   return (
     <Pressable
-      testID={testID}
       accessibilityRole="checkbox"
       accessibilityLabel={label}
       accessibilityState={{ checked }}
@@ -190,7 +189,7 @@ export function RadioRow<T extends string>({
 }: {
   label: string;
   options: ReadonlyArray<{ value: T; label: string }>;
-  value: T | null;
+  value: T;
   onChange: (value: T) => void;
 }) {
   return (

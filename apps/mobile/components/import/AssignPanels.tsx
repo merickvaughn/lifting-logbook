@@ -16,7 +16,7 @@ import {
   setReplacing,
   type AssignDraft,
   type ContinueMaxChoice,
-  type CountsRead,
+  type OverwriteCountsLoader,
 } from '@lifting-logbook/view-models/import';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
@@ -24,7 +24,7 @@ import { Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
-import { dateError } from '../data/SetsExportCard';
+import { dateError } from '../../lib/typedDate';
 import { TextField } from '../TextField';
 import { CheckRow, Hint, RadioRow } from './parts';
 
@@ -106,7 +106,11 @@ function ContinueMaxRow({ max, draft, onChange }: { max: AssignContinueMax; draf
         label={`Training max for ${max.name}`}
         options={options}
         value={choice.kind}
-        onChange={(kind) => onChange(setMaxChoice(draft, max.lift, kind === 'value' ? { kind, weight: null } : { kind }))}
+        onChange={(kind) => {
+          // A fresh "Enter a value" starts empty, as the draft's weight does.
+          if (kind === 'value') setTyped('');
+          onChange(setMaxChoice(draft, max.lift, kind === 'value' ? { kind, weight: null } : { kind }));
+        }}
       />
       {choice.kind === 'value' ? (
         <TextField
@@ -116,7 +120,8 @@ function ContinueMaxRow({ max, draft, onChange }: { max: AssignContinueMax; draf
           error={missing ? 'Enter a training max above 0.' : null}
           onChangeText={(text) => {
             setTyped(text);
-            const weight = text.trim() === '' ? null : Number(text);
+            // A comma-decimal keypad types 102,5, as the other weight fields allow.
+            const weight = text.trim() === '' ? null : Number(text.trim().replace(',', '.'));
             onChange(setMaxChoice(draft, max.lift, { kind: 'value', weight: weight !== null && Number.isFinite(weight) ? weight : null }));
           }}
         />
@@ -193,12 +198,42 @@ export function EveryPanel({
   );
 }
 
-/** Reading what the scopes hold from the server, which the wizard does. */
-export interface OverwriteCountsLoader {
-  loadScopes: () => void;
-  loadRange: (from: string, to: string) => void;
-  scopes: CountsRead;
-  range: CountsRead;
+/**
+ * The range's first and last day. Only a whole, real day reaches the draft, so a half-typed one is
+ * never counted. The typed text lives here, so it goes when the range fields do (Add, or another
+ * scope) and comes back as the draft holds it.
+ */
+function RangeFields({ draft, onChange }: { draft: AssignDraft; onChange: (next: AssignDraft) => void }) {
+  const from = draft.overwrite?.from ?? '';
+  const to = draft.overwrite?.to ?? '';
+  const [typedFrom, setTypedFrom] = useState(from);
+  const [typedTo, setTypedTo] = useState(to);
+  const typedDay = (text: string) => (text !== '' && dateError(text) === null ? text : '');
+  const backwards = typedFrom !== '' && typedTo !== '' && !dateError(typedFrom) && !dateError(typedTo) && typedFrom > typedTo;
+  return (
+    <View style={{ gap: 8 }}>
+      <TextField
+        label="From (YYYY-MM-DD)"
+        value={typedFrom}
+        autoCorrect={false}
+        error={dateError(typedFrom)}
+        onChangeText={(text) => {
+          setTypedFrom(text);
+          onChange(setOverwriteRange(draft, typedDay(text), to));
+        }}
+      />
+      <TextField
+        label="To (YYYY-MM-DD)"
+        value={typedTo}
+        autoCorrect={false}
+        error={dateError(typedTo) ?? (backwards ? 'The last day can’t be before the first.' : null)}
+        onChangeText={(text) => {
+          setTypedTo(text);
+          onChange(setOverwriteRange(draft, from, typedDay(text)));
+        }}
+      />
+    </View>
+  );
 }
 
 /**
@@ -213,9 +248,6 @@ export function OverwritePanel({ draft, onChange, counts }: { draft: AssignDraft
   const to = overwrite?.to ?? '';
   const uncounted = ready && overwrite.counts === null;
   const unread = !!overwrite && overwrite.scopes === null;
-  // The typed days: only a whole, real day reaches the draft, so a half-typed one is never counted.
-  const [typedFrom, setTypedFrom] = useState(from);
-  const [typedTo, setTypedTo] = useState(to);
   useEffect(() => {
     if (unread) loadScopes();
   }, [unread, loadScopes]);
@@ -225,8 +257,6 @@ export function OverwritePanel({ draft, onChange, counts }: { draft: AssignDraft
     return () => clearTimeout(timer);
   }, [uncounted, from, to, loadRange]);
   const retry = counts.scopes === 'failed' ? loadScopes : uncounted && counts.range === 'failed' ? () => loadRange(from, to) : null;
-  const typedDay = (text: string) => (text !== '' && dateError(text) === null ? text : '');
-  const backwards = typedFrom !== '' && typedTo !== '' && !dateError(typedFrom) && !dateError(typedTo) && typedFrom > typedTo;
 
   return (
     <Panel title="YOUR STORED HISTORY" testID="assign-overwrite">
@@ -253,30 +283,7 @@ export function OverwritePanel({ draft, onChange, counts }: { draft: AssignDraft
             onChange={(kind) => onChange(setOverwriteKind(draft, kind))}
           />
           <Hint>{OVERWRITE_SCOPES.find((s) => s.kind === overwrite.kind)?.detail}</Hint>
-          {overwrite.kind === 'range' ? (
-            <View style={{ gap: 8 }}>
-              <TextField
-                label="From (YYYY-MM-DD)"
-                value={typedFrom}
-                autoCorrect={false}
-                error={dateError(typedFrom)}
-                onChangeText={(text) => {
-                  setTypedFrom(text);
-                  onChange(setOverwriteRange(draft, typedDay(text), overwrite.to));
-                }}
-              />
-              <TextField
-                label="To (YYYY-MM-DD)"
-                value={typedTo}
-                autoCorrect={false}
-                error={dateError(typedTo) ?? (backwards ? 'The last day can’t be before the first.' : null)}
-                onChangeText={(text) => {
-                  setTypedTo(text);
-                  onChange(setOverwriteRange(draft, overwrite.from, typedDay(text)));
-                }}
-              />
-            </View>
-          ) : null}
+          {overwrite.kind === 'range' ? <RangeFields draft={draft} onChange={onChange} /> : null}
           <View testID="overwrite-counts" accessibilityLiveRegion="polite">
             <Body>
               {overwrite.counts

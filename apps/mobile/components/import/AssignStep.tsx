@@ -43,6 +43,7 @@ import {
   withMember,
   withoutWithdrawnContinue,
   type AssignDraft,
+  type OverwriteCountsLoader,
   type SuggestState,
   type SuggestionAnswer,
 } from '@lifting-logbook/view-models/import';
@@ -52,7 +53,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
-import { Body, ContinuePanel, EveryPanel, OverwritePanel, Panel, type OverwriteCountsLoader } from './AssignPanels';
+import { Body, ContinuePanel, EveryPanel, OverwritePanel, Panel } from './AssignPanels';
 import { AssignSuggestions } from './AssignSuggestions';
 import { Hint, Note, NoteText, StepTitle } from './parts';
 

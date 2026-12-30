@@ -92,7 +92,7 @@ export function storedNote(stored: AssignStoredPlacement, name: (id: string) => 
   }
 }
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** What a replace removes and shortens, in a sentence. */
 export function overwriteSummary(c: ImportOverwriteCounts): string {
