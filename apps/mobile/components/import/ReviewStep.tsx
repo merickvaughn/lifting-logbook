@@ -1,0 +1,301 @@
+import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG, formatWeight } from '@lifting-logbook/core';
+import type { ImportDelta, ImportPreview, ImportPreviewResponse } from '@lifting-logbook/types';
+import { IMPORT_KIND_LABEL, LIFT_CLASSIFICATIONS, type EditableMax, type ReviewFilter } from '@lifting-logbook/view-models/import';
+import { useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
+
+import type { MobileImportWizard } from '../../lib/useImportWizard';
+import { useTheme } from '../../theme';
+import { Button } from '../Button';
+import { Card } from '../Card';
+import { Chip } from '../Chip';
+import { TextField } from '../TextField';
+import { ErrorList, Hint, LiftNameField, Note, NoteText, StepTitle } from './parts';
+
+/** Rows drawn at first, and added by each Show more: a file can hold thousands (#916). */
+export const REVIEW_PAGE = 50;
+
+const FILTERS: { value: ReviewFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'new', label: 'New' },
+  { value: 'updates', label: 'Updates' },
+  { value: 'skips', label: 'Skips' },
+];
+
+/** The file's rows before the commit: exclusions, lift choices and edits. */
+export function ReviewStep({ w, preview }: { w: MobileImportWizard; preview: ImportPreviewResponse }) {
+  const { state, model } = w;
+  const { previewBody, destination } = model;
+  const { reviewMaxes, assignErrors } = state;
+  // The names a lift box offers, built once per list of custom lifts (#916): the slot map's, each
+  // catalog lift's and the lifter's own, without exact repeats (#911).
+  const names = useMemo(
+    () => [...new Set([...ALL_SLOT_MAP_ALIASES, ...LIFT_CATALOG.map((l) => l.name), ...state.customLifts.map((l) => l.name)])],
+    [state.customLifts],
+  );
+  return (
+    // Held during the dry run: Commit sends the request it previewed, so an edit made while it's
+    // in flight would be left out of the commit (#1123).
+    <View style={{ gap: 16 }} pointerEvents={state.busy ? 'none' : 'auto'}>
+      <StepTitle>Review</StepTitle>
+      {state.reviewEditsDiscarded ? (
+        <Note>Changing a column reloaded this file’s rows, so your earlier exclusions, lift choices and weight edits were cleared.</Note>
+      ) : null}
+      {preview.errors.length > 0 ? (
+        <ErrorList title={`This file has ${preview.errorTotal} ${preview.errorTotal === 1 ? 'problem' : 'problems'}:`} errors={preview.errors} total={preview.errorTotal} testID="import-file-errors" />
+      ) : previewBody ? (
+        destination === 'training-maxes' && reviewMaxes !== null ? (
+          <MaxReview w={w} reviewMaxes={reviewMaxes} names={names} />
+        ) : (
+          <RowReview w={w} previewBody={previewBody} names={names} />
+        )
+      ) : (
+        <Note>{`${destination ? `Destination: ${IMPORT_KIND_LABEL[destination]}. ` : ''}No problems found. Continue to preview the changes.`}</Note>
+      )}
+      {assignErrors ? (
+        <ErrorList
+          title="These rows can’t be grouped into macrocycles. Exclude them above, or fix the file and choose it again:"
+          errors={assignErrors.errors}
+          total={assignErrors.errorTotal}
+        />
+      ) : null}
+      {state.error ? (
+        <Note tone="error" alert>
+          {state.error}
+        </Note>
+      ) : null}
+    </View>
+  );
+}
+
+/** "Remember for future imports" for a file spelling mapped to a lift (#1574), on by default. */
+function RememberToggle({ w, spelling }: { w: MobileImportWizard; spelling: string | undefined }) {
+  if (spelling === undefined || !w.model.rememberableLifts.has(spelling)) return null;
+  const on = !w.state.forgottenLifts.has(spelling);
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <Chip label={`Remember “${spelling}” for future imports`} on={on} onPress={() => w.dispatch({ type: 'rememberToggled', spelling, remember: !on })} />
+    </View>
+  );
+}
+
+/** Every file but a training-max one: names to map, rows to fix, the filter chips and the rows. */
+function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBody: ImportPreview; names: readonly string[] }) {
+  const { state, dispatch, model } = w;
+  const { pendingUnknownLifts, needsLiftCount, reviewCounts, visibleDeltas } = model;
+  const [shown, setShown] = useState(REVIEW_PAGE);
+  const setFilter = (filter: ReviewFilter) => {
+    setShown(REVIEW_PAGE);
+    dispatch({ type: 'set', patch: { reviewFilter: filter } });
+  };
+  const excludedCount = previewBody.deltas.filter((d) => state.excludedKeys.has(d.key)).length;
+  const filters = [
+    ...FILTERS,
+    ...(model.hasIncomplete ? [{ value: 'incomplete' as const, label: 'Incomplete' }] : []),
+    ...(model.hasAmbiguous ? [{ value: 'ambiguous' as const, label: 'Ambiguous' }] : []),
+  ];
+  const page = visibleDeltas.slice(0, shown);
+  return (
+    <>
+      {pendingUnknownLifts.length > 0 ? (
+        <Note testID="import-unknown-lifts">
+          <NoteText>
+            {`${pendingUnknownLifts.length === 1 ? 'This file names a lift the app doesn’t know.' : `This file names ${pendingUnknownLifts.length} lifts the app doesn’t know.`} Where a catalog lift is close, it’s filled in for you to check. Pick the lift each one is, or exclude the rows that use it.`}
+          </NoteText>
+          {pendingUnknownLifts.map(({ spelling }) => {
+            const text = state.unknownLiftText.get(spelling) ?? '';
+            return (
+              <View key={spelling} style={{ gap: 8 }}>
+                <LiftNameField
+                  label={`Lift for ${spelling}`}
+                  value={text}
+                  names={names}
+                  hint={model.mappedUnknownLifts.has(spelling) ? null : text.trim() === '' ? 'Pick a lift' : 'No lift matches'}
+                  suggestedFor={text !== '' && model.suggestedNames.get(spelling) === text ? spelling : undefined}
+                  onChange={(t) => dispatch({ type: 'unknownLiftTextChanged', spelling, text: t })}
+                />
+                <RememberToggle w={w} spelling={spelling} />
+              </View>
+            );
+          })}
+        </Note>
+      ) : null}
+      {needsLiftCount > 0 ? (
+        <Note tone="warn" testID="import-needs-lift">
+          <NoteText tone="warn">
+            {`${needsLiftCount === 1 ? '1 row needs a lift' : `${needsLiftCount} rows need a lift`} before this file can be imported. Pick or create a lift for each one, or exclude it.`}
+          </NoteText>
+          <Button label="Show rows that need a lift" variant="secondary" onPress={() => dispatch({ type: 'needsLiftShown', keys: reviewCounts.needsLiftKeys })} />
+        </Note>
+      ) : null}
+      {reviewCounts.incomplete > 0 ? (
+        <Note tone="warn" testID="import-incomplete">
+          <NoteText tone="warn">
+            {`${reviewCounts.incomplete === 1 ? '1 row can’t be imported as it stands' : `${reviewCounts.incomplete} rows can’t be imported as they stand`}. Exclude ${reviewCounts.incomplete === 1 ? 'it' : 'them'}, or correct the file and choose it again.`}
+          </NoteText>
+          <Button label="Show incomplete rows" variant="secondary" onPress={() => setFilter('incomplete')} />
+        </Note>
+      ) : null}
+      <View accessibilityRole="radiogroup" accessibilityLabel="Filter rows" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {filters.map((f) => (
+          <Chip key={f.value} role="radio" label={f.label} on={state.reviewFilter === f.value} onPress={() => setFilter(f.value)} />
+        ))}
+      </View>
+      {/* Always mounted, so the change is announced (#1948). */}
+      <Text accessibilityLiveRegion="polite" testID="review-excluded-note">
+        {excludedCount > 0 ? `${excludedCount === 1 ? '1 row is' : `${excludedCount} rows are`} left out of this import. Include puts a row back.` : ''}
+      </Text>
+      {page.map((d, i) => (
+        <View key={d.key} style={{ gap: 8 }}>
+          {d.week !== undefined && d.week !== page[i - 1]?.week ? (
+            <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700' }}>{`Week ${d.week}`}</Text>
+          ) : null}
+          <DeltaCard w={w} d={d} names={names} />
+        </View>
+      ))}
+      {visibleDeltas.length > shown ? (
+        <Button
+          label={`Show ${Math.min(REVIEW_PAGE, visibleDeltas.length - shown)} more of ${visibleDeltas.length - shown}`}
+          variant="secondary"
+          onPress={() => setShown((n) => n + REVIEW_PAGE)}
+        />
+      ) : null}
+      {visibleDeltas.length === 0 ? <Note>No rows match this filter.</Note> : null}
+    </>
+  );
+}
+
+/** One row of the file: what it does, and for an ambiguous row the lift it is (#911). */
+function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; names: readonly string[] }) {
+  const { theme } = useTheme();
+  const { state, dispatch, model, review } = w;
+  const rowIndex = d.rowIndex;
+  const excluded = state.excludedKeys.has(d.key);
+  const label = (rowIndex !== undefined && model.goalRowSpellings.get(rowIndex)) || d.label;
+  const ambiguous = d.status === 'ambiguous' && !excluded && rowIndex !== undefined;
+  const stored = model.rowLiftText(d);
+  const liftText = model.lifts.customNames.get(stored) ?? stored;
+  const typed = liftText.trim();
+  const known = model.lifts.canonical.has(typed.toLowerCase());
+  const draft = rowIndex !== undefined ? state.createDrafts.get(rowIndex) : undefined;
+  const spelling = d.originalLift;
+  const remember = model.rememberRowKeys.has(d.key);
+  const value =
+    d.kind === 'update' ? `${d.before} → ${d.after}` : d.kind === 'create' ? (d.after ?? d.message) : (d.message ?? 'unchanged');
+  return (
+    <Card testID={`import-row-${d.key}`} style={excluded ? { opacity: 0.6 } : undefined}>
+      <Text style={{ fontSize: 16, fontWeight: '700', color: theme.colorTextHeading }}>{label}</Text>
+      <Text style={{ fontSize: 15, color: theme.colorText }}>{`${excluded ? 'Excluded' : (d.status ?? d.kind)}: ${value ?? ''}`}</Text>
+      {d.message && d.after && d.kind !== 'skip' && !d.status ? <Hint>{d.message}</Hint> : null}
+      {ambiguous ? (
+        <>
+          <LiftNameField
+            label={`Lift name for row ${rowIndex}`}
+            value={liftText}
+            names={names}
+            hint={null}
+            disabled={draft?.busy ?? false}
+            suggestedFor={spelling !== undefined && typed !== '' && model.suggestedNames.get(spelling) === typed ? spelling : undefined}
+            onChange={(text) => dispatch({ type: 'liftTextChanged', rowIndex, text })}
+          />
+          {remember ? <RememberToggle w={w} spelling={spelling} /> : null}
+          {spelling !== undefined && typed !== '' && !known ? (
+            <View style={{ gap: 8 }}>
+              <Hint>{`No match. Create “${typed}” as a new lift:`}</Hint>
+              <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {LIFT_CLASSIFICATIONS.map((c) => (
+                  <Chip
+                    key={c.value}
+                    role="radio"
+                    label={c.label}
+                    on={draft?.classification === c.value}
+                    onPress={() => {
+                      if (!draft?.busy) dispatch({ type: 'createDraftClassified', rowIndex, classification: c.value });
+                    }}
+                  />
+                ))}
+              </View>
+              <Button
+                label={draft?.busy ? 'Creating…' : 'Create'}
+                accessibilityLabel={`Create “${typed}” as a new lift`}
+                disabled={!draft?.classification || draft.busy || model.busyLiftNames.has(typed)}
+                onPress={() => {
+                  if (draft?.classification) void review.handleCreateLift(typed, spelling, rowIndex, draft.classification);
+                }}
+              />
+              {draft?.error ? (
+                <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
+                  {draft.error}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </>
+      ) : null}
+      <Button
+        variant="secondary"
+        label={excluded ? 'Include' : 'Exclude'}
+        accessibilityLabel={`${excluded ? 'Include' : 'Exclude'} ${label}`}
+        onPress={() => dispatch(excluded ? { type: 'rowIncluded', key: d.key } : { type: 'rowExcluded', key: d.key })}
+      />
+    </Card>
+  );
+}
+
+/** A training-max file's rows as an editable list: weights, lift mappings and removals. */
+function MaxReview({ w, reviewMaxes, names }: { w: MobileImportWizard; reviewMaxes: EditableMax[]; names: readonly string[] }) {
+  const { theme } = useTheme();
+  const { state, dispatch, model, props } = w;
+  const kept = reviewMaxes.filter((row) => !state.excludedKeys.has(row.lift));
+  const known = model.lifts.exact;
+  return (
+    <>
+      <Hint>Edit weights or remove rows before you import.</Hint>
+      {kept.some((row) => !known.has(row.lift)) ? (
+        <Hint>
+          A lift with a box under it isn’t one the app knows. Where a catalog lift is close, it’s filled in for you to check. Pick the lift it is, or leave the box empty to keep the name from the file.
+        </Hint>
+      ) : null}
+      {kept.map((row) => {
+        const text = state.maxLiftText.get(row.lift) ?? '';
+        const unmatched = text.trim() !== '' && !model.mappedMaxLifts.has(row.lift);
+        const clash = model.maxLiftClashes.get(row.lift);
+        const hint = unmatched
+          ? 'No lift matches'
+          : clash !== undefined
+            ? `${clash} is also in this file, and only one max per lift is kept. Map this row to another lift, or remove one of them.`
+            : null;
+        const weight = Number(row.weight);
+        return (
+          <Card key={row.lift} testID={`import-max-${row.lift}`}>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: theme.colorTextHeading }}>{row.label}</Text>
+            {!known.has(row.lift) ? (
+              <>
+                <LiftNameField
+                  label={`Lift for ${row.label}`}
+                  value={text}
+                  names={names}
+                  hint={hint}
+                  suggestedFor={text !== '' && model.suggestedNames.get(row.lift) === text ? row.label : undefined}
+                  onChange={(t) => dispatch({ type: 'maxLiftTextChanged', lift: row.lift, text: t })}
+                />
+                <RememberToggle w={w} spelling={row.lift} />
+              </>
+            ) : null}
+            <TextField
+              label={`Weight for ${row.label} (lbs)`}
+              value={row.weight}
+              keyboardType="decimal-pad"
+              onChangeText={(value) => dispatch({ type: 'maxWeightChanged', lift: row.lift, weight: value })}
+            />
+            {props.unit !== 'lbs' && row.weight !== '' && !isNaN(weight) ? <Hint>{`≈ ${formatWeight(weight, 'lbs', props.unit)}`}</Hint> : null}
+            <Button variant="secondary" label="Remove" accessibilityLabel={`Remove ${row.label}`} onPress={() => dispatch({ type: 'rowExcluded', key: row.lift })} />
+          </Card>
+        );
+      })}
+      {kept.length === 0 ? (
+        <Note>{model.trainingMaxRowsToSend === 0 ? 'All rows removed. Nothing will be imported.' : 'Every row left matches your stored maxes, so nothing will change.'}</Note>
+      ) : null}
+    </>
+  );
+}

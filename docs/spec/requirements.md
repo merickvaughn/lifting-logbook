@@ -2202,6 +2202,17 @@ non-cycle set, has no Edit here. Each import that added a macrocycle, or added n
 import, asked first, which says what it did and reads the history again; when the imports can't be
 read, History says Undo isn't available.
 
+### requirement-315
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
+
+The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
+runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
+Review (leave a row out, pick or create a row's lift, map unknown lift names, edit a training max),
+Preview, and Done, which shows what was written and has Undo, asked first. The first step says an
+import can be undone from History → Macrocycles and links there. A file that needs macrocycles
+assigned, and a Google Sheet, are finished on the web page for now.
+
 ## Operations
 
 ### requirement-204
@@ -2483,3 +2494,5 @@ rest of that proposal does.
 [i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
+[i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
+[i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
