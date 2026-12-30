@@ -568,11 +568,14 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
         </View>
       : null}
 
-      {error === undefined || (nameMissing && error === 'Name is required.') ? null : (
-        <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
+      {error === undefined ? null
+      : nameMissing && error === 'Name is required.' ?
+        // The name field, screens above Add, announces its error; the foot only says where it is.
+        <Text style={{ fontSize: 14, color: theme.colorErrorText }}>Name is required: add one at the top of the form.</Text>
+      : <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
           {error}
         </Text>
-      )}
+      }
       <Button label={editing ? 'Save' : 'Add'} disabled={busy} onPress={() => void submit()} />
       <Button label="Cancel" variant="secondary" disabled={busy} onPress={onCancel} />
       {editing ?

@@ -76,6 +76,8 @@ function Detail({ stack, item, dayTypeId }: { stack: SupplementStack; item: Supp
   const suggestion = suggestedSearch(stack, item);
   const slots = [...new Set(item.doses.map((d) => SLOT_LABEL[d.slot]))].join(' · ');
   const ingredients = itemIngredients(item);
+  // The ingredients an advisory on this item reads, which the label tints.
+  const feedsAdvisory = (key: string) => notes.some((note) => ADVISORY_INGREDIENTS[note.rule].includes(key));
   const parts = item.parts ?? [];
   const overlaps = overlapRows(stack, item, dayTypeId);
   const protein = ingredients.filter((i) => i.key === 'protein').reduce((n, i) => n + i.amount, 0);
@@ -204,7 +206,7 @@ function Detail({ stack, item, dayTypeId }: { stack: SupplementStack; item: Supp
         {item.category || slots ? <Text style={muted}>{item.category || slots}</Text> : null}
         {/* A pending item is set aside, which the panel didn't say (#1884). */}
         {item.status === 'pending' ?
-          <Text style={muted}>Pending: not in your stack. To take it, choose Edit stack, then Start, on the web.</Text>
+          <Text style={muted}>Pending: not in your stack. To take it, choose Edit, then Active (taking it).</Text>
         : null}
       </View>
       <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -333,15 +335,14 @@ function Detail({ stack, item, dayTypeId }: { stack: SupplementStack; item: Supp
             <View>
               {header(['Ingredient', 'Amount'])}
               {ingredients.map((i, n) =>
-                tableRow(
-                  `${i.key}-${n}`,
-                  [ingredientName(i.key), `${num(i.amount)} ${i.unit}`],
-                  // Tint the ingredients an advisory on this item reads.
-                  notes.some((note) => ADVISORY_INGREDIENTS[note.rule].includes(i.key)),
-                ),
+                tableRow(`${i.key}-${n}`, [ingredientName(i.key), `${num(i.amount)} ${i.unit}`], feedsAdvisory(i.key)),
               )}
             </View>
-            <Text style={muted}>Highlighted rows feed advisories. Formulas change between batches and flavors, so check your tub.</Text>
+            <Text style={muted}>
+              {/* Named only when a row is tinted, so the line never points at nothing. */}
+              {ingredients.some((i) => feedsAdvisory(i.key)) ? 'Highlighted rows feed advisories. ' : ''}Formulas change between
+              batches and flavors, so check your tub.
+            </Text>
           </>,
         'supplement-facts',
       )}

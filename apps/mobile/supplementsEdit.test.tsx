@@ -158,9 +158,13 @@ describe('adding a supplement on the phone (#3306)', () => {
     await openAdd('+ Add to this day');
     fireEvent.press(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByText('Name is required.')).toBeTruthy();
+    // The field is screens above Add, so the foot of the form says where to look, without a second alert.
+    expect(screen.getByText('Name is required: add one at the top of the form.')).toBeTruthy();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     typeName('Beta-alanine');
     // Typing the name clears the message, rather than raising it as an alert at the foot.
     expect(screen.queryByText('Name is required.')).toBeNull();
+    expect(screen.queryByText(/^Name is required: add one/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     // A workout dose with no day type.
     fireEvent.press(screen.getByRole('togglebutton', { name: 'Lift day' }));

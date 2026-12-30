@@ -190,7 +190,7 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
 
       <Card>
         <Text style={{ fontSize: 16, color: theme.colorText }}>
-          Editing your stack, day types, history, export and import are on the web for now.
+          Editing several items at once, day types, history, export and import are on the web for now.
         </Text>
         <View>
           <Button label="Open Supplements on the web" variant="secondary" opensBrowser onPress={() => openWeb('/supplements')} />
