@@ -210,7 +210,7 @@ describe('Settings > Data: the rest on the web (#3233)', () => {
     fireEvent.press(screen.getByRole('link', { name: 'Open the Data page on the web' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(
-        `${WEB}/sign-in/from-app?to=${encodeURIComponent('/settings/data')}#ticket=ticket-1`,
+        `${WEB}/sign-in/from-app?to=${encodeURIComponent('/settings/data')}#ticket=ticket-1&user=user_test`,
       ),
     );
   });

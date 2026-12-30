@@ -1729,6 +1729,17 @@ measurement form, Physique settings, and starting or opening a focus block) open
 user, with no second sign-in. When the app can't get a sign-in for the browser, it opens the page
 anyway, and the page asks the lifter to sign in.
 
+### requirement-320
+
+**Status:** accepted · **Authority:** [#3321][i-3321] (2026-12-30)
+
+When the phone's browser is already signed in to an account other than the app's, a web page the
+mobile app opens ([requirement-279](#requirement-279)) asks which account to use: continue as the
+browser's account, named by its email address, or switch to the account signed in to the app. It
+never switches the browser to another account without that choice. A browser signed in to the
+app's own account goes straight to the page. If switching fails, the page asks the lifter to sign
+in rather than staying in the other account.
+
 ### requirement-168
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
@@ -2465,6 +2476,7 @@ rest of that proposal does.
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
+[i-3321]: https://github.com/merickvaughn/lifting-logbook/issues/3321
 [i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
 [i-3001]: https://github.com/merickvaughn/lifting-logbook/issues/3001
 [i-3195]: https://github.com/merickvaughn/lifting-logbook/issues/3195

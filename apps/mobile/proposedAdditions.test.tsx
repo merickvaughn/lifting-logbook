@@ -238,7 +238,7 @@ describe('the Proposed additions screen (#2881)', () => {
     fireEvent.press(screen.getByRole('link', { name: 'Program editor on the web' }));
     // Signed in as the app's user (#2997): the web's hand-off page with a one-time token.
     await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms#ticket=ticket-1`),
+      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms#ticket=ticket-1&user=user_test`),
     );
     entries = [...entries, entry('e', 'Incline Bench Press', 'lg', 1, null, '2026-12-05')];
     act(() => onChange('background'));

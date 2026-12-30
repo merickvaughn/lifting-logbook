@@ -21,7 +21,7 @@ jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 const WEB = ENVIRONMENTS.staging.webUrl;
 /** A web page as the app opens it: through the web's hand-off page, signed in (#2997). */
-const signedIn = (path: string) => `${WEB}/sign-in/from-app?to=${encodeURIComponent(path)}#ticket=ticket-1`;
+const signedIn = (path: string) => `${WEB}/sign-in/from-app?to=${encodeURIComponent(path)}#ticket=ticket-1&user=user_test`;
 
 const ROUTES = {
   _layout: RootLayout,
