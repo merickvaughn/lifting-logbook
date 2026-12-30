@@ -2380,6 +2380,17 @@ the lifter picks one; the mid-thigh distance is entered in the length unit, with
 the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
 once and is kept on that phone only.
 
+### requirement-328
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Physique and Lift Aliases in the app, with the web's rules: one Save
+sends the Physique settings whole and the age and maintenance range only when they changed, a bad
+value is refused with the web's message naming its field and nothing is sent, changing the range's
+unit converts the typed edges and switching back restores them exactly, and Restore defaults sends
+no settings; Lift Aliases lists each remembered import spelling with the lift it means and removes
+one, keeping it when the remove fails.
+
 ## Operations
 
 ### requirement-204

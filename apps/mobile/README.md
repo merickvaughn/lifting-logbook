@@ -7,7 +7,7 @@ signs in with a link sent by email. Signed in, five bottom tabs
 the latest weigh-in and the macrocycle's weeks), the current Workout, History, Physique and More, which lists the rest and Sign out.
 History shows Lift History, TM Timeline and Macrocycles (#3148), with a set's edit and delete and an import's undo (#3267); its Measurements view and most places in More are placeholders until their mobile parity stream builds them;
 Settings is a hub whose sections open their web page until each is built (#3160); Units, Weight
-Rounding and Appearance are built (#3179)
+Rounding and Appearance are built (#3179), and Physique and Lift Aliases (#3378)
 ([#3127](https://github.com/merickvaughn/lifting-logbook/issues/3127)). The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
 storage, sync, theming, shared logic) is in

@@ -117,6 +117,10 @@
       "types": "./dist/supplements.d.ts",
       "default": "./dist/supplements.js"
     },
+    "./physiqueSettings": {
+      "types": "./dist/physiqueSettings.d.ts",
+      "default": "./dist/physiqueSettings.js"
+    },
     "./dashboard": {
       "types": "./dist/dashboard.d.ts",
       "default": "./dist/dashboard.js"
@@ -206,6 +210,9 @@
       ],
       "supplements": [
         "dist/supplements.d.ts"
+      ],
+      "physiqueSettings": [
+        "dist/physiqueSettings.d.ts"
       ],
       "dashboard": [
         "dist/dashboard.d.ts"

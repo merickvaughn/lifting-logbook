@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Twenty entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Thirty-one entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, with rows 49 and 50, the weigh-in chart and rules that web and
 mobile History share. `@lifting-logbook/view-models/physique` re-exports row 17, which only the
@@ -67,6 +67,9 @@ web and mobile ([#3240](https://github.com/merickvaughn/lifting-logbook/issues/3
 `@lifting-logbook/view-models/supplements`, built from [`src/supplements.ts`](src/supplements.ts),
 re-exports row 47, for the Supplements page on web and mobile and the links into its history from
 the calendar, History and the macrocycle form ([#3202](https://github.com/merickvaughn/lifting-logbook/issues/3202)).
+`@lifting-logbook/view-models/physiqueSettings` is row 54 on its own, for Settings → Physique on
+web and mobile ([#3378](https://github.com/merickvaughn/lifting-logbook/issues/3378)); it is apart
+from `/physique`, the Physique page's entry.
 `@lifting-logbook/view-models/dashboard` is row 46 on its own, for the macrocycle dashboard on web
 and the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)), and re-exports the week rows and
 macrocycle progress from row 1 that its callers need.
@@ -127,6 +130,7 @@ web History and the mobile Physique tab ([#3211](https://github.com/merickvaughn
 | 50 | [`weighIns.ts`](src/weighIns.ts) | Weigh-in rules web and mobile History share ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): a typed weight checked as invalid, unchanged or to save, the saved message, the weight chart's minimum span, and the API's own reason for a refused write (`weighInSave`, `weighInSavedMessage`, `MIN_WEIGHT_SPAN`, `bodyWeightError`) |
 | 51 | [`unitSettings.ts`](src/unitSettings.ts) | The Units form's rules, shared by web's `/settings/units` and the mobile Units screen ([#3179](https://github.com/merickvaughn/lifting-logbook/issues/3179)): the length unit following the weight unit until the lifter picks one, the update a save sends, and the mid-thigh distance shown, bounded and parsed in the length unit (`lengthUnitAfterWeightChange`, `unitsUpdate`, `midThighShown`, `midThighBounds`, `parseMidThighDistance`) |
 | 52 | [`weighInNotes.ts`](src/weighInNotes.ts) | Find weigh-ins in my notes ([#1630](https://github.com/merickvaughn/lifting-logbook/issues/1630)), moved from web's `WeighInNoteScan.tsx` for the phone ([#3211](https://github.com/merickvaughn/lifting-logbook/issues/3211)): which found weigh-ins start ticked, one weight per date, what Save sends, and the scan's words (`noteCandidateKey`, `initialNoteTicks`, `toggleNoteTick`, `tickedWeighIns`, `noteCandidateStatus`, `noteCandidateSources`, `noteCandidateTickLabel`, `noteScanFoundText`, `noteScanSaveLabel`, `noteScanSavedText`, and the `NOTE_SCAN_BUTTON`, `NOTE_SCAN_READING`, `NOTE_SCAN_NONE`, `NOTE_SCAN_READ_FAILED` and `NOTE_SCAN_SAVE_FAILED` words) |
+| 54 | [`physiqueSettings.ts`](src/physiqueSettings.ts) | Settings → Physique's rules, moved from web's `PhysiqueSettingsForm` for the mobile Physique settings screen ([#3378](https://github.com/merickvaughn/lifting-logbook/issues/3378)): the form's fields from the stored settings, what one Save sends (the settings whole, the age and maintenance range only when changed) or the first bad value and the input it is in, converting the range's edges to a new unit, and whether the age is a year old (`physiqueFields`, `physiqueUpdate`, `convertRangeEdges`, `ageYearOld`, `PhysiqueFields`, `PhysiqueInput`, `PhysiqueTextField`, `PhysiqueProblem`, `RangeEdges`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File`, and the mobile app with React Native's
