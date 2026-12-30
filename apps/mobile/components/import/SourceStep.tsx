@@ -43,7 +43,7 @@ export function SourceStep({ w }: { w: MobileImportWizard }) {
       {programsLoadFailed ? (
         <Note tone="warn" testID="import-programs-failed">
           <NoteText tone="warn">We couldn’t load all of your programs, so this list may be incomplete.</NoteText>
-          <Button label="Retry" variant="secondary" onPress={onRetryLoad} />
+          <Button label="Retry" variant="secondary" disabled={state.busy} onPress={onRetryLoad} />
         </Note>
       ) : null}
       {programs.length === 0 ? (

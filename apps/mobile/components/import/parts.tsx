@@ -101,6 +101,13 @@ export function CountTile({ value, label }: { value: number; label: string }) {
 /** How many matching lift names a {@link LiftNameField} offers under the box. */
 const SHOWN_MATCHES = 4;
 
+/** The names a {@link LiftNameField} offers for what's typed: none once it's empty or exact. */
+export function liftMatches(value: string, names: readonly string[]): string[] {
+  const typed = value.trim().toLowerCase();
+  if (typed === '' || names.some((n) => n.toLowerCase() === typed)) return [];
+  return names.filter((n) => n.toLowerCase().includes(typed)).slice(0, SHOWN_MATCHES);
+}
+
 /**
  * A box for a lift's name, the web's input with its lift datalist (#1512): the names that contain
  * what's typed are offered under it as chips, and tapping one fills the box. The box still takes
@@ -126,9 +133,7 @@ export function LiftNameField({
   disabled?: boolean;
   onChange: (text: string) => void;
 }) {
-  const typed = value.trim().toLowerCase();
-  const exact = names.some((n) => n.toLowerCase() === typed);
-  const matches = typed === '' || exact ? [] : names.filter((n) => n.toLowerCase().includes(typed)).slice(0, SHOWN_MATCHES);
+  const matches = liftMatches(value, names);
   return (
     <View style={{ gap: 8 }}>
       <TextField label={label} value={value} onChangeText={onChange} editable={!disabled} placeholder="Type a lift name" error={hint} autoCorrect={false} />

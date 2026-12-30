@@ -17,7 +17,7 @@ import { Button } from '../Button';
 import { Card } from '../Card';
 import { Chip } from '../Chip';
 import { TextField } from '../TextField';
-import { ErrorList, Hint, LiftNameField, Note, NoteText, StepTitle } from './parts';
+import { ErrorList, Hint, LiftNameField, Note, NoteText, StepTitle, liftMatches } from './parts';
 import { SpellingCollisionNotice } from './SpellingCollisionNotice';
 
 /** Rows drawn at first, and added by each Show more: a file can hold thousands (#916). */
@@ -31,7 +31,7 @@ const FILTERS: { value: ReviewFilter; label: string }[] = [
 ];
 
 /** The file's rows before the commit: exclusions, lift choices and edits. */
-export function ReviewStep({ w, preview }: { w: MobileImportWizard; preview: ImportPreviewResponse }) {
+export function ReviewStep({ w, preview, previewing }: { w: MobileImportWizard; preview: ImportPreviewResponse; previewing: boolean }) {
   const { state, model } = w;
   const { previewBody, destination } = model;
   const { reviewMaxes, assignErrors } = state;
@@ -48,7 +48,8 @@ export function ReviewStep({ w, preview }: { w: MobileImportWizard; preview: Imp
     <View
       style={{ gap: 16 }}
       pointerEvents={state.busy ? 'none' : 'auto'}
-      importantForAccessibility={state.busy ? 'no-hide-descendants' : 'auto'}
+      // Hidden from TalkBack for the dry run only: a Keep's own button and error stay announced.
+      importantForAccessibility={previewing ? 'no-hide-descendants' : 'auto'}
     >
       <StepTitle>Review</StepTitle>
       {state.reviewEditsDiscarded ? (
@@ -226,8 +227,16 @@ function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; nam
           {remember ? <RememberToggle w={w} spelling={spelling} /> : null}
           {spelling !== undefined && typed !== '' && !known ? (
             <View style={{ gap: 8 }}>
-              <Hint>{`No lift is named “${typed}”. Pick a suggestion above, or create it as a new lift:`}</Hint>
-              <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Hint>
+                {liftMatches(typed, names).length > 0
+                  ? `No lift is named “${typed}”. Pick a suggestion above, or create it as a new lift:`
+                  : `No lift is named “${typed}”. Create it as a new lift:`}
+              </Hint>
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel={`Kind of lift for row ${rowIndex}`}
+                style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+              >
                 {LIFT_CLASSIFICATIONS.map((c) => (
                   <Chip
                     key={c.value}
@@ -249,7 +258,7 @@ function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; nam
                 }}
               />
               {draft?.error ? (
-                <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
+                <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ fontSize: 14, color: theme.colorErrorText }}>
                   {draft.error}
                 </Text>
               ) : null}

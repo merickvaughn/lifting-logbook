@@ -41,7 +41,7 @@ function KeepRowForm({ row, onKeep }: { row: CollisionRow; onKeep: (name: string
         onPress={() => void keep()}
       />
       {error ? (
-        <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ fontSize: 14, color: theme.colorErrorText }}>
           {error}
         </Text>
       ) : null}

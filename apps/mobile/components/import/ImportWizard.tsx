@@ -2,7 +2,7 @@ import type { CustomLiftResponse } from '@lifting-logbook/types';
 import { ImportStep, importStepLabel } from '@lifting-logbook/view-models/import';
 import { usePreventRemove } from '@react-navigation/native';
 import { useNavigation } from 'expo-router';
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { ActivityIndicator, Alert, Keyboard, ScrollView, Text, View } from 'react-native';
 
 import { useImportWizard, type ImportWizardProps, type MobileImportWizard } from '../../lib/useImportWizard';
@@ -35,18 +35,27 @@ export function ImportWizard({
   const { step, preview, commitResult } = state;
   const { destination } = model;
   const index = model.steps.indexOf(step);
+  // The Review → Preview dry run, which Review is held for (#1123).
+  const [previewing, setPreviewing] = useState(false);
   // Each step starts at its top, as a new page on the web does.
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [step, scrollRef]);
   // Leaving mid-import loses the file and every choice made, and leaving during the commit hides
   // its result and its Undo, so Back asks first.
-  const inProgress = state.busy || (step !== ImportStep.SOURCE && step !== ImportStep.DONE);
+  const committing = state.busy && step === ImportStep.PREVIEW;
+  const inProgress = step !== ImportStep.SOURCE && step !== ImportStep.DONE;
+  const undoLater =
+    destination === 'lift-records'
+      ? ' History → Macrocycles can undo it later.'
+      : destination === 'training-maxes'
+        ? ' Settings → Training Maxes can undo it later.'
+        : '';
   usePreventRemove(inProgress, ({ data }) => {
     Alert.alert(
-      state.busy ? 'Leave while the import runs?' : 'Leave this import?',
-      state.busy
-        ? 'It carries on, but you won’t see what it wrote or be offered Undo here. History → Macrocycles can still undo it.'
+      committing ? 'Leave while the import runs?' : 'Leave this import?',
+      committing
+        ? `It carries on, but you won’t see what it wrote or be offered Undo here.${undoLater}`
         : 'Your file and the choices you’ve made on these steps will be lost.',
       [
         { text: 'Stay', style: 'cancel' },
@@ -78,12 +87,12 @@ export function ImportWizard({
       ) : null}
       {step === ImportStep.CLASSIFY && preview ? <ClassifyStep w={w} preview={preview} /> : null}
       {step === ImportStep.MAP_COLUMNS && preview && destination ? <MapColumnsStep w={w} preview={preview} destination={destination} /> : null}
-      {step === ImportStep.REVIEW && preview ? <ReviewStep w={w} preview={preview} /> : null}
+      {step === ImportStep.REVIEW && preview ? <ReviewStep w={w} preview={preview} previewing={previewing} /> : null}
       {step === ImportStep.ASSIGN ? <AssignOnWeb /> : null}
       {step === ImportStep.PREVIEW && model.previewBody ? <PreviewStep w={w} /> : null}
       {step === ImportStep.DONE && commitResult ? <DoneStep w={w} commitResult={commitResult} /> : null}
 
-      <ImportActions w={w} />
+      <ImportActions w={w} setPreviewing={setPreviewing} />
     </View>
   );
 }
@@ -105,7 +114,7 @@ function AssignOnWeb() {
 }
 
 /** Back and the step's forward button, as the web's wizard footer has them. */
-function ImportActions({ w }: { w: MobileImportWizard }) {
+function ImportActions({ w, setPreviewing }: { w: MobileImportWizard; setPreviewing: (on: boolean) => void }) {
   const { state, dispatch, model, source, commit, resets } = w;
   const { step, busy, programId } = state;
   const { assignActive } = model;
@@ -132,8 +141,12 @@ function ImportActions({ w }: { w: MobileImportWizard }) {
         onPress: () => {
           // A lift box still focused would take typing during the dry run (#1123).
           Keyboard.dismiss();
-          if (assignActive) dispatch({ type: 'stepSet', step: ImportStep.ASSIGN });
-          else void commit.enterPreview();
+          if (assignActive) {
+            dispatch({ type: 'stepSet', step: ImportStep.ASSIGN });
+            return;
+          }
+          setPreviewing(true);
+          void commit.enterPreview().finally(() => setPreviewing(false));
         },
         disabled:
           busy ||

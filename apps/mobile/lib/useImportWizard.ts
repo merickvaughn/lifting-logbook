@@ -99,7 +99,28 @@ export function useImportWizard(props: ImportWizardProps, initialCustomLifts: Cu
   const overwriteReads = useMemo(() => createOverwriteReads(programId, { dispatch, refs, ports }), [programId, refs, ports]);
 
   const ctx: ImportWizardContext<ImportFile> = { state, dispatch, refs, model, programs: props.programs, ports };
-  return { ...ctx, props, ...createImportWizardHandlers(ctx), ...overwriteReads };
+  const handlers = createImportWizardHandlers(ctx);
+
+  // A Retry that reads the programs again: a list that was incomplete preselected a program the
+  // lifter may not have made active, so once it loads, the active one (first) is chosen (#1115).
+  const { programs, programsLoadFailed } = props;
+  const [failedBefore, setFailedBefore] = useState(programsLoadFailed);
+  const { selectProgram } = handlers.source;
+  useEffect(() => {
+    if (failedBefore === programsLoadFailed) return;
+    setFailedBefore(programsLoadFailed);
+    const first = programs[0];
+    if (!programsLoadFailed && first) selectProgram(first.id);
+  }, [programs, programsLoadFailed, failedBefore, selectProgram]);
+  // And custom lifts read again replace the ones the first read missed.
+  const [liftsSeen, setLiftsSeen] = useState(initialCustomLifts);
+  useEffect(() => {
+    if (liftsSeen === initialCustomLifts) return;
+    setLiftsSeen(initialCustomLifts);
+    dispatch({ type: 'customLiftsReplaced', latest: initialCustomLifts, droppedNames: new Map() });
+  }, [initialCustomLifts, liftsSeen]);
+
+  return { ...ctx, props, ...handlers, ...overwriteReads };
 }
 
 export type MobileImportWizard = ReturnType<typeof useImportWizard>;

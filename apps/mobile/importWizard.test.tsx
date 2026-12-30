@@ -145,10 +145,13 @@ const sentFiles = () =>
 
 let preview: ImportPreviewResponse;
 let programsAnswer: 'ok' | 'fail';
+// Set to hold the commit in flight until the test resolves it.
+let commitGate: Promise<void> | null;
 
 beforeEach(() => {
   preview = TM_PREVIEW;
   programsAnswer = 'ok';
+  commitGate = null;
   mockWrites.clear();
   jest.clearAllMocks();
   global.FormData = TestFormData as unknown as typeof FormData;
@@ -168,7 +171,10 @@ beforeEach(() => {
     if (url.includes('mode=preview')) return json(preview);
     const destination = preview.destination ?? 'training-maxes';
     if (url.includes('mode=dry-run')) return json({ destination, created: 1, updated: 1, skipped: 0 });
-    if (url.includes('mode=commit')) return json({ destination, created: 1, updated: 1, skipped: 0, batchId: 'batch-1' });
+    if (url.includes('mode=commit')) {
+      if (commitGate) await commitGate;
+      return json({ destination, created: 1, updated: 1, skipped: 0, batchId: 'batch-1' });
+    }
     if (url.includes('/import/batch-1/undo')) return json(UNDO);
     return json({ code: 'not-found', message: url }, 404);
   }) as typeof fetch;
@@ -286,7 +292,9 @@ describe('Mobile import wizard (#3281)', () => {
     await toReview();
 
     fireEvent.changeText(screen.getByLabelText('Lift name for row 1'), 'Drag Curl');
-    fireEvent.press(within(screen.getByTestId('import-row-__ambiguous_1')).getByRole('radio', { name: 'Accessory' }));
+    // Nothing in the catalog matches, so the hint offers only creating it.
+    expect(screen.getByText('No lift is named “Drag Curl”. Create it as a new lift:')).toBeTruthy();
+    fireEvent.press(within(screen.getByLabelText('Kind of lift for row 1')).getByRole('radio', { name: 'Accessory' }));
     fireEvent.press(screen.getByRole('button', { name: 'Create “Drag Curl” as a new lift' }));
 
     await waitFor(() => expect(jest.mocked(global.fetch).mock.calls.some(([u, i]) => String(u).endsWith('/lifts/custom') && i?.method === 'POST')).toBe(true));
@@ -359,9 +367,13 @@ describe('Mobile import wizard (#3281)', () => {
     await openImport();
     expect(await screen.findByTestId('import-programs-failed')).toBeTruthy();
     programsAnswer = 'ok';
+    // A file chosen before Retry stays chosen.
+    fireEvent.press(await screen.findByRole('button', { name: 'Choose a CSV file' }));
+    expect(await screen.findByText('File: maxes.csv')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('button', { name: 'Program: My Split' })).toBeTruthy();
     expect(screen.queryByTestId('import-programs-failed')).toBeNull();
+    expect(screen.getByText('File: maxes.csv')).toBeTruthy();
   });
 
   it('warns when two spellings in a maxes file are one lift, and keeps one as a custom lift (#1135)', async () => {
@@ -418,5 +430,27 @@ describe('Mobile import wizard (#3281)', () => {
     router.back();
     await waitFor(() => expect(alert).toHaveBeenCalledWith('Leave this import?', expect.any(String), expect.any(Array)));
     expect(screen.getByText('Review')).toBeTruthy();
+  });
+
+  it('asks before Back leaves a running maxes import, and says where to undo it', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    let release = () => {};
+    commitGate = new Promise((resolve) => (release = resolve));
+    await openImport();
+    await toReview();
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Preview changes')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(imports().some((r) => r.includes('mode=commit'))).toBe(true));
+    router.back();
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        'Leave while the import runs?',
+        expect.stringContaining('Settings → Training Maxes can undo it later.'),
+        expect.any(Array),
+      ),
+    );
+    release();
+    expect(await screen.findByText('Import complete')).toBeTruthy();
   });
 });
