@@ -809,7 +809,8 @@ When a set's own time runs out, or End set ends it, the logger puts the focus in
 field with its text selected, so the lifter can type the count at once. It leaves the focus where
 it is while the lifter is typing in another field. While the timer sheet is open it moves nothing
 behind it, and puts the focus in that reps field when the sheet closes. It moves nothing when the
-lifter's Log ends the set, when a run is read back on load, or when the timer goes back.
+lifter's Log ends the set, when a run is read back on load, when the lifter comes back to the lift
+later, or when the timer goes back (which also drops reps waiting for the sheet to close).
 
 ## Training maxes
 
