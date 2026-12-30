@@ -1,28 +1,14 @@
-import { isIsoDate } from '@lifting-logbook/core';
 import type { SupplementChange, SupplementDayType, SupplementItem, SupplementStackResponse } from '@lifting-logbook/types';
+import { formatDay, isIsoDay } from '@lifting-logbook/view-models/phases';
 import { clock12, placementText } from './supplementsView';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** `YYYY-MM-DD` as `Nov 18, 2026`, without going through a time zone. Anything else is shown as it is. */
-export function formatDay(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
-  return m && month ? `${month} ${Number(m[3])}, ${m[1]}` : iso;
-}
+// Moved to the view-models package so the mobile app writes days the same way (#3166).
+export { formatDay, isIsoDay };
 
 /** `Nov 18` for a day in the same year as `today`, else `Nov 18, 2025`. */
 export function shortDay(iso: string, today: string): string {
   const full = formatDay(iso);
   return iso.slice(0, 4) === today.slice(0, 4) ? full.replace(/, \d{4}$/, '') : full;
-}
-
-/**
- * True for a real calendar day written `YYYY-MM-DD`, from the year 1000 on. A date field holds
- * `0002-01-01` part-way through typing a year, and that isn't a day anyone means.
- */
-export function isIsoDay(s: string | undefined): s is string {
-  return !!s && s >= '1000' && isIsoDate(s);
 }
 
 /** The link from a lift or PR on `date` to the History dialog, open at the stack of that day. */

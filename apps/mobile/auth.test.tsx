@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
@@ -11,11 +11,13 @@ import SignInScreen from './app/sign-in';
 import { Linking } from 'react-native';
 
 import { makeGetAuthHeaders } from './auth';
-import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
 
 // Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+// The Today tab's macrocycle reads elsewhere (todayDashboard.test.tsx); here it stays loading, so
+// these weigh-in tests don't depend on how this file's fetch stub answers its reads (#3195).
+jest.mock('./lib/dashboard', () => ({ ...jest.requireActual('./lib/dashboard'), loadDashboard: () => new Promise(() => {}) }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -61,7 +63,7 @@ describe('getAuthHeaders', () => {
   });
 });
 
-// spec: use-case-24
+// spec: use-case-25
 describe('the signed-in routes', () => {
   it('send a signed-out visit to the sign-in screen', async () => {
     clerk.isSignedIn = false;
@@ -122,7 +124,8 @@ describe('the home screen', () => {
       </ThemeProvider>,
     );
     expect(await screen.findByText(/Couldn’t load your latest weigh-in/)).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    // The weigh-in card's own Retry: the macrocycle below has one when its read fails (#3195).
+    fireEvent.press(within(screen.getByTestId('weigh-in-card')).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('82.3 kg on 2026-12-10')).toBeTruthy();
   });
 
@@ -175,26 +178,33 @@ describe('the sign-in screen', () => {
     );
   }
 
-  it("shows Clerk's sign-in view, sending a link first and only signing in", () => {
+  // #3207: an email with no account makes one, so a new lifter starts in the app (#3073).
+  it("shows Clerk's view, sending a link first and signing in or up", () => {
     renderSignIn();
     expect(JSON.parse(String(screen.getByTestId('clerk-auth-view').props.children))).toEqual({
-      mode: 'signIn',
+      mode: 'signInOrUp',
       isDismissible: false,
       preferredEmailStrategy: 'email_link',
     });
   });
 
-  it('says the sign-in comes as a link to open on this phone', () => {
+  it('says the link comes by email to open on this phone, and makes an account for a new email', () => {
     renderSignIn();
-    expect(screen.getByText(/We email you a sign-in link\. Open it on this phone/)).toBeTruthy();
+    // The new-account sentence comes first and each half says who it is for (#3207 usability test).
+    expect(
+      screen.getByText(
+        /^New to Lifting Logbook\? Enter your email above to make an account: you choose a password, then type a code we email you\. Already have an account\? We email you a sign-in link; open it on this phone\.$/,
+      ),
+    ).toBeTruthy();
   });
 
-  it('opens the web app for someone without an account', async () => {
+  it('no longer sends a new lifter to the web to make an account', () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     try {
       renderSignIn();
-      fireEvent.press(screen.getByRole('link', { name: /Create your account on the web/ }));
-      expect(open).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in`);
+      expect(screen.queryByRole('link')).toBeNull();
+      expect(screen.queryByText(/on the web/)).toBeNull();
+      expect(open).not.toHaveBeenCalled();
     } finally {
       open.mockRestore();
     }

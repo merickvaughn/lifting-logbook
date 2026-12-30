@@ -492,12 +492,12 @@ describe('what web and mobile both say and open (#2277)', () => {
 
   it.each([
     ['nothing', [], ''],
-    ['a measurement', [missing], ' Some checks need more measurements first; see What’s missing below.'],
-    ['a setting', [setting], ' Some checks need a setting changed first; see What’s missing below.'],
-    ['both', [missing, setting], ' Some checks need a measurement or a setting first; see What’s missing below.'],
+    ['a measurement', [missing], ' Some checks need more measurements first; they’re listed under What’s missing, at the end of this page.'],
+    ['a setting', [setting], ' Some checks need a setting changed first; they’re listed under What’s missing, at the end of this page.'],
+    ['both', [missing, setting], ' Some checks need a measurement or a setting first; they’re listed under What’s missing, at the end of this page.'],
   ])('with no findings, names what is missing: %s', (_name, items, more) => {
     const view = physiqueView(response({ leftRight: { ...on, missing: items }, frame: off, ratio: off, change: off }), 'cm');
-    expect(view.noFindingsText).toBe(`No findings: nothing the checks could compare is past your thresholds.${more}`);
+    expect(view.noFindingsText).toBe(`No findings: nothing the checks could compare is outside the limits set in Physique settings.${more}`);
   });
 
   it('links a finding to focus setup, encoding what goes in the address', () => {

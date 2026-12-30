@@ -1,10 +1,13 @@
-import type { WizardDispatch, WizardRefs } from './types';
+import type { ImportWizardRefs, ImportWizardContext } from './importWizardPorts';
 
 /**
  * The wizard's resets: each clears its state through the reducer, and the requests and caches its
  * async handlers hold outside it.
  */
-export function createResets(dispatch: WizardDispatch, refs: WizardRefs) {
+export function createImportWizardResets<F>(
+  dispatch: ImportWizardContext<F>['dispatch'],
+  refs: ImportWizardRefs,
+) {
   // A request still out is for the old grouping, so it's dropped.
   function abortSuggestions() {
     refs.suggestAbort.current?.abort();
@@ -57,4 +60,4 @@ export function createResets(dispatch: WizardDispatch, refs: WizardRefs) {
   };
 }
 
-export type WizardResets = ReturnType<typeof createResets>;
+export type ImportWizardResets = ReturnType<typeof createImportWizardResets>;
