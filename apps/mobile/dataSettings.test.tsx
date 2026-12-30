@@ -17,7 +17,7 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import DataSettingsScreen from './app/(authed)/settings/data';
 import RootLayout from './app/_layout';
-import { dateError } from './components/data/SetsExportCard';
+import { dateError } from './lib/typedDate';
 import { ENVIRONMENTS } from './config';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
