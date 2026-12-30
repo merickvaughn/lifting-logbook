@@ -175,7 +175,7 @@ test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)'
   const found = page.getByRole('table', { name: 'Weigh-ins found in your notes' });
   await expect(found.getByRole('checkbox', { name: 'Save 178.6 lbs for 2025-12-18' })).toBeChecked();
   await expect(found.getByRole('checkbox', { name: 'Save 179 lbs for 2025-12-20' })).not.toBeChecked();
-  await expect(found.getByText('Conflict: another weight on this date')).toHaveCount(2);
+  await expect(found.getByText('Conflict: another weight on this date; only one can be saved')).toHaveCount(2);
 
   await found.getByRole('checkbox', { name: 'Save 180 lbs for 2025-12-20' }).check();
   const batch = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/body-weight/batch'));
@@ -187,7 +187,7 @@ test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)'
     ],
   });
 
-  await expect(page.getByText('Saved 2 weigh-ins.')).toBeVisible();
+  await expect(page.getByText('Saved 2 weigh-ins: 178.6 lbs for 2025-12-18; 180 lbs for 2025-12-20.')).toBeVisible();
   const list = page.getByRole('table', { name: 'Weigh-ins, newest first' });
   await expect(list.getByRole('row', { name: /2025-12-20 180 lbs/ })).toBeVisible();
   await expect(list.getByRole('row', { name: /2025-12-18 178\.6 lbs/ })).toBeVisible();

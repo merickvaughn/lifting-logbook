@@ -28,7 +28,7 @@ type Scan =
   | { state: 'idle' }
   | { state: 'loading' }
   | { state: 'found'; candidates: BodyWeightNoteCandidate[] }
-  | { state: 'saved'; count: number };
+  | { state: 'saved'; entries: BodyWeightResponse[] };
 
 /**
  * **Find weigh-ins in my notes** (#1630): reads the weigh-ins written in the notes of the lifter's
@@ -81,7 +81,7 @@ export default function WeighInNoteScan({
     try {
       await recordBodyWeights(entries);
       onSaved(entries);
-      setScan({ state: 'saved', count: entries.length });
+      setScan({ state: 'saved', entries });
     } catch (e) {
       logClientError('recordBodyWeights', e, { count: entries.length });
       setError(bodyWeightError(e, NOTE_SCAN_SAVE_FAILED));
@@ -104,7 +104,7 @@ export default function WeighInNoteScan({
         </button>
         {scan.state === 'saved' && (
           <p ref={results} tabIndex={-1} role="status" className={styles.noteScanResult}>
-            {noteScanSavedText(scan.count)}
+            {noteScanSavedText(scan.entries)}
           </p>
         )}
         {errorLine}

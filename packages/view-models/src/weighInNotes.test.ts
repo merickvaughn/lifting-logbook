@@ -70,7 +70,7 @@ describe('tickedWeighIns', () => {
 describe('words', () => {
   it('says why a weigh-in starts unticked, in the lifter’s unit', () => {
     expect(noteCandidateStatus(fresh, 'lbs')).toBe('');
-    expect(noteCandidateStatus(conflictA, 'lbs')).toBe('Conflict: another weight on this date');
+    expect(noteCandidateStatus(conflictA, 'lbs')).toBe('Conflict: another weight on this date; only one can be saved');
     expect(noteCandidateStatus(recorded, 'lbs')).toMatch(/^Already recorded: 180\.78 lbs$/);
   });
 
@@ -81,7 +81,13 @@ describe('words', () => {
     expect(noteCandidateTickLabel(fresh)).toBe('Save 180 lbs for 2026-12-01');
     expect(noteScanSaveLabel(1)).toBe('Save 1 weigh-in');
     expect(noteScanSaveLabel(3)).toBe('Save 3 weigh-ins');
-    expect(noteScanSavedText(1)).toBe('Saved 1 weigh-in.');
+    expect(noteScanSavedText([{ date: '2026-12-01', weight: 180, unit: 'lbs' }])).toBe('Saved 1 weigh-in: 180 lbs for 2026-12-01.');
+    expect(
+      noteScanSavedText([
+        { date: '2026-12-01', weight: 180, unit: 'lbs' },
+        { date: '2026-12-02', weight: 82, unit: 'kg' },
+      ]),
+    ).toBe('Saved 2 weigh-ins: 180 lbs for 2026-12-01; 82 kg for 2026-12-02.');
     expect(noteScanFoundText(4, 'kg')).toMatch(/^Found 4 in the notes on your bodyweight lifts, read in kg\./);
   });
 });

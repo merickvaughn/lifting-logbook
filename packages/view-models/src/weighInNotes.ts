@@ -55,7 +55,8 @@ export function noteScanFoundText(count: number, unit: WeightUnit): string {
 
 /** Why a candidate starts unticked, or `''` for a new date with one weight. Shown in `unit`. */
 export function noteCandidateStatus(c: BodyWeightNoteCandidate, unit: WeightUnit): string {
-  if (c.conflict) return 'Conflict: another weight on this date';
+  // Says that ticking one unticks the other (#3211 usability test).
+  if (c.conflict) return 'Conflict: another weight on this date; only one can be saved';
   if (c.recorded) return `Already recorded: ${formatWeight(c.recorded.weight, c.recorded.unit, unit)}`;
   return '';
 }
@@ -69,5 +70,7 @@ export const noteCandidateTickLabel = (c: BodyWeightNoteCandidate): string => `S
 /** The Save button's words. */
 export const noteScanSaveLabel = (count: number): string => `Save ${weighIns(count)}`;
 
-/** Said once the ticked weigh-ins are saved. */
-export const noteScanSavedText = (count: number): string => `Saved ${weighIns(count)}.`;
+/** Said once the ticked weigh-ins are saved: how many, and each weight and date (#3211 usability test). */
+export function noteScanSavedText(entries: readonly BodyWeightResponse[]): string {
+  return `Saved ${weighIns(entries.length)}: ${entries.map((e) => `${e.weight} ${e.unit} for ${e.date}`).join('; ')}.`;
+}

@@ -72,10 +72,10 @@ it('lists each weigh-in found with its date, weight, note and status', async () 
   expect(await screen.findByText(/^Found 4 in the notes on your bodyweight lifts, read in lbs\./)).toBeTruthy();
   expect(screen.getByText('2026-12-01: 180 lbs')).toBeTruthy();
   expect(screen.getByText('Found in Pull-up: 180 bw')).toBeTruthy();
-  expect(screen.getAllByText('Conflict: another weight on this date')).toHaveLength(2);
+  expect(screen.getAllByText('Conflict: another weight on this date; only one can be saved')).toHaveLength(2);
   expect(screen.getByText('Already recorded: 179 lbs')).toBeTruthy();
   // The status is in each box's name, so a screen reader hears why it starts unticked.
-  expect(box(/^Save 182 lbs for 2026-12-03\. Already recorded: 179 lbs\. from Chin-up: 182$/)).toBeTruthy();
+  expect(box(/^Save 182 lbs for 2026-12-03\. Already recorded: 179 lbs\. From Chin-up: 182$/)).toBeTruthy();
 });
 
 it('ticks a new date with one weight, and leaves conflicts and recorded dates unticked', async () => {
@@ -108,7 +108,7 @@ it('saves only the ticked weigh-ins in one request, says how many, and has the f
   fireEvent.press(box(/^Save 183 lbs/));
   expect(batches()).toHaveLength(0);
   fireEvent.press(screen.getByRole('button', { name: 'Save 2 weigh-ins' }));
-  expect(await screen.findByText('Saved 2 weigh-ins.')).toBeTruthy();
+  expect(await screen.findByText('Saved 2 weigh-ins: 180 lbs for 2026-12-01; 183 lbs for 2026-12-02.')).toBeTruthy();
   expect(batches()).toHaveLength(1);
   expect(JSON.parse(String((batches()[0][1] as RequestInit).body))).toEqual({
     entries: [
@@ -166,7 +166,7 @@ it('says when saving failed, keeps the ticks, and saves on the next press', asyn
   expect(onSaved).not.toHaveBeenCalled();
   saving = 'ok';
   fireEvent.press(screen.getByRole('button', { name: 'Save 1 weigh-in' }));
-  expect(await screen.findByText('Saved 1 weigh-in.')).toBeTruthy();
+  expect(await screen.findByText('Saved 1 weigh-in: 180 lbs for 2026-12-01.')).toBeTruthy();
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
 });
 

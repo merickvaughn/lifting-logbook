@@ -1,5 +1,5 @@
 import { ApiClientError } from '@lifting-logbook/api-client';
-import type { BodyWeightNoteCandidate, WeightUnit } from '@lifting-logbook/types';
+import type { BodyWeightNoteCandidate, BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import {
   initialNoteTicks,
   NOTE_SCAN_BUTTON,
@@ -35,7 +35,7 @@ type Scan =
   | { state: 'idle' }
   | { state: 'loading' }
   | { state: 'found'; candidates: BodyWeightNoteCandidate[] }
-  | { state: 'saved'; count: number };
+  | { state: 'saved'; entries: BodyWeightResponse[] };
 
 /**
  * **Find weigh-ins in my notes** on the phone (#3211), the web History tab's scan (#1630): reads the
@@ -72,7 +72,7 @@ export function WeighInNoteScan({ unit, onSaved }: Props) {
     setError(null);
     try {
       await client.recordBodyWeights(entries);
-      setScan({ state: 'saved', count: entries.length });
+      setScan({ state: 'saved', entries });
       onSaved();
     } catch (e) {
       // The API's own words for a weight it refuses, as on the web; otherwise try again.
@@ -101,7 +101,7 @@ export function WeighInNoteScan({ unit, onSaved }: Props) {
         />
         {scan.state === 'saved' ? (
           <Text accessibilityLiveRegion="polite" style={styles.text}>
-            {noteScanSavedText(scan.count)}
+            {noteScanSavedText(scan.entries)}
           </Text>
         ) : null}
         {errorLine}
@@ -167,13 +167,14 @@ function Candidate({
     <Pressable
       accessibilityRole="checkbox"
       // The status is in the name, so a screen reader hears why a box starts unticked.
-      accessibilityLabel={[noteCandidateTickLabel(candidate), status, `from ${sources}`].filter(Boolean).join('. ')}
+      accessibilityLabel={[noteCandidateTickLabel(candidate), status, `From ${sources}`].filter(Boolean).join('. ')}
       accessibilityState={{ checked: ticked, disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.candidate, pressed ? styles.pressed : null]}
     >
-      <View style={[styles.box, ticked ? styles.boxOn : null]}>{ticked ? <Text style={styles.tick}>✓</Text> : null}</View>
+      {/* The box's state is in the card's checked state; the tick itself isn't read out. */}
+      <View importantForAccessibility="no-hide-descendants" style={[styles.box, ticked ? styles.boxOn : null]}>{ticked ? <Text style={styles.tick}>✓</Text> : null}</View>
       <View style={styles.body}>
         <Text style={styles.strong}>
           {candidate.date}: {candidate.weight} {candidate.unit}
