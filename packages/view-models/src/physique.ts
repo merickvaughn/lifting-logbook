@@ -27,7 +27,7 @@ export const PHYSIQUE_CHECK_LABELS: Readonly<Record<PhysiqueCheckId, string>> = 
 
 /** What the page is for, at its top. */
 export const PHYSIQUE_INTRO =
-  'Compares your body measurements side by side, against your frame, between areas and over time, and suggests a focus block for an area that lags.';
+  'Compares your body measurements four ways: your left side with your right, each area with the size your height, wrists and ankles predict, one area with another, and each area with its own past. When an area falls behind, it suggests a focus block: a few weeks of extra work for that area.';
 
 /** Shown in place of the What's missing list when it is empty. */
 export const PHYSIQUE_NOTHING_MISSING = 'Nothing: every check that is on has the measurements it needs.';
@@ -42,7 +42,7 @@ export function noFocusAreaText(title: string): string {
 
 /** Shown under the findings, always (proposal section 6). */
 export const PHYSIQUE_NOT_A_HEALTH_ASSESSMENT =
-  "These compare your measurements with proportion conventions. They aren't a health assessment.";
+  "These compare your measurements with common rules of thumb for body proportions. They aren't a health assessment.";
 
 /** Added when a left/right gap is above {@link PROFESSIONAL_NOTE_GAP_PERCENT}. */
 export const PHYSIQUE_PROFESSIONAL_NOTE =
@@ -531,8 +531,8 @@ export function physiqueView(res: PhysiqueResponse, unit: LengthUnit): PhysiqueV
   return {
     findings,
     noFindingsText:
-      'No findings: nothing the checks could compare is past your thresholds.' +
-      (missing.length > 0 ? ` Some checks need ${missingWhat(missing)} first; see What’s missing below.` : ''),
+      'No findings: nothing the checks could compare is outside the limits set in Physique settings.' +
+      (missing.length > 0 ? ` Some checks need ${missingWhat(missing)} first; they’re listed under What’s missing, at the end of this page.` : ''),
     checks: PHYSIQUE_CHECK_IDS.map((id) => ({ id, label: PHYSIQUE_CHECK_LABELS[id], text: checkStateText(res.checks[id]) })),
     regions: physiqueRegions(findings, regionSizes(res, unit)),
     rows: physiqueTableRows(res, unit),

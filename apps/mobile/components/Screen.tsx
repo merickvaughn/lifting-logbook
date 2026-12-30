@@ -1,7 +1,19 @@
 import { NavigationContext } from '@react-navigation/native';
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Keyboard, KeyboardAvoidingView, ScrollView, StatusBar, StyleSheet, TextInput } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  TextInput,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type View,
+} from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
+import { offsetToShow, SHOW_MARGIN } from '../lib/showInScroll';
 import { useTheme } from '../theme';
 
 /** Room (dp) kept between a focused field and the keyboard: a 48 dp button and the gap above it. */
@@ -24,6 +36,15 @@ type Props = {
   scrollRef?: Ref<ScrollView>;
 };
 
+/** Scrolls the screen just enough to show a view inside it; does nothing outside a `Screen`. */
+const ShowViewContext = createContext<(view: View) => void>(() => {});
+
+/**
+ * Asks the screen a view is drawn in to scroll it into sight, clear of the bottom edge (#2528).
+ * Nothing moves when it is already in sight, or when it can't be measured.
+ */
+export const useShowView = () => useContext(ShowViewContext);
+
 /**
  * The frame every screen draws in: the theme's background, 24 dp padding, and content centred on
  * the screen or, with `align="start"`, under its header. When the keyboard opens, the frame pads
@@ -43,25 +64,62 @@ type Props = {
  * already covers the keyboard (iOS), that room is only blank space past the end of the content:
  * nothing scrolls to it unless a field needs it. Only the screen in front does this: the screens
  * under it (other tabs, the stack below) stay mounted and would otherwise scroll too.
+ *
+ * A view inside can ask, through {@link useShowView}, to be scrolled into sight (#2528).
  */
 export function Screen({ children, testID, top, align = 'center', scrollRef }: Props) {
   const { theme } = useTheme();
+  // The device's bottom inset, which the edge-to-edge app draws under; none outside a provider.
+  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const scroll = useRef<ScrollView | null>(null);
-  // The scroll view is the frame's own, for the keyboard below, and the screen's, through `scrollRef`.
+  const offset = useRef(0);
+  const viewport = useRef(0);
+  /** The scroll view's content, which a shown view is measured against. */
+  const content = useRef<View>(null);
+
   const setScroll = useCallback(
-    (view: ScrollView | null) => {
-      scroll.current = view;
-      if (typeof scrollRef === 'function') scrollRef(view);
-      else if (scrollRef) scrollRef.current = view;
+    (node: ScrollView | null) => {
+      scroll.current = node;
+      if (typeof scrollRef === 'function') scrollRef(node);
+      else if (scrollRef) scrollRef.current = node;
     },
     [scrollRef],
   );
-  const offset = useRef(0);
-  // The frame's padding doesn't move the content, and drawn edge to edge it is less than the
-  // keyboard's height, so a field low on the page stayed under the keyboard with no room to scroll
-  // it out (#3179). While the keyboard is open the content gets the keyboard's height as room at
-  // its end, and the field being typed in is scrolled into view, with room under it for the button
-  // that usually follows. It scrolls again once that room is laid out, as a scroll before is clamped.
+
+  const show = useCallback(
+    (view: View) => {
+      // Nothing to measure against before the content mounts and the frame is laid out.
+      if (content.current === null || viewport.current <= 0) return;
+      // Its place in the content, which doesn't change as the content scrolls.
+      view.measureLayout(
+        content.current,
+        (_x, y, _width, height) => {
+          const to = offsetToShow({
+            top: y,
+            height,
+            offset: offset.current,
+            viewport: viewport.current,
+            gap: bottomInset + SHOW_MARGIN,
+          });
+          if (to === null) return;
+          offset.current = to;
+          scroll.current?.scrollTo({ y: to, animated: true });
+        },
+        () => console.warn('[screen] showView: the view could not be measured'),
+      );
+    },
+    [bottomInset],
+  );
+
+  // Where the content has come to rest; read only when a view asks to be shown, so the screen
+  // doesn't take a scroll event on every frame.
+  const atRest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = e.nativeEvent.contentOffset.y;
+  };
+
+  // While the keyboard is open the content gets the keyboard's height as room at its end, and the
+  // field being typed in is scrolled into view, with room under it for the button that usually
+  // follows (#3179). It scrolls again once that room is laid out, as a scroll before is clamped.
   const keyboardTop = useRef<number | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   // A screen outside a navigator (none in the app today) counts as in front.
@@ -98,6 +156,7 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
       hidden.remove();
     };
   }, [reveal, navigation]);
+
   return (
     <KeyboardAvoidingView
       testID={testID}
@@ -107,9 +166,11 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
       {top}
       <ScrollView
         ref={setScroll}
-        onScroll={(e) => {
-          offset.current = e.nativeEvent.contentOffset.y;
-        }}
+        // React Native types this ref as never null, though it is null until the content mounts.
+        innerViewRef={content as RefObject<View>}
+        // While the keyboard is open the screen scrolls itself, which ends no drag, so it follows
+        // every scroll then, clamped or not; otherwise only where the content comes to rest.
+        onScroll={keyboardHeight > 0 ? atRest : undefined}
         scrollEventThrottle={64}
         onContentSizeChange={reveal}
         contentContainerStyle={[
@@ -118,8 +179,13 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
           keyboardHeight > 0 && { paddingBottom: CONTENT_PADDING + keyboardHeight },
         ]}
         keyboardShouldPersistTaps="handled"
+        onLayout={(e) => {
+          viewport.current = e.nativeEvent.layout.height;
+        }}
+        onScrollEndDrag={atRest}
+        onMomentumScrollEnd={atRest}
       >
-        {children}
+        <ShowViewContext.Provider value={show}>{children}</ShowViewContext.Provider>
       </ScrollView>
     </KeyboardAvoidingView>
   );

@@ -1,10 +1,12 @@
 import { NavigationContext, type NavigationProp, type ParamListBase } from '@react-navigation/native';
-import { act, render, screen } from '@testing-library/react-native';
-import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { createRef } from 'react';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, type View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
-import { Screen } from './components/Screen';
+import { Screen, useShowView } from './components/Screen';
 import { ThemeProvider } from './theme';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
@@ -14,6 +16,7 @@ jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/' }
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
+afterEach(() => jest.restoreAllMocks());
 
 // #2102: a form's buttons stay above the keyboard because the screen pads its content up by the
 // keyboard's height and scrolls. Kept outside app/, where Expo Router would treat a test file as a route.
@@ -63,7 +66,6 @@ describe('Screen', () => {
     expect(room('front')).toBe(324);
     // No room added: only the frame's own 24 dp `padding`.
     expect(room('behind')).toBeUndefined();
-    jest.restoreAllMocks();
   });
 
   // The sign-in screen isn't framed: Clerk's native view (#3104) fills it and lays out its own
@@ -79,6 +81,74 @@ describe('Screen', () => {
       </ThemeProvider>,
     );
     expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.testID).toBe(testID);
+  });
+
+  // #2528: a view inside asks the screen to show it, and the screen scrolls its own scroll view.
+  it('scrolls its content to a view a child asks it to show, measured inside the content', () => {
+    const inner = {};
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const measureLayout = jest.fn((_relative: unknown, onSuccess: (x: number, y: number, w: number, h: number) => void) =>
+      onSuccess(0, 900, 300, 100),
+    );
+    let ask: ((view: View) => void) | undefined;
+    function Child() {
+      ask = useShowView();
+      return <Text>Answer</Text>;
+    }
+    render(
+      <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom: 32, left: 0 }}>
+        <ThemeProvider>
+          <Screen>
+            <Child />
+          </Screen>
+        </ThemeProvider>
+      </SafeAreaInsetsContext.Provider>,
+    );
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    // Jest's ScrollView doesn't render the content view the real one hands its `innerViewRef`.
+    scroll.props.innerViewRef.current = inner;
+    fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 600 } } });
+    fireEvent(scroll, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 100 } } });
+    act(() => ask?.({ measureLayout } as unknown as View));
+    expect(measureLayout.mock.calls[0]?.[0]).toBe(inner);
+    // 900 + 100 - (600 - (32 + 16)): clear of the 32 dp inset and a 16 dp margin.
+    expect(scrollTo).toHaveBeenCalledWith({ y: 448, animated: true });
+  });
+
+  it('measures nothing before it is laid out, and says when a view can’t be measured', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const measureLayout = jest.fn((_relative: unknown, _onSuccess: unknown, onFail: () => void) => onFail());
+    let ask: ((view: View) => void) | undefined;
+    function Child() {
+      ask = useShowView();
+      return <Text>Answer</Text>;
+    }
+    render(
+      <ThemeProvider>
+        <Screen>
+          <Child />
+        </Screen>
+      </ThemeProvider>,
+    );
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    scroll.props.innerViewRef.current = {};
+    act(() => ask?.({ measureLayout } as unknown as View));
+    expect(measureLayout).not.toHaveBeenCalled();
+    fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 600 } } });
+    act(() => ask?.({ measureLayout } as unknown as View));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[screen\] showView/));
+  });
+
+  it('still hands a screen its scroll view (#3121)', () => {
+    const ref = createRef<ScrollView>();
+    render(
+      <ThemeProvider>
+        <Screen scrollRef={ref}>
+          <Text>Content</Text>
+        </Screen>
+      </ThemeProvider>,
+    );
+    expect(ref.current).toBeInstanceOf(ScrollView);
   });
 
   // Today is a page of content under its tab's header, not an empty state: it starts at the top
