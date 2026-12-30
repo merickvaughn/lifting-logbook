@@ -44,6 +44,9 @@ const SPECS = [1, 2].flatMap((week) => [row(week, 0, 'Squat'), row(week, 2, 'Dea
 
 interface Api {
   noMacrocycle: boolean;
+  /** The lifter has no training maxes: a new account, not yet through Get Started. */
+  noMaxes: boolean;
+  maxesFail: boolean;
   dashboardFails: boolean;
   customLiftsFail: boolean;
   complexesFail: boolean;
@@ -61,6 +64,8 @@ const json = (body: unknown, status = 200) =>
 function install(overrides: Partial<Api> = {}): Api {
   const api: Api = {
     noMacrocycle: false,
+    noMaxes: false,
+    maxesFail: false,
     dashboardFails: false,
     customLiftsFail: false,
     complexesFail: false,
@@ -93,6 +98,8 @@ function install(overrides: Partial<Api> = {}): Api {
     }
     if (url.endsWith(`/programs/${PROGRAM}/spec`)) return json(api.specs);
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
+      if (api.maxesFail) return json({ code: 'internal-error', message: 'x' }, 500);
+      if (api.noMaxes) return json([]);
       return json(['Squat', 'Deadlift'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
     }
     if (url.endsWith('/lifts/complexes')) return api.complexesFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
@@ -362,12 +369,31 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
 });
 
 describe('the Today tab without a macrocycle to show (#3195)', () => {
-  it('offers to choose a program when none is under way', async () => {
+  it('offers to choose a program when none is under way and the lifter has training maxes', async () => {
     install({ noMacrocycle: true });
     renderHome();
     fireEvent.press(await screen.findByRole('button', { name: 'Choose a program' }));
     expect(router.push).toHaveBeenCalledWith('/programs');
     expect(screen.queryByTestId('up-next-card')).toBeNull();
+  });
+
+  it('offers Get started to a lifter with no training maxes (#3280)', async () => {
+    install({ noMacrocycle: true, noMaxes: true });
+    renderHome();
+    fireEvent.press(await screen.findByRole('button', { name: 'Get started' }));
+    expect(router.push).toHaveBeenCalledWith('/onboarding');
+    expect(screen.getByText('You haven’t set up a program yet. Get started to choose one and enter your lifts.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Choose a program' })).toBeNull();
+  });
+
+  it('offers neither when the training maxes can’t be read, and reads again on Retry (#1550)', async () => {
+    const api = install({ noMacrocycle: true, noMaxes: true, maxesFail: true });
+    renderHome();
+    expect(await screen.findByText('Couldn’t load your macrocycle. Check your connection and try again.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Get started' })).toBeNull();
+    api.maxesFail = false;
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('button', { name: 'Get started' })).toBeTruthy();
   });
 
   it('says so when every workout is done, and offers the next macrocycle on the web', async () => {

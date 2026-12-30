@@ -42,8 +42,12 @@ export interface UpNext {
 }
 
 export type DashboardResult =
-  /** No macrocycle under way: none started yet, or the last one deleted or switched away from. */
-  | { kind: 'none' }
+  /**
+   * No macrocycle under way: none started yet, or the last one deleted or switched away from.
+   * `hasTrainingMaxes` says whether the lifter has set up the program: one with none is offered
+   * Get Started, one with maxes Programs, as the web's macrocycle page sends them (#3280).
+   */
+  | { kind: 'none'; hasTrainingMaxes: boolean }
   | {
       kind: 'dashboard';
       macrocycleNum: number;
@@ -75,9 +79,11 @@ export async function loadDashboard(client: ApiClient): Promise<DashboardResult>
   const settings = await client.fetchUserSettings();
   const program = settings.activeProgram ?? DEFAULT_PROGRAM;
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
-  // Started with the dashboard, and awaited only once there is a macrocycle, so with none a
-  // deleted program's failed spec read isn't this read's failure. A lifter with no macrocycle
-  // makes these reads for nothing, the price of not waiting a round trip for the dashboard.
+  // Started with the dashboard, and the spec and complexes awaited only once there is a macrocycle,
+  // so with none a deleted program's failed spec read isn't this read's failure. The maxes are
+  // awaited either way: with no macrocycle they choose the card's offer, and their failed read fails
+  // this one (#3280, #1550). A lifter with no macrocycle makes the other reads for nothing, the
+  // price of not waiting a round trip for the dashboard.
   const later = <T>(read: Promise<T>) => {
     read.catch(() => undefined);
     return read;
@@ -97,7 +103,9 @@ export async function loadDashboard(client: ApiClient): Promise<DashboardResult>
     ),
   );
   const dashboard = await client.fetchMacrocycleDashboard(program);
-  if (!dashboard) return { kind: 'none' };
+  // A failed maxes read fails the whole read, as on the web: offering Get Started on a failed read
+  // could lead to new maxes written over stored ones (#1550).
+  if (!dashboard) return { kind: 'none', hasTrainingMaxes: (await maxesRead).length > 0 };
   const [programSpecs, maxes, customLifts, complexes] = await Promise.all([
     specsRead,
     maxesRead,
