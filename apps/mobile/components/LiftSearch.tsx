@@ -1,4 +1,3 @@
-import { groupLiftOptions, storedLiftLabel, type CustomLiftName } from '@lifting-logbook/view-models/groupsEditor';
 import { matchingLifts } from '@lifting-logbook/view-models/proposedAdditions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,14 +10,20 @@ import { TextField } from './TextField';
 /** How many matches the search lists at once. */
 const MATCHES = 8;
 
+/** A lift the search offers: as stored (a catalog lift's name or a custom lift's id), and its name. */
+export type LiftOption = { value: string; label: string };
+
 type Props = {
-  /** Names the field for a screen reader: "Lift 2". */
+  /** The field's label, which also names it for a screen reader: "Lift 2". */
   label: string;
-  /** The lift as stored: a catalog lift's name or a custom lift's id; empty when none is chosen. */
+  /** What a screen reader calls the search box, when the label alone doesn't say whose it is. */
+  accessibilityLabel?: string;
+  /** The lifts the search offers. */
+  options: readonly LiftOption[];
+  /** The lift as stored; empty when none is chosen. */
   value: string;
-  /** The name the API showed for `value`. */
-  storedName: string;
-  customLifts: readonly CustomLiftName[];
+  /** How to name a chosen lift the options don't include, such as a custom lift deleted since. */
+  fallbackName: string;
   onChange: (lift: string, name: string) => void;
   /** What to fix about this lift, shown under it and announced. */
   error?: string | null;
@@ -26,15 +31,13 @@ type Props = {
 };
 
 /**
- * A lift of a complex or saved group (#3161), the phone's form of web's lift select in Settings →
- * Groups: the chosen lift by name with Change, or a search over the catalog's lifts and the
- * lifter's custom ones, since a list of every catalog lift is too long to scroll. A stored lift the
- * search doesn't offer, such as a custom lift deleted since, is named as web names it.
+ * A lift chosen by searching for it, since a list of every catalog lift is too long to scroll: the
+ * chosen lift by name with Change, or a search over `options`. Used by a complex or saved group's
+ * lifts (#3161) and by a proposed addition (#2881, #3297).
  */
-export function LiftSearch({ label, value, storedName, customLifts, onChange, error, disabled }: Props) {
+export function LiftSearch({ label, accessibilityLabel, options, value, fallbackName, onChange, error, disabled }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const options = useMemo(() => groupLiftOptions(customLifts), [customLifts]);
   const [query, setQuery] = useState('');
   const matches = useMemo(() => matchingLifts(options, query, MATCHES), [options, query]);
   const hasError = error !== undefined && error !== null && error !== '';
@@ -46,8 +49,7 @@ export function LiftSearch({ label, value, storedName, customLifts, onChange, er
     if (query.trim() !== '' && field.current) showView(field.current);
   }, [query, matches.length, showView]);
 
-  const chosen =
-    value === '' ? null : (options.find((o) => o.value === value)?.label ?? storedLiftLabel(value, storedName, customLifts));
+  const chosen = value === '' ? null : (options.find((o) => o.value === value)?.label ?? fallbackName);
 
   return (
     <View ref={field} style={styles.field}>
@@ -74,7 +76,7 @@ export function LiftSearch({ label, value, storedName, customLifts, onChange, er
         <>
           <TextField
             label={label}
-            accessibilityLabel={`${label}, search by name`}
+            accessibilityLabel={`${accessibilityLabel ?? label}, search by name`}
             autoCorrect={false}
             editable={!disabled}
             onChangeText={setQuery}

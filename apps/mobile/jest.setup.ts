@@ -27,6 +27,7 @@ export const APP_REACT_NATIVE_IMPORTS = [
   'Pressable',
   'RefreshControl',
   'ScrollView',
+  'StatusBar',
   'StyleSheet',
   'Switch',
   'Text',

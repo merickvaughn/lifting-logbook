@@ -3298,6 +3298,8 @@ logged; an upcoming workout never counts. A due workout is done when it has sets
 or partly; every other due workout is missed, skipped or not. Compliance is done ÷ due, rounded to
 a whole percent. With nothing due there is no figure.
 
+Code: `packages/core/src/compliance/index.ts` (`computeCompliance`)
+
 ### rule-332
 
 **Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
@@ -3307,6 +3309,8 @@ Schedule conflict or Other, a skip with no reason, and a workout missed without 
 legitimate skip still counts as missed in compliance ([rule-331](#rule-331)); it is only counted
 apart.
 
+Code: `packages/core/src/compliance/index.ts` (`isLegitimateSkipReason`)
+
 ### rule-333
 
 **Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
@@ -3314,6 +3318,8 @@ apart.
 A legitimate skip reason ([rule-332](#rule-332)) recurs when skips with that reason fall in two or
 more different macrocycles, of any program, over all the lifter's history. The rolling quarter
 doesn't limit it.
+
+Code: `packages/core/src/compliance/index.ts` (`skipReasonCounts`)
 
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md

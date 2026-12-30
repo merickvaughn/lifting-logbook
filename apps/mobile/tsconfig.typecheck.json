@@ -39,6 +39,7 @@
       "@lifting-logbook/view-models/timer": ["../../packages/view-models/src/timer.ts"],
       "@lifting-logbook/view-models/focusWorkout": ["../../packages/view-models/src/focusWorkout.ts"],
       "@lifting-logbook/view-models/settingsSections": ["../../packages/view-models/src/settingsSections.ts"],
+      "@lifting-logbook/view-models/unitSettings": ["../../packages/view-models/src/unitSettings.ts"],
       "@lifting-logbook/view-models/dataExport": ["../../packages/view-models/src/dataExport.ts"],
       "@lifting-logbook/view-models/supplements": ["../../packages/view-models/src/supplements.ts"],
       "@lifting-logbook/view-models/weighInNotes": ["../../packages/view-models/src/weighInNotes.ts"]
