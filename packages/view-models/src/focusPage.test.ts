@@ -34,7 +34,7 @@ function dashboard(overrides: Partial<MacrocycleDashboardResponse> = {}): Macroc
     macrocycleNum: 3,
     macrocycleStartDate: '2026-10-05',
     weeks: [],
-    currentWeekType: 'normal',
+    currentWeekType: 'training',
     dateOverrides: {},
     loggedDates: {},
     skippedWorkoutNums: [],
@@ -113,7 +113,7 @@ describe('edit descriptions', () => {
     expect(poolChange(before, { pool: [...before.pool, poolEntry('Shrug')] })).toBe('Added Shrug to the Shoulders pool.');
     expect(poolChange(before, { pool: [poolEntry('Face Pull')] })).toBe('Removed Lateral Raise from the Shoulders pool.');
     expect(poolChange(before, { area: 'Back', pool: [poolEntry('Row')] })).toBeNull();
-    expect(poolChange(before, { selection: 'all' })).toBeNull();
+    expect(poolChange(before, { selection: 'rotate' })).toBeNull();
   });
 
   it('names the lift whose settings changed, and none when a lift came or went', () => {
