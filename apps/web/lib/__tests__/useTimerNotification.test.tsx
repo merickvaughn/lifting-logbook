@@ -74,6 +74,8 @@ beforeEach(() => {
   localStorage.clear();
   setVisibility('visible');
   jest.clearAllMocks();
+  // A visible page is in front only with its window focused (#3387).
+  jest.spyOn(document, 'hasFocus').mockReturnValue(true);
   // Reset, not cleared: a test that failed before using a `…Once` would leave it for the next.
   register.mockReset().mockImplementation(async () => registration);
   registration.showNotification.mockReset().mockImplementation(showNotification);
@@ -124,7 +126,7 @@ function held() {
   return { promise, release };
 }
 
-// spec: rule-330
+// spec: rule-334
 describe('useTimerNotification (#3081)', () => {
   it('shows the phase while a run is active, replaced in place at the next phase', async () => {
     const { rerender } = mount();
@@ -221,6 +223,25 @@ describe('useTimerNotification (#3081)', () => {
     rerender(args({ run: makeRun({ idx: 0, startedAt: Date.now() + 2 }), phase: first }));
     await waitFor(() => expect(shown).toHaveLength(3));
     expect(shown[2]?.options).toMatchObject({ silent: false, renotify: true });
+  });
+
+  it('sounds for a phase begun while the page is visible but its window not focused (#3387)', async () => {
+    const hasFocus = jest.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const { rerender } = mount();
+    await waitFor(() => expect(shown).toHaveLength(1));
+
+    rerender(args({ run: makeRun({ idx: 1, startedAt: Date.now() + 1 }), phase: second }));
+    await waitFor(() => expect(shown).toHaveLength(2));
+    expect(shown[1]?.options).toMatchObject({ silent: true });
+
+    hasFocus.mockReturnValue(false);
+    rerender(args({ run: makeRun({ idx: 0, startedAt: Date.now() + 2 }), phase: first }));
+    await waitFor(() => expect(shown).toHaveLength(3));
+    expect(shown[2]?.options).toMatchObject({ silent: false, renotify: true });
+
+    rerender(args({ run: makeRun({ idx: 1, startedAt: Date.now() + 3 }), phase: second, fromOtherTab: true }));
+    await waitFor(() => expect(shown).toHaveLength(4));
+    expect(shown[3]?.options).toMatchObject({ silent: true });
   });
 
   it('shows nothing without the permission', async () => {

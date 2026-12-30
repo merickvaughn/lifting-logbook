@@ -20,7 +20,7 @@ if (!rest) throw new Error('the fixture plan has a rest');
 const START = 1_700_000_000_000;
 const clock = (epochMs: number) => `at+${(epochMs - START) / 1000}s`;
 
-// spec: rule-330
+// spec: rule-334
 describe('timerNotificationContent (#3081)', () => {
   it('names the phase and when it ends, with Pause and Skip, and no sound by default', () => {
     const run = makeRun({ startedAt: START });

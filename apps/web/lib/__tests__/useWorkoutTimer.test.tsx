@@ -1502,7 +1502,7 @@ describe('classification pinning across two mounts (issue #966)', () => {
   });
 });
 
-// spec: rule-330
+// spec: rule-334
 describe('a button on the phone notification (#3081)', () => {
   let onMessage: ((event: MessageEvent) => void) | null = null;
 
