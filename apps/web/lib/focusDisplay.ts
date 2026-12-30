@@ -1,5 +1,4 @@
-import { rangeLabel } from '@lifting-logbook/core';
-import type { CreateFocusBlockRequest, FocusArea, FocusPeriod, FocusTarget } from '@lifting-logbook/types';
+import type { FocusArea, FocusPeriod, FocusTarget } from '@lifting-logbook/types';
 import { FOCUS_AREAS, STRENGTH_QUALITIES, isStrengthQuality } from '@lifting-logbook/types/values';
 import type { SelectGroup } from '@/components/form/Select';
 
@@ -37,11 +36,8 @@ export function focusPeriodName(period: FocusPeriod): string {
   return { monthly: 'Monthly', quarterly: 'Quarterly', macrocycle: 'For the macrocycle' }[period];
 }
 
-/** What a suggested focus block would be, before it is added: its dates, and the lifts it rotates (#2478). */
-export function focusBlockSummary(block: CreateFocusBlockRequest): string {
-  const length = { monthly: 'a month', quarterly: 'a quarter', macrocycle: 'the macrocycle' }[block.period];
-  return `It runs for ${length}, ${rangeLabel(block)}, and adds one lift to each workout, in turn: ${block.pool.map((entry) => entry.lift).join(', ')}.`;
-}
+// Moved to the view-models package so the mobile app's Settings → Phases says the same (#3166).
+export { focusBlockSummary } from '@lifting-logbook/view-models';
 
 /** What a focus block can target, under two headings, leaving out `except`. */
 export function focusTargetOptions(except?: FocusTarget, text?: (target: FocusTarget) => string): SelectGroup<FocusTarget>[] {

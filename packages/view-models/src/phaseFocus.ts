@@ -2,7 +2,7 @@
 // docs/proposals/2026-12-13-strength-quality-focus.md, section 4). The lifter confirms every block:
 // nothing here creates one.
 
-import { blockRange, blockStatus, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
+import { blockRange, blockStatus, parseIsoDate, rangeLabel, toIsoDate } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
   FocusBlock,
@@ -18,6 +18,13 @@ import { prefilledFocusBlock } from './focusSetup';
  * chose another look-ahead in Settings → Phases.
  */
 export const PHASE_SUGGESTION_DAYS = DEFAULT_PHASE_SUGGESTION_DAYS;
+
+/**
+ * How long Settings → Phases waits for the focus blocks after saving or deleting a phase, on web and
+ * mobile. They only add an offer or a note, so a slow read is given up, and the Focus page still
+ * makes the offer.
+ */
+export const PHASE_BLOCKS_TIMEOUT_MS = 3_000;
 
 /** A phase with at least this many days left to train gets a quarter's block, not a month's. */
 const QUARTER_FROM_DAYS = 70;
@@ -133,4 +140,18 @@ export function phaseFocusSuggestions(
       const block = phaseFocusBlock(stretch, blocks, today);
       return block ? [{ stretch, block }] : [];
     });
+}
+
+/** What a suggested focus block would be, before it is added: its dates, and the lifts it rotates (#2478). */
+export function focusBlockSummary(block: CreateFocusBlockRequest): string {
+  const length = { monthly: 'a month', quarterly: 'a quarter', macrocycle: 'the macrocycle' }[block.period];
+  return `It runs for ${length}, ${rangeLabel(block)}, and adds one lift to each workout, in turn: ${block.pool.map((entry) => entry.lift).join(', ')}.`;
+}
+
+/**
+ * The question a saved phase's focus-block offer asks (#2478): the block starts with the phase when
+ * the phase is still to come, or today when it has begun.
+ */
+export function focusOfferQuestion(stretch: Pick<PhaseStretchResponse, 'startDate'>, block: CreateFocusBlockRequest): string {
+  return `Also start a ${block.area} focus block ${block.start === stretch.startDate ? 'from this phase’s start' : 'today'}?`;
 }

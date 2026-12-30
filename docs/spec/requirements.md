@@ -2136,6 +2136,17 @@ body weight or a target weight, saved and removed under the lift spelling the go
 the same progress, hints and error messages as the web; and the goals no card reaches, each with
 Remove.
 
+### requirement-300
+
+**Status:** accepted · **Authority:** [#3166][i-3166] (2026-12-29); [#3127][i-3127]
+
+The mobile app has Settings → Phases, at `/settings/phases`, with what the web page has, read and
+saved the same way and in the same words: the diet phases and the training phases, each newest
+first with Add, Edit and Delete (asked first); a refused overlap naming the phase in the way; the
+note when an add ends an open phase; the focus block a saved training phase suggests, created only
+on Start; the note on focus blocks a change leaves planned; and the focus-block suggestion lead
+time.
+
 ### requirement-301
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3233][i-3233]
@@ -2478,6 +2489,7 @@ rest of that proposal does.
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3107]: https://github.com/merickvaughn/lifting-logbook/issues/3107
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
 [i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
