@@ -11,7 +11,7 @@ export type SupplementsState =
 
 /**
  * The lifter's supplement stack, read from `GET /supplements` as the web page reads it (#3305).
- * `reload` is the error's Retry and the read when a screen is shown again.
+ * It reads once when the screen mounts; `reload` is the error's Retry.
  */
 export function useSupplements(): SupplementsState & { reload: () => void } {
   const client = useApiClient();
