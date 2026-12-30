@@ -2557,6 +2557,17 @@ History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
 programming's intensity and volume.
 
+### requirement-330
+
+**Status:** accepted · **Authority:** [#3198][i-3198] (2026-12-30)
+
+The mobile app's Today tab shows, under each open week of the macrocycle grid
+([requirement-294](#requirement-294)), the week's working sets, Planned and Done, per muscle group and
+per movement pattern, counted by the web dashboard's rules with the lifter's muscle settings and custom
+lifts. When either read fails, the counts go on without it and the tab says what they miss. Above the
+grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
+where there is one, else the web page, and says "On the web" before the tap.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -2748,3 +2759,4 @@ rest of that proposal does.
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
