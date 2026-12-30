@@ -304,7 +304,7 @@ async function toReview() {
   expect(await screen.findByText('Review')).toBeTruthy();
 }
 
-// spec: requirement-315
+// spec: requirement-325
 describe('Mobile import wizard (#3281)', () => {
   it('is in More, no longer marked as on the web', () => {
     expect(MORE_SECTIONS.find((s) => s.path === '/import')?.webOnly).toBeUndefined();
@@ -532,7 +532,7 @@ describe('Mobile import wizard (#3281)', () => {
   });
 });
 
-// spec: requirement-315
+// spec: requirement-325
 describe('Mobile import wizard: the Assign step (#3290)', () => {
   it('loads the grouping through mode=assign and shows each macrocycle with its dates and workouts', async () => {
     await toAssign();
