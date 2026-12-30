@@ -7,12 +7,13 @@ import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
+import { ListRow } from '../../../components/ListRow';
 import { LoadState } from '../../../components/LoadState';
 import { MacrocycleGrid } from '../../../components/MacrocycleGrid';
 import { Screen } from '../../../components/Screen';
 import { UpNextCard } from '../../../components/UpNextCard';
 import { WeighInForm } from '../../../components/WeighInForm';
-import { loadDashboard, type DashboardResult } from '../../../lib/dashboard';
+import { loadDashboard, quickLinks, type DashboardResult } from '../../../lib/dashboard';
 import { openWeb } from '../../../lib/openWeb';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { useUserSettings } from '../../../lib/useUserSettings';
@@ -224,16 +225,34 @@ export default function HomeScreen() {
             upNextUnderWay={dashboard.result.upNext?.underWay}
             onStart={startLogging}
           />
-          {dashboard.result.customLiftsFailed && (
-            <Text style={styles.muted}>Your custom lifts didn’t load, so a custom lift shows by its id.</Text>
+          {dashboard.result.muscleSettingsFailed && (
+            <Text style={styles.muted}>Your muscle settings didn’t load, so lifts are counted by their built-in muscles.</Text>
           )}
-          <View style={styles.nav}>
-            <Button
-              label="Weekly volume on the web"
-              variant="secondary"
-              opensBrowser
-              onPress={() => openWeb(dashboardPath)}
-            />
+          {dashboard.result.customLiftsFailed && (
+            <Text style={styles.muted}>Your custom lifts didn’t load, so a custom lift shows by its id and isn’t counted.</Text>
+          )}
+          {dashboard.result.unlistedLogged.length > 0 && (
+            <Text style={styles.muted}>
+              Not in any week above, so not counted:{' '}
+              {dashboard.result.unlistedLogged
+                .map(({ workoutNum, sets }) => `workout ${workoutNum} (${sets} ${sets === 1 ? 'set' : 'sets'} logged)`)
+                .join(', ')}
+              .
+            </Text>
+          )}
+          <View testID="quick-links" style={styles.nav}>
+            <Text accessibilityRole="header" style={styles.label}>
+              Macrocycle pages
+            </Text>
+            <View>
+              {quickLinks(dashboard.result.macrocycleNum).map((link) =>
+                'web' in link ? (
+                  <ListRow key={link.label} label={link.label} detail="On the web" opensBrowser onPress={() => openWeb(link.web)} />
+                ) : (
+                  <ListRow key={link.label} label={link.label} onPress={() => router.push(link.href)} />
+                ),
+              )}
+            </View>
           </View>
         </>
       )}

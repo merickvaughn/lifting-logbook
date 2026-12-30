@@ -4,6 +4,7 @@ import {
   findCurrentWeek,
   findOpenWeek,
   groupWeeksIntoBlocks,
+  hasWeekVolume,
   plannedSetWeight,
   type WeekRow,
   type WorkoutCell,
@@ -16,6 +17,7 @@ import { dayPrefix, startShown, workoutDetailPath } from '../lib/dashboard';
 import { openWeb } from '../lib/openWeb';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
+import { VolumeSummary } from './VolumeSummary';
 import { WorkoutStatusBadge } from './WorkoutStatusBadge';
 
 type Props = {
@@ -36,8 +38,8 @@ type Props = {
  * weeks under their mesocycles, each opening to its workouts' days, statuses and planned sets. The
  * open week is the current one, or the first with a missed workout (#2926). The phone logs only the
  * Workout tab's workout, so the Up next card's workout opens it and every other workout opens on the
- * web until the tab can open any workout (#3199). The web's weekly volume counts and its quick links
- * aren't here yet (#3198).
+ * web until the tab can open any workout (#3199). An open week ends with its working sets, Planned
+ * and Done, per muscle group and per pattern, as on the web (#3198).
  */
 export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upNextWorkoutNum, upNextUnderWay = false, onStart }: Props) {
   const { theme } = useTheme();
@@ -118,6 +120,21 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
               </Text>
             )}
             {row.workouts.map(renderWorkout)}
+            {row.volume && hasWeekVolume(row.volume) && (
+              <VolumeSummary
+                caption={`Week ${row.week} working sets`}
+                volume={{
+                  muscles: [
+                    { label: 'Planned', volume: row.volume.planned.muscles },
+                    { label: 'Done', volume: row.volume.done.muscles },
+                  ],
+                  patterns: [
+                    { label: 'Planned', volume: row.volume.planned.patterns },
+                    { label: 'Done', volume: row.volume.done.patterns },
+                  ],
+                }}
+              />
+            )}
           </View>
         )}
       </View>

@@ -9,7 +9,7 @@ import { AppState } from 'react-native';
 import { useApiClient } from '../api';
 
 /** A read's answer, or null when it fails or takes longer than the counts wait. */
-function inTime<T>(read: Promise<T>): Promise<T | null> {
+export function inTime<T>(read: Promise<T>): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), VOLUME_INPUTS_TIMEOUT_MS);
