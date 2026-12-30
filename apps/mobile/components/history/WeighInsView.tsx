@@ -26,6 +26,7 @@ const dateOf = (entry: BodyWeightResponse) => entry.date;
  */
 export function WeighInsView({
   header,
+  footer,
   unit,
   state,
   onRefresh,
@@ -34,6 +35,8 @@ export function WeighInsView({
 }: {
   /** The History tab's own header: the view picker and the program. */
   header: ReactElement;
+  /** What follows the weigh-ins: the body measurement charts (#3353). */
+  footer: ReactElement;
   unit: WeightUnit;
   state: WeighInsState;
   onRefresh: () => void;
@@ -150,6 +153,7 @@ export function WeighInsView({
           errorMessage="Your weigh-ins couldn’t be loaded. Check your connection and try again."
           onRetry={onRefresh}
         />
+        {footer}
       </View>
     );
   }
@@ -182,6 +186,7 @@ export function WeighInsView({
       data={newestFirst}
       keyExtractor={(e) => e.date}
       ListHeaderComponent={listHeader}
+      ListFooterComponent={footer}
       ListEmptyComponent={
         <Text style={{ fontSize: 16, color: theme.colorText }}>No weigh-ins yet. Record one on Today or Physique.</Text>
       }

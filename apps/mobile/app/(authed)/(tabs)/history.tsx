@@ -31,7 +31,9 @@ import { useImportUndo } from '../../../components/history/useImportUndo';
 import { LoadState } from '../../../components/LoadState';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { TextField } from '../../../components/TextField';
+import { MeasurementCharts } from '../../../components/history/MeasurementCharts';
 import { WeighInsView } from '../../../components/history/WeighInsView';
+import { useBodyMeasurements } from '../../../lib/useBodyMeasurements';
 import { useHistory, type HistoryData, type HistoryReadFailure } from '../../../lib/useHistory';
 import { useScrollToEditedRow } from '../../../lib/useScrollToEditedRow';
 import { useWeighIns } from '../../../lib/useWeighIns';
@@ -65,8 +67,8 @@ const itemKey = (item: Item) => item.key;
  * an import touched has an Undo for that import (#3267), as on the web. Each reads the history
  * again, since PRs and % of TM come from every set.
  *
- * Measurements shows the weigh-in chart and list, with an Edit and a Delete for each (#3284); its
- * body measurement charts are still to come (#3147).
+ * Measurements shows the weigh-in chart and list, with an Edit and a Delete for each (#3284), then
+ * a chart of one body measurement at a time and its values by date (#3353).
  */
 export default function HistoryScreen() {
   const { theme, scheme } = useTheme();
@@ -139,6 +141,7 @@ function HistoryList({
   const { theme } = useTheme();
   // Read when Measurements first opens, and kept when another view is shown, as on the web (#3284).
   const weighIns = useWeighIns(tab === 'measurements');
+  const measurements = useBodyMeasurements(tab === 'measurements');
   const [search, setSearch] = useState('');
   // The list filters behind the typing, so the field stays quick on a long history.
   const deferredSearch = useDeferredValue(search);
@@ -419,9 +422,13 @@ function HistoryList({
     return (
       <WeighInsView
         header={header}
+        footer={<MeasurementCharts state={measurements.state} lengthUnit={data.lengthUnit} onRetry={measurements.refresh} />}
         unit={unit}
         state={weighIns.state}
-        onRefresh={weighIns.refresh}
+        onRefresh={() => {
+          weighIns.refresh();
+          measurements.refresh();
+        }}
         onSaved={weighIns.saved}
         onDeleted={weighIns.deleted}
       />
