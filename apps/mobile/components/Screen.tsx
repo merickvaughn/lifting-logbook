@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { NavigationContext } from '@react-navigation/native';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Keyboard, KeyboardAvoidingView, ScrollView, StatusBar, StyleSheet, TextInput } from 'react-native';
 
 import { useTheme } from '../theme';
@@ -35,6 +36,13 @@ type Props = {
  * inside the themed frame; `height` shrank the frame instead and, on the emulator, left a strip of
  * the window's own color under it after the keyboard closed. `keyboardShouldPersistTaps="handled"`
  * lets the first tap on a button press it rather than only close the keyboard.
+ *
+ * Drawn edge to edge, that padding is less than the keyboard's height on Android, so a field low
+ * on the page stayed under the keyboard (#3179). So the content also gets the keyboard's height as
+ * room at its end, and the field being typed in is scrolled into view. Where the frame's padding
+ * already covers the keyboard (iOS), that room is only blank space past the end of the content:
+ * nothing scrolls to it unless a field needs it. Only the screen in front does this: the screens
+ * under it (other tabs, the stack below) stay mounted and would otherwise scroll too.
  */
 export function Screen({ children, testID, top, align = 'center', scrollRef }: Props) {
   const { theme } = useTheme();
@@ -56,6 +64,8 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
   // that usually follows. It scrolls again once that room is laid out, as a scroll before is clamped.
   const keyboardTop = useRef<number | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // A screen outside a navigator (none in the app today) counts as in front.
+  const navigation = useContext(NavigationContext);
   const reveal = useCallback(() => {
     const input = TextInput.State.currentlyFocusedInput();
     const top = keyboardTop.current;
@@ -71,6 +81,7 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
   useEffect(() => {
     let settle: ReturnType<typeof setTimeout> | undefined;
     const shown = Keyboard.addListener('keyboardDidShow', (e) => {
+      if (navigation && !navigation.isFocused()) return;
       keyboardTop.current = e.endCoordinates.screenY;
       setKeyboardHeight(e.endCoordinates.height);
       reveal();
@@ -86,7 +97,7 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
       shown.remove();
       hidden.remove();
     };
-  }, [reveal]);
+  }, [reveal, navigation]);
   return (
     <KeyboardAvoidingView
       testID={testID}

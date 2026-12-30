@@ -204,4 +204,28 @@ describe('the Today tab after Settings → Units (#3179)', () => {
     expect(await screen.findByLabelText(`Weight today, ${localToday()} (kg)`)).toBeTruthy();
     expect(settingsReads()).toBe(2);
   });
+
+  it('reads it again on first being shown when it mounted under another screen', async () => {
+    let unit = 'lbs';
+    global.fetch = jest.fn((input: unknown) =>
+      isSettings(input) ? respond(200, { unit })
+      : String(input).includes('/body-weight?') ? respond(200, [])
+      : Promise.resolve(new Response(null, { status: 204 })),
+    ) as typeof fetch;
+    const settingsReads = () => jest.mocked(global.fetch).mock.calls.filter(([input]) => isSettings(input)).length;
+    const home = () => (
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>
+    );
+    // A link straight to Settings → Units mounts Today underneath, hidden.
+    mockPath = '/settings/units';
+    const { rerender } = render(home());
+    await waitFor(() => expect(settingsReads()).toBe(1));
+    unit = 'kg';
+    mockPath = '/';
+    rerender(home());
+    expect(await screen.findByLabelText(`Weight today, ${localToday()} (kg)`)).toBeTruthy();
+    expect(settingsReads()).toBe(2);
+  });
 });

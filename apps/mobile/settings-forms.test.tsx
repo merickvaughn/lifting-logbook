@@ -1,5 +1,6 @@
 import type { UserSettingsResponse } from '@lifting-logbook/types';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { resolveMidThighDistanceCm } from '@lifting-logbook/types/values';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import { Appearance } from 'react-native';
 
@@ -27,12 +28,19 @@ const ROUTES = {
 };
 
 let settings: UserSettingsResponse;
+/** The distance the lifter chose, or null: the API then sends the length unit's default. */
+let chosenCm: number | null;
 let patches: Record<string, unknown>[];
 let failPatch: number | null;
+/** When set, a distance save is answered only once `releaseDistance` is called. */
+let holdDistance: boolean;
+let releaseDistance: () => void;
 
 const realFetch = global.fetch;
 beforeEach(() => {
-  settings = { unit: 'lbs', lengthUnit: 'in', midThighDistanceCm: 15.24, defaultWeightIncrement: 5 } as UserSettingsResponse;
+  holdDistance = false;
+  settings = { unit: 'lbs', lengthUnit: 'in', defaultWeightIncrement: 5 } as UserSettingsResponse;
+  chosenCm = 15.24;
   patches = [];
   failPatch = null;
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
@@ -43,9 +51,16 @@ beforeEach(() => {
         if (failPatch) return json({ message: 'Server error' }, failPatch);
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
         patches.push(body);
+        if ('midThighDistanceCm' in body) chosenCm = body.midThighDistanceCm as number | null;
         settings = { ...settings, ...body } as UserSettingsResponse;
+        if (holdDistance && 'midThighDistanceCm' in body) {
+          // Answered later, from the settings as they are then.
+          return new Promise<Response>((resolve) => {
+            releaseDistance = () => resolve(json({ ...settings, midThighDistanceCm: chosenCm }));
+          });
+        }
       }
-      return json(settings);
+      return json({ ...settings, midThighDistanceCm: resolveMidThighDistanceCm(chosenCm, settings.lengthUnit) });
     }
     return json({});
   }) as typeof fetch;
@@ -73,7 +88,7 @@ describe('Settings → Units (#3179)', () => {
   });
 
   it('shows the new unit’s default distance after a unit change when the lifter has none set, as a reopen does', async () => {
-    settings = { ...settings, midThighDistanceCm: null } as unknown as UserSettingsResponse;
+    chosenCm = null;
     renderRouter(ROUTES, { initialUrl: '/settings/units' });
     expect((await screen.findByLabelText('Distance above the kneecap (in), 2 to 11.8')).props.value).toBe('6');
     fireEvent.press(tab('kg'));
@@ -106,6 +121,19 @@ describe('Settings → Units (#3179)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Save distance' }));
     await screen.findByText('Saved.');
     expect(patches).toEqual([{ midThighDistanceCm: 17.78 }]);
+  });
+
+  it('shows a distance saved during a unit change in the unit saved last', async () => {
+    holdDistance = true;
+    renderRouter(ROUTES, { initialUrl: '/settings/units' });
+    fireEvent.changeText(await screen.findByLabelText('Distance above the kneecap (in), 2 to 11.8'), '8');
+    fireEvent.press(screen.getByRole('button', { name: 'Save distance' }));
+    fireEvent.press(tab('cm'));
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    act(() => releaseDistance());
+    // 8 in is 20.32 cm: shown in cm under the cm label, not as 8.
+    await waitFor(() => expect(screen.getByLabelText('Distance above the kneecap (cm), 5 to 30').props.value).toBe('20.3'));
   });
 
   it('keeps the entry and says so when a save fails', async () => {

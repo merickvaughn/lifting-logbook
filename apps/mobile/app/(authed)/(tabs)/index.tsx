@@ -61,13 +61,17 @@ export default function HomeScreen() {
   }, [load, shown, requests]);
 
   // The unit too, since Settings → Units can change it (#3179). The hook reads it on mount, so
-  // only a return reads it again.
+  // only a return reads it again: being shown after having been hidden, which includes a first
+  // showing when Today mounted under another screen (a link straight to Settings → Units).
   const { reload: reloadSettings } = settings;
-  const returned = useRef(false);
+  const wasHidden = useRef(false);
   useEffect(() => {
-    if (!shown) return;
-    if (returned.current) reloadSettings();
-    returned.current = true;
+    if (!shown) {
+      wasHidden.current = true;
+      return;
+    }
+    if (wasHidden.current) reloadSettings();
+    wasHidden.current = false;
   }, [shown, reloadSettings]);
 
   return (

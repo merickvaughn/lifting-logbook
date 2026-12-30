@@ -9,7 +9,7 @@ import {
 } from '@lifting-logbook/view-models/unitSettings';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { useApiClient } from '../../../api';
@@ -59,15 +59,19 @@ function UnitsForms({ initial }: { initial: UserSettingsResponse }) {
   const [lengthPicked, setLengthPicked] = useState(false);
   const [units, setUnits] = useState({ saving: false, saved: false, error: null as string | null });
 
-  // An API from before #2272 sends no distance; fall back to the default, as the web does.
-  // The stored distance, or null when the lifter hasn't set one: then each length unit has its
-  // own default, so a unit change shows that unit's default, not the old one converted.
-  const [storedCm, setStoredCm] = useState(initial.midThighDistanceCm ?? null);
-  const shownIn = (cm: number | null, lengthUnit: LengthUnit) =>
+  // The API sends the lifter's distance, or the default for the length unit when they haven't set
+  // one, so the distance is always drawn from what it last sent: after a unit change that is the
+  // new unit's default, not the old default converted. An API from before #2272 sends none; fall
+  // back to the default, as the web does.
+  const shownIn = (cm: number | undefined, lengthUnit: LengthUnit) =>
     String(midThighShown(resolveMidThighDistanceCm(cm, lengthUnit), lengthUnit));
-  const [distance, setDistance] = useState(shownIn(storedCm, saved.lengthUnit));
+  const [distance, setDistance] = useState(shownIn(initial.midThighDistanceCm, saved.lengthUnit));
   const [mid, setMid] = useState({ saving: false, saved: false, error: null as string | null });
   const { min, max } = midThighBounds(saved.lengthUnit);
+  // A units save can finish while a distance save is still out; the distance is then shown in the
+  // length unit saved last, not the one it was typed in.
+  const savedLengthUnit = useRef(saved.lengthUnit);
+  savedLengthUnit.current = saved.lengthUnit;
 
   async function saveUnits() {
     setUnits({ saving: true, saved: false, error: null });
@@ -79,7 +83,7 @@ function UnitsForms({ initial }: { initial: UserSettingsResponse }) {
       setLengthUnit(next.lengthUnit);
       setLengthPicked(false);
       // The distance below is shown in the length unit, so it's shown again in the new one.
-      setDistance(shownIn(storedCm, next.lengthUnit));
+      setDistance(shownIn(result.midThighDistanceCm, next.lengthUnit));
       setUnits({ saving: false, saved: true, error: null });
     } catch (e) {
       console.warn('[settings] units save failed', e);
@@ -96,8 +100,7 @@ function UnitsForms({ initial }: { initial: UserSettingsResponse }) {
     setMid({ saving: true, saved: false, error: null });
     try {
       const result = await client.updateUserSettings({ midThighDistanceCm: parsed.cm });
-      setStoredCm(result.midThighDistanceCm);
-      setDistance(shownIn(result.midThighDistanceCm, saved.lengthUnit));
+      setDistance(shownIn(result.midThighDistanceCm, savedLengthUnit.current));
       setMid({ saving: false, saved: true, error: null });
     } catch (e) {
       // A body-measurement setting: the log names the operation only.
