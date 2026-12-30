@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightNoteCandidate, BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
+import { bodyWeightError } from '@lifting-logbook/view-models/measurements';
 import { fetchBodyWeightNoteCandidates, recordBodyWeights } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { bodyWeightError } from './bodyWeightError';
 import styles from './history.module.css';
 
 const keyOf = (c: BodyWeightNoteCandidate) => `${c.date}:${c.weight}`;

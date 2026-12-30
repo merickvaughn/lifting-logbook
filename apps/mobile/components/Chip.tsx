@@ -9,9 +9,10 @@ type Props = {
   onPress: () => void;
   /**
    * `radio` for one choice of a group (put the row in a `radiogroup`); `togglebutton` (the
-   * default) for a chip that turns on and off by itself.
+   * default) for a chip that turns on and off by itself; `button` for a one-shot action, such as a
+   * suggestion that fills a field, which has no on state to announce.
    */
-  role?: 'radio' | 'togglebutton';
+  role?: 'radio' | 'togglebutton' | 'button';
 };
 
 /**
@@ -24,7 +25,7 @@ export function Chip({ label, on, onPress, role = 'togglebutton' }: Props) {
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={label}
-      accessibilityState={{ checked: on }}
+      accessibilityState={role === 'button' ? {} : { checked: on }}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: 48,
