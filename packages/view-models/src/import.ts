@@ -2,6 +2,7 @@
 // Kept out of the main barrel: the package builds to CommonJS, which bundlers can't tree-shake, so
 // a page importing anything from the barrel would load all of this too.
 export * from './assignDraft';
+export * from './assignText';
 export * from './suggestionDraft';
 export * from './columnMapping';
 export * from './importColumns';
