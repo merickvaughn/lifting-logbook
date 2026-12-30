@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
-import { STACK, dose, item } from '@/lib/__tests__/supplementsTestStack';
-import type { Stack } from '@/lib/supplementsView';
+import { STACK, dose, item } from '@lifting-logbook/view-models/test-support/supplementsTestStack';
+import type { Stack } from '@lifting-logbook/view-models/supplements';
 import SupplementsView from './SupplementsView';
 
 const refresh = jest.fn();

@@ -39,7 +39,7 @@ import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import { formatDay } from '@/lib/formatSchedule';
 import { formatSchedule } from '@lifting-logbook/view-models/programBrowse';
 import { programChoices, type ProgramChoice } from '@/lib/programChoices';
-import { isIsoDay } from '@/lib/supplementHistory';
+import { isIsoDay } from '@lifting-logbook/view-models/supplements';
 import { useLoaded } from '@/lib/useLoaded';
 import { isCustomProgramId } from '@/lib/user-programs';
 import FocusStep, { FocusBlockList, type UnconfirmedBlock } from './FocusStep';
