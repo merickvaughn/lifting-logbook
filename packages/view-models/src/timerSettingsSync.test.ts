@@ -96,4 +96,22 @@ describe('saveTimerSettings (#962, #3149)', () => {
     expect(server.putTimerSettings).toHaveBeenCalledTimes(2);
     expect(server.putTimerSettings).toHaveBeenLastCalledWith({ settings: { ...third } });
   });
+
+  it('keeps that order when the app builds a new API client mid-save (#3374)', async () => {
+    const { server, local, onUploadError } = fakes(null, null);
+    const { server: rebuilt } = fakes(null, null);
+    let release: () => void = () => undefined;
+    server.putTimerSettings.mockImplementationOnce(
+      () => new Promise<unknown>((resolve) => (release = () => resolve(null))),
+    );
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const first = saveTimerSettings(mine, server, local, onUploadError);
+    await tick();
+    const second = saveTimerSettings({ ...mine, preset: 'second' }, rebuilt, local, onUploadError);
+    await tick();
+    expect(rebuilt.putTimerSettings).not.toHaveBeenCalled();
+    release();
+    await Promise.all([first, second]);
+    expect(rebuilt.putTimerSettings).toHaveBeenCalledTimes(1);
+  });
 });

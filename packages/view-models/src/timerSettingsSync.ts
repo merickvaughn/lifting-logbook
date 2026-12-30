@@ -52,8 +52,12 @@ export async function syncTimerSettings(
   return null;
 }
 
-/** Per server, the upload in flight and the newest save asked for. */
-const uploads = new WeakMap<TimerSettingsServer, { tail: Promise<void>; latest: number }>();
+/**
+ * Per device copy, the upload in flight and the newest save asked for. Keyed by the device copy,
+ * which each app keeps as one module-level object, not by the API client, which the phone rebuilds
+ * when its sign-in token changes.
+ */
+const uploads = new WeakMap<object, { tail: Promise<void>; latest: number }>();
 
 /**
  * Saves to the local cache at once, then to the server, best-effort. Uploads go one at a time and
@@ -67,8 +71,8 @@ export async function saveTimerSettings(
   onUploadError: TimerSettingsUploadError,
 ): Promise<void> {
   await local.save(settings);
-  const queue = uploads.get(server) ?? { tail: Promise.resolve(), latest: 0 };
-  uploads.set(server, queue);
+  const queue = uploads.get(local) ?? { tail: Promise.resolve(), latest: 0 };
+  uploads.set(local, queue);
   queue.latest += 1;
   const mine = queue.latest;
   queue.tail = queue.tail.then(async () => {
