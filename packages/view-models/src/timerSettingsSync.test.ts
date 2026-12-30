@@ -74,4 +74,26 @@ describe('saveTimerSettings (#962, #3149)', () => {
     expect(local.save).toHaveBeenCalledWith(mine);
     expect(onUploadError).toHaveBeenCalledWith(failure);
   });
+
+  it('sends one upload at a time, and only the newest of those waiting (#3374)', async () => {
+    const { server, local, onUploadError } = fakes(null, null);
+    let release: () => void = () => undefined;
+    server.putTimerSettings.mockImplementationOnce(
+      () => new Promise<unknown>((resolve) => (release = () => resolve(null))),
+    );
+    const second = { ...mine, preset: 'second' };
+    const third = { ...mine, preset: 'third' };
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const saves = [saveTimerSettings(mine, server, local, onUploadError)];
+    await tick();
+    expect(server.putTimerSettings).toHaveBeenCalledTimes(1);
+    saves.push(saveTimerSettings(second, server, local, onUploadError));
+    saves.push(saveTimerSettings(third, server, local, onUploadError));
+    await tick();
+    expect(server.putTimerSettings).toHaveBeenCalledTimes(1);
+    release();
+    await Promise.all(saves);
+    expect(server.putTimerSettings).toHaveBeenCalledTimes(2);
+    expect(server.putTimerSettings).toHaveBeenLastCalledWith({ settings: { ...third } });
+  });
 });

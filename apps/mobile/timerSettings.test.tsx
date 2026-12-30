@@ -42,9 +42,10 @@ jest.mock('expo-keep-awake', () => ({
 const { files } = require('expo-file-system') as { files: Map<string, string> };
 
 const putTimerSettings = jest.fn((_body: { settings: Record<string, unknown> }) => Promise.resolve());
+const fetchTimerSettings = jest.fn((): Promise<unknown> => Promise.reject(new Error('offline')));
 /** A client with no server copy of the settings, so the phone's stand. */
 const client = {
-  fetchTimerSettings: () => Promise.reject(new Error('offline')),
+  fetchTimerSettings,
   putTimerSettings,
 } as unknown as ApiClient;
 
@@ -89,7 +90,7 @@ async function openSettings() {
       <Harness />
     </ThemeProvider>,
   );
-  await waitFor(() => expect(current?.hydrated).toBe(true));
+  await waitFor(() => expect(current?.settingsReady).toBe(true));
   fireEvent.press(screen.getByRole('button', { name: 'Timer settings' }));
   expect(screen.getByRole('header', { name: 'Timer settings' })).toBeTruthy();
 }
@@ -101,6 +102,7 @@ if (!preset) throw new Error('the default settings have no active preset');
 beforeEach(() => {
   files.clear();
   putTimerSettings.mockClear();
+  fetchTimerSettings.mockClear();
   onOpenSettings.mockClear();
   current = null;
 });
@@ -137,6 +139,52 @@ describe('the timer’s settings on the phone (#3374)', () => {
     fireEvent(field, 'blur');
     expect(current?.settings.presets[current.settings.preset]?.workSet).toBe(90);
     expect(field.props.value).toBe('1:30');
+  });
+
+  it('saves a typed value once when Done is pressed and the field then blurs', async () => {
+    await openSettings();
+    const field = screen.getByLabelText('Working set');
+    fireEvent.changeText(field, '1:40');
+    fireEvent(field, 'submitEditing');
+    fireEvent(field, 'blur');
+    expect(current?.settings.presets[current.settings.preset]?.workSet).toBe(100);
+    await waitFor(() => expect(putTimerSettings).toHaveBeenCalledTimes(1));
+  });
+
+  it('drops a half-typed value when − or + is pressed, so the step is what stays', async () => {
+    await openSettings();
+    const field = screen.getByLabelText('Working set');
+    fireEvent.changeText(field, '9:00');
+    fireEvent.press(screen.getByRole('button', { name: 'Increase Working set' }));
+    fireEvent(field, 'blur');
+    expect(current?.settings.presets[current.settings.preset]?.workSet).toBe(preset.workSet + TIMER_FIELD_COPY.workSet.step);
+  });
+
+  it('saves a half-typed value when the settings close before the field blurs', async () => {
+    await openSettings();
+    fireEvent.changeText(screen.getByLabelText('Working set'), '1:45');
+    fireEvent.press(screen.getByRole('button', { name: 'Back to the timer' }));
+    expect(current?.settings.presets[current.settings.preset]?.workSet).toBe(105);
+  });
+
+  it('changes nothing until the account’s copy of the settings has been read, then shows it', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    fetchTimerSettings.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    render(
+      <ThemeProvider>
+        <Harness />
+      </ThemeProvider>,
+    );
+    await waitFor(() => expect(current?.hydrated).toBe(true));
+    fireEvent.press(screen.getByRole('button', { name: 'Timer settings' }));
+    expect(screen.getByText('Loading your saved settings…')).toBeTruthy();
+    expect(screen.queryByLabelText('Working set')).toBeNull();
+    expect(current?.updateSettings(defaultTimerSettings())).toBeUndefined();
+    expect(putTimerSettings).not.toHaveBeenCalled();
+
+    await act(async () => answer({ settings: { ...defaultTimerSettings(), preset: 'Heavy day' } }));
+    await waitFor(() => expect(screen.getByLabelText('Working set')).toBeTruthy());
+    expect(current?.settings.preset).toBe('Heavy day');
   });
 
   it('overrides one lift’s rest, says so on its row, and clears it', async () => {

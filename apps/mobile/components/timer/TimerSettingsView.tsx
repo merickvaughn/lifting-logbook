@@ -10,6 +10,7 @@ import {
   REST_END_COUNT,
   REST_END_LABEL,
   REST_END_NEXT,
+  REST_END_OPTIONS,
   TIMER_ALERT_MODES,
   TIMER_CONTEXT_FIELDS,
   TIMER_SETTINGS_COPY as COPY,
@@ -27,7 +28,7 @@ import {
   withPreset,
   withPresetField,
 } from '@lifting-logbook/view-models/timer';
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
@@ -44,15 +45,13 @@ export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both
 export const SOUNDS_ON_THE_WEB = 'Sounds, the spoken phase and the phone notification are set on the web for now.';
 export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds and voice on the web';
 
-const REST_END_SEGMENTS = [
-  { value: 'next', label: REST_END_NEXT },
-  { value: 'count', label: REST_END_COUNT },
-] as const;
+const REST_END_SEGMENTS = REST_END_OPTIONS.map(([value, label]) => ({ value, label }));
 
 const ALERT_SEGMENTS = TIMER_ALERT_MODES.map((mode) => ({ value: mode, label: mode }));
 
-type Props = {
-  timer: Pick<WorkoutTimer, 'settings' | 'effectiveLifts' | 'updateSettings'>;
+// The timer's fields one by one, not the whole timer, which is new on every tick of a run: with the
+// view memoised, a run going on behind it doesn't redraw the settings five times a second.
+type Props = Pick<WorkoutTimer, 'settings' | 'effectiveLifts' | 'updateSettings' | 'settingsReady'> & {
   onBack: () => void;
   onOpenWebSettings: () => void;
 };
@@ -61,20 +60,41 @@ type Props = {
  * The timer's settings on the phone (#3374): the web's Timer settings tab, with its sections, words
  * and rules (view-models' `timerSettingsForm`), less the sounds, voice and notification, which need
  * native audio and the notification work first. Each change saves at once and says so; a change to
- * the phase running now applies to it, and says what is left of it.
+ * the phase running now applies to it, and says what is left of it. Nothing can be changed until
+ * the saved settings and the account's copy are read, since a change would be built from older ones.
  */
-export function TimerSettingsView({ timer, onBack, onOpenWebSettings }: Props) {
-  const { styles } = useStyles();
-  const { settings, effectiveLifts } = timer;
+export const TimerSettingsView = memo(function TimerSettingsView({
+  settings,
+  effectiveLifts,
+  updateSettings,
+  settingsReady,
+  onBack,
+  onOpenWebSettings,
+}: Props) {
+  const styles = useStyles();
   const [saved, setSaved] = useState('');
   const [openLift, setOpenLift] = useState<string | null>(null);
 
   function save(next: TimerSettings, what: string) {
-    setSaved(savedSettingMessage(what, timer.updateSettings(next)));
+    setSaved(savedSettingMessage(what, updateSettings(next)));
+  }
+
+  if (!settingsReady) {
+    return (
+      <View style={styles.view} testID="timer-settings">
+        <Button label="Back to the timer" variant="secondary" onPress={onBack} />
+        <Text accessibilityRole="header" style={styles.title}>
+          Timer settings
+        </Text>
+        <Text accessibilityLiveRegion="polite" style={styles.note}>
+          Loading your saved settings…
+        </Text>
+      </View>
+    );
   }
 
   const preset = settings.presets[settings.preset];
-  const overrideRows = useMemo(() => timerOverrideRows(settings, effectiveLifts), [settings, effectiveLifts]);
+  const overrideRows = timerOverrideRows(settings, effectiveLifts);
 
   function presetRow(field: TimerDurationField) {
     const copy = TIMER_FIELD_COPY[field];
@@ -291,15 +311,22 @@ export function TimerSettingsView({ timer, onBack, onOpenWebSettings }: Props) {
       </Section>
     </View>
   );
-}
+});
 
+// One stylesheet per theme, shared by every field and section rather than built in each.
+const stylesByTheme = new WeakMap<Theme, ReturnType<typeof makeStyles>>();
 function useStyles() {
   const { theme } = useTheme();
-  return { theme, styles: useMemo(() => makeStyles(theme), [theme]) };
+  let styles = stylesByTheme.get(theme);
+  if (!styles) {
+    styles = makeStyles(theme);
+    stylesByTheme.set(theme, styles);
+  }
+  return styles;
 }
 
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  const { styles } = useStyles();
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.sectionTitle}>
@@ -312,7 +339,8 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 }
 
 function SwitchRow({ label, hint, value, onChange }: { label: string; hint: string; value: boolean; onChange: (next: boolean) => void }) {
-  const { theme, styles } = useStyles();
+  const { theme } = useTheme();
+  const styles = useStyles();
   // The whole row is the switch, label included: the native switch alone is under 48 dp.
   return (
     <Pressable
@@ -339,16 +367,17 @@ function SwitchRow({ label, hint, value, onChange }: { label: string; hint: stri
 }
 
 /**
- * A duration as m:ss, with − and + steps. Typing is kept as a draft and saved on leaving the field
- * or pressing Done, so a half-typed "1:" isn't read as a time; text that isn't a time keeps the
- * value it had. Values are clamped to zero and an hour, as on the web.
+ * A duration as m:ss, with − and + steps. Typing is kept as a draft and saved on leaving the field,
+ * pressing Done or closing the settings, so a half-typed "1:" isn't read as a time; text that isn't
+ * a time keeps the value it had. A step drops the draft. Values are clamped to zero and an hour, as
+ * on the web. The draft is also in a ref, so Done and the blur after it save once, not twice.
  */
 function DurationField({
   label,
   hint,
   context,
   value,
-  step,
+  step: stepBy,
   onChange,
 }: {
   label: string;
@@ -360,25 +389,39 @@ function DurationField({
   /** `what` names the change for the Saved message. */
   onChange: (next: number, what: string) => void;
 }) {
-  const { styles } = useStyles();
-  const [draft, setDraft] = useState<string | null>(null);
+  const styles = useStyles();
+  const [draft, setDraftState] = useState<string | null>(null);
+  const draftRef = useRef<string | null>(null);
   const name = context ? `${label} (${context})` : label;
+  function setDraft(next: string | null) {
+    draftRef.current = next;
+    setDraftState(next);
+  }
   const set = (next: number) => {
     const clamped = Math.min(MAX_TIMER_DURATION_SECONDS, Math.max(0, next));
     onChange(clamped, changedSetting(name, formatDuration(clamped)));
   };
-  function commit() {
-    if (draft === null) return;
-    const parsed = parseDuration(draft);
+  const step = (by: number) => {
     setDraft(null);
+    set(value + by);
+  };
+  function commit() {
+    const typed = draftRef.current;
+    if (typed === null) return;
+    setDraft(null);
+    const parsed = parseDuration(typed);
     if (parsed !== null && parsed !== value) set(parsed);
   }
+  // Closing the settings with the field still focused may not blur it first.
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  useEffect(() => () => commitRef.current(), []);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <Text style={styles.hint}>{`${hint.replace(/\.$/, '')}. Minutes and seconds, as m:ss`}</Text>
       <View style={styles.stepper}>
-        <StepButton label="−" accessibilityLabel={`Decrease ${name}`} onPress={() => set(value - step)} />
+        <StepButton label="−" accessibilityLabel={`Decrease ${name}`} onPress={() => step(-stepBy)} />
         <TextInput
           accessibilityLabel={name}
           accessibilityHint="Minutes and seconds, as m:ss"
@@ -391,31 +434,22 @@ function DurationField({
           returnKeyType="done"
           style={styles.duration}
         />
-        <StepButton label="+" accessibilityLabel={`Increase ${name}`} onPress={() => set(value + step)} />
+        <StepButton label="+" accessibilityLabel={`Increase ${name}`} onPress={() => step(stepBy)} />
       </View>
     </View>
   );
 }
 
 function StepButton({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
-  const { theme } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      style={({ pressed }) => ({
-        width: 48,
-        height: 48,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: theme.colorBorderStrong,
-        backgroundColor: pressed ? theme.colorSurfaceAlt : theme.colorSurface,
-        alignItems: 'center',
-        justifyContent: 'center',
-      })}
+      style={({ pressed }) => [styles.step, pressed && styles.stepPressed]}
     >
-      <Text style={{ fontSize: 22, fontWeight: '600', color: theme.colorText }}>{label}</Text>
+      <Text style={styles.stepLabel}>{label}</Text>
     </Pressable>
   );
 }
@@ -450,5 +484,17 @@ function makeStyles(theme: Theme) {
     overrideText: { flex: 1, gap: 2 },
     overrideSet: { fontSize: 14, fontWeight: '600', color: theme.colorText },
     chevron: { fontSize: 22, width: 20, color: theme.colorTextMuted },
+    step: {
+      width: 48,
+      height: 48,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.colorBorderStrong,
+      backgroundColor: theme.colorSurface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepPressed: { backgroundColor: theme.colorSurfaceAlt },
+    stepLabel: { fontSize: 22, fontWeight: '600', color: theme.colorText },
   });
 }

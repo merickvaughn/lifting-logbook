@@ -35,7 +35,9 @@ import {
   savedSettingMessage,
   timerContextValue,
   timerOverrideRows,
+  withBehavior,
   withContextField,
+  withContextOn,
   withOverrides,
   withoutOverrides,
   withPreset,
@@ -364,9 +366,7 @@ export default function TimerSettingsPanel({
             options={REST_END_OPTIONS}
             value={settings.behavior.countUp ? 'count' : 'next'}
             onChange={(value) => {
-              const next = clone(settings);
-              next.behavior.countUp = value === 'count';
-              onChange(next, changed(REST_END_LABEL, value === 'count' ? REST_END_COUNT : REST_END_NEXT));
+              onChange(withBehavior(settings, { countUp: value === 'count' }), changed(REST_END_LABEL, value === 'count' ? REST_END_COUNT : REST_END_NEXT));
             }}
           />
         </Field>
@@ -381,9 +381,7 @@ export default function TimerSettingsPanel({
           step={5}
           value={settings.behavior.groupGap}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.groupGap = value;
-            onChange(next, what);
+            onChange(withBehavior(settings, { groupGap: value }), what);
           }}
         />
       </div>
@@ -404,9 +402,7 @@ export default function TimerSettingsPanel({
           hint={COPY.liftChangeWaitsHint}
           checked={settings.behavior.liftChangeWaits}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.liftChangeWaits = value;
-            onChange(next, what);
+            onChange(withBehavior(settings, { liftChangeWaits: value }), what);
           }}
         />
       </div>
@@ -483,9 +479,7 @@ export default function TimerSettingsPanel({
           hint={COPY.deloadHint}
           checked={settings.context.deloadOn}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.context.deloadOn = value;
-            onChange(next, what);
+            onChange(withContextOn(settings, 'deload', value), what);
           }}
         />
         {/*
@@ -525,9 +519,7 @@ export default function TimerSettingsPanel({
           hint={COPY.accessoryHint}
           checked={settings.context.accessoryOn}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.context.accessoryOn = value;
-            onChange(next, what);
+            onChange(withContextOn(settings, 'accessory', value), what);
           }}
         />
         <DurationRow
@@ -556,9 +548,7 @@ export default function TimerSettingsPanel({
             options={ALERT_MODES.map((mode) => [mode, mode] as const)}
             value={settings.behavior.alert}
             onChange={(value) => {
-              const next = clone(settings);
-              next.behavior.alert = value;
-              onChange(next, changed('Alert', value));
+              onChange(withBehavior(settings, { alert: value }), changed('Alert', value));
             }}
           />
         </Field>
@@ -567,9 +557,7 @@ export default function TimerSettingsPanel({
           hint={COPY.awakeHint}
           checked={settings.behavior.awake}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.awake = value;
-            onChange(next, what);
+            onChange(withBehavior(settings, { awake: value }), what);
           }}
         />
         <ToggleRow
@@ -592,9 +580,7 @@ export default function TimerSettingsPanel({
           hint={COPY.skipWarmupsHint}
           checked={settings.behavior.skipWarmups}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.skipWarmups = value;
-            onChange(next, what);
+            onChange(withBehavior(settings, { skipWarmups: value }), what);
           }}
         />
       </div>
@@ -671,9 +657,7 @@ function SoundSettings({
   }
 
   function setBehavior(patch: Partial<TimerSettings['behavior']>, what: string) {
-    const next = clone(settings);
-    Object.assign(next.behavior, patch);
-    onChange(next, what);
+    onChange(withBehavior(settings, patch), what);
   }
 
   function setPhaseSound(kind: TimerPhaseKind, patch: Partial<TimerPhaseSound>, what: string) {

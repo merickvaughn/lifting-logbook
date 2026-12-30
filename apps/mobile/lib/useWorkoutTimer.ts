@@ -69,6 +69,8 @@ export interface WorkoutTimer {
   effectiveLifts: readonly TimerLiftPlan[];
   /** Saves the settings; returns what that did to the phase running now, if anything (#2633). */
   updateSettings: (next: TimerSettings) => RunningPhaseChange | undefined;
+  /** True once the saved settings and the account's copy are read: until then they can't be changed. */
+  settingsReady: boolean;
   /** False until the saved run and settings are read. */
   hydrated: boolean;
   /** True once the run went past its last phase, until the next start. */
@@ -163,15 +165,21 @@ export function useWorkoutTimer(
     };
   }, [workout]);
 
-  // The settings saved on another device (#962), which win over the phone's unless the lifter has
-  // changed them here meanwhile.
+  // The settings saved on another device (#962), which win over the phone's. The settings can't be
+  // changed here until this has settled (`settingsReady`): an edit made from the phone's older copy
+  // would overwrite the newer one on the account (#3374).
+  const [synced, setSynced] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    void syncTimerSettings(client).then((synced) => {
-      if (cancelled || !synced || settingsTouchedRef.current) return;
+    setSynced(false);
+    void syncTimerSettings(client).then((fromServer) => {
+      if (cancelled) return;
+      setSynced(true);
+      if (!fromServer || settingsTouchedRef.current) return;
       serverSettingsRef.current = true;
-      setSettings(synced);
-      void timerStorage.saveSettings(synced);
+      settingsRef.current = fromServer;
+      setSettings(fromServer);
+      void timerStorage.saveSettings(fromServer);
     });
     return () => {
       cancelled = true;
@@ -310,9 +318,12 @@ export function useWorkoutTimer(
   }, [active]);
 
   // A change from the timer's settings (#3374): saved on the phone, then to the server, and applied
-  // to the run at once, with what it did to the phase running now.
+  // to the run at once, with what it did to the phase running now. Refused until the saved and
+  // server settings are read, since it would be built from the defaults or an older copy.
+  const settingsReady = hydrated && synced;
   const updateSettings = useCallback(
     (next: TimerSettings) => {
+      if (!settingsReady) return undefined;
       settingsTouchedRef.current = true;
       const change = runningPhaseChange(effectiveLifts, settingsRef.current, next, runRef.current, Date.now());
       settingsRef.current = next;
@@ -320,7 +331,7 @@ export function useWorkoutTimer(
       void saveTimerSettings(client, next);
       return change;
     },
-    [client, effectiveLifts],
+    [client, effectiveLifts, settingsReady],
   );
 
   // The screen stays on while a run is going, as the web's wake lock does, unless the lifter turned
@@ -361,6 +372,7 @@ export function useWorkoutTimer(
     settings,
     effectiveLifts,
     updateSettings,
+    settingsReady,
     hydrated,
     finished,
     setIndexOf,

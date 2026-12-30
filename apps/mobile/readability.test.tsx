@@ -177,6 +177,7 @@ describe.each([
     settings,
     effectiveLifts: [],
     updateSettings: () => undefined,
+    settingsReady: true,
     hydrated: true,
     finished: false,
     setIndexOf: () => null,
