@@ -38,21 +38,27 @@ export function GoogleSheetCard() {
   const [revokeFailed, setRevokeFailed] = useState(false);
   // Read synchronously, so a second tap in the same tick can't start a second action.
   const running = useRef(false);
-  // Set once Link has opened the browser: coming back linked then says so.
+  // Set once Link has opened the browser: the first return then says whether it linked.
   const linking = useRef(false);
+  // Bumped by each read and each action, so a read that answers after a newer one is dropped.
+  const generation = useRef(0);
 
   const load = useCallback(async () => {
+    const mine = ++generation.current;
+    const announce = linking.current;
+    linking.current = false;
     try {
       const view = await client.fetchGoogleSheetLink();
+      if (mine !== generation.current) return;
       if (!view.configured) return setHidden(true);
       setReadFailed(false);
       setLink(view);
-      if (linking.current && view.status === 'linked') {
-        linking.current = false;
+      if (announce && view.status === 'linked') {
         setRevokeFailed(false);
         setSaid({ alert: false, text: GOOGLE_SHEET_NOTICES.linked });
       }
     } catch (err) {
+      if (mine !== generation.current) return;
       if (googleSheetErrorName(err) === 'google-sheet-unconfigured') return setHidden(true);
       console.warn('[data] fetchGoogleSheetLink failed', err);
       setReadFailed(true);
@@ -63,10 +69,16 @@ export function GoogleSheetCard() {
     void load();
   }, [load]);
 
-  // Linking finishes in the browser, so the link is read again whenever the app comes back.
+  // Linking finishes in the browser, so the link is read again when the app comes back from the
+  // background (as the Today tab does), but not while an action is running.
   useEffect(() => {
+    let left = false;
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void load();
+      if (state === 'background') left = true;
+      if (state === 'active' && left) {
+        left = false;
+        if (!running.current) void load();
+      }
     });
     return () => subscription.remove();
   }, [load]);
@@ -74,9 +86,11 @@ export function GoogleSheetCard() {
   const run = async (action: string, fn: () => Promise<void>, fallback: string) => {
     if (running.current) return;
     running.current = true;
+    generation.current += 1;
     setSaid(null);
     setRevokeFailed(false);
     setBusy(action);
+    let reread = false;
     try {
       await fn();
     } catch (err) {
@@ -84,10 +98,13 @@ export function GoogleSheetCard() {
       const { message, status } = googleSheetFailure(err, fallback);
       setSaid({ alert: true, text: message });
       if (status) setLink((l) => (l ? googleSheetLinkIn(l, status) : l));
+      // The action may still have finished on the server, and the message says to check the link.
+      reread = message === GOOGLE_SHEET_TEXT.timedOut;
     } finally {
       running.current = false;
       setBusy(null);
     }
+    if (reread) void load();
   };
 
   const startLink = () => {
@@ -122,7 +139,6 @@ export function GoogleSheetCard() {
       'unlinkGoogleSheet',
       async () => {
         const result = await client.unlinkGoogleSheet();
-        linking.current = false;
         setRevokeFailed(!result.revoked);
         setLink((l) => (l ? googleSheetLinkIn(l, 'unlinked') : l));
         setSaid({ alert: false, text: GOOGLE_SHEET_TEXT.unlinked });

@@ -154,7 +154,7 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
       async () => {
         const result = await unlinkGoogleSheet();
         setRevokeFailed(!result.revoked);
-        setLink((l) => (l ? { ...l, status: 'unlinked', spreadsheetUrl: null, lastMirroredAt: null } : l));
+        setLink((l) => (l ? googleSheetLinkIn(l, 'unlinked') : l));
         setMessage(GOOGLE_SHEET_TEXT.unlinked);
         settleFocus();
       },

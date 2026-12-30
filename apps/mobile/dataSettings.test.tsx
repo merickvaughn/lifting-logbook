@@ -148,6 +148,9 @@ const LINKED: GoogleSheetLinkView = {
 let sheetReads: (GoogleSheetLinkView | Response)[];
 let syncAnswer: Response | undefined;
 let unlinkRevoked: boolean;
+/** When set, every link read waits for it; when set, Unlink's request fails with it. */
+let sheetReadGate: Promise<void> | undefined;
+let unlinkError: Error | undefined;
 
 /** The Google Sheet endpoints, or undefined for any other URL. */
 function googleSheetAnswer(url: string, method: string): Response | undefined {
@@ -177,8 +180,13 @@ beforeEach(() => {
   sheetReads = [UNLINKED];
   syncAnswer = undefined;
   unlinkRevoked = true;
+  sheetReadGate = undefined;
+  unlinkError = undefined;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
+    const method = init?.method ?? 'GET';
+    if (url.endsWith('/integrations/google-sheet') && method === 'GET' && sheetReadGate) await sheetReadGate;
+    if (url.endsWith('/integrations/google-sheet') && method === 'DELETE' && unlinkError) throw unlinkError;
     const training = trainingDataAnswer(url, init?.method ?? 'GET');
     if (training) return training;
     const sheet = googleSheetAnswer(url, init?.method ?? 'GET');
@@ -478,15 +486,69 @@ describe('Settings > Data: Google Sheet (#3235)', () => {
     expect(Linking.openURL).toHaveBeenLastCalledWith(LINKED.spreadsheetUrl);
   });
 
-  it('says nothing new when the lifter comes back without having tapped Link', async () => {
+  it('reads again only after the app was in the background, and says nothing new without a Link tap', async () => {
     jest.spyOn(AppState, 'addEventListener');
     sheetReads = [LINKED];
     await openData();
     const card = await screen.findByTestId('google-sheet');
     await within(card).findByText(GOOGLE_SHEET_TEXT.linkedIntro);
+    // A system dialog or the notification shade: inactive, then active, without leaving the app.
+    await appBecomes('inactive');
+    await appBecomes('active');
+    expect(sheetReadCount()).toBe(1);
+    await appBecomes('background');
     await appBecomes('active');
     await waitFor(() => expect(sheetReadCount()).toBe(2));
     expect(within(card).queryByText(GOOGLE_SHEET_NOTICES.linked)).toBeNull();
+  });
+
+  it('announces a link only on the first return after Link', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    sheetReads = [UNLINKED, UNLINKED, LINKED];
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    fireEvent.press(await within(card).findByRole('link', { name: 'Link a Google Sheet' }));
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
+    // The lifter backed out of Google, then linked some other way before coming back again.
+    await appBecomes('background');
+    await appBecomes('active');
+    await waitFor(() => expect(sheetReadCount()).toBe(2));
+    await appBecomes('background');
+    await appBecomes('active');
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.linkedIntro)).toBeTruthy();
+    expect(within(card).queryByText(GOOGLE_SHEET_NOTICES.linked)).toBeNull();
+  });
+
+  it('drops a read that answers after Unlink, so the link doesn’t come back', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    sheetReads = [LINKED];
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    await within(card).findByText(GOOGLE_SHEET_TEXT.linkedIntro);
+    let release = () => {};
+    sheetReadGate = new Promise<void>((resolve) => (release = resolve));
+    await appBecomes('background');
+    await appBecomes('active');
+    await waitFor(() => expect(sheetReadCount()).toBe(2));
+
+    fireEvent.press(within(card).getByRole('button', { name: 'Unlink' }));
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.unlinked)).toBeTruthy();
+    await act(async () => release());
+    expect(within(card).getByText(GOOGLE_SHEET_TEXT.unlinkedIntro)).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Sync now' })).toBeNull();
+  });
+
+  it('reads the link again when Unlink times out, as its message says to check it', async () => {
+    sheetReads = [LINKED, UNLINKED];
+    unlinkError = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    fireEvent.press(await within(card).findByRole('button', { name: 'Unlink' }));
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.timedOut)).toBeTruthy();
+    // The server had unlinked after all: the fresh read shows it.
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.unlinkedIntro)).toBeTruthy();
+    // The first read, the DELETE (same address) and the read after the timeout.
+    expect(sheetReadCount()).toBe(3);
   });
 
   it.each([

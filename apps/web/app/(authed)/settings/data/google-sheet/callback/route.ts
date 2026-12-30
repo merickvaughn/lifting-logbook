@@ -1,10 +1,7 @@
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { completeGoogleSheetLink } from '@/lib/api';
-import {
-  GOOGLE_SHEET_NOTICE_PARAM,
-  googleSheetErrorName,
-  type GoogleSheetNoticeCode,
-} from '@lifting-logbook/view-models/dataExport';
+import { googleSheetErrorName, type GoogleSheetNoticeCode } from '@lifting-logbook/view-models/dataExport';
+import { backToSettings } from '../back-to-settings';
 
 // Where Google sends the lifter back after the consent screen (#1433, ADR-047). It posts `code`
 // and `state` to the API under the lifter's Clerk session, then redirects to Settings > Data with
@@ -13,15 +10,7 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const SETTINGS_DATA = '/settings/data';
-
-function back(result: GoogleSheetNoticeCode): Response {
-  // A relative Location: the request's own origin may be an internal one behind Cloud Run.
-  return new Response(null, {
-    status: 303,
-    headers: { Location: `${SETTINGS_DATA}?${GOOGLE_SHEET_NOTICE_PARAM}=${result}`, 'Cache-Control': 'no-store' },
-  });
-}
+const back = backToSettings;
 
 /** The API's error codes, mapped to what the lifter can do about them. */
 function failureOf(err: unknown): GoogleSheetNoticeCode {
