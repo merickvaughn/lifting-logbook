@@ -1,11 +1,10 @@
-import type { AssignSession, AssignStretch, ImportAssignResponse, ImportPreviewResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
-import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
+import type { ImportPreviewResponse } from '@lifting-logbook/types';
 import { undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -128,77 +127,6 @@ function sentField(mode: string, name: string): unknown {
   return typeof value === 'string' ? JSON.parse(value) : value;
 }
 
-// ── Assign step (#3290) ──────────────────────────────────────────────────────────────
-
-const day = (date: string, lifts = ['Squat']): AssignSession => ({ date, workoutNum: null, lifts, sets: 3 });
-
-function stretch(dates: string[], over: Partial<AssignStretch> = {}): AssignStretch {
-  return {
-    program: 'rpt',
-    matched: true,
-    liftsOutsideProgram: [],
-    candidateProgram: null,
-    fileMacrocycleNum: null,
-    fileGroup: null,
-    stored: { kind: 'new' },
-    startDate: dates[0]!,
-    endDate: dates[dates.length - 1]!,
-    sessions: dates.map((d) => day(d)),
-    completedWorkouts: dates.length,
-    expectedWorkouts: 24,
-    status: 'completed',
-    fileStatus: null,
-    reasons: { start: { kind: 'first-session' }, program: { kind: 'lifts', tiedWith: [], bySetOrder: false }, status: { kind: 'all-workouts-done' } },
-    ...over,
-  };
-}
-
-function assignRes(over: Partial<ImportAssignResponse> = {}): ImportAssignResponse {
-  return {
-    importDate: '2026-11-13',
-    sessions: 4,
-    stretches: [
-      stretch(['2026-01-01', '2026-01-03']),
-      stretch(['2026-02-01', '2026-02-03'], { reasons: { start: { kind: 'gap', days: 29 }, program: { kind: 'source' }, status: { kind: 'all-workouts-done' } } }),
-    ],
-    lone: [],
-    nonCycle: [],
-    unnumbered: [],
-    conflicts: [],
-    undatedRows: 1,
-    exported: false,
-    // Custom programs, so the names don't depend on the built-in catalog's wording.
-    programs: [
-      { id: 'rpt', name: 'RPT', workouts: 24, weeks: 8 },
-      { id: 'gzcl', name: 'GZCL', workouts: 24, weeks: 8 },
-    ],
-    lifts: [{ name: 'Squat', metadataLift: 'Squat', programs: ['rpt'], progression: 'linear' }],
-    split: { changes: 2, olderThanCurrent: 1 },
-    suggestions: null,
-    continue: null,
-    ...over,
-  };
-}
-
-/** A lift-history file the server asks to group into macrocycles. */
-const ASSIGN_PREVIEW: ImportPreviewResponse = {
-  ...LIFTS_PREVIEW,
-  preview: { creates: 1, updates: 0, skips: 0, unresolved: 0, deltas: [{ key: 'squat-1', label: 'Squat 2026-01-01', kind: 'create', status: 'ok', rowIndex: 1 }] },
-  assignEnabled: true,
-};
-
-const SUGGESTIONS: ImportSuggestionsResponse = {
-  status: 'ready',
-  provider: 'Test Model',
-  suggestions: [{ kind: 'boundary', action: 'remove', date: '2026-02-01', reason: 'The break was a holiday.' }],
-  dropped: { malformed: 0, 'unknown-lift': 0, 'out-of-range': 0 },
-};
-
-const SCOPE_COUNTS = {
-  all: { sets: 40, macrocycles: 3, current: 1, shortened: 0 },
-  imported: { sets: 12, macrocycles: 1, current: 0, shortened: 0 },
-};
-
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 /** The import requests, by method and path, in order. */
@@ -216,19 +144,12 @@ const sentFiles = () =>
     .map((b) => (b as unknown as TestFormData).entries.find(([n]) => n === 'file')?.[1]);
 
 let preview: ImportPreviewResponse;
-let assignAnswer: ImportAssignResponse;
-let scopeCounts: typeof SCOPE_COUNTS;
-/** The dry run's answer when set, else a success. */
-let dryRunAnswer: (() => Response) | null;
 let programsAnswer: 'ok' | 'fail';
 // Set to hold the commit in flight until the test resolves it.
 let commitGate: Promise<void> | null;
 
 beforeEach(() => {
   preview = TM_PREVIEW;
-  assignAnswer = assignRes();
-  scopeCounts = SCOPE_COUNTS;
-  dryRunAnswer = null;
   programsAnswer = 'ok';
   commitGate = null;
   mockWrites.clear();
@@ -248,16 +169,8 @@ beforeEach(() => {
     }
     if (url.includes('/lifts/custom')) return json([]);
     if (url.includes('mode=preview')) return json(preview);
-    if (url.includes('mode=assign')) return json(assignAnswer);
-    if (url.includes('/import/suggestions')) return json(SUGGESTIONS);
-    if (url.includes('/import/overwrite-counts')) return json(scopeCounts);
-    if (url.includes('/lifts/') && init?.method === 'PATCH') return json({ lift: 'Squat', progression: 'linear' });
     const destination = preview.destination ?? 'training-maxes';
-    if (url.includes('mode=dry-run')) {
-      const answer = dryRunAnswer;
-      dryRunAnswer = null;
-      return answer ? answer() : json({ destination, created: 1, updated: 1, skipped: 0 });
-    }
+    if (url.includes('mode=dry-run')) return json({ destination, created: 1, updated: 1, skipped: 0 });
     if (url.includes('mode=commit')) {
       if (commitGate) await commitGate;
       return json({ destination, created: 1, updated: 1, skipped: 0, batchId: 'batch-1' });
@@ -285,17 +198,6 @@ async function chooseFileAndAnalyze() {
   expect(await screen.findByText('What we found')).toBeTruthy();
 }
 
-async function toAssign() {
-  preview = ASSIGN_PREVIEW;
-  await openImport();
-  await toReview();
-  fireEvent.press(screen.getByRole('button', { name: 'Next' })); // Review → Assign
-  expect(await screen.findByText('Assign your history to macrocycles')).toBeTruthy();
-}
-
-/** The breakdown the last dry run sent. */
-const sentBreakdown = () => sentField('dry-run', 'breakdown') as { stretches: Array<{ program: string; dates: string[] }> } | undefined;
-
 async function toReview() {
   await chooseFileAndAnalyze();
   fireEvent.press(screen.getByRole('button', { name: 'Next' })); // What we found → Map columns
@@ -304,7 +206,7 @@ async function toReview() {
   expect(await screen.findByText('Review')).toBeTruthy();
 }
 
-// spec: requirement-325
+// spec: requirement-315
 describe('Mobile import wizard (#3281)', () => {
   it('is in More, no longer marked as on the web', () => {
     expect(MORE_SECTIONS.find((s) => s.path === '/import')?.webOnly).toBeUndefined();
@@ -413,6 +315,27 @@ describe('Mobile import wizard (#3281)', () => {
     expect(await screen.findByText('Preview changes')).toBeTruthy();
 
     expect(sentField('dry-run', 'liftNames')).toEqual({ [UNKNOWN]: 'Incline Bench Press' });
+  });
+
+  it('sends a file that needs macrocycles grouped to the web, at the Assign step', async () => {
+    preview = { ...LIFTS_PREVIEW, preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] }, assignEnabled: true };
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await openImport();
+    await chooseFileAndAnalyze();
+    // Said from the start, before the lifter maps columns and fixes rows (#3292 usability run).
+    expect(screen.getByTestId('import-needs-web')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Map columns')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Review')).toBeTruthy();
+    expect(screen.getByTestId('import-needs-web')).toBeTruthy();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByTestId('import-assign-on-web')).toBeTruthy();
+    expect(screen.queryByTestId('import-needs-web')).toBeNull();
+    expect(imports().some((r) => r.includes('mode=assign'))).toBe(false);
+    fireEvent.press(screen.getByRole('link', { name: 'Import on the web' }));
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(/\/import$/)));
   });
 
   it('says where an import can be undone later, and opens each place (#3276)', async () => {
@@ -529,133 +452,5 @@ describe('Mobile import wizard (#3281)', () => {
     );
     release();
     expect(await screen.findByText('Import complete')).toBeTruthy();
-  });
-});
-
-// spec: requirement-325
-describe('Mobile import wizard: the Assign step (#3290)', () => {
-  it('loads the grouping through mode=assign and shows each macrocycle with its dates and workouts', async () => {
-    await toAssign();
-    expect(imports()).toContainEqual(expect.stringMatching(`^POST /v1/programs/${PROGRAM}/import\\?mode=assign&destination=lift-records`));
-    expect(screen.getByTestId('assign-summary')).toHaveTextContent('4 workouts in 2 macrocycles.', { exact: false });
-    expect(screen.getByTestId('assign-undated')).toHaveTextContent('1 row has no date', { exact: false });
-    expect(screen.getByTestId('assign-split')).toHaveTextContent('2 one-rep-max rows would change a training max. 1 is older', { exact: false });
-    const rows = screen.getAllByTestId('assign-settled');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent('RPT · Jan 1, 2026 to Jan 3, 2026 · 2 workouts', { exact: false });
-    expect(screen.getByText('New macrocycle: a 29-day break')).toBeTruthy();
-    expect(screen.getByTestId('assign-decisions')).toHaveTextContent('Nothing left to decide. Continue to Preview.', { exact: false });
-    // The web links are gone (#3281's stopgap).
-    expect(screen.queryByTestId('import-needs-web')).toBeNull();
-    expect(screen.queryByTestId('import-assign-on-web')).toBeNull();
-  });
-
-  it('sends the lifter’s program change and confirmed lift with the dry run, and commits it', async () => {
-    await toAssign();
-    fireEvent.press(screen.getAllByTestId('assign-settled')[0]!);
-    const card = screen.getByTestId('assign-card');
-    fireEvent.press(within(card).getByRole('button', { name: 'Program: RPT' }));
-    fireEvent.press(await screen.findByRole('radio', { name: 'GZCL' }));
-
-    // Squat isn't in GZCL, so its progression waits on the lifter, and Next with it.
-    expect(screen.getByTestId('assign-decisions')).toHaveTextContent('1 decision left before Preview.', { exact: false });
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    fireEvent.press(screen.getByRole('button', { name: /^Squat progression: Linear/ }));
-    fireEvent.press(await screen.findByRole('radio', { name: /^Double:/ }));
-    await waitFor(() => expect(jest.mocked(global.fetch).mock.calls.some(([url, init]) => String(url).includes('/lifts/Squat/metadata') && init?.method === 'PATCH')).toBe(true));
-    expect(await screen.findByRole('button', { name: 'Confirm the progression for Squat in GZCL from Jan 1, 2026' })).toBeDisabled();
-    expect(screen.getByTestId('assign-decisions')).toHaveTextContent('Nothing left to decide.', { exact: false });
-
-    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('Preview changes')).toBeTruthy();
-    expect(sentBreakdown()?.stretches.map((st) => [st.program, st.dates])).toEqual([
-      ['gzcl', ['2026-01-01', '2026-01-03']],
-      ['rpt', ['2026-02-01', '2026-02-03']],
-    ]);
-    fireEvent.press(screen.getByRole('button', { name: 'Import' }));
-    expect(await screen.findByText('Import complete')).toBeTruthy();
-    expect(sentField('commit', 'breakdown')).toEqual(sentField('dry-run', 'breakdown'));
-  });
-
-  it('joins and splits macrocycles, and the dry run sends the new breakdown', async () => {
-    await toAssign();
-    fireEvent.press(screen.getByRole('button', { name: 'Join RPT from Feb 1, 2026 with the macrocycle before it' }));
-    expect(screen.getByTestId('assign-summary')).toHaveTextContent('in 1 macrocycle.', { exact: false });
-    fireEvent.press(screen.getByRole('button', { name: 'Split at largest gap: RPT from Jan 1, 2026' }));
-    expect(screen.getByTestId('assign-summary')).toHaveTextContent('in 2 macrocycles.', { exact: false });
-    fireEvent.press(screen.getByRole('button', { name: 'Join RPT from Feb 1, 2026 with the macrocycle before it' }));
-    // A macrocycle the lifter made needs its status chosen, and holds Next until it has one.
-    expect(screen.getByTestId('assign-decisions')).toHaveTextContent('1 decision left before Preview.');
-    fireEvent.press(within(screen.getByTestId('assign-card')).getByRole('button', { name: 'Status: Choose a status' }));
-    fireEvent.press(await screen.findByRole('radio', { name: 'Completed' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('Preview changes')).toBeTruthy();
-    expect(sentBreakdown()?.stretches.map((st) => st.dates)).toEqual([['2026-01-01', '2026-01-03', '2026-02-01', '2026-02-03']]);
-  });
-
-  it.each([
-    ['breakdown-mismatch', MISMATCH_NOTICE],
-    ['continue-refused', 'Your training changed since these macrocycles were grouped'],
-  ])('groups again with the web’s notice when the dry run refuses the breakdown (%s)', async (code, notice) => {
-    await toAssign();
-    assignAnswer = assignRes({ stretches: [stretch(['2026-01-01', '2026-02-03'], { status: 'abandoned' })] });
-    dryRunAnswer = () => json({ code, message: 'refused' }, 400);
-    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByTestId('assign-notice')).toHaveTextContent(notice, { exact: false });
-    expect(screen.getByTestId('assign-summary')).toHaveTextContent('in 1 macrocycle.', { exact: false });
-    expect(imports().filter((r) => r.includes('mode=assign'))).toHaveLength(2);
-  });
-
-  it('offers to group again when a refused grouping’s reload fails', async () => {
-    await toAssign();
-    // The dry run refuses the breakdown, then the reload fails.
-    jest.mocked(global.fetch).mockImplementationOnce(async () => json({ code: 'breakdown-mismatch', message: 'refused' }, 400));
-    jest.mocked(global.fetch).mockImplementationOnce(async () => json({ message: 'Grouping is unavailable' }, 500));
-    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByTestId('assign-error')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    fireEvent.press(screen.getByRole('button', { name: 'Group my workouts again' }));
-    expect(await screen.findByTestId('assign-summary')).toHaveTextContent('in 2 macrocycles.', { exact: false });
-    expect(screen.getByTestId('assign-notice')).toHaveTextContent(MISMATCH_NOTICE, { exact: false });
-  });
-
-  it('replaces stored history only once confirmed, and shows changed counts with the web’s notice', async () => {
-    await toAssign();
-    fireEvent.press(screen.getByRole('radio', { name: 'Replace stored history with this import' }));
-    expect(await screen.findByTestId('overwrite-counts')).toHaveTextContent('Removes 40 sets and 3 macrocycles, one of them your current macrocycle.', { exact: false });
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    fireEvent.press(screen.getByRole('checkbox', { name: 'Replace this stored history' }));
-    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
-
-    // A set was logged since: the dry run refuses, and the scopes read again hold it.
-    scopeCounts = { ...SCOPE_COUNTS, all: { ...SCOPE_COUNTS.all, sets: 41 } };
-    dryRunAnswer = () => json({ code: 'overwrite-counts-changed', message: 'changed', counts: { sets: 41, macrocycles: 3, current: 1, shortened: 0 } }, 409);
-    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByTestId('assign-notice')).toHaveTextContent('Your stored history changed since you confirmed what to replace', { exact: false });
-    expect(screen.getByTestId('overwrite-counts')).toHaveTextContent('Removes 41 sets', { exact: false });
-    expect(screen.getByRole('checkbox', { name: 'Replace this stored history' })).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-  });
-
-  it('asks before sending anything for suggestions, and applies an accepted one', async () => {
-    assignAnswer = assignRes({ suggestions: { provider: 'Test Model' } });
-    await toAssign();
-    expect(screen.getByText(/Use suggestions from Test Model\?/)).toBeTruthy();
-    expect(imports().some((r) => r.includes('/suggestions'))).toBe(false);
-
-    fireEvent.press(screen.getByRole('button', { name: 'Yes, use suggestions' }));
-    expect(await screen.findByText('Suggestions only. Nothing changes unless you accept it.')).toBeTruthy();
-    expect(imports().filter((r) => r.includes('/suggestions'))).toHaveLength(1);
-    fireEvent.press(screen.getByRole('button', { name: 'Accept: Join RPT from Feb 1, 2026 with the macrocycle before it' }));
-    expect(screen.getByTestId('assign-summary')).toHaveTextContent('in 1 macrocycle.', { exact: false });
-    expect(screen.getByText('Accepted.')).toBeTruthy();
-  });
-
-  it('sends nothing when the lifter declines suggestions', async () => {
-    assignAnswer = assignRes({ suggestions: { provider: 'Test Model' } });
-    await toAssign();
-    fireEvent.press(screen.getByRole('button', { name: 'Not this time' }));
-    expect(screen.getByText('No suggestions for this import. Nothing was sent.')).toBeTruthy();
-    expect(imports().some((r) => r.includes('/suggestions'))).toBe(false);
   });
 });

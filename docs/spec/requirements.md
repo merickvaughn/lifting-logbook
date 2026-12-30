@@ -2322,7 +2322,7 @@ page, signed in.
 
 ### requirement-315
 
-**Status:** superseded by [requirement-325](#requirement-325) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
 
 The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
 runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
@@ -2331,22 +2331,6 @@ Preview, and Done, which shows what was written and has Undo, asked first. The f
 import's lift history can be undone later from History → Macrocycles and its training maxes from
 Settings → Training Maxes, and links to both. A file that needs macrocycles
 assigned, and a Google Sheet, are finished on the web page for now.
-
-### requirement-325
-
-**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3290][i-3290]
-
-The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
-runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
-Review (leave a row out, pick or create a row's lift, map unknown lift names, edit a training max),
-Assign for a lift-history file that needs grouping into macrocycles, Preview, and Done, which shows
-what was written and has Undo, asked first. Assign loads the grouping the web's does and lets the
-lifter change each macrocycle's program, status, lifts and boundaries, file lone workouts, continue
-the last run, replace stored history once its counts are confirmed, and answer the AI suggestions
-question, sending nothing before a yes; a refused grouping or changed counts show the web's notices.
-The first step says an import's lift history can be undone later from History → Macrocycles and its
-training maxes from Settings → Training Maxes, and links to both. A Google Sheet is finished on the
-web page for now.
 
 ### requirement-318
 
@@ -2692,7 +2676,6 @@ rest of that proposal does.
 [i-3353]: https://github.com/merickvaughn/lifting-logbook/issues/3353
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
-[i-3290]: https://github.com/merickvaughn/lifting-logbook/issues/3290
 [i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
