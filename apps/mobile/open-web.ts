@@ -25,8 +25,9 @@ export function signedInWebUrl(path: string, token: string, userId: string | nul
 }
 
 /**
- * Opens a web page in the phone's browser already signed in as the app's user: the browser has no
- * session of its own, so without the token each page started at the sign-in page (#2997). When the
+ * Opens a web page in the phone's browser signed in as the app's user. A signed-out browser is
+ * signed in with the token, where before each page started at the sign-in page (#2997); a browser
+ * signed in to another account asks which one to use first (#3321). When the
  * token can't be had in time (no connection, Clerk down), it opens the page anyway, which asks the
  * lifter to sign in as before. A second tap while a token is on its way does nothing, so one tap
  * opens one tab.

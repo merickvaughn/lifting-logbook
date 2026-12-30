@@ -166,7 +166,8 @@ sign-in factor, which is safe only because the route takes no user id (it signs 
 already holds a session) and only the app may call it: a session token carrying an authorized party
 (`azp`), which is a browser's, is refused, so a leaked browser token, which lives about a minute,
 can't be turned into a new week-long web session.
-A browser already signed in goes straight on and keeps its account, even when it differs from the
+*(Superseded for a signed-in browser by the #3321 amendment below, which asks which account to
+use.)* A browser already signed in goes straight on and keeps its account, even when it differs from the
 app's. That is deliberate: it means no link can switch a signed-in browser to another account (login
 cross-site request forgery). Its cost is that a lifter whose browser is signed in to a second
 account lands in that one. A browser that is signed out can still be signed in to whichever account
