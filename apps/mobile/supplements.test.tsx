@@ -136,7 +136,7 @@ describe('Supplements (#3305)', () => {
     expect(await screen.findByText('Editing several items at once, day types, history, export and import are on the web for now.')).toBeTruthy();
     fireEvent.press(screen.getByRole('link', { name: 'Open Supplements on the web' }));
     await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/sign-in/from-app?to=${encodeURIComponent('/supplements')}#ticket=ticket-1`),
+      expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/sign-in/from-app?to=${encodeURIComponent('/supplements')}#ticket=ticket-1&user=user_test`),
     );
   });
 });

@@ -469,7 +469,7 @@ describe('Settings > Data: Google Sheet (#3235)', () => {
     fireEvent.press(within(card).getByRole('link', { name: 'Link a Google Sheet' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(
-        `${WEB}/sign-in/from-app?to=${encodeURIComponent(GOOGLE_SHEET_START_PATH)}#ticket=ticket-1`,
+        `${WEB}/sign-in/from-app?to=${encodeURIComponent(GOOGLE_SHEET_START_PATH)}#ticket=ticket-1&user=user_test`,
       ),
     );
     expect(sheetReadCount()).toBe(1);

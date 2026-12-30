@@ -43,7 +43,7 @@ let saving: 'ok' | 'refused' | 'offline';
 let tokens: 'ok' | 'offline' | 'stuck';
 const realFetch = global.fetch;
 /** A web page as the app opens it: through the web's hand-off page, signed in (#2997). */
-const signedIn = (path: string) => `${WEB}/sign-in/from-app?to=${encodeURIComponent(path)}#ticket=ticket-1`;
+const signedIn = (path: string) => `${WEB}/sign-in/from-app?to=${encodeURIComponent(path)}#ticket=ticket-1&user=user_test`;
 
 beforeEach(() => {
   mockPath = '/physique';
