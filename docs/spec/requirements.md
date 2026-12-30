@@ -311,12 +311,24 @@ Custom) lists, read-only, the proposed additions that name it.
 
 ### requirement-282
 
-**Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
+**Status:** superseded by [requirement-311](#requirement-311) · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
 
 The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
 additions under the custom program each names, then those naming no program, and adds, edits and
 removes entries, each kept at once. Promoting an entry and moving a row out of a program are done
 on the web until the phone's program editor gains them, piece 4 of [#3150][i-3150] ([#3127][i-3127]).
+
+### requirement-311
+
+**Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"; owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3327][i-3327]
+
+The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
+additions under the custom program each names, then those naming no program, and adds, edits and
+removes entries, each kept at once. The phone's program editor lists them too, the open program's
+first: Promote adds an entry's lift to a day the lifter picks, and Move to proposed additions takes a
+lift out of every week. Both wait for the program's save, then the entry leaves the list or the
+moved lift joins it naming its day, with the web editor's rules; each can be undone before the save,
+and a list update that fails after the save is offered again while the save stands.
 
 ### requirement-241
 
@@ -2316,6 +2328,16 @@ import's lift history can be undone later from History → Macrocycles and its t
 Settings → Training Maxes, and links to both. A file that needs macrocycles
 assigned, and a Google Sheet, are finished on the web page for now.
 
+### requirement-318
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Units, Weight Rounding and Appearance in the app, with the web's
+rules: the weight and length units save together, the length unit following the weight unit until
+the lifter picks one; the mid-thigh distance is entered in the length unit, within the web's range;
+the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
+once and is kept on that phone only.
+
 ## Operations
 
 ### requirement-204
@@ -2625,6 +2647,7 @@ rest of that proposal does.
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
 [i-3150]: https://github.com/merickvaughn/lifting-logbook/issues/3150
+[i-3327]: https://github.com/merickvaughn/lifting-logbook/issues/3327
 [i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3234]: https://github.com/merickvaughn/lifting-logbook/issues/3234
 [i-3235]: https://github.com/merickvaughn/lifting-logbook/issues/3235
