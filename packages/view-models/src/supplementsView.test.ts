@@ -41,7 +41,16 @@ describe('supplementsView helpers', () => {
     expect(linkHost('//amazon.com/dp/x')).toBeUndefined();
     expect(linkHost('amazon.com/dp/x')).toBeUndefined();
     expect(linkHost('https://')).toBeUndefined();
-    expect(linkHost('https://amazon..com')).toBeUndefined();
+    expect(linkHost('https://user@/x')).toBeUndefined();
+    expect(linkHost('https://ama zon.com/x')).toBeUndefined();
+  });
+
+  it('keeps reading the hosts URL read (#3202)', () => {
+    expect(linkHost('https://my_shop.com/x')).toBe('my_shop.com');
+    expect(linkHost('https://Bücher.de/x')).toBe('bücher.de');
+    expect(linkHost('https://[::1]:8080/x')).toBe('[::1]');
+    expect(linkHost('https:amazon.com/dp/x')).toBe('amazon.com');
+    expect(linkHost('https:\\\\amazon.com\\dp')).toBe('amazon.com');
   });
 
   it('names a store from its host', () => {

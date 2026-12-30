@@ -353,13 +353,19 @@ const STORE_SEARCH: Record<string, StoreSearch> = {
  * this package's lib, and React Native's `URL` has thrown on `hostname` (#1649, #3202).
  */
 export function linkHost(link: string): string | undefined {
-  const authority = /^https?:\/\/([^/?#\\]*)/i.exec(link.trim())?.[1];
+  // As `URL` reads an http(s) link: any slashes or backslashes after the scheme, then the
+  // authority up to the path, query or fragment.
+  const authority = /^https?:[/\\]*([^/?#\\]*)/i.exec(link.trim())?.[1];
   if (authority === undefined) return undefined;
   const host = authority
     .slice(authority.lastIndexOf('@') + 1)
     .replace(/:\d*$/, '')
     .toLowerCase();
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(host) ? host.replace(/^www\./, '') : undefined;
+  // A bracketed IPv6 address, or a name with none of the URL standard's forbidden host code points
+  // (https://url.spec.whatwg.org/#forbidden-host-code-point). A non-ASCII name stays as typed,
+  // where `URL` would have given its punycode.
+  const valid = /^\[[0-9a-f:.]+\]$/.test(host) || /^[^\x00-\x20\x7f#%/:<>?@[\\\]^|]+$/.test(host);
+  return valid ? host.replace(/^www\./, '') : undefined;
 }
 
 /** `amazon.com` as `Amazon`; a known store keeps its own spelling. */
