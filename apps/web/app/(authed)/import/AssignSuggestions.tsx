@@ -4,51 +4,14 @@ import { useEffect, useRef } from 'react';
 import type { ImportAssignResponse, ImportSuggestion } from '@lifting-logbook/types';
 import {
   acceptSuggestion,
-  fmtDay,
+  describeSuggestion as describe,
+  SUGGESTION_DROP_TEXT as DROP_TEXT,
   suggestionApplies,
   type AssignDraft,
   type SuggestState,
   type SuggestionAnswer,
 } from '@lifting-logbook/view-models/import';
 import styles from './AssignStep.module.css';
-
-const CHOICE_TEXT = {
-  earlier: 'with the earlier macrocycle',
-  later: 'with the later macrocycle',
-  'non-cycle': 'as a non-cycle workout',
-  exclude: 'by leaving it out',
-} as const;
-
-/** Why the server dropped some, for one suggestion or several. */
-const DROP_TEXT = {
-  malformed: (one: boolean) => (one ? 'it wasn’t readable' : 'they weren’t readable'),
-  'unknown-lift': (one: boolean) =>
-    one ? 'it named a lift that isn’t in this file' : 'they named lifts that aren’t in this file',
-  'out-of-range': (one: boolean) =>
-    one ? 'it didn’t fit the workouts in this file' : 'they didn’t fit the workouts in this file',
-} as const;
-
-/** What a suggestion would do, in words, which also names its Accept and Dismiss buttons. */
-function describe(s: ImportSuggestion, programName: (id: string) => string, draft: AssignDraft): string {
-  const stretchAt = (date: string) => {
-    const found = draft.stretches.find((x) => x.sessions[0]?.date === date);
-    return `${found ? programName(found.program) : 'The macrocycle'} from ${fmtDay(date)}`;
-  };
-  switch (s.kind) {
-    case 'boundary':
-      return s.action === 'add'
-        ? `Start a new macrocycle on ${fmtDay(s.date)}`
-        : `Join ${stretchAt(s.date)} with the macrocycle before it`;
-    case 'lone':
-      return `File the ${fmtDay(s.date)} workout ${CHOICE_TEXT[s.choice]}`;
-    case 'note':
-      return s.from && s.to
-        ? `Note on ${fmtDay(s.from)} to ${fmtDay(s.to)}`
-        : s.from
-          ? `Note on ${fmtDay(s.from)}`
-          : 'Note';
-  }
-}
 
 function Panel({ children, labelledBy }: { children: React.ReactNode; labelledBy: string }) {
   return (
