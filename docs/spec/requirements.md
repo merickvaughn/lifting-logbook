@@ -2411,6 +2411,18 @@ with any lift the phone sends to the web, are still logged on the web, and their
 Finishing on the phone doesn't offer the web's reset of a complex's own training max (#1594),
 since training-max changes after a workout are on the web for now.
 
+### requirement-327
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Schedule, Progression and Equipment in the app, with the web's
+rules: the schedule is none, fixed days or up to eight rotating weeks, each with at least one day,
+and saving can re-date the workouts left in the current macrocycle from the lifter's local day; the
+default progression is checked as the web checks it, and clearing it leaves each lift's catalog
+default; and the equipment is "I have everything" (no saved list) or the ticked items in the
+checklist's order, after which the app says how many lifts in the current program the list can't
+do.
+
 ## Operations
 
 ### requirement-204

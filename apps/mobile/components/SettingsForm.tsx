@@ -16,6 +16,8 @@ export function SettingsForm({
   description,
   children,
   saveLabel = 'Save',
+  savedText = 'Saved.',
+  afterSaved,
   saving,
   saved,
   error,
@@ -25,6 +27,10 @@ export function SettingsForm({
   description: string;
   children: ReactNode;
   saveLabel?: string;
+  /** What a save says it did, such as what re-dating did after a schedule save. */
+  savedText?: string;
+  /** Shown under the saved line after a save, such as a link to what the save affected. */
+  afterSaved?: ReactNode;
   saving: boolean;
   saved: boolean;
   error: string | null;
@@ -45,8 +51,9 @@ export function SettingsForm({
         </Text>
       )}
       <View accessibilityLiveRegion="polite">
-        {saved ? <Text style={{ fontSize: 14, color: theme.colorText }}>Saved.</Text> : null}
+        {saved ? <Text style={{ fontSize: 14, color: theme.colorText }}>{savedText}</Text> : null}
       </View>
+      {saved ? afterSaved : null}
     </Card>
   );
 }
