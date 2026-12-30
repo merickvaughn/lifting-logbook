@@ -466,8 +466,12 @@ signed-in hand-off (`/sign-in/from-app`, #2997). That route handler calls
 `POST /integrations/google-sheet/authorize` under the browser's Clerk session and redirects to the
 URL it returns, so decision 5's steps 2 to 5 run unchanged, and Google's return to the web's
 callback finds the session that started the link. A failure goes back to `/settings/data` with a
-fixed notice (`signin` on a 401, else `unstarted`). The app reads the link again whenever it
-becomes active, and says the sheet is linked when the lifter comes back from Link.
+fixed notice (`signin` on a 401, else `unstarted`). Because a plain GET now starts a link, the
+route refuses a request another site started (`Sec-Fetch-Site` other than `same-origin` or `none`)
+and sends it back with `unstarted`, so no other page can begin a link, or replace a pending one, in
+the lifter's name. The app reads the link again when it comes back from the background, not while
+an action runs, drops a read that answers after a newer one, and says the sheet is linked on the
+first return after Link.
 
 Rejected: the app calling `authorize` itself and opening Google's URL in the browser, since the
 callback then needs a browser session the app never established; a native redirect URI (an app
