@@ -166,7 +166,7 @@ async function open(url = '/focus') {
 /** What the screen last said in its status line. */
 const status = () => within(screen.getByTestId('focus-status'));
 
-// spec: requirement-327
+// spec: requirement-329
 describe('Focus work on the phone (#3377)', () => {
   it('lists the running blocks by priority, the daily guide, and no week without a program', async () => {
     await open();

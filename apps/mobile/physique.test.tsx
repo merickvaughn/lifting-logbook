@@ -349,7 +349,7 @@ describe('the Physique screen (#2277)', () => {
   });
 
   // spec: requirement-279
-  // spec: requirement-327
+  // spec: requirement-329
   it('opens Focus work in the app for an area, pre-filled, and on the block an area already has (#3377)', async () => {
     const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     await show();
