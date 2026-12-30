@@ -13,6 +13,9 @@ import MoreScreen from './app/(authed)/(tabs)/more';
 import SettingsScreen from './app/(authed)/settings';
 import AppearanceScreen from './app/(authed)/settings/appearance';
 import GroupsSettingsScreen from './app/(authed)/settings/groups';
+import EquipmentScreen from './app/(authed)/settings/equipment';
+import ProgressionScreen from './app/(authed)/settings/progression';
+import ScheduleScreen from './app/(authed)/settings/schedule';
 import UnitsScreen from './app/(authed)/settings/units';
 import WeightRoundingScreen from './app/(authed)/settings/weight-rounding';
 import PhasesScreen from './app/(authed)/settings/phases';
@@ -41,6 +44,9 @@ const ROUTES = {
   '(authed)/settings/strength-goals': () => <Text testID="strength-goals-screen">Strength Goals</Text>,
   '(authed)/settings/data': () => <Text testID="data-settings-screen">Data</Text>,
   '(authed)/settings/phases': PhasesScreen,
+  '(authed)/settings/schedule': ScheduleScreen,
+  '(authed)/settings/progression': ProgressionScreen,
+  '(authed)/settings/equipment': EquipmentScreen,
   '(authed)/settings/physique': () => <Text testID="physique-settings-screen">Physique</Text>,
   '(authed)/settings/lift-aliases': () => <Text testID="lift-aliases-screen">Lift Aliases</Text>,
 };
@@ -113,17 +119,20 @@ describe('the Settings hub (#3160)', () => {
     const allRows = settingsLib.settingsHubRows;
     jest.spyOn(settingsLib, 'settingsHubRows').mockImplementation(() => allRows(new Set()));
     renderRouter(ROUTES, { initialUrl: '/settings' });
-    const schedule = await screen.findByRole('link', { name: /^Schedule, .*\sOn the web for now\.$/ });
-    expect(schedule.props.accessibilityHint).toBe('Opens in your browser');
-    fireEvent.press(schedule);
-    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/schedule')));
+    const physique = await screen.findByRole('link', { name: /^Physique, .*\sOn the web for now\.$/ });
+    expect(physique.props.accessibilityHint).toBe('Opens in your browser');
+    fireEvent.press(physique);
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/physique')));
   });
 
   it.each([
     ['Units', '/settings/units', 'settings-units'],
     ['Weight Rounding', '/settings/weight-rounding', 'settings-weight-rounding'],
     ['Appearance', '/settings/appearance', 'settings-appearance'],
-  ])('opens %s in the app (#3179)', async (label, path, testID) => {
+    ['Schedule', '/settings/schedule', 'settings-schedule'],
+    ['Progression', '/settings/progression', 'settings-progression'],
+    ['Equipment', '/settings/equipment', 'settings-equipment'],
+  ])('opens %s in the app (#3179, #3375)', async (label, path, testID) => {
     const router = renderRouter(ROUTES, { initialUrl: '/settings' });
     fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^${label}, `) }));
     expect(await screen.findByTestId(testID)).toBeTruthy();
@@ -192,6 +201,11 @@ describe('IN_APP_SETTINGS', () => {
   it('has a screen in app/(authed)/settings/ for each path', () => {
     const missing = [...IN_APP_SETTINGS].filter((href) => !existsSync(join(__dirname, 'app', '(authed)', `${href.slice(1)}.tsx`)));
     expect(missing).toEqual([]);
+  });
+
+  // spec: requirement-328
+  it('lists every section the web has, now that each is built in the app (#3159)', () => {
+    expect(SETTINGS_SECTIONS.map((s) => s.href).filter((href) => !IN_APP_SETTINGS.has(href))).toEqual([]);
   });
 
   it('names only sections the web has', () => {

@@ -69,6 +69,7 @@ module.exports = {
     '^@lifting-logbook/view-models/test-support/(.*)$': '<rootDir>/../../packages/view-models/src/$1.test-support.ts',
     '^@lifting-logbook/view-models/settingsSections$': '<rootDir>/../../packages/view-models/src/settingsSections.ts',
     '^@lifting-logbook/view-models/unitSettings$': '<rootDir>/../../packages/view-models/src/unitSettings.ts',
+    '^@lifting-logbook/view-models/scheduleSettings$': '<rootDir>/../../packages/view-models/src/scheduleSettings.ts',
     '^@lifting-logbook/view-models/dataExport$': '<rootDir>/../../packages/view-models/src/dataExport.ts',
     '^@lifting-logbook/view-models/supplements$': '<rootDir>/../../packages/view-models/src/supplements.ts',
     '^@lifting-logbook/view-models/physiqueSettings$': '<rootDir>/../../packages/view-models/src/physiqueSettings.ts',
