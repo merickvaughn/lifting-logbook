@@ -1,4 +1,4 @@
-import { appDestination, ticketFromHash } from './destination';
+import { accountHintFromHash, appDestination, ticketFromHash } from './destination';
 
 describe('appDestination (#2997)', () => {
   it.each([
@@ -35,5 +35,16 @@ describe('ticketFromHash (#2997)', () => {
     expect(ticketFromHash('')).toBeNull();
     expect(ticketFromHash('#ticket=')).toBeNull();
     expect(ticketFromHash('#other=1')).toBeNull();
+  });
+});
+
+describe('accountHintFromHash (#3321)', () => {
+  it('reads the app’s user id next to the ticket', () => {
+    expect(accountHintFromHash('#ticket=abc.def&user=user_2abc')).toBe('user_2abc');
+  });
+
+  it('is null without one', () => {
+    expect(accountHintFromHash('#ticket=abc.def')).toBeNull();
+    expect(accountHintFromHash('#ticket=abc.def&user=')).toBeNull();
   });
 });
