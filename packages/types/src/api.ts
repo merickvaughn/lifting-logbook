@@ -436,6 +436,22 @@ export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
 /** The response header set to `true` on a response replayed for a repeated idempotency key. */
 export const IDEMPOTENT_REPLAYED_HEADER = 'Idempotent-Replayed';
 
+/**
+ * Why a workout was skipped, from a fixed list so the reasons can be counted across programs
+ * (#3339, requirement-320). Which of them are legitimate is `@lifting-logbook/core`'s
+ * `isLegitimateSkipReason` (rule-332). A skip saved before the list has no reason.
+ */
+export const SKIP_REASONS = [
+  'injury',
+  'excessive_fatigue',
+  'illness',
+  'travel',
+  'schedule_conflict',
+  'other',
+] as const;
+
+export type SkipReason = (typeof SKIP_REASONS)[number];
+
 /** Serialized workout as returned by the API. */
 export interface WorkoutResponse {
   program: string;
