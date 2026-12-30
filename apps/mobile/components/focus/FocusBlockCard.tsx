@@ -25,7 +25,7 @@ import {
   suggestDeload,
 } from '@lifting-logbook/view-models/focus';
 import { sharedWork } from '@lifting-logbook/view-models/focusWorkout';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { dateKeyboard } from '../../lib/dateKeyboard';
@@ -45,21 +45,20 @@ type Props = {
   block: FocusBlock;
   today: string;
   open: boolean;
-  /** Its place among the running blocks, from 1 (#2454). */
-  rank: number;
-  first: boolean;
-  last: boolean;
+  /** A running block's place among the running blocks, from 1 (#2454), and moving it; none under Up next. */
+  priority?: { rank: number; first: boolean; last: boolean; onMove: (delta: -1 | 1) => void };
   /** How many running blocks train this area, this one included. */
-  sameArea: number;
+  sameArea?: number;
   /** This week's planned lifts that train the area, or null while unknown. */
   detected: readonly string[] | null;
   context: Pick<FocusScreenContext, 'programLifts' | 'owned'>;
   /** For a block under Up next: "queued", or "auto-roll from Shoulders". It has no priority yet (#2705). */
   queued?: string;
   onToggle: () => void;
-  onMove: (delta: -1 | 1) => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
   onRemove: () => void;
+  /** Called before "Change lifts on the web" opens the browser, so the screen reads the blocks again on return. */
+  onLeaveForWeb: () => void;
 };
 
 /**
@@ -67,7 +66,20 @@ type Props = {
  * under Up next, what queued it), and its settings when open. Every setting saves as it changes.
  * The lift pool is listed here and changed on the web until the phone's pool editor (#3376).
  */
-export function FocusBlockCard({ block, today, open, rank, first, last, sameArea, detected, context, queued, onToggle, onMove, onPatch, onRemove }: Props) {
+export function FocusBlockCard({
+  block,
+  today,
+  open,
+  priority,
+  sameArea = 1,
+  detected,
+  context,
+  queued,
+  onToggle,
+  onPatch,
+  onRemove,
+  onLeaveForWeb,
+}: Props) {
   const { theme } = useTheme();
   const openWeb = useOpenWeb();
   const { area } = block;
@@ -96,6 +108,14 @@ export function FocusBlockCard({ block, today, open, rank, first, last, sameArea
     setRefusedStart(startDraft !== null && isIsoDate(startDraft) ? startDraft : null);
     setStartDraft(null);
   }
+  // Done or going back can close the card while the field still has focus, and a press there
+  // doesn't blur it first, so a usable date still typed in saves as the card closes (#3383 review).
+  const commitOnClose = useRef(commitStart);
+  commitOnClose.current = commitStart;
+  useEffect(() => {
+    if (!open) return;
+    return () => commitOnClose.current();
+  }, [open]);
 
   const text = { fontSize: 16, color: theme.colorText } as const;
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
@@ -120,15 +140,15 @@ export function FocusBlockCard({ block, today, open, rank, first, last, sameArea
             <Text style={muted}>{queued ? `${rangeLabel(block)} · ${queued}` : `${focusPeriodName(block.period)} · ${rangeLabel(block)}`}</Text>
           </View>
         </Pressable>
-        {queued ? null : (
+        {priority ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text accessibilityLabel={`Priority ${rank}`} style={{ ...text, fontWeight: '700' }}>
-              P{rank}
+            <Text accessibilityLabel={`Priority ${priority.rank}`} style={{ ...text, fontWeight: '700' }}>
+              P{priority.rank}
             </Text>
-            <PriorityButton label={`Raise priority of ${area}`} symbol="↑" disabled={first} onPress={() => onMove(-1)} />
-            <PriorityButton label={`Lower priority of ${area}`} symbol="↓" disabled={last} onPress={() => onMove(1)} />
+            <PriorityButton label={`Raise priority of ${area}`} symbol="↑" disabled={priority.first} onPress={() => priority.onMove(-1)} />
+            <PriorityButton label={`Lower priority of ${area}`} symbol="↓" disabled={priority.last} onPress={() => priority.onMove(1)} />
           </View>
-        )}
+        ) : null}
       </View>
 
       {sameArea > 1 ? (
@@ -259,7 +279,10 @@ export function FocusBlockCard({ block, today, open, rank, first, last, sameArea
               label="Change lifts on the web"
               variant="secondary"
               opensBrowser
-              onPress={() => openWeb(`/programs/focus?block=${encodeURIComponent(block.id)}`)}
+              onPress={() => {
+                onLeaveForWeb();
+                openWeb(`/programs/focus?block=${encodeURIComponent(block.id)}`);
+              }}
             />
           </View>
 

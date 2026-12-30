@@ -269,7 +269,7 @@ export default function ProgramsScreen() {
           </>
         )}
 
-        <Button label="Focus work" variant="secondary" onPress={() => router.push('/focus')} />
+        <Button label="Focus work" variant="secondary" onPress={() => router.push('/programs/focus')} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>

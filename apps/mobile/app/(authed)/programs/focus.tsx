@@ -16,16 +16,16 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
-import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { FocusBlockCard } from '../../components/focus/FocusBlockCard';
-import { NewFocusBlockForm, PhaseSuggestion, RenewPrompt } from '../../components/focus/FocusPrompts';
-import { ErrorText, Field, TargetChoice } from '../../components/focus/parts';
-import { ErrorRetry, LoadState } from '../../components/LoadState';
-import { Screen } from '../../components/Screen';
-import { Stepper } from '../../components/Stepper';
-import { useFocusBlocks, useFocusContext, type FocusScreenContext, type WeekPlans } from '../../lib/useFocusSetup';
-import { useTheme } from '../../theme';
+import { Button } from '../../../components/Button';
+import { Card } from '../../../components/Card';
+import { FocusBlockCard } from '../../../components/focus/FocusBlockCard';
+import { NewFocusBlockForm, PhaseSuggestion, RenewPrompt } from '../../../components/focus/FocusPrompts';
+import { ErrorText, Field, TargetChoice } from '../../../components/focus/parts';
+import { ErrorRetry, LoadState } from '../../../components/LoadState';
+import { Screen } from '../../../components/Screen';
+import { Stepper } from '../../../components/Stepper';
+import { useFocusBlocks, useFocusContext, type FocusScreenContext, type WeekPlans } from '../../../lib/useFocusSetup';
+import { useTheme } from '../../../theme';
 
 type Params = { block?: string; area?: string };
 
@@ -66,7 +66,6 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
   const [draftArea, setDraftArea] = useState<FocusTarget | null>(() => FOCUS_AREAS.find((a): a is FocusArea => a === params.area) ?? null);
   const [draftFailed, setDraftFailed] = useState(false);
   const [draftChecking, setDraftChecking] = useState(false);
-  const [draftSaved, setDraftSaved] = useState<string | null>(null);
   // `?block=` opens that block once the blocks load; an unknown or ended id leaves the screen as it is.
   const arrival = useRef(params.block);
   useEffect(() => {
@@ -107,11 +106,11 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
   const toggle = (id: string) => setOpenId(openId === id ? null : id);
 
   function saveDraft(area: FocusTarget, start: string) {
-    setDraftSaved(null);
     setDraftFailed(false);
     focus.saveDraft(area, start, {
       saved: (created) => {
-        setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
+        // Said like any stored change, so the next one replaces it (#3383 review).
+        focus.announce(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
         setDraftArea(null);
         if (start <= today) setOpenId(created.id);
       },
@@ -125,7 +124,7 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
     });
   }
 
-  const shown = draftSaved ?? focus.announcement;
+  const shown = focus.announcement;
 
   return (
     <Screen testID="focus-screen" align="start" scrollRef={scroll}>
@@ -206,16 +205,19 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
           block={block}
           today={today}
           open={openId === block.id}
-          rank={index + 1}
-          first={index === 0}
-          last={index === active.length - 1}
+          priority={{
+            rank: index + 1,
+            first: index === 0,
+            last: index === active.length - 1,
+            onMove: (delta) => focus.moveBlock(block.id, delta),
+          }}
           sameArea={active.filter((other) => other.area === block.area).length}
           detected={plans && detectedOverlap(plans, block.id)}
           context={context}
           onToggle={() => toggle(block.id)}
-          onMove={(delta) => focus.moveBlock(block.id, delta)}
           onPatch={(patch) => focus.patchBlock(block.id, patch)}
           onRemove={() => focus.removeBlock(block)}
+          onLeaveForWeb={focus.leaveForWeb}
         />
       ))}
       <Card>
@@ -243,17 +245,13 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
               today={today}
               open={openId === block.id}
               queued={rolledFrom ? `auto-roll from ${rolledFrom.area}` : 'queued'}
-              rank={0}
-              first
-              last
-              sameArea={1}
               // This week's plans hold only running blocks, so they can't say what this one overlaps.
               detected={null}
               context={context}
               onToggle={() => toggle(block.id)}
-              onMove={() => {}}
               onPatch={(patch) => focus.patchBlock(block.id, patch)}
               onRemove={() => focus.removeBlock(block)}
+              onLeaveForWeb={focus.leaveForWeb}
             />
           ))}
         </>

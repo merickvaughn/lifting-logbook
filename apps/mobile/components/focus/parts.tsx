@@ -37,16 +37,14 @@ export function TargetChoice({
   label,
   value,
   except,
-  text,
   onChange,
 }: {
   label: string;
   value: FocusTarget;
   except?: FocusTarget;
-  text?: (target: FocusTarget) => string;
   onChange: (target: FocusTarget) => void;
 }) {
-  const groups = focusTargetGroups(except, text);
+  const groups = focusTargetGroups(except);
   const options = groups.flatMap(({ heading, options: inGroup }) => inGroup.map(([target, shown]) => ({ value: target, label: shown, heading })));
   return (
     <ChoiceSheet

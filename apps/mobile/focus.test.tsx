@@ -2,13 +2,13 @@ import type { FocusBlockResponse, PhaseStretchResponse } from '@lifting-logbook/
 import { FOCUS_BLOCK_STALE_CODE } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 import { focusBlock } from '../../packages/view-models/src/focusPlanFixture.test-support';
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
-import FocusScreen from './app/(authed)/focus';
+import FocusScreen from './app/(authed)/programs/focus';
 import RootLayout from './app/_layout';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -18,6 +18,8 @@ jest.mock('@lifting-logbook/core', () => ({ ...jest.requireActual('@lifting-logb
 // Let it end is kept in a file on the phone.
 jest.mock('expo-file-system', () => {
   const mockFiles = new Map<string, string>();
+  /** Holds every read until released, to tap before the file is read. */
+  const mockReads = { held: Promise.resolve() };
   class MockFile {
     name: string;
     constructor(_dir: unknown, name: string) {
@@ -27,6 +29,7 @@ jest.mock('expo-file-system', () => {
       return mockFiles.has(this.name);
     }
     async text() {
+      await mockReads.held;
       return mockFiles.get(this.name) ?? '';
     }
     write(value: string) {
@@ -36,10 +39,10 @@ jest.mock('expo-file-system', () => {
       mockFiles.set(this.name, '');
     }
   }
-  return { File: MockFile, Paths: { document: 'document' }, files: mockFiles };
+  return { File: MockFile, Paths: { document: 'document' }, files: mockFiles, reads: mockReads };
 });
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
-const { files } = require('expo-file-system') as { files: Map<string, string> };
+const { files, reads: fileReads } = require('expo-file-system') as { files: Map<string, string>; reads: { held: Promise<void> } };
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -48,7 +51,7 @@ const ROUTES = {
   '(authed)/_layout': { default: AuthedLayout, unstable_settings },
   '(authed)/(tabs)/_layout': TabsLayout,
   '(authed)/(tabs)/index': HomeScreen,
-  '(authed)/focus': FocusScreen,
+  '(authed)/programs/focus': FocusScreen,
 };
 
 const SHOULDERS = focusBlock({ id: 'b-shoulders', series: 'b-shoulders', area: 'Shoulders', priority: 1 });
@@ -158,7 +161,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-async function open(url = '/focus') {
+async function open(url = '/programs/focus') {
   renderRouter(ROUTES, { initialUrl: url });
   return within(await screen.findByTestId('focus-block-b-shoulders'));
 }
@@ -197,7 +200,7 @@ describe('Focus work on the phone (#3377)', () => {
       .mockImplementation((input, init) =>
         down && String(input).endsWith('/users/me/settings') ? json({ code: 'internal-error', message: 'x' }, 500) : answer(input, init),
       );
-    renderRouter(ROUTES, { initialUrl: '/focus' });
+    renderRouter(ROUTES, { initialUrl: '/programs/focus' });
     expect(await screen.findByText(/^Couldn’t load your program for focus work/)).toBeTruthy();
     down = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
@@ -349,7 +352,7 @@ describe('Focus work on the phone (#3377)', () => {
   });
 
   it('fills in a new block for the area a Physique finding names, saved only on Save', async () => {
-    await open('/focus?area=Forearms');
+    await open('/programs/focus?area=Forearms');
     const form = within(screen.getByTestId('new-focus-block'));
     expect(writes()).toEqual([]);
     fireEvent.press(form.getByRole('button', { name: 'Save focus block' }));
@@ -359,21 +362,155 @@ describe('Focus work on the phone (#3377)', () => {
   });
 
   it('ignores an area it doesn’t know, and Cancel drops the new block', async () => {
-    await open('/focus?area=Nonsense');
+    await open('/programs/focus?area=Nonsense');
     expect(screen.queryByTestId('new-focus-block')).toBeNull();
     screen.unmount();
-    await open('/focus?area=Calves');
+    await open('/programs/focus?area=Calves');
     fireEvent.press(within(screen.getByTestId('new-focus-block')).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByTestId('new-focus-block')).toBeNull();
     expect(writes()).toEqual([]);
   });
 
   it('opens the block it was sent to', async () => {
-    await open('/focus?block=b-biceps');
+    await open('/programs/focus?block=b-biceps');
     const biceps = within(screen.getByTestId('focus-block-b-biceps'));
     expect(await biceps.findByRole('button', { name: /^Done with Biceps / })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Done with Shoulders / })).toBeNull();
     act(() => fireEvent.press(biceps.getByRole('button', { name: /^Done with Biceps / })));
     expect(biceps.queryByRole('button', { name: /^Done with Biceps / })).toBeNull();
+  });
+
+  // The cases below came from the #3383 review.
+  it('lets a later change replace the new block’s saved message', async () => {
+    await open('/programs/focus?area=Forearms');
+    fireEvent.press(within(screen.getByTestId('new-focus-block')).getByRole('button', { name: 'Save focus block' }));
+    expect(await status().findByText(/^Saved the Forearms focus block, starting /)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Lower priority of Shoulders' }));
+    expect(await status().findByText('Moved Shoulders to priority 2.')).toBeTruthy();
+    expect(status().queryByText(/^Saved the Forearms/)).toBeNull();
+  });
+
+  it('says a new block may not have saved, and lets it be saved again', async () => {
+    await open('/programs/focus?area=Forearms');
+    failNext = { path: /^\/focus\/blocks$/, status: 500, code: 'internal-error' };
+    const form = within(screen.getByTestId('new-focus-block'));
+    fireEvent.press(form.getByRole('button', { name: 'Save focus block' }));
+    expect(
+      await form.findByText(
+        'Couldn’t confirm the Forearms focus block was saved. If it isn’t listed under Active focus blocks below, press Save focus block again.',
+      ),
+    ).toBeTruthy();
+    // The creating buttons are released once the re-read has answered.
+    expect(form.getByRole('button', { name: 'Save focus block' }).props.accessibilityState).toMatchObject({ disabled: false });
+    expect(screen.getByRole('button', { name: '+ Add focus block' }).props.accessibilityState).toMatchObject({ disabled: false });
+    expect(stored.map((block) => block.area)).not.toContain('Forearms');
+  });
+
+  it('shows a block whose create was stored though its answer was lost', async () => {
+    await open();
+    const answer = jest.mocked(global.fetch).getMockImplementation() as typeof fetch;
+    jest.mocked(global.fetch).mockImplementation(async (input, init) => {
+      const stored = await answer(input, init);
+      return init?.method === 'POST' ? json({ code: 'internal-error', message: 'x' }, 500) : stored;
+    });
+    fireEvent.press(screen.getByRole('button', { name: '+ Add focus block' }));
+    expect(await screen.findByTestId('focus-block-b-new-2')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '+ Add focus block' }).props.accessibilityState).toMatchObject({ disabled: false }),
+    );
+  });
+
+  it('sends each edit with the version its last save returned', async () => {
+    const shoulders = await open();
+    fireEvent.press(shoulders.getByRole('button', { name: /^Shoulders, Quarterly, / }));
+    fireEvent.press(shoulders.getByRole('button', { name: 'Increase Rest time' }));
+    fireEvent.press(shoulders.getByRole('button', { name: 'Increase Rest time' }));
+    await waitFor(() => expect(writes().filter((w) => w.method === 'PATCH')).toHaveLength(2));
+    expect(writes().map((w) => w.body.version)).toEqual([1, 2]);
+    expect(screen.queryByText(/^A focus block changed/)).toBeNull();
+  });
+
+  describe('an auto-roll block’s successor', () => {
+    const TRICEPS_NEXT = focusBlock({ id: 'b-triceps', series: 'b-biceps', area: 'Triceps', period: 'monthly', start: '2026-12-01', priority: 3 });
+    beforeEach(() => {
+      stored = [SHOULDERS, { ...BICEPS, onEnd: 'autoroll', nextArea: 'Triceps' }, TRICEPS_NEXT];
+    });
+
+    it('follows a new next area', async () => {
+      await open('/programs/focus?block=b-biceps');
+      expect(await screen.findByText(/auto-roll from Biceps/)).toBeTruthy();
+      fireEvent.press(screen.getByRole('button', { name: 'Next area or quality: Triceps' }));
+      fireEvent.press(screen.getByRole('radio', { name: 'Chest' }));
+      await waitFor(() => expect(writes()).toHaveLength(2));
+      expect(writes()).toEqual([
+        { method: 'PATCH', path: '/focus/blocks/b-biceps', body: expect.objectContaining({ nextArea: 'Chest', version: 1 }) },
+        { method: 'PATCH', path: '/focus/blocks/b-triceps', body: expect.objectContaining({ area: 'Chest' }) },
+      ]);
+      expect(writes()[1]?.body).not.toHaveProperty('version');
+    });
+
+    it('is removed when the block goes back to prompting', async () => {
+      await open('/programs/focus?block=b-biceps');
+      expect(await screen.findByText(/auto-roll from Biceps/)).toBeTruthy();
+      fireEvent.press(within(screen.getByTestId('focus-block-b-biceps')).getByRole('tab', { name: 'Prompt me' }));
+      await waitFor(() => expect(writes()).toHaveLength(2));
+      expect(writes()).toEqual([
+        { method: 'PATCH', path: '/focus/blocks/b-biceps', body: expect.objectContaining({ onEnd: 'prompt', nextArea: null }) },
+        { method: 'DELETE', path: '/focus/blocks/b-triceps', body: undefined },
+      ]);
+      expect(screen.queryByTestId('focus-block-b-triceps')).toBeNull();
+    });
+  });
+
+  it('reads the blocks again on coming back from changing lifts on the web', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    const shoulders = await open();
+    const change = (state: string) => listen.mock.calls.forEach(([event, tell]) => event === 'change' && (tell as (s: string) => void)(state));
+    // A trip to another app changes nothing.
+    act(() => ['background', 'active'].forEach(change));
+    const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url, init]) => !init?.method && String(url).includes('/focus/blocks')).length;
+    const before = reads();
+    fireEvent.press(shoulders.getByRole('button', { name: /^Shoulders, Quarterly, / }));
+    fireEvent.press(shoulders.getByRole('link', { name: 'Change lifts on the web' }));
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
+    stored = stored.map((block) => (block.id === 'b-shoulders' ? { ...block, pool: [], version: 5 } : block));
+    act(() => ['background', 'active'].forEach(change));
+    expect(await shoulders.findByText('No lifts in the pool yet.')).toBeTruthy();
+    expect(reads()).toBe(before + 1);
+    // The next edit is sent with the version the web saved, so it isn't refused as stale.
+    fireEvent.press(shoulders.getByRole('button', { name: 'Increase Rest time' }));
+    const edits = () => writes().filter((w) => w.method === 'PATCH');
+    await waitFor(() => expect(edits()).toHaveLength(1));
+    expect(edits()[0]?.body.version).toBe(5);
+  });
+
+  it('keeps the answers stored on the phone when Let it end is tapped before they are read', async () => {
+    files.set('focus-work-let-it-end.json', JSON.stringify(['b-older']));
+    let release = () => {};
+    fileReads.held = new Promise((resolve) => (release = resolve));
+    try {
+      await open();
+      fireEvent.press(within(screen.getByTestId('renew-b-biceps')).getByRole('button', { name: 'Let it end' }));
+      // Nothing is written over the stored answers before they are read.
+      expect(JSON.parse(files.get('focus-work-let-it-end.json') ?? '[]')).toEqual(['b-older']);
+      await act(async () => release());
+      await waitFor(() => expect(JSON.parse(files.get('focus-work-let-it-end.json') ?? '[]')).toEqual(['b-older', 'b-biceps']));
+      // The read's answer doesn't bring back the prompt just answered.
+      expect(screen.queryByTestId('renew-b-biceps')).toBeNull();
+    } finally {
+      fileReads.held = Promise.resolve();
+    }
+  });
+
+  it('saves a typed start date when the block is closed before the field is left', async () => {
+    const shoulders = await open();
+    fireEvent.press(shoulders.getByRole('button', { name: /^Shoulders, Quarterly, / }));
+    fireEvent.press(shoulders.getByRole('tab', { name: 'Custom date' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    const typed = shoulders.getByLabelText('Start date (YYYY-MM-DD)');
+    fireEvent.changeText(typed, '2026-10-15');
+    fireEvent.press(shoulders.getByRole('button', { name: /^Done with Shoulders / }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]).toMatchObject({ method: 'PATCH', path: '/focus/blocks/b-shoulders', body: { start: '2026-10-15' } });
   });
 });

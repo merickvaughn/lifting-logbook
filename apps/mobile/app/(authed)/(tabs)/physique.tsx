@@ -253,7 +253,7 @@ function Finding({ finding, rank, styles }: { finding: PhysiqueFindingView; rank
 /** A finding's focus offer: a new block for the area, filled in on Focus work, or the one it has (#3377). */
 function FocusOffer({ offer: { area, block }, styles }: { offer: PhysiqueFocusOffer; styles: Styles }) {
   if (block === null) {
-    return <Button label={`Start a ${area} focus block`} onPress={() => router.push({ pathname: '/focus', params: { area } })} />;
+    return <Button label={`Start a ${area} focus block`} onPress={() => router.push({ pathname: '/programs/focus', params: { area } })} />;
   }
   return (
     <>
@@ -261,7 +261,7 @@ function FocusOffer({ offer: { area, block }, styles }: { offer: PhysiqueFocusOf
       <Button
         label={`Open the ${area} focus block`}
         variant="secondary"
-        onPress={() => router.push({ pathname: '/focus', params: { block: block.id } })}
+        onPress={() => router.push({ pathname: '/programs/focus', params: { block: block.id } })}
       />
     </>
   );

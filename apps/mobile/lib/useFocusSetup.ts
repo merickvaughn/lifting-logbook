@@ -38,6 +38,7 @@ import {
   type PhaseFocusSuggestion,
 } from '@lifting-logbook/view-models/focus';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { useApiClient } from '../api';
 import { DEFAULT_PROGRAM } from '../workout';
@@ -178,6 +179,11 @@ export function useFocusBlocks(context: FocusScreenContext) {
   const savedVersions = useRef(new Map<string, number>());
   /** Follow-on blocks this screen created, which are never mistaken for auto-roll successors. */
   const queuedHere = useRef(new Set<string>());
+  /** The stored "Let it end" answers, once read, and those given on this screen since. */
+  const storedLetItEnd = useRef<Promise<ReadonlySet<string>>>(Promise.resolve(new Set()));
+  const endedHere = useRef(new Set<string>());
+  /** Set by "Change lifts on the web", so coming back to the app reads the blocks again. */
+  const leftForWeb = useRef(false);
   const mounted = useRef(true);
   useEffect(
     () => () => {
@@ -254,7 +260,10 @@ export function useFocusBlocks(context: FocusScreenContext) {
       (read) => mounted.current && setStretches(read),
       () => undefined,
     );
-    void readLetItEnd().then((ids) => mounted.current && setLetItEnd(ids));
+    // Merged with any answered before the file is read, so an early tap isn't lost (#3383 review).
+    const read = readLetItEnd();
+    storedLetItEnd.current = read;
+    void read.then((ids) => mounted.current && setLetItEnd((current) => new Set([...ids, ...current])));
   }, [client, loadBlocks, loadGuide]);
 
   useEffect(() => {
@@ -517,9 +526,10 @@ export function useFocusBlocks(context: FocusScreenContext) {
   }
 
   function letBlockEnd(id: string) {
-    const next = new Set(letItEnd).add(id);
-    setLetItEnd(next);
-    void writeLetItEnd(next);
+    endedHere.current.add(id);
+    setLetItEnd((current) => new Set(current).add(id));
+    // Written once the stored answers are read, with them, so an early tap doesn't replace them.
+    void storedLetItEnd.current.then((stored) => writeLetItEnd(new Set([...stored, ...endedHere.current])));
   }
 
   function retryReload() {
@@ -527,6 +537,20 @@ export function useFocusBlocks(context: FocusScreenContext) {
     void loadBlocks(current);
     void loadWeek(current);
   }
+
+  // The lift pool is still changed on the web (#3376): coming back from there reads the blocks again,
+  // so the next edit starts from the version the web saved (#3383 review). Only after that link, as
+  // Settings → Phases does, so a trip to another app never resets what is on screen.
+  const reloadOnReturn = useRef(retryReload);
+  reloadOnReturn.current = retryReload;
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' || !leftForWeb.current) return;
+      leftForWeb.current = false;
+      reloadOnReturn.current();
+    });
+    return () => subscription.remove();
+  }, []);
 
   return {
     today,
@@ -546,6 +570,12 @@ export function useFocusBlocks(context: FocusScreenContext) {
     dismissSaveFailed: () => setSaveFailed(null),
     retryLoad: () => void loadBlocks(sinceNow()),
     retryReload,
+    /** Says `text` in the status line, as a stored change does. */
+    announce: say,
+    /** Marks a trip to the web, so the blocks are read again on coming back. */
+    leaveForWeb: () => {
+      leftForWeb.current = true;
+    },
     retryGuide: () => void loadGuide(sinceNow()),
     rereadDone,
     patchBlock,

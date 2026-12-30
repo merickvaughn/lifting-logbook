@@ -232,12 +232,12 @@ describe('Settings → Phases (#3166)', () => {
 
     it('opens See it on Focus work in the app, and reads the phases again on coming back (#3271 review, #3377)', async () => {
       jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-      const router = renderRouter({ ...ROUTES, '(authed)/focus': () => null }, { initialUrl: '/settings/phases' });
+      const router = renderRouter({ ...ROUTES, '(authed)/programs/focus': () => null }, { initialUrl: '/settings/phases' });
       const offer = await saveStrength();
       fireEvent.press(offer.getByRole('button', { name: 'Start focus block' }));
       const training = within(screen.getByTestId('phases-training'));
       fireEvent.press(await training.findByRole('button', { name: 'See it on Focus work' }));
-      expect(router.getPathname()).toBe('/focus');
+      expect(router.getPathname()).toBe('/programs/focus');
       expect(router.getSearchParams()).toEqual({ block: 'block-1' });
       expect(Linking.openURL).not.toHaveBeenCalled();
       // On Focus work the lifter changes the phases, then comes back.

@@ -143,7 +143,7 @@ export function NewFocusBlockForm({
 
   function save() {
     if (disabled) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(chosenStart) || !isIsoDate(chosenStart) || chosenStart < today) {
+    if (!isIsoDate(chosenStart) || chosenStart < today) {
       setError('Choose a start date from today on.');
       return;
     }

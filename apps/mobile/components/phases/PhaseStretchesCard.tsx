@@ -314,7 +314,7 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
           variant="secondary"
           onPress={() => {
             leftForFocus.current = true;
-            router.push({ pathname: '/focus', params: { block: linked.id } });
+            router.push({ pathname: '/programs/focus', params: { block: linked.id } });
           }}
         />
       : null}

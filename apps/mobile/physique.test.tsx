@@ -354,12 +354,12 @@ describe('the Physique screen (#2277)', () => {
     const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     await show();
     fireEvent.press(screen.getByRole('button', { name: 'Start a Forearms focus block' }));
-    expect(push).toHaveBeenLastCalledWith({ pathname: '/focus', params: { area: 'Forearms' } });
+    expect(push).toHaveBeenLastCalledWith({ pathname: '/programs/focus', params: { area: 'Forearms' } });
 
     expect(screen.getByText('Biceps already has a focus block, running Dec 1 – Dec 31, 2026.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start a Biceps focus block' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Open the Biceps focus block' }));
-    expect(push).toHaveBeenLastCalledWith({ pathname: '/focus', params: { block: 'block-1' } });
+    expect(push).toHaveBeenLastCalledWith({ pathname: '/programs/focus', params: { block: 'block-1' } });
     // Neither opens the browser, and nothing on this screen writes: the only requests are reads.
     expect(Linking.openURL).not.toHaveBeenCalled();
     for (const [, init] of jest.mocked(global.fetch).mock.calls) expect(init?.method ?? 'GET').toBe('GET');

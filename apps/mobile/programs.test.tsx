@@ -336,7 +336,7 @@ describe('the Programs screen (#3151)', () => {
     expect(headers()).not.toContain('Browse programs');
     // Focus work is in the app now too (#3377).
     fireEvent.press(screen.getByRole('button', { name: 'Focus work' }));
-    expect(push).toHaveBeenCalledWith('/focus');
+    expect(push).toHaveBeenCalledWith('/programs/focus');
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
 });
