@@ -190,8 +190,6 @@ const ASSIGN_PREVIEW: ImportPreviewResponse = {
 const SUGGESTIONS: ImportSuggestionsResponse = {
   status: 'ready',
   provider: 'Test Model',
-  notesSent: false,
-  summarizedSessions: 0,
   suggestions: [{ kind: 'boundary', action: 'remove', date: '2026-02-01', reason: 'The break was a holiday.' }],
   dropped: { malformed: 0, 'unknown-lift': 0, 'out-of-range': 0 },
 };
