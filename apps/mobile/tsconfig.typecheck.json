@@ -21,6 +21,7 @@
       "@lifting-logbook/view-models/trainingMaxes": ["../../packages/view-models/src/trainingMaxes.ts"],
       "@lifting-logbook/view-models/strengthGoals": ["../../packages/view-models/src/strengthGoals.ts"],
       "@lifting-logbook/view-models/importUndo": ["../../packages/view-models/src/importUndo.ts"],
+      "@lifting-logbook/view-models/import": ["../../packages/view-models/src/import.ts"],
       "@lifting-logbook/view-models/importWizard": ["../../packages/view-models/src/importWizard.ts"],
       "@lifting-logbook/view-models/manageLifts": ["../../packages/view-models/src/manageLifts.ts"],
       "@lifting-logbook/view-models/nonCycle": ["../../packages/view-models/src/nonCycle.ts"],
