@@ -2314,6 +2314,21 @@ weight above 0 in the lifter's unit and saves nothing when it is unchanged, and 
 first. A refused save shows the API's reason. When the weigh-ins can't be read, Measurements says so
 and offers Retry.
 
+### requirement-317
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3353][i-3353]
+
+In the mobile app's History, Measurements shows, under the weigh-ins, a chart of one body
+measurement at a time over time, as the web's does: a choice of the measurements the lifter has
+recorded, and body fat once the API calculates it; for body fat a choice of method, starting on the
+newest reading's, a calculated method's readings read from the API; one line per side, each with its
+own pattern and a legend naming it. The value axis spans at least a least span for the unit shown,
+its labels carry the unit and the first and last dates, every reading at one value is labelled
+once, and a line under the chart reads one date's value on each side, the newest until a tap or
+Earlier and Later picks another. The values follow by date, newest first, so readings on one date,
+which draw no chart, still show. Recording is on Physique, which an empty Measurements names. When
+the measurements can't be read, it says so and offers Retry.
+
 ### requirement-295
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
@@ -2386,6 +2401,18 @@ rules: the weight and length units save together, the length unit following the 
 the lifter picks one; the mid-thigh distance is entered in the length unit, within the web's range;
 the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
 once and is kept on that phone only.
+
+### requirement-327
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Schedule, Progression and Equipment in the app, with the web's
+rules: the schedule is none, fixed days or up to eight rotating weeks, each with at least one day,
+and saving can re-date the workouts left in the current macrocycle from the lifter's local day; the
+default progression is checked as the web checks it, and clearing it leaves each lift's catalog
+default; and the equipment is "I have everything" (no saved list) or the ticked items in the
+checklist's order, after which the app says how many lifts in the current program the list can't
+do.
 
 ## Operations
 
@@ -2536,6 +2563,17 @@ all the lifter's programs.
 History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-333)) with a note: Excessive
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
 programming's intensity and volume.
+
+### requirement-330
+
+**Status:** accepted · **Authority:** [#3198][i-3198] (2026-12-30)
+
+The mobile app's Today tab shows, under each open week of the macrocycle grid
+([requirement-294](#requirement-294)), the week's working sets, Planned and Done, per muscle group and
+per movement pattern, counted by the web dashboard's rules with the lifter's muscle settings and custom
+lifts. When either read fails, the counts go on without it and the tab says what they miss. Above the
+grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
+where there is one, else the web page, and says "On the web" before the tap.
 
 ## Proposals reviewed with nothing current
 
@@ -2720,6 +2758,7 @@ rest of that proposal does.
 [i-3265]: https://github.com/merickvaughn/lifting-logbook/issues/3265
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
 [i-3284]: https://github.com/merickvaughn/lifting-logbook/issues/3284
+[i-3353]: https://github.com/merickvaughn/lifting-logbook/issues/3353
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
 [i-3290]: https://github.com/merickvaughn/lifting-logbook/issues/3290
@@ -2728,3 +2767,4 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
+[i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
