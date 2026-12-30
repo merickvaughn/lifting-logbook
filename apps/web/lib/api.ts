@@ -150,4 +150,5 @@ export const {
   fetchNonCycleWorkout,
   fetchSupplements,
   completeGoogleSheetLink,
+  authorizeGoogleSheet,
 } = createApiClient({ baseUrl: API_URL, getAuthHeaders, onInvalidResponse: reportInvalidApiResponse });

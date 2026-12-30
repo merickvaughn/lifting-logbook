@@ -1,8 +1,8 @@
-import { buildView, SLOT_LABEL, type RowModel } from '@lifting-logbook/view-models/supplements';
+import { buildView, SLOT_LABEL, type Preset, type RowModel } from '@lifting-logbook/view-models/supplements';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -10,6 +10,7 @@ import { LoadState } from '../../components/LoadState';
 import { Screen } from '../../components/Screen';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { SupplementRow } from '../../components/supplements/SupplementRow';
+import { onSupplementsChanged, takeSupplementsDone } from '../../lib/supplementsChanged';
 import type { SupplementsState } from '../../lib/useSupplements';
 import { useSupplements } from '../../lib/useSupplements';
 import { useOpenWeb } from '../../open-web';
@@ -20,8 +21,8 @@ const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 /**
  * More → Supplements (#3305), as the web page `/supplements` reads: what the lifter takes on the
  * chosen day type, by workout slot and time of day, then what isn't scheduled and what's pending.
- * Tapping an item opens its details. Changing the stack is on the web until the next pieces of
- * #3200 bring it here.
+ * Tapping an item opens its details; each card's Add button opens the Add form (#3306). Edit stack,
+ * day types, history, export and import are on the web until the next pieces of #3200 bring them.
  */
 export default function SupplementsScreen() {
   const { scheme } = useTheme();
@@ -53,8 +54,36 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
   const flagged = view.flaggedCount;
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
 
+  // What the last save on the phone did, said under the summary until the next one (#3306).
+  // A list that mounts after the write, as one a save went back to by a link does, takes it then.
+  const [done, setDone] = useState<string | undefined>();
+  // Taken after mount, not while rendering: a render React throws away would lose the message.
+  useEffect(() => {
+    const said = takeSupplementsDone();
+    if (said !== undefined) setDone(said);
+  }, []);
+  useEffect(
+    () =>
+      onSupplementsChanged((said) => {
+        if (said === undefined) return;
+        takeSupplementsDone();
+        setDone(said);
+        AccessibilityInfo.announceForAccessibility(said);
+      }),
+    [],
+  );
+
   const open = (row: RowModel) =>
     router.push({ pathname: '/supplements/[itemId]', params: { itemId: row.item.id, dayType: view.dayType.id } });
+  const add = (preset: Preset, label: string) => (
+    <View>
+      <Button
+        label={label}
+        variant="secondary"
+        onPress={() => router.push({ pathname: '/supplements/form', params: { kind: 'add', preset, dayType: view.dayType.id } })}
+      />
+    </View>
+  );
   const rows = (list: readonly RowModel[]) => list.map((r) => <SupplementRow key={r.key} row={r} onPress={() => open(r)} />);
   const slotHeading = (label: string) => (
     <Text accessibilityRole="header" style={{ fontSize: 14, fontWeight: '700', color: theme.colorTextHeading }}>
@@ -79,6 +108,11 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
       <Text style={muted}>
         {view.activeCount} active · {flagged} item{flagged === 1 ? ' has' : 's have'} a note worth a look · tap any item for details
       </Text>
+      {done === undefined ? null : (
+        <Text testID="supplements-done" style={{ fontSize: 16, fontWeight: '600', color: theme.colorSuccessText }}>
+          {done}
+        </Text>
+      )}
 
       {hasDayTypes ?
         <SegmentedControl
@@ -118,6 +152,7 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
             </View>
           ))
         }
+        {hasDayTypes ? add('workout', '+ Add to this day') : null}
       </Card>
 
       <Card testID="supplements-daily">
@@ -130,6 +165,7 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
               {rows(slotRows)}
             </View>
           ))}
+        {add('daily', '+ Add daily item')}
       </Card>
 
       {view.unscheduled.length > 0 ?
@@ -139,8 +175,8 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
         </Card>
       : null}
 
-      {view.pending.length > 0 ?
-        <Card testID="supplements-pending">
+      <Card testID="supplements-pending">
+        {view.pending.length > 0 ?
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: pendingOpen }}
@@ -152,13 +188,14 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
               Pending · {view.pending.length}
             </Text>
           </Pressable>
-          {pendingOpen ? rows(view.pending) : null}
-        </Card>
-      : null}
+        : null}
+        {view.pending.length > 0 && pendingOpen ? rows(view.pending) : null}
+        {add('pending', '+ Add a pending item')}
+      </Card>
 
       <Card>
         <Text style={{ fontSize: 16, color: theme.colorText }}>
-          Editing your stack, adding items, day types, history, export and import are on the web for now.
+          Editing several items at once, day types, history, export and import are on the web for now.
         </Text>
         <View>
           <Button label="Open Supplements on the web" variant="secondary" opensBrowser onPress={() => openWeb('/supplements')} />

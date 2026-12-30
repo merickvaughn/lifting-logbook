@@ -126,6 +126,12 @@ describe('Settings → Data → Google Sheet', () => {
     expect(await screen.findByRole('button', { name: 'Link a Google Sheet' })).toBeInTheDocument();
   });
 
+  it('says linking couldn’t start when the start route sends that back (#3235)', async () => {
+    read.mockResolvedValue(view());
+    render(<GoogleSheet notice="unstarted" />);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Linking couldn’t start'));
+  });
+
   it('tells the lifter to sign in again after the callback found no session', async () => {
     read.mockResolvedValue(view());
     render(<GoogleSheet notice="signin" />);
