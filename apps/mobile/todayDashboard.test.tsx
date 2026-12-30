@@ -512,8 +512,11 @@ describe('the Today tab’s quick links (#3198)', () => {
     install();
     renderHome();
     await screen.findByTestId('macrocycle-grid');
-    const order = screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && ['quick-links', 'macrocycle-grid'].includes(node.props.testID)).map((node) => node.props.testID);
-    expect(order).toEqual(['quick-links', 'macrocycle-grid']);
+    const tree = JSON.stringify(screen.toJSON());
+    const links = tree.indexOf('"testID":"quick-links"');
+    const grid = tree.indexOf('"testID":"macrocycle-grid"');
+    expect(links).toBeGreaterThan(-1);
+    expect(grid).toBeGreaterThan(links);
   });
 
   it.each([
