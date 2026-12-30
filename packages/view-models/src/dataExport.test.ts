@@ -1,8 +1,20 @@
 // Only this test reads core's CSV entry: the module itself must not, since csv-parse needs a
 // global Buffer that the phone doesn't have (#1618). noCsvEntry.test.ts guards that.
 import { liftRecordExportFileName } from '@lifting-logbook/core/csv';
+import type { DataSnapshotSummary, TrainingDataCounts } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import {
+  backupDescription,
+  backupHolds,
+  backupMadeAt,
+  clearedMessage,
+  clearRowsLabel,
+  countsChangedCounts,
+  deleteBackupQuestion,
+  restoredMessage,
+  trainingDataCountLines,
+  trainingDataTotal,
+  trainingDataWriteFailure,
   DATA_EXPORT_MESSAGES,
   dataExportFailure,
   dataExportFileName,
@@ -68,5 +80,86 @@ describe('dataExport (#3233)', () => {
     expect(setsPartButtonLabel(1, 1)).toBe('Download sets');
     expect(setsPartButtonLabel(2, 3)).toBe('Download part 2 of 3');
     expect(setsPartRange(part)).toBe('2024-01-01 to 2024-03-31, 1 set');
+  });
+});
+
+describe('clear training data and backups (#3234)', () => {
+  const NONE: TrainingDataCounts = {
+    liftRecords: 0,
+    macrocycles: 0,
+    macrocycleDashboards: 0,
+    macrocycleScheduledWorkouts: 0,
+    trainingMaxes: 0,
+    trainingMaxHistory: 0,
+    liftModificationMaxes: 0,
+    workoutDateOverrides: 0,
+    workoutSkipOverrides: 0,
+    workoutLiftOverrides: 0,
+    workoutEndMarks: 0,
+    focusDayStates: 0,
+    importBatches: 0,
+  };
+  const counts = { ...NONE, liftRecords: 1_200, macrocycles: 1, trainingMaxHistory: 2, workoutSkipOverrides: 1 };
+  const backup: DataSnapshotSummary = {
+    id: 'a',
+    kind: 'clear',
+    createdAt: '2026-11-01T12:00:00.000Z',
+    expiresAt: '2026-12-01T12:00:00.000Z',
+    counts,
+  };
+
+  it('counts rows, and lists only the kinds that have some, one or many', () => {
+    expect(trainingDataTotal(counts)).toBe(1_204);
+    expect(clearRowsLabel(counts)).toBe('Clear 1,204 rows');
+    expect(clearRowsLabel({ ...NONE, macrocycles: 1 })).toBe('Clear 1 row');
+    expect(trainingDataCountLines(counts)).toEqual([
+      '1,200 logged sets',
+      '1 macrocycle',
+      '2 training max changes',
+      '1 skipped workout',
+    ]);
+  });
+
+  it('says what a backup holds: the named kinds, then the rest together', () => {
+    expect(backupHolds(counts)).toBe('1,200 logged sets, 1 macrocycle and 3 other rows');
+    expect(backupHolds({ ...NONE, trainingMaxes: 1 })).toBe('1 training max');
+    expect(backupHolds({ ...NONE, importBatches: 1 })).toBe('1 row');
+    expect(backupHolds(NONE)).toBe('0 rows');
+  });
+
+  it('describes a clear backup and an import’s overwrite backup, with the time only when two share a day', () => {
+    expect(backupDescription(backup, [backup])).toBe(
+      'From clearing your data on November 1, 2026: 1,200 logged sets, 1 macrocycle and 3 other rows. Kept until December 1, 2026.',
+    );
+    const overwrite = { ...backup, id: 'b', kind: 'overwrite' as const, createdAt: '2026-11-01T15:30:00.000Z' };
+    expect(backupDescription(overwrite, [backup, overwrite])).toMatch(
+      /^From an import that replaced stored history on November 1, 2026 at \d{1,2}:30.*Undo that import from History’s Macrocycles tab to put it back\. Kept until December 1, 2026\.$/,
+    );
+    expect(backupMadeAt(backup, [backup, overwrite])).not.toBe(backupMadeAt(overwrite, [backup, overwrite]));
+  });
+
+  it('asks before deleting, warning that an overwrite backup’s import can’t be undone after', () => {
+    expect(deleteBackupQuestion(backup)).toBe('Delete the backup from November 1, 2026? This can’t be undone.');
+    expect(deleteBackupQuestion({ ...backup, kind: 'overwrite' })).toMatch(/import that replaced this history can’t be undone after that/);
+  });
+
+  it('says what was cleared and restored', () => {
+    expect(clearedMessage(backup)).toBe('Cleared 1,204 rows. The backup is kept until December 1, 2026.');
+    expect(restoredMessage(counts)).toBe(
+      'Restored 1,200 logged sets, 1 macrocycle and 3 other rows. A backup can be restored once, so it’s no longer listed below. Your training is back in ',
+    );
+  });
+
+  it('reads the current counts from a counts-changed refusal, and nothing from any other error', () => {
+    expect(countsChangedCounts({ code: 'counts-changed', body: { counts } })).toBe(counts);
+    expect(countsChangedCounts({ code: 'not-found', body: { counts } })).toBeUndefined();
+    expect(countsChangedCounts(new Error('x'))).toBeUndefined();
+    expect(countsChangedCounts(null)).toBeUndefined();
+  });
+
+  it('tells the lifter to check the backups when a write timed out', () => {
+    expect(trainingDataWriteFailure(timeout, 'fallback')).toMatch(/may or may not have finished. Check your backups/);
+    expect(trainingDataWriteFailure(new Error('Server says no.'), 'fallback')).toBe('Server says no.');
+    expect(trainingDataWriteFailure('x', 'fallback')).toBe('fallback');
   });
 });
