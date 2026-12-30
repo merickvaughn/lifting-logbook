@@ -178,6 +178,10 @@ async function open(url: string) {
     { initialUrl: url },
   );
   await screen.findByTestId('non-cycle-screen');
+  // The container is drawn while the workout loads, so wait for the read to settle before any
+  // test queries the form synchronously; on a loaded runner it hadn't yet (#3308). A boolean, as
+  // in chooseLift, so a failed check doesn't print the whole fiber.
+  await waitFor(() => expect(screen.queryByLabelText('Loading the workout') === null).toBe(true));
 }
 
 /** Picks `lift` from the lift sheet. */
