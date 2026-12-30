@@ -2,6 +2,7 @@
 // mobile app's workout screen imports (#3054), as it imports `./physique` for its Physique screen.
 export * from './currentWorkout';
 export * from './liftNames';
+export * from './maxResetAnswer';
 export * from './progressionPlans';
 export * from './workoutLogger';
 export { describeInterval, liftSpecsForWorkout, planComplex, type ComplexPlan, type ProgressionPlan } from './workoutPlan';
