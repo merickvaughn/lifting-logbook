@@ -61,6 +61,8 @@ import {
   LAST_SET_STYLES,
   MAX_DAYS,
   MAX_INSTANCES_PER_DAY,
+  SETS_REPS_MAX,
+  SETS_REPS_MIN,
   TIMING_VARIES,
   WEEKS,
   WEEK_LABELS,
@@ -70,6 +72,7 @@ import {
   dayFixes,
   dayGroups,
   dayOffsets,
+  daysMoved,
   daysFromSpecs,
   defaultWeeks,
   editorSave,
@@ -78,6 +81,7 @@ import {
   groupTimingOf,
   memberTiming,
   percentOf,
+  savedDayOffsets,
   slotActivation,
   slotGroup,
   uid,
@@ -802,14 +806,8 @@ export default function ProgramEditor({
    */
   function planListChanges(): ListPlan {
     const rows = new Set(days.flatMap((d) => d.instances.map((i) => i.id)));
-    // Each loaded day's offset, and the offset the save gave it: null for a day removed, or left
-    // with no lifts, which isn't saved.
-    const savedOffsetOf = new Map<number, number | null>();
-    for (const s of existing?.specs ?? []) savedOffsetOf.set(s.offset, null);
-    days.forEach((d, idx) => {
-      if (d.offset !== undefined && savedOffsetOf.has(d.offset)) savedOffsetOf.set(d.offset, offsets[idx] ?? null);
-    });
-    const daysChanged = [...savedOffsetOf].some(([loaded, saved]) => loaded !== saved);
+    const savedOffsetOf = savedDayOffsets(existing?.specs ?? [], days);
+    const daysChanged = daysMoved(savedOffsetOf);
     const plan: ListPlan = {
       // A promoted row removed before the save leaves its entry on the list.
       deletes: [...promotes].filter(([, p]) => rows.has(p.instId)).map(([id]) => id),
@@ -1195,8 +1193,8 @@ export default function ProgramEditor({
                                 <td data-label={WEEK_COLUMNS[1]}>
                                   <NumberField
                                     className={styles.specInput}
-                                    min={1}
-                                    max={20}
+                                    min={SETS_REPS_MIN}
+                                    max={SETS_REPS_MAX}
                                     value={p.sets}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} sets`}
                                     aria-describedby={guideId('sets-reps')}
@@ -1206,8 +1204,8 @@ export default function ProgramEditor({
                                 <td data-label={WEEK_COLUMNS[2]}>
                                   <NumberField
                                     className={styles.specInput}
-                                    min={1}
-                                    max={20}
+                                    min={SETS_REPS_MIN}
+                                    max={SETS_REPS_MAX}
                                     value={p.reps}
                                     aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week} reps`}
                                     aria-describedby={guideId('sets-reps')}

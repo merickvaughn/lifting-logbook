@@ -1,7 +1,7 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
 import { complexIdOf, convertWeight, currentMaxLookup, localToday } from '@lifting-logbook/core';
-import type { WeightUnit, WorkoutLiftResponse, WorkoutResponse } from '@lifting-logbook/types';
-import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
+import type { LiftModificationsByLiftResponse, WeightUnit, WorkoutLiftResponse, WorkoutResponse } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
   bodyweightLift,
   currentWorkoutCandidates,
@@ -34,11 +34,11 @@ export const DEFAULT_PROGRAM = '5-3-1';
 
 /**
  * Why the phone can't log a lift yet (#3054, "core sets first"): its card links to the workout on
- * the web instead. Each is a follow-up issue (#3107). `extra` is a lift with no row in the day's
+ * the web instead. Complexes and groups are #3107. `extra` is a lift with no row in the day's
  * program that wasn't added for the day: focus work, whose sets the web holds (#2232), or a lift
  * logged off the plan.
  */
-export type WebOnlyReason = 'complex' | 'group' | 'modifications' | 'stages' | 'body-weight' | 'extra';
+export type WebOnlyReason = 'complex' | 'group' | 'body-weight' | 'extra';
 
 /** A lift the phone logs: its sets, planned and logged, as the web logger plans them. */
 export interface LoggableLift {
@@ -62,6 +62,15 @@ export interface LoggableLift {
   /** The planned slot a swapped lift stands in, which its first set records (#2288, #2533). */
   replaces?: string;
   replacesOccurrence?: number;
+  /**
+   * The row and max the lift planned from, so a modification with its own max re-plans it
+   * (`replanLift`, #1153); absent for a lift with no row (an added lift).
+   */
+  plan?: LiftData['plan'];
+  /** The modification ids the slot starts the lift on with (#1155); absent for none or a swap. */
+  startOn?: string[];
+  /** The row's weight increment, which a drop added on the phone starts under the stage before by (#1741). */
+  increment: number;
 }
 
 /** A lift only the web logs for now. */
@@ -89,6 +98,13 @@ export interface CurrentWorkoutView {
   /** The day's body weight in lbs, which a bodyweight lift's sets log against; null with no weigh-in. */
   bodyWeight: number | null;
   lifts: WorkoutLift[];
+  /**
+   * Each lift's modifications by its stored name (#1152), which its toggles offer; `null` when the
+   * read failed, when the toggles hide and sets log without them, as on the web.
+   */
+  modifications: LiftModificationsByLiftResponse | null;
+  /** Each modification's own max by its id (#1153); `null` when the read failed. */
+  ownMaxes: Record<string, number> | null;
 }
 
 export type CurrentWorkoutResult =
@@ -100,13 +116,11 @@ export type CurrentWorkoutResult =
 
 /**
  * Why a lift is web-only before it is planned: what the phone never plans (a complex, a group, a
- * row with modifications on, a lift with no row that wasn't added), or none.
+ * lift with no row that wasn't added), or none.
  */
-function unplannedReason(wl: WorkoutLiftResponse, hasRow: boolean, rowModifications: number): WebOnlyReason | undefined {
+function unplannedReason(wl: WorkoutLiftResponse, hasRow: boolean): WebOnlyReason | undefined {
   if (complexIdOf(wl.lift) !== undefined) return 'complex';
   if (wl.group !== undefined || wl.groupTiming !== undefined) return 'group';
-  // A row's modifications start on, so its sets log with them (#1155); the phone has no toggles yet.
-  if (rowModifications > 0) return 'modifications';
   if (!hasRow && wl.added !== true) return 'extra';
   return undefined;
 }
@@ -136,6 +150,12 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
   const maxesRead = later(client.fetchTrainingMaxes(program));
   // Deleted lifts too, so a planned or logged one keeps its name, as on the web (#1293).
   const customLiftsRead = later(client.fetchCustomLifts({ includeArchived: true }));
+  // Modifications' own maxes, which a toggle re-plans from (#1153). A failed read plans every lift
+  // from its own max, and the note under the toggles says so, as on the web.
+  const ownMaxesRead = client.fetchModificationMaxes(program).then(
+    (list): Record<string, number> => Object.fromEntries(list.map((m) => [m.modificationId, m.weight])),
+    () => null,
+  );
   const dashboard = await client.fetchMacrocycleDashboard(program);
   if (!dashboard) return { kind: 'none', reason: 'no-macrocycle' };
   const specs = await specsRead;
@@ -157,7 +177,9 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
   const toPlan = liftsToPlan(workout, liftSpecs, today);
   const bodyweightLifts = workout.lifts.map((wl) => bodyweightLift(wl.lift, customLifts));
   const date = sessionDateOf(workout);
-  const [progressionSettings, bodyWeight] = await Promise.all([
+  // One read for every lift the phone may log (#1242); a complex has no toggles.
+  const modificationLifts = [...new Set(workout.lifts.map((l) => l.lift).filter((l) => complexIdOf(l) === undefined))];
+  const [progressionSettings, bodyWeight, modifications, ownMaxes] = await Promise.all([
     needsProgressionSettings(toPlan, liftSpecs)
       ? client.fetchAllLiftMetadata().then(
           (liftMetadata) => ({ user: settings, customLifts, liftMetadata }),
@@ -165,6 +187,9 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
         )
       : null,
     bodyweightLifts.some(Boolean) ? dayBodyWeight(client, date) : null,
+    // A failed read hides the toggles, and sets log without modifications, as on the web.
+    modificationLifts.length > 0 ? client.fetchLiftModificationsByLift(modificationLifts).catch(() => null) : {},
+    ownMaxesRead,
   ]);
   const progressions = progressionPlans(workout, liftSpecs, maxes, toPlan, progressionSettings);
   const maxFor = currentMaxLookup(maxes);
@@ -177,19 +202,18 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
     const spec = liftSpecs[i];
     const bodyweight = bodyweightLifts[i];
     const named = { lift: wl.lift, name: name(wl.lift) };
-    const unplanned = unplannedReason(wl, spec !== undefined, wl.replaces ? 0 : (spec?.modifications?.length ?? 0));
+    const unplanned = unplannedReason(wl, spec !== undefined);
     if (unplanned) return { kind: 'web', ...named, reason: unplanned };
+    const liftMax = maxFor(wl.lift)?.weight ?? 0;
+    const progression = progressions[i];
     const planned = planLoggerLift({
       workoutLift: wl,
       spec,
-      liftMax: maxFor(wl.lift)?.weight ?? 0,
-      progression: progressions[i],
+      liftMax,
+      progression,
       unit,
       ...(bodyweight !== undefined && bodyWeight !== null && { bodyWeight }),
     });
-    // The web's toggles start from the last logged set's modifications, so its next sets carry them.
-    if (planned.workingSets.some((s) => s.existing?.modifications?.length)) return { kind: 'web', ...named, reason: 'modifications' };
-    if (wl.lastSet || planned.workingSets.some((s) => s.stagePlan !== undefined)) return { kind: 'web', ...named, reason: 'stages' };
     const allLogged = planned.workingSets.length > 0 && planned.workingSets.every((s) => s.existing);
     if (bodyweight !== undefined && bodyWeight === null && !allLogged) return { kind: 'web', ...named, reason: 'body-weight' };
     return {
@@ -206,6 +230,10 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
       workingSets: planned.workingSets,
       plannedSets: planned.workSets.length,
       added: wl.added === true,
+      ...(spec && { plan: { spec, liftMax, unit, ...(progression && { progression }) } }),
+      // A modification belongs to one lift, so a swap's replacement doesn't take the slot's (#1155).
+      ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
+      increment: spec?.increment ?? progression?.rule.increment ?? DEFAULT_WEIGHT_INCREMENT,
     };
   });
 
@@ -224,6 +252,8 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
       unit,
       bodyWeight,
       lifts,
+      modifications,
+      ownMaxes,
     },
   };
 }
@@ -247,6 +277,20 @@ export function storedKeys(result: CurrentWorkoutResult): string[] {
   return result.workout.lifts.flatMap((l) => (l.kind === 'sets' ? l.workingSets.filter((s) => s.existing).map((s) => setKey(l, s.setNum)) : []));
 }
 
+/** A lift the phone logs as the web logger's rules read it (`LiftData`), with `workingSets` as shown. */
+export function liftDataOf(l: LoggableLift, workingSets: WorkingSetData[] = l.workingSets): LiftData {
+  return {
+    lift: l.lift,
+    ...(l.occurrence !== undefined && { occurrence: l.occurrence }),
+    isBodyweightComponent: l.isBodyweightComponent,
+    warmUpSets: l.warmUpSets,
+    workingSets,
+    ...(l.added && { added: true as const }),
+    ...(l.plan && { plan: l.plan }),
+    ...(l.startOn && { startOn: l.startOn }),
+  };
+}
+
 /**
  * The lifts the phone logs as the web logger's rules read them (`LiftData`), with each set as it
  * stands on screen (`recordOf`), so finishing counts sets as the web does (#3108), and the first set
@@ -262,14 +306,7 @@ export function loggedState(
   for (const [index, l] of lifts.entries()) {
     if (l.kind !== 'sets') continue;
     const workingSets = shownSets(l, recordOf);
-    data.push({
-      lift: l.lift,
-      ...(l.occurrence !== undefined && { occurrence: l.occurrence }),
-      isBodyweightComponent: l.isBodyweightComponent,
-      warmUpSets: l.warmUpSets,
-      workingSets,
-      ...(l.added && { added: true as const }),
-    });
+    data.push(liftDataOf(l, workingSets));
     for (const s of workingSets) {
       const key = setKey(l, s.setNum);
       const record = recordOf(key, s.existing);

@@ -8,9 +8,10 @@ import {
 } from '@lifting-logbook/view-models/dataExport';
 import { userPrograms, type UserProgram } from '@lifting-logbook/view-models/userPrograms';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useApiClient } from '../../api';
+import { dateKeyboard } from '../../lib/dateKeyboard';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { ChoiceSheet } from '../ChoiceSheet';
@@ -57,12 +58,6 @@ function usePrograms(): UserProgram[] {
   }, [client]);
   return programs;
 }
-
-/**
- * Digits and a hyphen for a typed date. Android has no `numbers-and-punctuation` keyboard and
- * falls back to letters, so it gets the phone pad, which has both.
- */
-const dateKeyboard = () => (Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'phone-pad');
 
 /** Download sets (#1308, #3233): a CSV of the sets a filter takes, one download per part. */
 export function SetsExportCard() {
