@@ -5,6 +5,7 @@ import { DEFAULT_WEIGHT_INCREMENT, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/
 import {
   bodyweightLift,
   currentWorkoutCandidates,
+  isUnderWay,
   liftListing,
   liftSpecsForWorkout,
   liftsToPlan,
@@ -166,7 +167,7 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
     maxesRead,
     customLiftsRead,
   ]);
-  const underWay = lastLogged && lastWorkout?.ended === false && !lastWorkout.skipped;
+  const underWay = lastLogged && isUnderWay(lastWorkout);
   const current = underWay ? { ...lastLogged, status: 'partial' as const } : upNext;
   const workout = underWay ? lastWorkout : nextWorkout;
   if (!current) return { kind: 'none', reason: 'all-done', macrocycleNum: dashboard.macrocycleNum };

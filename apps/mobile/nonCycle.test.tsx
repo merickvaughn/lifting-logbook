@@ -112,8 +112,9 @@ async function open(url: string) {
     { initialUrl: url },
   );
   await screen.findByTestId('non-cycle-screen');
-  // The screen's container renders while the workout is still loading; on a loaded CI runner the
-  // tests reached the form before it had replaced the spinner (#3308). A boolean, as below (#3262).
+  // The container is drawn while the workout loads, so wait for the read to settle before any
+  // test queries the form synchronously; on a loaded runner it hadn't yet (#3308). A boolean, as
+  // in chooseLift, so a failed check doesn't print the whole fiber.
   await waitFor(() => expect(screen.queryByLabelText('Loading the workout') === null).toBe(true));
 }
 
