@@ -2212,6 +2212,17 @@ current ones to confirm again. Each backup says when it was made, what it holds 
 is kept, with Restore (not for an import's overwrite backup), Download sets (each part handed to
 the share sheet under the web's `backup-` file name) and Delete, asked first.
 
+### requirement-303
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3235][i-3235]
+
+The mobile app's Settings > Data links a Google Sheet that mirrors the lifter's supplements, in the
+web's words, and isn't shown when the API has no Google client. Link opens the web's
+`/settings/data/google-sheet/start` signed in as the app's user, which sends the browser to Google;
+when the lifter comes back to the app it reads the link again and says the sheet is linked. Open
+your sheet, Sync now, Create a new sheet and Unlink run from the app, a 409 from them shows the
+link's real state, and an Unlink Google didn't confirm names Google's permissions page.
+
 ### requirement-308
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
@@ -2316,9 +2327,24 @@ The mobile app has More → Supplements, at `/supplements`, showing what the web
 chosen day type, in its words and order: the counts line, the day-type switcher, Supplemental
 protein, Workout by slot, Every day by time of day, Not scheduled, Pending (collapsed, with its
 count) and "Not medical advice." Tapping an item opens its details at `/supplements/<id>` for that
-day type, with the web panel's read-only content; a store link opens only when it has a web host,
+day type, with the web panel's content; a store link opens only when it has a web host,
 and any other link is shown as text. What the screens don't change yet is one tap away on the web
 page, signed in.
+
+### requirement-297
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3306][i-3306]
+
+On the phone, Supplements adds, edits, replaces and removes items as the web page does. Each card's
+Add button (to this day, daily, pending) opens a form screen with the web form's fields, its preset
+and its checks and messages. Typing a name fills, in place, the fields the lifter hasn't typed in:
+first from the shared catalog, then on an add from a product label, then from an AI suggestion the
+lifter asks for, which saves unverified. An add offers to replace the active items it overlaps,
+moving them to Pending or removing them. An item's details open Edit and Replace with… in that
+form, and Confirm (an unverified item), Keep (the suggested store search) and Split into N items (a
+mix) save there, each with the web's failure message. Remove asks for a second tap. Every write
+sends the lifter's date; a save goes back to the list, which reads the stack again and says what
+the save did; and a failed write or lookup logs a `[supplements] <operation> failed` line.
 
 ### requirement-315
 
@@ -2654,6 +2680,7 @@ rest of that proposal does.
 [i-3327]: https://github.com/merickvaughn/lifting-logbook/issues/3327
 [i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3234]: https://github.com/merickvaughn/lifting-logbook/issues/3234
+[i-3235]: https://github.com/merickvaughn/lifting-logbook/issues/3235
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
@@ -2678,4 +2705,5 @@ rest of that proposal does.
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
 [i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
+[i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339

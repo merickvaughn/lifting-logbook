@@ -126,6 +126,9 @@ describe('Settings → Data page', () => {
     expect(renderToStaticMarkup((await DataSettingsPage()) as ReactElement)).toContain('data-google-sheet=""');
     const withNotice = await DataSettingsPage({ searchParams: Promise.resolve({ google_sheet: 'denied' }) });
     expect(renderToStaticMarkup(withNotice as ReactElement)).toContain('data-google-sheet="denied"');
+    // The start route's own failure (#3235).
+    const unstarted = await DataSettingsPage({ searchParams: Promise.resolve({ google_sheet: 'unstarted' }) });
+    expect(renderToStaticMarkup(unstarted as ReactElement)).toContain('data-google-sheet="unstarted"');
     // A value the route never sends is ignored, so the query can't put text on the page.
     const forged = await DataSettingsPage({ searchParams: Promise.resolve({ google_sheet: 'hello' }) });
     expect(renderToStaticMarkup(forged as ReactElement)).toContain('data-google-sheet=""');

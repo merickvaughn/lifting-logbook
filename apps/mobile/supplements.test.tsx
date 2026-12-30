@@ -124,7 +124,7 @@ describe('Supplements (#3305)', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     renderRouter(ROUTES, { initialUrl: '/supplements' });
     expect(await screen.findByText('Couldn’t load your supplements. Try again in a moment.')).toBeTruthy();
-    expect(warn).toHaveBeenCalledWith('[supplements] stack read failed', expect.anything());
+    expect(warn).toHaveBeenCalledWith('[supplements] stackRead failed', {}, expect.anything());
     fail = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Nutricost Pre-X')).toBeTruthy();
@@ -133,7 +133,7 @@ describe('Supplements (#3305)', () => {
 
   it('opens the rest of Supplements on the web, signed in', async () => {
     renderRouter(ROUTES, { initialUrl: '/supplements' });
-    expect(await screen.findByText('Editing your stack, adding items, day types, history, export and import are on the web for now.')).toBeTruthy();
+    expect(await screen.findByText('Editing several items at once, day types, history, export and import are on the web for now.')).toBeTruthy();
     fireEvent.press(screen.getByRole('link', { name: 'Open Supplements on the web' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/sign-in/from-app?to=${encodeURIComponent('/supplements')}#ticket=ticket-1`),
@@ -153,7 +153,7 @@ describe('a supplement’s details (#3305)', () => {
     expect(router.getPathname()).toBe('/supplements');
   });
 
-  it('shows the web panel’s content, read-only', async () => {
+  it('shows the web panel’s content', async () => {
     renderRouter(ROUTES, { initialUrl: '/supplements/pre-x?dayType=lift' });
     expect(await screen.findByRole('header', { name: 'How you take it' })).toBeTruthy();
     expect(screen.getByText('300 mg caffeine · 4 g citrulline')).toBeTruthy();
@@ -162,6 +162,8 @@ describe('a supplement’s details (#3305)', () => {
     expect(notes.length).toBeGreaterThan(0);
     expect(screen.getByRole('header', { name: 'Worth a look' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Supplement facts' })).toBeTruthy();
+    // Its advisory reads caffeine, so a row is tinted and the line says what the tint means.
+    expect(screen.getByText(/^Highlighted rows feed advisories\. Formulas change/)).toBeTruthy();
     // In the label and in Overlaps, which Trans4orm shares on a lift day.
     expect(screen.getAllByText('Caffeine')).toHaveLength(2);
     expect(screen.getByRole('header', { name: 'Overlaps · Lift day' })).toBeTruthy();
@@ -169,9 +171,11 @@ describe('a supplement’s details (#3305)', () => {
     expect(screen.getByText('STRONG EVIDENCE')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Good to know' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Sources' })).toBeTruthy();
-    // Nothing on it writes: the changes are on the web.
-    for (const name of ['Edit', 'Replace with…', 'Confirm', 'Keep', /^Split/]) expect(screen.queryByRole('button', { name })).toBeNull();
-    expect(screen.getByText('Editing, replacing, confirming or splitting an item is on the web for now.')).toBeTruthy();
+    // Its actions are the web panel's (#3306): no saved link, so Keep; verified and not a mix.
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Replace with…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep the Amazon search' })).toBeTruthy();
+    for (const name of ['Confirm', /^Split/]) expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
   it('opens a link only when it has a web host, and shows any other as text', async () => {
@@ -209,6 +213,10 @@ describe('a supplement’s details (#3305)', () => {
           doses: [{ slot: 'am', amount: '1 scoop', servings: 1, dayTypes: [] }],
         }),
         item('zinc', 'Zinc', { doses: [{ slot: 'am', amount: '15 mg', servings: 1, dayTypes: [] }] }),
+        item('mag', 'Magnesium', {
+          ingredients: [{ key: 'magnesium', amount: 200, unit: 'mg' }],
+          doses: [{ slot: 'pm', amount: '200 mg', servings: 1, dayTypes: [] }],
+        }),
       ],
     };
     renderRouter(ROUTES, { initialUrl: '/supplements/zinc?dayType=lift' });
@@ -217,12 +225,17 @@ describe('a supplement’s details (#3305)', () => {
     expect(screen.getByText('No label entered yet.')).toBeTruthy();
 
     act(() => appRouter.push('/supplements/mix?dayType=lift'));
-    expect(await screen.findByText('Pending: not in your stack. To take it, choose Edit stack, then Start, on the web.')).toBeTruthy();
+    expect(await screen.findByText('Pending: not in your stack. To take it, choose Edit, then Active (taking it).')).toBeTruthy();
     expect(screen.getByText(/Not counted in your totals, protein or advisories/)).toBeTruthy();
     expect(screen.getByRole('header', { name: 'In this mix' })).toBeTruthy();
     expect(screen.getByText('• Taurine')).toBeTruthy();
     // A mix's parts are bought separately, so there's no store search for it.
     expect(screen.getByText('No link saved.')).toBeTruthy();
+
+    // A label no advisory reads has no tinted row, so the line doesn't mention one.
+    act(() => appRouter.push('/supplements/mag?dayType=lift'));
+    expect(await screen.findByText('Formulas change between batches and flavors, so check your tub.')).toBeTruthy();
+    expect(screen.queryByText(/Highlighted rows/)).toBeNull();
   });
 
   it('says so when the item is no longer in the stack', async () => {
