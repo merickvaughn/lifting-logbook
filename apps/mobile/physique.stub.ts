@@ -14,7 +14,7 @@ export function installPhysiqueApi(): void {
     const url = String(input);
     if (url.endsWith('/body-weight/latest')) return Promise.resolve(new Response(null, { status: 204 }));
     if (url.includes('/body-weight?')) return Promise.resolve(json([]));
-    if (url.endsWith('/users/me/settings')) return Promise.resolve(json({ unit: 'lbs', lengthUnit: 'in' }));
+    if (url.endsWith('/users/me/settings')) return Promise.resolve(json({ unit: 'lbs', lengthUnit: 'in', bodyFatFormula: null, midThighDistanceCm: 15 }));
     return Promise.resolve(json(physique()));
   }) as typeof fetch;
 }

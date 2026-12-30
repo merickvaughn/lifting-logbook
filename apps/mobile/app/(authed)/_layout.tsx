@@ -44,6 +44,7 @@ export default function AuthedLayout() {
       {MORE_SECTIONS.map(({ path, title }) => (
         <Stack.Screen key={path} name={path.slice(1)} options={{ title }} />
       ))}
+      <Stack.Screen name="onboarding" options={{ title: 'Get Started' }} />
     </Stack>
   );
 }
