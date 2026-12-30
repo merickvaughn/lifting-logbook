@@ -34,7 +34,6 @@ import { MyPrograms } from '../../components/MyPrograms';
 import { Screen } from '../../components/Screen';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { VolumeSummary } from '../../components/VolumeSummary';
-import { useOpenWeb } from '../../open-web';
 import { onProgramsChanged } from '../../lib/programsChanged';
 import { useUserSettings } from '../../lib/useUserSettings';
 import { useVolumeInputs } from '../../lib/useVolumeInputs';
@@ -51,8 +50,8 @@ const PROGRAM_VIEWS = [
 /**
  * Programs, from More (#3151): the built-in programs to browse, filtered by level and goal as on
  * the web's Programs → Browse Programs, each with its details and a way to switch to it, and the
- * lifter's own programs (My Programs, #3251), built in the app's program editor. Focus work is
- * still built on the web, so it opens there.
+ * lifter's own programs (My Programs, #3251), built in the app's program editor, and a way to Focus
+ * work (#3377).
  *
  * The web's switch dialog becomes a confirm alert, and what it said after a switch is said in the
  * chosen program's card instead, where the lifter tapped: they stay on the list, with a way to
@@ -64,7 +63,6 @@ export default function ProgramsScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
   const settings = useUserSettings();
-  const openWeb = useOpenWeb();
   // The built-in programs or the lifter's own, as the web's Browse Programs and My Programs tabs.
   // `?view=mine` opens on the lifter's own, for a link that says My Programs (#3327).
   const params = useLocalSearchParams<{ view?: string }>();
@@ -271,10 +269,7 @@ export default function ProgramsScreen() {
           </>
         )}
 
-        <Text accessibilityRole="header" style={styles.heading}>
-          On the web for now
-        </Text>
-        <Button label="Focus work" variant="secondary" opensBrowser onPress={() => openWeb('/programs/focus')} />
+        <Button label="Focus work" variant="secondary" onPress={() => router.push('/focus')} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>

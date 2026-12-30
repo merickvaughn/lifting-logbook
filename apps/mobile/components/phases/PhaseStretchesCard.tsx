@@ -28,12 +28,12 @@ import {
   type PhaseField,
   type PhaseStatus,
 } from '@lifting-logbook/view-models/phases';
-import { useEffect, useRef, useState } from 'react';
-import { AppState, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { dateKeyboard } from '../../lib/dateKeyboard';
-import { useOpenWeb } from '../../open-web';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { Card } from '../Card';
@@ -55,7 +55,6 @@ type Props = { setting: PhaseSetting; initialStretches: PhaseStretchResponse[] }
 export function PhaseStretchesCard({ setting, initialStretches }: Props) {
   const { theme } = useTheme();
   const client = useApiClient();
-  const openWeb = useOpenWeb();
   const [stretches, setStretches] = useState(() => newestFirst(initialStretches));
   const [draft, setDraft] = useState<PhaseDraft | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
@@ -66,21 +65,20 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
   const heading = PHASE_SETTING_LABELS[setting];
   const noun = phaseNoun(setting);
   const options = Object.entries(LABELS[setting]).map(([value, label]) => ({ value, label }));
-  // See it on Focus work opens the web, where blocks and phases can change; read the list again when
-  // the lifter comes back, so the next save or delete starts from what is stored (#3271 review). Only
-  // after that link, so a trip to another app never resets a form being filled in.
-  const leftForWeb = useRef(false);
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next !== 'active' || !leftForWeb.current) return;
-      leftForWeb.current = false;
+  // See it on Focus work opens the app's Focus work screen (#3377), where blocks and phases can change;
+  // read the list again when the lifter comes back, so the next save or delete starts from what is
+  // stored (#3271 review). Only after that link, so coming back from elsewhere never resets a form.
+  const leftForFocus = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!leftForFocus.current) return;
+      leftForFocus.current = false;
       client.fetchPhaseStretches().then(
         (all) => setStretches(newestFirst(all.filter((s) => s.setting === setting))),
         () => undefined, // the list on screen stays; the next save reads it back anyway
       );
-    });
-    return () => subscription.remove();
-  }, [client, setting]);
+    }, [client, setting]),
+  );
 
   function edit(next: PhaseDraft | null) {
     setDraft(next);
@@ -314,10 +312,9 @@ export function PhaseStretchesCard({ setting, initialStretches }: Props) {
         <Button
           label={linked.text}
           variant="secondary"
-          opensBrowser
           onPress={() => {
-            leftForWeb.current = true;
-            openWeb(`/programs/focus?block=${encodeURIComponent(linked.id)}`);
+            leftForFocus.current = true;
+            router.push({ pathname: '/focus', params: { block: linked.id } });
           }}
         />
       : null}

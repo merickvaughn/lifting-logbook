@@ -2,7 +2,6 @@ import { localToday } from '@lifting-logbook/core';
 import type { PhysiqueFocusOffer, UserSettingsResponse } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
-  focusBlockPath,
   focusBlockText,
   missingText,
   noFocusAreaText,
@@ -11,12 +10,11 @@ import {
   PHYSIQUE_SETTINGS_PATH,
   physiqueView,
   sourceParts,
-  startFocusPath,
   type PhysiqueFindingView,
   type PhysiqueTableRowView,
   type PhysiqueView,
 } from '@lifting-logbook/view-models/physique';
-import { usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
@@ -39,9 +37,10 @@ type State = { view: PhysiqueView | null; settings: UserSettingsResponse | null;
 /**
  * The physique explorer on the phone (#2277): the web page's findings, from the same response and
  * view-model, list first. It records weigh-ins and body measurements itself, today's or an earlier
- * day's (#2882, #3001, #3210); it has no focus setup or Physique settings yet, so those buttons open
- * the web pages, signed in as the app's user (#2997). Coming back to the app reads the findings again,
- * since the browser may have changed what they say.
+ * day's (#2882, #3001, #3210). A finding's focus buttons open the app's Focus work screen (#3377); it
+ * has no Physique settings yet, so that button opens the web page, signed in as the app's user
+ * (#2997). Coming back to this tab, or to the app, reads the findings again, since Focus work or the
+ * browser may have changed what they say.
  */
 export default function PhysiqueScreen() {
   const { theme, scheme } = useTheme();
@@ -251,19 +250,18 @@ function Finding({ finding, rank, styles }: { finding: PhysiqueFindingView; rank
   );
 }
 
+/** A finding's focus offer: a new block for the area, filled in on Focus work, or the one it has (#3377). */
 function FocusOffer({ offer: { area, block }, styles }: { offer: PhysiqueFocusOffer; styles: Styles }) {
-  const openWeb = useOpenWeb();
   if (block === null) {
-    return <Button label={`Start a ${area} focus block on the web`} opensBrowser onPress={() => openWeb(startFocusPath(area))} />;
+    return <Button label={`Start a ${area} focus block`} onPress={() => router.push({ pathname: '/focus', params: { area } })} />;
   }
   return (
     <>
       <Text style={styles.text}>{focusBlockText(area, block)}</Text>
       <Button
-        label={`Open the ${area} focus block on the web`}
+        label={`Open the ${area} focus block`}
         variant="secondary"
-        opensBrowser
-        onPress={() => openWeb(focusBlockPath(block.id))}
+        onPress={() => router.push({ pathname: '/focus', params: { block: block.id } })}
       />
     </>
   );

@@ -18,7 +18,6 @@ import {
   FOCUS_OVERLAPS,
   FOCUS_PROGRESSION_TYPES,
   FOCUS_SELECTIONS,
-  isStrengthQuality,
 } from '@lifting-logbook/types/values';
 import {
   blockRange,
@@ -54,6 +53,7 @@ import {
   suggestDeload,
   type OwnLift,
 } from '@lifting-logbook/view-models';
+import { overlapHint } from '@lifting-logbook/view-models/focus';
 import { focusAreaKey, focusPeriodName, focusTargetOptions } from '@/lib/focusDisplay';
 import { sharedWork } from '@lifting-logbook/view-models/focusWorkout';
 import ConfirmRemove from './ConfirmRemove';
@@ -140,7 +140,6 @@ export default function FocusBlockCard({
   const range = blockRange(block);
   const bodyId = `focus-block-${block.id}`;
   const repeatId = `${bodyId}-repeat`;
-  const quality = isStrengthQuality(area);
   const shared = sharedWork(area);
   const unitLabel = block.period === 'quarterly' ? 'quarter' : 'month';
   const forMacrocycle = block.period === 'macrocycle';
@@ -211,14 +210,6 @@ export default function FocusBlockCard({
   const setTimer = (key: keyof FocusBlock['timer'], value: number) =>
     onPatch({ timer: { ...block.timer, [key]: value } });
 
-  let overlapHint = 'Per-lift rules below also apply.';
-  if (detected) {
-    overlapHint =
-      (detected.length > 0 ?
-        `This week, ${detected.join(', ')} train ${quality ? 'muscles these lifts do' : shared}.`
-      : quality ? 'No lift planned this week shares a primary mover with these lifts on the same day.'
-      : `No lift planned this week has ${shared} as a primary mover.`) + ` ${overlapHint}`;
-  }
 
   return (
     <li id={focusBlockCardId(block.id)} className={styles.blockCard}>
@@ -386,7 +377,7 @@ export default function FocusBlockCard({
                 onChange={(selection) => onPatch({ selection })}
               />
             </Field>
-            <Field label={`When planned work trains ${shared}`} hint={overlapHint} stack>
+            <Field label={`When planned work trains ${shared}`} hint={overlapHint(area, detected)} stack>
               <Seg
                 label={`When planned work trains ${shared}`}
                 options={FOCUS_OVERLAPS.map((overlap) => [overlap, OVERLAP_LABELS[overlap]] as const)}

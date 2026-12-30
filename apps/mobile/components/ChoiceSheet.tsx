@@ -4,7 +4,8 @@ import { FlatList, Modal, Pressable, Text, View } from 'react-native';
 import { useTheme } from '../theme';
 import { Button } from './Button';
 
-type Option = { value: string; label: string };
+/** `heading`, given, is shown above the first option of a run that shares it, as an `<optgroup>`'s label. */
+type Option = { value: string; label: string; heading?: string };
 
 type Props = {
   /** What is chosen, shown before the choice and as the list's heading: "Lift". */
@@ -70,9 +71,19 @@ export function ChoiceSheet({ label, options, value, onChange }: Props) {
               data={options}
               keyExtractor={(o) => o.value}
               accessibilityRole="radiogroup"
-              renderItem={({ item }) => {
+              renderItem={({ item, index }) => {
                 const selected = item.value === value;
+                const heading = item.heading !== undefined && item.heading !== options[index - 1]?.heading ? item.heading : null;
                 return (
+                  <>
+                  {heading === null ? null : (
+                    <Text
+                      accessibilityRole="header"
+                      style={{ paddingTop: 12, paddingBottom: 4, fontSize: 14, fontWeight: '700', color: theme.colorTextMuted }}
+                    >
+                      {heading}
+                    </Text>
+                  )}
                   <Pressable
                     accessibilityRole="radio"
                     accessibilityState={{ checked: selected }}
@@ -99,6 +110,7 @@ export function ChoiceSheet({ label, options, value, onChange }: Props) {
                       {item.label}
                     </Text>
                   </Pressable>
+                  </>
                 );
               }}
             />

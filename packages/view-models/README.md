@@ -72,6 +72,9 @@ and the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logboo
 macrocycle progress from row 1 that its callers need.
 `@lifting-logbook/view-models/weighInNotes` is row 52 on its own, for Find weigh-ins in my notes on
 web History and the mobile Physique tab ([#3211](https://github.com/merickvaughn/lifting-logbook/issues/3211)).
+`@lifting-logbook/view-models/focus`, built from [`src/focus.ts`](src/focus.ts), is row 53 with
+rows 3, 18 and 19, for the Focus work page on web and the mobile Focus work screen
+([#3377](https://github.com/merickvaughn/lifting-logbook/issues/3377)); web imports row 53 from it.
 
 | # | Module | What it holds |
 |---|---|---|
@@ -127,6 +130,7 @@ web History and the mobile Physique tab ([#3211](https://github.com/merickvaughn
 | 50 | [`weighIns.ts`](src/weighIns.ts) | Weigh-in rules web and mobile History share ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): a typed weight checked as invalid, unchanged or to save, the saved message, the weight chart's minimum span, and the API's own reason for a refused write (`weighInSave`, `weighInSavedMessage`, `MIN_WEIGHT_SPAN`, `bodyWeightError`) |
 | 51 | [`unitSettings.ts`](src/unitSettings.ts) | The Units form's rules, shared by web's `/settings/units` and the mobile Units screen ([#3179](https://github.com/merickvaughn/lifting-logbook/issues/3179)): the length unit following the weight unit until the lifter picks one, the update a save sends, and the mid-thigh distance shown, bounded and parsed in the length unit (`lengthUnitAfterWeightChange`, `unitsUpdate`, `midThighShown`, `midThighBounds`, `parseMidThighDistance`) |
 | 52 | [`weighInNotes.ts`](src/weighInNotes.ts) | Find weigh-ins in my notes ([#1630](https://github.com/merickvaughn/lifting-logbook/issues/1630)), moved from web's `WeighInNoteScan.tsx` for the phone ([#3211](https://github.com/merickvaughn/lifting-logbook/issues/3211)): which found weigh-ins start ticked, one weight per date, what Save sends, and the scan's words (`noteCandidateKey`, `initialNoteTicks`, `toggleNoteTick`, `tickedWeighIns`, `noteCandidateStatus`, `noteCandidateSources`, `noteCandidateTickLabel`, `noteScanFoundText`, `noteScanSaveLabel`, `noteScanSavedText`, and the `NOTE_SCAN_BUTTON`, `NOTE_SCAN_READING`, `NOTE_SCAN_NONE`, `NOTE_SCAN_READ_FAILED` and `NOTE_SCAN_SAVE_FAILED` words) |
+| 53 | [`focusPage.ts`](src/focusPage.ts) | The Focus work page's rules, moved from web's focus page for the phone ([#3377](https://github.com/merickvaughn/lifting-logbook/issues/3377)): the area choice's groups, a period's and an area's names, the version an edit sends, what a lift-pool or lift-settings edit says, the program's lifts, workouts and wave increments the page plans with, this week's guide line, and the overlap hint and what it detected (`focusTargetGroups`, `focusPeriodName`, `focusAreaKey`, `editVersion`, `poolChange`, `settingsChangedLift`, `focusProgramContext`, `weekGuideLine`, `overlapHint`, `detectedOverlap`, `WaveIncrements`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File`, and the mobile app with React Native's
