@@ -2212,6 +2212,17 @@ current ones to confirm again. Each backup says when it was made, what it holds 
 is kept, with Restore (not for an import's overwrite backup), Download sets (each part handed to
 the share sheet under the web's `backup-` file name) and Delete, asked first.
 
+### requirement-303
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3235][i-3235]
+
+The mobile app's Settings > Data links a Google Sheet that mirrors the lifter's supplements, in the
+web's words, and isn't shown when the API has no Google client. Link opens the web's
+`/settings/data/google-sheet/start` signed in as the app's user, which sends the browser to Google;
+when the lifter comes back to the app it reads the link again and says the sheet is linked. Open
+your sheet, Sync now, Create a new sheet and Unlink run from the app, a 409 from them shows the
+link's real state, and an Unlink Google didn't confirm names Google's permissions page.
+
 ### requirement-308
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
@@ -2639,6 +2650,7 @@ rest of that proposal does.
 [i-3327]: https://github.com/merickvaughn/lifting-logbook/issues/3327
 [i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3234]: https://github.com/merickvaughn/lifting-logbook/issues/3234
+[i-3235]: https://github.com/merickvaughn/lifting-logbook/issues/3235
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108

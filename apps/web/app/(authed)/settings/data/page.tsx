@@ -2,7 +2,7 @@ import { readUserPrograms } from '@/lib/read-user-programs';
 import DownloadAll from './DownloadAll';
 import SetsExport from './SetsExport';
 import GoogleSheet from './GoogleSheet';
-import { GOOGLE_SHEET_NOTICE_PARAM, isGoogleSheetNotice } from './googleSheetNotice';
+import { GOOGLE_SHEET_NOTICE_PARAM, isGoogleSheetNotice } from '@lifting-logbook/view-models/dataExport';
 import TrainingData from './TrainingData';
 import styles from '../settings.module.css';
 import type { Metadata } from 'next';
