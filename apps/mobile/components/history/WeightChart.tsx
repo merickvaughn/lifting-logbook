@@ -2,11 +2,11 @@ import { displayWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { MIN_WEIGHT_SPAN, nearestIndex, pickedIndex, timeChart } from '@lifting-logbook/view-models/measurements';
 import { memo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { useTheme } from '../../theme';
-import { Button } from '../Button';
+import { ChartReadout } from './ChartReadout';
 
 const HEIGHT = 200;
 // padLeft holds a weight with its unit, "1000.5 lbs" (#2864).
@@ -85,31 +85,14 @@ export const WeightChart = memo(function WeightChart({
         </Svg>
       </Pressable>
       {pick ? (
-        <>
-          <View accessibilityLiveRegion="polite">
-            <Text style={{ fontSize: 16, color: theme.colorText }}>{`${pick.date}: ${pick.value} ${unit}`}</Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Button
-                label="Earlier"
-                variant="secondary"
-                accessibilityLabel="Earlier weigh-in"
-                disabled={picked === 0}
-                onPress={() => setPickedDate(dates[picked - 1])}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button
-                label="Later"
-                variant="secondary"
-                accessibilityLabel="Later weigh-in"
-                disabled={picked === dates.length - 1}
-                onPress={() => setPickedDate(dates[picked + 1])}
-              />
-            </View>
-          </View>
-        </>
+        <ChartReadout
+          text={`${pick.date}: ${pick.value} ${unit}`}
+          picked={picked}
+          count={dates.length}
+          noun="weigh-in"
+          testID="weight-readout"
+          onPick={(i) => setPickedDate(dates[i])}
+        />
       ) : null}
     </View>
   );

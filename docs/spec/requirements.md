@@ -2307,6 +2307,21 @@ weight above 0 in the lifter's unit and saves nothing when it is unchanged, and 
 first. A refused save shows the API's reason. When the weigh-ins can't be read, Measurements says so
 and offers Retry.
 
+### requirement-317
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3353][i-3353]
+
+In the mobile app's History, Measurements shows, under the weigh-ins, a chart of one body
+measurement at a time over time, as the web's does: a choice of the measurements the lifter has
+recorded, and body fat once the API calculates it; for body fat a choice of method, starting on the
+newest reading's, a calculated method's readings read from the API; one line per side, each with its
+own pattern and a legend naming it. The value axis spans at least a least span for the unit shown,
+its labels carry the unit and the first and last dates, every reading at one value is labelled
+once, and a line under the chart reads one date's value on each side, the newest until a tap or
+Earlier and Later picks another. The values follow by date, newest first, so readings on one date,
+which draw no chart, still show. Recording is on Physique, which an empty Measurements names. When
+the measurements can't be read, it says so and offers Retry.
+
 ### requirement-295
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
@@ -2735,6 +2750,7 @@ rest of that proposal does.
 [i-3265]: https://github.com/merickvaughn/lifting-logbook/issues/3265
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
 [i-3284]: https://github.com/merickvaughn/lifting-logbook/issues/3284
+[i-3353]: https://github.com/merickvaughn/lifting-logbook/issues/3353
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
 [i-3290]: https://github.com/merickvaughn/lifting-logbook/issues/3290
