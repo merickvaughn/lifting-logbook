@@ -101,7 +101,7 @@ export function ComplexCard({
 
   function addRound() {
     setError(null);
-    setStatus(`Added round ${nextRound}. Check each lift’s reps, then save.`);
+    setStatus(`Round ${nextRound} isn’t saved yet. Check each lift’s reps, then save it.`);
     setPending((list) => [
       ...list,
       { round: nextRound, reps: components.map((c) => String(c.reps)), saved: components.map(() => undefined), keys: components.map(() => undefined) },
@@ -313,6 +313,11 @@ export function ComplexCard({
               />
             </View>
           ))}
+          {/* Save goes right under the rounds it saves, above Add a round, so a round added isn't
+              left unsaved below the fold (usability test on #3332). */}
+          {pending.length > 0 ? (
+            <Button label={busy ? 'Saving…' : `Save ${name} ${pending.length === 1 ? 'round' : 'rounds'}`} disabled={busy} onPress={() => void save()} />
+          ) : null}
           {error !== null ? (
             // Assertive, so TalkBack reads the reason out: Android doesn't announce the alert role.
             <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>
@@ -324,9 +329,6 @@ export function ComplexCard({
           </Text>
           <Button label={`Add a round of ${name}`} variant="secondary" disabled={busy || !canAddRound} onPress={addRound} />
           {!canAddRound ? <Text style={styles.muted}>{name} has as many rounds as a workout can store.</Text> : null}
-          {pending.length > 0 ? (
-            <Button label={busy ? 'Saving…' : `Save ${name} ${pending.length === 1 ? 'round' : 'rounds'}`} disabled={busy} onPress={() => void save()} />
-          ) : null}
         </>
       )}
     </View>
