@@ -109,6 +109,10 @@
       "types": "./dist/dataExport.d.ts",
       "default": "./dist/dataExport.js"
     },
+    "./dashboard": {
+      "types": "./dist/dashboard.d.ts",
+      "default": "./dist/dashboard.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -184,6 +188,9 @@
       ],
       "dataExport": [
         "dist/dataExport.d.ts"
+      ],
+      "dashboard": [
+        "dist/dashboard.d.ts"
       ]
     }
   },
