@@ -12,6 +12,9 @@ import { DEFAULT_WEIGHT_INCREMENT, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/
 import {
   bodyweightLift,
   currentWorkoutCandidates,
+  dayGroupLetters,
+  dayGroups,
+  groupRounds,
   isUnderWay,
   liftListing,
   liftSpecsForWorkout,
@@ -29,6 +32,7 @@ import {
   type DayState,
   type LiftData,
   type LoggedSet,
+  type LoggerGroup,
   type WarmUpSetData,
   type WorkingSetData,
   type WorkoutStatus,
@@ -45,9 +49,11 @@ export const DEFAULT_PROGRAM = '5-3-1';
  * Why the phone can't log a lift yet (#3054, "core sets first"): its card links to the workout on
  * the web instead. `capped` is a lift in a group with a time cap, whose clock and extra rounds the
  * web runs (#2066). `extra` is a lift with no row in the day's program that wasn't added for the
- * day: focus work, whose sets the web holds (#2232), or a lift logged off the plan.
+ * day: focus work, whose sets the web holds (#2232), or a lift logged off the plan. `grouped` is a
+ * lift grouped with one of those: a group is logged round by round in one card, so it goes to the
+ * web whole.
  */
-export type WebOnlyReason = 'capped' | 'body-weight' | 'extra';
+export type WebOnlyReason = 'capped' | 'body-weight' | 'extra' | 'grouped';
 
 /** A lift the phone logs: its sets, planned and logged, as the web logger plans them. */
 export interface LoggableLift {
@@ -128,6 +134,8 @@ export interface CurrentWorkoutView {
   modifications: LiftModificationsByLiftResponse | null;
   /** Each modification's own max by its id (#1153); `null` when the read failed. */
   ownMaxes: Record<string, number> | null;
+  /** The lifter's complexes as read for its complex slots; empty with none, or a failed read. */
+  complexes: readonly BarbellComplexResponse[];
 }
 
 export type CurrentWorkoutResult =
@@ -149,10 +157,17 @@ function unplannedReason(wl: WorkoutLiftResponse, hasRow: boolean): WebOnlyReaso
 
 /**
  * The lifter's complexes, read only when a slot names one, so a workout with none costs no
- * request. A failed read leaves each complex slot unplanned, named as unknown, as on the web.
+ * request. `known` is the list an earlier read got: a read again uses it rather than asking again,
+ * since the workout's own reads are what a write changes. A failed first read leaves each complex
+ * slot unplanned, named as unknown, as on the web.
  */
-function readComplexes(client: ApiClient, lifts: readonly WorkoutLiftResponse[]): Promise<BarbellComplexResponse[]> {
+function readComplexes(
+  client: ApiClient,
+  lifts: readonly WorkoutLiftResponse[],
+  known: readonly BarbellComplexResponse[] | undefined,
+): Promise<readonly BarbellComplexResponse[]> {
   if (!lifts.some((l) => complexIdOf(l.lift) !== undefined)) return Promise.resolve([]);
+  if (known !== undefined && known.length > 0) return Promise.resolve(known);
   return client.fetchBarbellComplexes().catch(() => []);
 }
 
@@ -188,7 +203,10 @@ function complexSlot(
  * again; the progression settings and the day's weigh-in fail on their own, as on the web, planning
  * by the row and the catalog and asking for the weigh-in on the web.
  */
-export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWorkoutResult> {
+export async function loadCurrentWorkout(
+  client: ApiClient,
+  knownComplexes?: readonly BarbellComplexResponse[],
+): Promise<CurrentWorkoutResult> {
   const today = localToday();
   const settings = await client.fetchUserSettings();
   const program = settings.activeProgram ?? DEFAULT_PROGRAM;
@@ -244,7 +262,7 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
     // A failed read hides the toggles, and sets log without modifications, as on the web.
     modificationLifts.length > 0 ? client.fetchLiftModificationsByLift(modificationLifts).catch(() => null) : {},
     ownMaxesRead,
-    readComplexes(client, workout.lifts),
+    readComplexes(client, workout.lifts, knownComplexes),
   ]);
   const progressions = progressionPlans(workout, liftSpecs, maxes, toPlan, progressionSettings);
   const maxFor = currentMaxLookup(maxes);
@@ -254,7 +272,7 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
   );
 
   let complexCount = 0;
-  const lifts = workout.lifts.map((wl, i): WorkoutLift => {
+  const planned = workout.lifts.map((wl, i): WorkoutLift => {
     const spec = liftSpecs[i];
     const bodyweight = bodyweightLifts[i];
     const complex = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexes, unit);
@@ -300,6 +318,16 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
     };
   });
+  // A group with a lift the phone sends to the web goes there whole (#3107), as the logger groups
+  // the day: by its plan and the groups its sets were logged in. The phone keeps no pairings.
+  const letters = dayGroupLetters(workout.lifts, NO_DAY_EDITS);
+  const webGroups = new Set(planned.flatMap((l, i) => (l.kind === 'web' && letters[i] !== undefined ? [letters[i]] : [])));
+  const lifts = planned.map((l, i): WorkoutLift => {
+    const letter = letters[i];
+    return l.kind === 'sets' && letter !== undefined && webGroups.has(letter)
+      ? { kind: 'web', lift: l.lift, name: l.name, reason: 'grouped' }
+      : l;
+  });
 
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
   return {
@@ -318,6 +346,7 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
       lifts,
       modifications,
       ownMaxes,
+      complexes,
     },
   };
 }
@@ -360,28 +389,43 @@ export function liftDataOf(l: LoggableLift, workingSets: WorkingSetData[] = l.wo
 
 /**
  * The lifts the phone logs as the web logger's rules read them (`LiftData`), with each set as it
- * stands on screen (`recordOf`), so finishing counts sets as the web does (#3108), and the first set
- * still to log, by its lift's place in `lifts`, which the screen opens at (#3121).
+ * stands on screen (`recordOf`), so finishing counts sets as the web does (#3108); the day's
+ * supersets and circuits as the web logger groups them (#1744, #3107); and the first set still to
+ * log, by its lift's place in `lifts`, which the screen opens at (#3121). A group's sets come in
+ * the order its card shows them, round by round, at its first lift's place.
  */
 export function loggedState(
   lifts: readonly WorkoutLift[],
   recordOf: RecordOf,
-): { lifts: LiftData[]; state: DayState; next?: { index: number; key: string } } {
+): { lifts: LiftData[]; state: DayState; groups: LoggerGroup[]; next?: { index: number; key: string } } {
   const data: LiftData[] = [];
+  const indexOf = new Map<LiftData, number>();
   const loggedSets = new Map<string, LoggedSet>();
-  let next: { index: number; key: string } | undefined;
   for (const [index, l] of lifts.entries()) {
     if (l.kind !== 'sets') continue;
     const workingSets = shownSets(l, recordOf);
-    data.push(liftDataOf(l, workingSets));
+    const lift = liftDataOf(l, workingSets);
+    data.push(lift);
+    indexOf.set(lift, index);
     for (const s of workingSets) {
-      const key = setKey(l, s.setNum);
-      const record = recordOf(key, s.existing);
-      if (record) loggedSets.set(key, record);
-      else next ??= { index, key };
+      const record = recordOf(setKey(l, s.setNum), s.existing);
+      if (record) loggedSets.set(setKey(l, s.setNum), record);
     }
   }
-  return { lifts: data, state: { loggedSets, dayEdits: NO_DAY_EDITS }, ...(next && { next }) };
+  const state: DayState = { loggedSets, dayEdits: NO_DAY_EDITS };
+  const groups = dayGroups(data, state);
+  const groupOf = new Map<LiftData, LoggerGroup>();
+  for (const group of groups) for (const member of group.members) groupOf.set(member, group);
+  // Each card's sets in the order it shows them.
+  const order = data.flatMap((lift) => {
+    const group = groupOf.get(lift);
+    if (!group) return lift.workingSets.map((set) => ({ lift, set }));
+    return group.members[0] === lift ? groupRounds(group.members).flat() : [];
+  });
+  const first = order.find(({ lift, set }) => !loggedSets.has(setKey(lift, set.setNum)));
+  const index = first && indexOf.get(first.lift);
+  const next = first && index !== undefined ? { index, key: setKey(first.lift, first.set.setNum) } : undefined;
+  return { lifts: data, state, groups, ...(next && { next }) };
 }
 
 /**

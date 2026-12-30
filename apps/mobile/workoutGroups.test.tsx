@@ -1,7 +1,7 @@
 import { complexSetKey } from '@lifting-logbook/core';
 import type { BarbellComplexResponse } from '@lifting-logbook/types';
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { Alert, AppState, Linking } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { Alert, AppState, Linking, ScrollView } from 'react-native';
 
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import { ThemeProvider } from './theme';
@@ -135,6 +135,43 @@ describe('supersets and circuits (#1744)', () => {
     await show();
     expect(screen.getByText('In a group with a time cap, whose clock the web runs. Log it on the web for now.')).toBeTruthy();
   });
+
+  it('sends a whole group to the web when one of its lifts goes there', async () => {
+    // Deadlift has no row and wasn't added, so the web holds it; Bench is grouped with it.
+    api.pullUp = false;
+    api.specs = [row('Squat', 0, { amrap: true }), row('Bench Press', 0, { order: 2 })];
+    api.extraLifts = [
+      { lift: 'Bench Press', sets: [], planned: true, group: 'B' },
+      { lift: 'Deadlift', sets: [], planned: false, group: 'B' },
+    ];
+    await show();
+    expect(screen.queryByTestId('group-card-B')).toBeNull();
+    expect(screen.getByText(/In a group with a lift the phone can’t log yet/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Log Bench Press on the web' })).toBeTruthy();
+    // Squat, outside the group, still logs here.
+    expect(screen.getByRole('button', { name: 'Log Squat set 1' })).toBeTruthy();
+  });
+
+  it('opens at a group’s next set in round order, not its first lift’s next', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    const logged = (setNum: number, extra: object = {}) => ({ id: `l${setNum}`, setNum, weight: 300, reps: 5, amrap: false, notes: '', ...extra });
+    groupDay({ 'Bench Press': { group: 'B', sets: [logged(1, { setGroup: 'B' })], planned: false }, Deadlift: { group: 'B' } });
+    api.squatSets = [1, 2, 3].map((n) => logged(n));
+    await show();
+    scrollTo.mockClear();
+    fireEvent(screen.getByTestId('group-card-B'), 'layout', { nativeEvent: { layout: { x: 0, y: 400, width: 300, height: 100 } } });
+    fireEvent(screen.getByTestId('set-row-Bench Press-Set 2'), 'layout', { nativeEvent: { layout: { x: 0, y: 300, width: 300, height: 50 } } });
+    expect(scrollTo).not.toHaveBeenCalled();
+    // Round 1 isn't done until Deadlift's first set is.
+    fireEvent(screen.getByTestId('set-row-Deadlift-Set 1'), 'layout', { nativeEvent: { layout: { x: 0, y: 250, width: 300, height: 50 } } });
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 634, animated: false }));
+  });
+
+  it('labels each round with its group for a screen reader', async () => {
+    groupDay({ 'Bench Press': { group: 'B' }, Deadlift: { group: 'B' } });
+    await show();
+    expect(screen.getByRole('header', { name: 'Superset B, round 1' })).toBeTruthy();
+  });
 });
 
 describe('complexes (#1496)', () => {
@@ -209,7 +246,7 @@ describe('complexes (#1496)', () => {
     fireEvent.press(card.getByRole('button', { name: 'Add a round of Bear' }));
     fireEvent.press(card.getByRole('button', { name: 'Save Bear round' }));
     expect(await card.findByText('Couldn’t save round 1. Check your connection and try again.')).toBeTruthy();
-    expect(card.getByText('Round 1, not saved yet')).toBeTruthy();
+    expect(card.getByText('Bear round 1, not saved yet')).toBeTruthy();
   });
 
   it('asks for whole reps from 1 before saving anything', async () => {
@@ -230,6 +267,44 @@ describe('complexes (#1496)', () => {
     const card = within(screen.getByTestId('complex-card-0'));
     expect(card.getByText('This complex was deleted or couldn’t be read, so nothing is planned for it.')).toBeTruthy();
     expect(card.queryByRole('button', { name: /Add a round/ })).toBeNull();
+  });
+
+  it('says so, and shows the stored rounds, when a round was already saved elsewhere', async () => {
+    complexDay();
+    api.logAnswer = 'conflict';
+    await show();
+    const card = within(screen.getByTestId('complex-card-0'));
+    fireEvent.press(card.getByRole('button', { name: 'Add a round of Bear' }));
+    fireEvent.press(card.getByRole('button', { name: 'Save Bear round' }));
+    expect(await card.findByText('Round 1 of Bear was already saved, maybe on another device. Check the logged rounds, then discard this one.')).toBeTruthy();
+    expect(card.getByText('Bear round 1, not saved yet')).toBeTruthy();
+  });
+
+  it('sends a save again with the key it was first sent with', async () => {
+    complexDay();
+    api.logAnswer = 'offline';
+    await show();
+    const card = within(screen.getByTestId('complex-card-0'));
+    fireEvent.press(card.getByRole('button', { name: 'Add a round of Bear' }));
+    fireEvent.press(card.getByRole('button', { name: 'Save Bear round' }));
+    await card.findByText('Couldn’t save round 1. Check your connection and try again.');
+    api.logAnswer = 'ok';
+    fireEvent.press(card.getByRole('button', { name: 'Save Bear round' }));
+    await card.findByText('✓ Round 1: Squat × 3, Deadlift × 2 at 300 lbs');
+    expect(api.logs[0]?.key).toEqual(expect.any(String));
+    expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
+    expect(api.logs[2]?.key).not.toBe(api.logs[0]?.key);
+  });
+
+  it('offers End workout once a round is saved, with sets left', async () => {
+    const at = (component: number) => complexSetKey(0, 1, component, 2);
+    complexDay([
+      { id: 'x1', setNum: at(0)?.setNum, weight: 250, reps: 3, amrap: false, notes: '', lift: 'Squat', complexRound: 1 },
+      { id: 'x2', setNum: at(1)?.setNum, weight: 250, reps: 2, amrap: false, notes: '', lift: 'Deadlift', complexRound: 1 },
+    ]);
+    await show();
+    expect(screen.getByRole('button', { name: 'End workout' })).toBeTruthy();
+    expect(screen.getByText('0 of 3 sets logged, complex rounds saved.')).toBeTruthy();
   });
 
   it('doesn’t hold up Finish workout, as on the web', async () => {

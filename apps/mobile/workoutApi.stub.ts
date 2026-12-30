@@ -1,4 +1,4 @@
-import { localToday } from '@lifting-logbook/core';
+import { complexSetKey, localToday } from '@lifting-logbook/core';
 import type {
   BarbellComplexResponse,
   LiftingProgramSpecResponse,
@@ -257,10 +257,16 @@ export function install(): WorkoutApi {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       const headers = new Headers(init.headers);
       api.logs.push({ body, key: headers.get('Idempotency-Key'), macrocycleId: headers.get('X-Macrocycle-Id') });
-      // A complex's set is kept on its slot (#1496), so the read after a save shows the round.
+      // A complex's set is kept on its slot (#1496), the one its occurrence is in, so the read
+      // after a save shows the round.
       if (typeof body.complex === 'string' && api.logAnswer === 'ok') {
         const set = { id: `rec-${api.logs.length}`, amrap: false, notes: '', ...(body as { setNum: number; weight: number; reps: number }) };
-        api.extraLifts = api.extraLifts.map((l) => (l.lift.startsWith('complex:') ? { ...l, sets: [...l.sets, set] } : l));
+        let place = 0;
+        api.extraLifts = api.extraLifts.map((l) => {
+          if (!l.lift.startsWith('complex:')) return l;
+          const slot = l.complexSlot ?? place++;
+          return complexSetKey(slot, 1, 0, 1)?.occurrence === body.occurrence ? { ...l, sets: [...l.sets, set] } : l;
+        });
       }
       const answer = api.logAnswer;
       const stored = withRefs(api, body);

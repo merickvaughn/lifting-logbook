@@ -1,7 +1,7 @@
 import { formatWeight, localToday } from '@lifting-logbook/core';
+import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import {
   allSetsLogged,
-  dayGroups,
   describeWorkRest,
   formatLoggedWeight,
   formatWarmUpWeight,
@@ -57,6 +57,7 @@ const WEB_ONLY: Record<WebOnlyReason, string> = {
   capped: 'In a group with a time cap, whose clock the web runs. Log it on the web for now.',
   'body-weight': 'Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.',
   extra: 'An extra lift outside your program. Log it on the web for now.',
+  grouped: 'In a group with a lift the phone can’t log yet, and a group is logged round by round. Log it on the web for now.',
 };
 
 /** Training outside the program (#3240), offered from the tab as the web's nav offers + Workout (#1577). */
@@ -145,16 +146,21 @@ export default function WorkoutScreen() {
   const rowY = useRef<Record<string, number>>({});
   /** The workout the screen has already opened at its next set, so a later change doesn't move it. */
   const scrolledFor = useRef<string | undefined>(undefined);
+  /** The complexes this workout's last read got, which a read again reuses (#3107). */
+  const complexes = useRef<readonly BarbellComplexResponse[] | undefined>(undefined);
 
   const read = useCallback(() => {
     const id = requests.begin();
     setLoad((l) => (l.status === 'loaded' ? l : { status: 'loading' }));
-    loadCurrentWorkout(client).then(
+    loadCurrentWorkout(client, complexes.current).then(
       (result) => {
         if (!requests.isLatest(id)) return;
         const before = logger.showingNow();
         const now = identity(result);
-        if (logger.shown(now, id, storedKeys(result))) {
+        const another = logger.shown(now, id, storedKeys(result));
+        // Another workout reads them afresh, so a complex changed on the web shows there.
+        complexes.current = result.kind === 'workout' && !another ? result.workout.complexes : undefined;
+        if (another) {
           // Another workout: what was typed, opened or said for the last one goes.
           setEntries({});
           setEditing({});
@@ -180,12 +186,6 @@ export default function WorkoutScreen() {
   /** The sets as they stand, counted as the web logger counts them (`packages/view-models`). */
   const shownLifts = load.status === 'loaded' && load.result.kind === 'workout' ? load.result.workout.lifts : NO_LIFTS;
   const day = useMemo(() => loggedState(shownLifts, logger.recordOf), [shownLifts, logger.recordOf]);
-  /**
-   * The day's supersets and circuits, as the web logger groups them (#1744, #3107): a row's or a
-   * program-day group, or a pairing made on the web, by the tag its logged sets carry.
-   */
-  const groups = useMemo(() => dayGroups(day.lifts, day.state), [day]);
-
   // Read again on coming back to this tab, which stays mounted under the others: Physique records
   // the weigh-in a bodyweight lift needs. While another tab is shown, nothing reads.
   const onScreen = usePathname() === '/workout';
@@ -339,13 +339,15 @@ export default function WorkoutScreen() {
   // Lifts only the web logs, which finishing waits on as the web does. An extra lift outside the
   // program doesn't: the web logger counts no focus lift either (`loggedSetCount`).
   const webLifts = workout.lifts.filter((l) => l.kind === 'web' && l.reason !== 'extra').length;
-  const { lifts: liftData, state, next } = day;
+  const { lifts: liftData, state, groups, next } = day;
   const everyLogged = allSetsLogged(liftData, state);
   const count = loggedSetCount(liftData, state);
   const finishing = finish.status === 'sending';
-  // Finish once every set is logged; End workout with sets left, once one is (#2051).
+  // A complex's rounds aren't sets the count plans, but a saved one is a start, as on the web.
+  const roundsSaved = workout.lifts.some((l) => l.kind === 'complex' && l.slot.logged.length > 0);
+  // Finish once every set is logged; End workout with sets left, once one is or a round is (#2051).
   const canFinish = everyLogged && webLifts === 0;
-  const canEnd = !canFinish && count.logged > 0;
+  const canEnd = !canFinish && (count.logged > 0 || roundsSaved);
 
   // A lift's sets as its toggles plan them, and what its weight field takes (#1153, #3107).
   const planLift = (lift: LoggableLift) => {
@@ -601,7 +603,7 @@ export default function WorkoutScreen() {
         ))}
         {groupRounds(members.map(({ lift, plan }) => liftDataOf(lift, plan.shown))).map((round, k) => (
           <Fragment key={k}>
-            <Text accessibilityRole="header" style={styles.roundTitle}>
+            <Text accessibilityRole="header" accessibilityLabel={`${groupTitle(group)}, round ${k + 1}`} style={styles.roundTitle}>
               Round {k + 1}
             </Text>
             {round.flatMap(({ lift, set }) => {
@@ -667,7 +669,8 @@ export default function WorkoutScreen() {
           );
         }
         if (lift.kind === 'complex') {
-          return <ComplexCard key={key} slot={lift.slot} workout={workout} client={client} onWritten={readAgain} onChanged={readAgain} />;
+          // Keyed by its slot, so its unsaved rounds stay with it when a lift before it goes.
+          return <ComplexCard key={`${id}-complex-${lift.slot.ordinal}`} slot={lift.slot} workout={workout} client={client} readAgain={readAgain} />;
         }
         const group = groupOf.get(occurrenceKey(lift));
         if (group) {
@@ -698,6 +701,7 @@ export default function WorkoutScreen() {
         {canFinish || canEnd ? (
           <Text style={styles.body} accessibilityLiveRegion="polite">
             {count.logged} of {setsText(count.planned)} logged
+            {roundsSaved ? ', complex rounds saved' : ''}
             {webLifts > 0 ? `, ${webLifts === 1 ? '1 lift' : `${webLifts} lifts`} for the web` : ''}.
           </Text>
         ) : null}

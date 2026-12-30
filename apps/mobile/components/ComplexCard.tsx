@@ -1,7 +1,14 @@
-import type { ApiClient } from '@lifting-logbook/api-client';
+import { ApiClientError, type ApiClient } from '@lifting-logbook/api-client';
 import { complexSetKey, formatWeight } from '@lifting-logbook/core';
-import type { WeightUnit } from '@lifting-logbook/types';
-import { describeInterval, type ComplexSlot, type LoggedComplexSet } from '@lifting-logbook/view-models/logger';
+import {
+  complexRoundsOf,
+  describeInterval,
+  plannedRoundsText,
+  roundsDoneText,
+  type ComplexSlot,
+  type LoggedComplexSet,
+} from '@lifting-logbook/view-models/logger';
+import { randomUUID } from 'expo-crypto';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
@@ -11,26 +18,16 @@ import type { CurrentWorkoutView } from '../workout';
 import { Button } from './Button';
 import { TextField } from './TextField';
 
-/** A round added but not saved yet: its number, each lift's reps, and each lift's set id once saved. */
+/**
+ * A round added but not saved yet: its number, each lift's reps, each lift's set id once saved, and
+ * each lift's idempotency key with the request it was made for, kept across retries of that
+ * request, so a Save whose answer was lost isn't stored twice (#2878).
+ */
 interface PendingRound {
   round: number;
   reps: string[];
   saved: (string | undefined)[];
-}
-
-/** The logged sets by round, in order. */
-function byRound(logged: readonly LoggedComplexSet[]): [number, LoggedComplexSet[]][] {
-  const rounds = new Map<number, LoggedComplexSet[]>();
-  for (const set of logged) rounds.set(set.complexRound, [...(rounds.get(set.complexRound) ?? []), set]);
-  return [...rounds].sort(([a], [b]) => a - b).map(([round, sets]) => [round, [...sets].sort((a, b) => a.setNum - b.setNum)]);
-}
-
-/** The planned rounds' weights, labelled as the plan, as the web's card says them (#1966). */
-function plannedRounds(weights: readonly string[]): string {
-  if (weights.every((w) => w === weights[0])) {
-    return `Planned: ${weights.length} ${weights.length === 1 ? 'round' : 'rounds'} at ${weights[0]}`;
-  }
-  return `Planned: ${weights.map((w, i) => `round ${i + 1} at ${w}`).join(', ')}`;
+  keys: ({ body: string; key: string } | undefined)[];
 }
 
 const roundsText = (n: number) => (n === 1 ? '1 round' : `${n} rounds`);
@@ -45,21 +42,19 @@ type Workout = Pick<CurrentWorkoutView, 'program' | 'macrocycleNum' | 'macrocycl
  * **Save rounds** writes one set per lift per round, tagged with the complex's name and the round,
  * where `complexSetKey` places it. Removing a logged round deletes its sets, once confirmed.
  * Rounds added and not saved stay while the app is open; the web keeps them on its device (#2180).
- * `onWritten` reads the workout again after a write, and `onChanged` after a refusal because the
- * macrocycle changed elsewhere.
+ * `readAgain` reads the workout again; the card asks for it after every write, failed ones too,
+ * so the rounds it shows are the ones stored.
  */
 export function ComplexCard({
   slot,
   workout,
   client,
-  onWritten,
-  onChanged,
+  readAgain,
 }: {
   slot: ComplexSlot;
   workout: Workout;
   client: ApiClient;
-  onWritten: () => void;
-  onChanged: () => void;
+  readAgain: () => void;
 }) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -76,38 +71,41 @@ export function ComplexCard({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
 
-  // A read again shows the rounds as stored, here or elsewhere; not while this card is writing.
-  // A ref, not `busy`: a write ending mustn't put back the rounds as the read before it had them.
+  // A read again shows the rounds as stored, here or elsewhere; not while this card is writing,
+  // which reads again once it ends. A ref, not `busy`: a write ending mustn't put back the rounds
+  // as the read before it had them.
   const writing = useRef(false);
   writing.current = busy;
   useEffect(() => {
     if (!writing.current) setLogged(slot.logged);
   }, [slot.logged]);
 
-  const rounds = byRound(logged);
+  const rounds = complexRoundsOf(logged);
   const nextRound = Math.max(0, ...rounds.map(([round]) => round), ...pending.map((p) => p.round)) + 1;
   // Each round takes a set number per lift; a complex has room for as many as the numbers allow.
   const canAddRound = complexSetKey(ordinal, nextRound, components.length - 1, components.length) !== undefined;
   // A round saved part way is at one weight, so the weight holds until the round is done.
-  const weightLocked = pending.some((p) => p.saved.some((id) => id !== undefined));
+  const lockedRound = pending.find((p) => p.saved.some((id) => id !== undefined))?.round;
   const nameOf = (lift: string) => components.find((c) => c.lift === lift)?.name ?? lift;
   const shown = (w: number) => formatWeight(w, 'lbs', unit);
 
-  /** A write refused because the macrocycle changed reads again; any other says why. */
-  function failedWith(e: unknown, fallback: string): boolean {
-    if (macrocycleChanged(e)) {
-      setError('This workout changed since you opened it, so it’s shown again. Check it and try again.');
-      onChanged();
-      return true;
-    }
-    setError(refusal(e) ?? fallback);
-    return false;
+  /** A failed write says why, and reads again: a macrocycle changed elsewhere, or anything else. */
+  function failedWith(e: unknown, fallback: string) {
+    setError(
+      macrocycleChanged(e)
+        ? 'This workout changed since you opened it, so it’s shown again. Check it and try again.'
+        : (refusal(e) ?? fallback),
+    );
+    readAgain();
   }
 
   function addRound() {
     setError(null);
     setStatus(`Added round ${nextRound}. Check each lift’s reps, then save.`);
-    setPending((list) => [...list, { round: nextRound, reps: components.map((c) => String(c.reps)), saved: components.map(() => undefined) }]);
+    setPending((list) => [
+      ...list,
+      { round: nextRound, reps: components.map((c) => String(c.reps)), saved: components.map(() => undefined), keys: components.map(() => undefined) },
+    ]);
   }
 
   function setReps(round: number, component: number, value: string) {
@@ -128,7 +126,6 @@ export function ComplexCard({
     setError(null);
     setStatus('');
     const done: number[] = [];
-    let wrote = false;
     // Round by round, so a failure leaves the rounds not yet saved to save again. A lift already
     // saved in a round isn't sent again.
     for (const p of pending) {
@@ -136,32 +133,41 @@ export function ComplexCard({
         const key = complexSetKey(ordinal, p.round, j, components.length);
         if (!key || p.saved[j] !== undefined) continue;
         const reps = Number(p.reps[j]);
+        const body = {
+          program: workout.program,
+          macrocycleNum: workout.macrocycleNum,
+          workoutNum: workout.workoutNum,
+          date: workout.date,
+          lift: component.lift,
+          occurrence: key.occurrence,
+          setNum: key.setNum,
+          weight: load,
+          reps,
+          complex: name,
+          complexRound: p.round,
+        };
+        const json = JSON.stringify(body);
+        const held = p.keys[j];
+        const idempotencyKey = held?.body === json ? held.key : randomUUID();
+        p.keys[j] = { body: json, key: idempotencyKey };
         try {
-          const record = await client.createLiftRecord(
-            workout.program,
-            {
-              program: workout.program,
-              macrocycleNum: workout.macrocycleNum,
-              workoutNum: workout.workoutNum,
-              date: workout.date,
-              lift: component.lift,
-              occurrence: key.occurrence,
-              setNum: key.setNum,
-              weight: load,
-              reps,
-              complex: name,
-              complexRound: p.round,
-            },
-            workout.macrocycleId,
-          );
+          const record = await client.createLiftRecord(workout.program, body, workout.macrocycleId, idempotencyKey);
           const set: LoggedComplexSet = { id: record.id, setNum: key.setNum, weight: load, reps, lift: component.lift, complexRound: p.round };
+          p.saved[j] = record.id;
           setLogged((list) => [...list.filter((s) => s.id !== set.id), set]);
-          setPending((list) => list.map((x) => (x.round === p.round ? { ...x, saved: x.saved.map((s, i) => (i === j ? record.id : s)) } : x)));
-          wrote = true;
+          setPending((list) => list.map((x) => (x.round === p.round ? { ...x, saved: [...p.saved], keys: [...p.keys] } : x)));
         } catch (e) {
-          setPending((list) => list.filter((x) => !done.includes(x.round)));
+          setPending((list) => list.filter((x) => !done.includes(x.round)).map((x) => (x.round === p.round ? { ...x, keys: [...p.keys] } : x)));
           setBusy(false);
-          if (!failedWith(e, `Couldn’t save round ${p.round}. Check your connection and try again.`) && wrote) onWritten();
+          // The controller's own 409, with no code: this set is already stored, with other values,
+          // saved elsewhere. The read shows the round as stored, which the lifter checks against
+          // the one here before discarding it.
+          if (e instanceof ApiClientError && e.status === 409 && e.body?.code === undefined) {
+            setError(`Round ${p.round} of ${name} was already saved, maybe on another device. Check the logged rounds, then discard this one.`);
+            readAgain();
+            return;
+          }
+          failedWith(e, `Couldn’t save round ${p.round}. Check your connection and try again.`);
           return;
         }
       }
@@ -170,30 +176,28 @@ export function ComplexCard({
     setPending((list) => list.filter((x) => !done.includes(x.round)));
     setStatus(done.length === 1 ? `Saved round ${done[0]}.` : `Saved ${done.length} rounds.`);
     setBusy(false);
-    if (wrote) onWritten();
+    readAgain();
   }
 
   async function removeRound(round: number, sets: readonly LoggedComplexSet[]) {
     setBusy(true);
     setError(null);
     setStatus('');
-    let wrote = false;
     for (const set of sets) {
       try {
         await client.deleteLiftRecord(workout.program, set.id, workout.macrocycleId);
-        wrote = true;
         setLogged((list) => list.filter((s) => s.id !== set.id));
         // A round saved part way sends this set again if it's saved again.
         setPending((list) => list.map((p) => ({ ...p, saved: p.saved.map((id) => (id === set.id ? undefined : id)) })));
       } catch (e) {
         setBusy(false);
-        if (!failedWith(e, `Couldn’t remove round ${round}. Check your connection and try again.`) && wrote) onWritten();
+        failedWith(e, `Couldn’t remove round ${round}. Check your connection and try again.`);
         return;
       }
     }
     setStatus(`Removed round ${round}.`);
     setBusy(false);
-    if (wrote) onWritten();
+    readAgain();
   }
 
   function confirmRemove(round: number, sets: readonly LoggedComplexSet[]) {
@@ -209,9 +213,8 @@ export function ComplexCard({
     complex.interval === undefined
       ? workWeights.length > 0 &&
         [
-          plannedRounds(workWeights.map(shown)),
-          rounds.length > 0 &&
-            (rounds.length <= workWeights.length ? `${rounds.length} of ${workWeights.length} rounds done` : `${roundsText(rounds.length)} done`),
+          plannedRoundsText(workWeights.map(shown)),
+          rounds.length > 0 && roundsDoneText(rounds.length, workWeights.length),
           pending.length > 0 && `${roundsText(pending.length)} not saved yet`,
           // A typed weight off the plan, so the plan doesn't read as overruling it (#1966).
           offPlan && `You’re using ${shown(typed)}`,
@@ -230,13 +233,11 @@ export function ComplexCard({
         <Text style={styles.body}>This complex was deleted or couldn’t be read, so nothing is planned for it.</Text>
       ) : (
         <>
-          <View accessibilityLabel={`${name} lifts`}>
-            {components.map((c, i) => (
-              <Text key={i} style={styles.body}>
-                {c.name} × {c.reps}
-              </Text>
-            ))}
-          </View>
+          {components.map((c, i) => (
+            <Text key={i} style={styles.body}>
+              {c.name} × {c.reps}
+            </Text>
+          ))}
           {complex.limitingLift !== undefined ? (
             <Text style={styles.muted}>
               Weights come from {complex.limitingLift}’s training max ({shown(tm)}), the lowest of its lifts.
@@ -260,11 +261,14 @@ export function ComplexCard({
             label="Weight (lbs)"
             accessibilityLabel={`Weight (lbs) for ${name}`}
             value={weight}
-            editable={!weightLocked && !busy}
+            editable={lockedRound === undefined && !busy}
             inputMode="decimal"
             keyboardType="decimal-pad"
             onChangeText={setWeight}
           />
+          {lockedRound !== undefined ? (
+            <Text style={styles.muted}>The weight is fixed until round {lockedRound} is saved: part of it already is.</Text>
+          ) : null}
           {rounds.map(([round, sets]) => (
             <View key={round} style={styles.round}>
               <Text style={styles.logged}>
@@ -280,10 +284,10 @@ export function ComplexCard({
             </View>
           ))}
           {pending.map((p) => (
-            <View key={p.round} style={styles.round} accessibilityLabel={`${name} round ${p.round}`}>
+            <View key={p.round} style={styles.round}>
               {/* A round added is a draft until Save (#2023). */}
-              <Text style={styles.label}>
-                Round {p.round}, {p.saved.some((id) => id !== undefined) ? 'partly saved' : 'not saved yet'}
+              <Text accessibilityRole="header" style={styles.label}>
+                {name} round {p.round}, {p.saved.some((id) => id !== undefined) ? 'partly saved' : 'not saved yet'}
               </Text>
               {components.map((c, j) => (
                 <TextField
@@ -310,7 +314,8 @@ export function ComplexCard({
             </View>
           ))}
           {error !== null ? (
-            <Text accessibilityRole="alert" style={styles.error}>
+            // Assertive, so TalkBack reads the reason out: Android doesn't announce the alert role.
+            <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>
               {error}
             </Text>
           ) : null}
@@ -318,6 +323,7 @@ export function ComplexCard({
             {status}
           </Text>
           <Button label={`Add a round of ${name}`} variant="secondary" disabled={busy || !canAddRound} onPress={addRound} />
+          {!canAddRound ? <Text style={styles.muted}>{name} has as many rounds as a workout can store.</Text> : null}
           {pending.length > 0 ? (
             <Button label={busy ? 'Saving…' : `Save ${name} ${pending.length === 1 ? 'round' : 'rounds'}`} disabled={busy} onPress={() => void save()} />
           ) : null}

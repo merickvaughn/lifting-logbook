@@ -2242,7 +2242,10 @@ group's timing, shows each lift's modifications and warm-ups, then the sets roun
 set logged on it carries the group. A complex is a card of its own: its lifts and reps, its
 planned rounds and the max they come from, one weight in lbs, rounds added with each lift's reps
 to change, saved as one set per lift per round, and a logged round removed after a confirm. A
-group with a time cap is still logged on the web, and the card says so.
+saved round lets the workout be ended early, as on the web. A group with a time cap, and a group
+with any lift the phone sends to the web, are still logged on the web, and their cards say so.
+Finishing on the phone doesn't offer the web's reset of a complex's own training max (#1594),
+since training-max changes after a workout are on the web for now.
 
 ## Operations
 
