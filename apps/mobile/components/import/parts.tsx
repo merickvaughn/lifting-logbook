@@ -136,7 +136,7 @@ export function LiftNameField({
       {matches.length > 0 ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {matches.map((name) => (
-            <Chip key={name} label={name} on={false} onPress={() => onChange(name)} />
+            <Chip key={name} role="button" label={`Use ${name}`} on={false} onPress={() => onChange(name)} />
           ))}
         </View>
       ) : null}

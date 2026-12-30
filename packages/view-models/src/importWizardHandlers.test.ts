@@ -39,7 +39,11 @@ function previewOf(deltas: ImportDelta[]): ImportPreviewResponse {
   } as unknown as ImportPreviewResponse;
 }
 
-function harness(client: Partial<ImportWizardClient<FakeFile>>, readApiError: ImportWizardPorts<FakeFile>['readApiError'] = () => null) {
+function harness(
+  client: Partial<ImportWizardClient<FakeFile>>,
+  readApiError: ImportWizardPorts<FakeFile>['readApiError'] = () => null,
+  csvFile: ImportWizardPorts<FakeFile>['csvFile'] = (csv, name) => ({ name, csv }),
+) {
   let state: State = initialImportWizardState<FakeFile, ImportRequestOpts>('p1', []);
   const actions: Action[] = [];
   const dispatch = (action: Action) => {
@@ -51,7 +55,7 @@ function harness(client: Partial<ImportWizardClient<FakeFile>>, readApiError: Im
     client: client as ImportWizardClient<FakeFile>,
     logError,
     today: () => TODAY,
-    csvFile: (csv, name) => ({ name, csv }),
+    csvFile,
     fileName: (file) => file.name,
     readApiError,
     newAbortController: () => ({ signal: { aborted: false }, abort: () => undefined }),
@@ -133,6 +137,28 @@ describe('createImportWizardHandlers (#3279)', () => {
     const sent = dryRunImport.mock.calls[0]?.[1] as FakeFile;
     expect(sent.name).toBe('maxes.csv');
     expect(typeof sent.csv).toBe('string');
+  });
+
+  it('shows a csvFile port that throws as a failed preview, not an unhandled rejection (#3292 review)', async () => {
+    const preview = {
+      ...previewOf([]),
+      classification: { type: 'training-maxes', confidence: 1, bucket: 'high', reasons: [], alternatives: [] },
+      destination: 'training-maxes',
+    } as unknown as ImportPreviewResponse;
+    const dryRunImport = jest.fn();
+    const h = harness({ previewImport: jest.fn().mockResolvedValue(preview), dryRunImport }, () => null, () => {
+      throw new Error('No space left on device');
+    });
+    h.dispatch({ type: 'set', patch: { file: { name: 'maxes.csv' } } });
+    await h.handlers().source.handleAnalyze();
+    await h.handlers().source.enterReview();
+
+    await expect(h.handlers().commit.enterPreview()).resolves.toBeUndefined();
+
+    expect(dryRunImport).not.toHaveBeenCalled();
+    expect(h.state().error).toBe('No space left on device');
+    expect(h.state().busy).toBe(false);
+    expect(h.logError).toHaveBeenCalledWith('dryRunImport', expect.any(Error), expect.objectContaining({ programId: 'p1' }));
   });
 });
 

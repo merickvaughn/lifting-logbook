@@ -343,9 +343,69 @@ describe('Mobile import wizard (#3281)', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
   });
 
-  it('says the program list may be incomplete when it couldn’t be read', async () => {
+  it('says the program list may be incomplete when it couldn’t be read, and reads it again on Retry', async () => {
     programsAnswer = 'fail';
     await openImport();
-    await waitFor(() => expect(screen.getByText(/couldn’t load/i)).toBeTruthy());
+    expect(await screen.findByTestId('import-programs-failed')).toBeTruthy();
+    programsAnswer = 'ok';
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('button', { name: 'Program: My Split' })).toBeTruthy();
+    expect(screen.queryByTestId('import-programs-failed')).toBeNull();
+  });
+
+  it('warns when two spellings in a maxes file are one lift, and keeps one as a custom lift (#1135)', async () => {
+    preview = {
+      ...TM_PREVIEW,
+      preview: {
+        ...(TM_PREVIEW.preview as NonNullable<ImportPreviewResponse['preview']>),
+        spellingCollisions: [
+          {
+            key: 'squat',
+            label: 'Squat',
+            rows: [
+              { spelling: 'Squat', lift: 'squat', weight: 300, dateUpdated: '2026-12-29' },
+              { spelling: 'Back Squat', lift: 'squat', weight: 290, dateUpdated: '2026-12-01' },
+            ],
+          },
+        ],
+      },
+    };
+    await openImport();
+    await toReview();
+    expect(screen.getByText('Squat and Back Squat are both Squat, so only the most recent max in this file is stored (Squat, 300 lbs). To keep another max, keep its row as a custom lift.')).toBeTruthy();
+
+    fireEvent.press(within(screen.getByLabelText('Kind of lift for Back Squat')).getByRole('radio', { name: 'Accessory' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Keep Back Squat as a custom lift' }));
+    await waitFor(() => expect(screen.queryByTestId('import-spelling-collision')).toBeNull());
+    const create = jest.mocked(global.fetch).mock.calls.find(([u, i]) => String(u).endsWith('/lifts/custom') && i?.method === 'POST');
+    expect(JSON.parse(String(create?.[1]?.body))).toEqual({ name: 'Back Squat (custom)', classification: 'accessory' });
+  });
+
+  it('shows an error at Review when the rebuilt file can’t be written', async () => {
+    await openImport();
+    await toReview();
+    const { File } = jest.requireMock('expo-file-system') as { File: jest.Mock };
+    File.mockImplementationOnce(() => ({
+      uri: 'file:///cache/import-maxes.csv',
+      exists: false,
+      delete: jest.fn(),
+      create: () => {
+        throw new Error('No space left on device');
+      },
+      write: jest.fn(),
+    }));
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText(/No space left on device/)).toBeTruthy();
+    expect(screen.getByText('Review')).toBeTruthy();
+    expect(imports().some((r) => r.includes('mode=dry-run'))).toBe(false);
+  });
+
+  it('asks before Back leaves an import part-way through', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await openImport();
+    await toReview();
+    router.back();
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Leave this import?', expect.any(String), expect.any(Array)));
+    expect(screen.getByText('Review')).toBeTruthy();
   });
 });

@@ -1,6 +1,13 @@
 import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG, formatWeight } from '@lifting-logbook/core';
 import type { ImportDelta, ImportPreview, ImportPreviewResponse } from '@lifting-logbook/types';
-import { IMPORT_KIND_LABEL, LIFT_CLASSIFICATIONS, type EditableMax, type ReviewFilter } from '@lifting-logbook/view-models/import';
+import {
+  IMPORT_KIND_LABEL,
+  LIFT_CLASSIFICATIONS,
+  remainingCollisionRows,
+  writtenGoalRows,
+  type EditableMax,
+  type ReviewFilter,
+} from '@lifting-logbook/view-models/import';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -11,6 +18,7 @@ import { Card } from '../Card';
 import { Chip } from '../Chip';
 import { TextField } from '../TextField';
 import { ErrorList, Hint, LiftNameField, Note, NoteText, StepTitle } from './parts';
+import { SpellingCollisionNotice } from './SpellingCollisionNotice';
 
 /** Rows drawn at first, and added by each Show more: a file can hold thousands (#916). */
 export const REVIEW_PAGE = 50;
@@ -35,8 +43,13 @@ export function ReviewStep({ w, preview }: { w: MobileImportWizard; preview: Imp
   );
   return (
     // Held during the dry run: Commit sends the request it previewed, so an edit made while it's
-    // in flight would be left out of the commit (#1123).
-    <View style={{ gap: 16 }} pointerEvents={state.busy ? 'none' : 'auto'}>
+    // in flight would be left out of the commit (#1123). Touch is blocked here, TalkBack's taps by
+    // hiding the rows from it, and typing by Next closing the keyboard.
+    <View
+      style={{ gap: 16 }}
+      pointerEvents={state.busy ? 'none' : 'auto'}
+      importantForAccessibility={state.busy ? 'no-hide-descendants' : 'auto'}
+    >
       <StepTitle>Review</StepTitle>
       {state.reviewEditsDiscarded ? (
         <Note>Changing a column reloaded this file’s rows, so your earlier exclusions, lift choices and weight edits were cleared.</Note>
@@ -81,14 +94,15 @@ function RememberToggle({ w, spelling }: { w: MobileImportWizard; spelling: stri
 
 /** Every file but a training-max one: names to map, rows to fix, the filter chips and the rows. */
 function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBody: ImportPreview; names: readonly string[] }) {
-  const { state, dispatch, model } = w;
+  const { theme } = useTheme();
+  const { state, dispatch, model, review } = w;
   const { pendingUnknownLifts, needsLiftCount, reviewCounts, visibleDeltas } = model;
   const [shown, setShown] = useState(REVIEW_PAGE);
   const setFilter = (filter: ReviewFilter) => {
     setShown(REVIEW_PAGE);
     dispatch({ type: 'set', patch: { reviewFilter: filter } });
   };
-  const excludedCount = previewBody.deltas.filter((d) => state.excludedKeys.has(d.key)).length;
+  const excludedCount = reviewCounts.excluded;
   const filters = [
     ...FILTERS,
     ...(model.hasIncomplete ? [{ value: 'incomplete' as const, label: 'Incomplete' }] : []),
@@ -120,6 +134,17 @@ function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBo
           })}
         </Note>
       ) : null}
+      {previewBody.goalSpellingCollisions?.map((collision) => (
+        <SpellingCollisionNotice
+          key={collision.key}
+          kind="goal"
+          label={collision.label}
+          rows={writtenGoalRows(collision, previewBody.deltas, state.excludedKeys)}
+          onKeep={(row, name, classification) =>
+            review.handleKeepAsCustom('goal', name, classification, (lift) => review.keepGoalRow(row, lift))
+          }
+        />
+      ))}
       {needsLiftCount > 0 ? (
         <Note tone="warn" testID="import-needs-lift">
           <NoteText tone="warn">
@@ -142,13 +167,13 @@ function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBo
         ))}
       </View>
       {/* Always mounted, so the change is announced (#1948). */}
-      <Text accessibilityLiveRegion="polite" testID="review-excluded-note">
+      <Text accessibilityLiveRegion="polite" testID="review-excluded-note" style={{ fontSize: 15, color: theme.colorText }}>
         {excludedCount > 0 ? `${excludedCount === 1 ? '1 row is' : `${excludedCount} rows are`} left out of this import. Include puts a row back.` : ''}
       </Text>
       {page.map((d, i) => (
         <View key={d.key} style={{ gap: 8 }}>
           {d.week !== undefined && d.week !== page[i - 1]?.week ? (
-            <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700' }}>{`Week ${d.week}`}</Text>
+            <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700', color: theme.colorTextHeading }}>{`Week ${d.week}`}</Text>
           ) : null}
           <DeltaCard w={w} d={d} names={names} />
         </View>
@@ -245,12 +270,21 @@ function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; nam
 /** A training-max file's rows as an editable list: weights, lift mappings and removals. */
 function MaxReview({ w, reviewMaxes, names }: { w: MobileImportWizard; reviewMaxes: EditableMax[]; names: readonly string[] }) {
   const { theme } = useTheme();
-  const { state, dispatch, model, props } = w;
+  const { state, dispatch, model, props, review } = w;
   const kept = reviewMaxes.filter((row) => !state.excludedKeys.has(row.lift));
   const known = model.lifts.exact;
   return (
     <>
       <Hint>Edit weights or remove rows before you import.</Hint>
+      {model.previewBody?.spellingCollisions?.map((collision) => (
+        <SpellingCollisionNotice
+          key={collision.key}
+          kind="max"
+          label={collision.label}
+          rows={remainingCollisionRows(collision, state.keptSpellings).map((row) => ({ ...row, value: `${row.weight} lbs`, date: row.dateUpdated }))}
+          onKeep={(row, name, classification) => review.handleKeepAsCustom('max', name, classification, review.keepMaxRow(collision, row))}
+        />
+      ))}
       {kept.some((row) => !known.has(row.lift)) ? (
         <Hint>
           A lift with a box under it isn’t one the app knows. Where a catalog lift is close, it’s filled in for you to check. Pick the lift it is, or leave the box empty to keep the name from the file.

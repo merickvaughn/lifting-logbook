@@ -45,7 +45,7 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
   const { undoResult, busy } = state;
   const asking = useRef(false);
   const openWeb = useOpenWeb();
-  const excludedCount = (model.previewBody?.deltas ?? []).filter((d) => state.excludedKeys.has(d.key)).length;
+  const excludedCount = model.reviewCounts.excluded;
   const programName = props.programs.find((p) => p.id === state.programId)?.name;
   const where = recordsAt(commitResult.destination);
   const flaggedProgram = commitResult.destination === 'program-spec' ? programName : undefined;
@@ -96,7 +96,10 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
               label={where.text}
               variant="secondary"
               opensBrowser={where.web !== undefined}
-              onPress={() => (where.web !== undefined ? openWeb(where.web) : router.push(where.href as Href))}
+              onPress={() => {
+                if (where.web !== undefined) openWeb(where.web);
+                else if (where.href !== undefined) router.push(where.href);
+              }}
             />
           ) : (
             <Hint>{`${where.text}.`}</Hint>

@@ -18,7 +18,7 @@ export const CSV_TYPES = ['text/csv', 'text/comma-separated-values', 'applicatio
 /** Choosing the program, and the CSV to import into it, as the web's Source step (#3281). */
 export function SourceStep({ w }: { w: MobileImportWizard }) {
   const { state, dispatch, props, source } = w;
-  const { programs, programsLoadFailed } = props;
+  const { programs, programsLoadFailed, onRetryLoad } = props;
   const openWeb = useOpenWeb();
   const [pickError, setPickError] = useState<string | null>(null);
 
@@ -41,7 +41,10 @@ export function SourceStep({ w }: { w: MobileImportWizard }) {
       <StepTitle>Choose a file and program</StepTitle>
       <Hint>Pick any CSV — lift history, training maxes, strength goals, or a program. We’ll figure out what it is.</Hint>
       {programsLoadFailed ? (
-        <Note tone="warn">We couldn’t load all of your programs, so this list may be incomplete. Go back and open Import again to retry.</Note>
+        <Note tone="warn" testID="import-programs-failed">
+          <NoteText tone="warn">We couldn’t load all of your programs, so this list may be incomplete.</NoteText>
+          <Button label="Retry" variant="secondary" onPress={onRetryLoad} />
+        </Note>
       ) : null}
       {programs.length === 0 ? (
         programsLoadFailed ? null : (

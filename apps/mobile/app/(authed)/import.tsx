@@ -1,13 +1,13 @@
 import type { CustomLiftResponse, WeightUnit } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import { userPrograms, type UserProgram } from '@lifting-logbook/view-models/userPrograms';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ScrollView } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { ImportWizard } from '../../components/import/ImportWizard';
+import { LoadState } from '../../components/LoadState';
 import { Screen } from '../../components/Screen';
-import { useTheme } from '../../theme';
 
 type Loaded = { programs: UserProgram[]; programsLoadFailed: boolean; customLifts: CustomLiftResponse[]; unit: WeightUnit };
 
@@ -18,8 +18,14 @@ type Loaded = { programs: UserProgram[]; programsLoadFailed: boolean; customLift
  */
 export default function ImportScreen() {
   const client = useApiClient();
-  const { theme } = useTheme();
+  const scrollRef = useRef<ScrollView>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // Bumped by Retry, which reads everything again.
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setLoaded(null);
+    setAttempt((n) => n + 1);
+  }, []);
   useEffect(() => {
     let current = true;
     const warn = (what: string) => (e: unknown) => console.warn(`[import] ${what} failed`, e);
@@ -43,11 +49,15 @@ export default function ImportScreen() {
     return () => {
       current = false;
     };
-  }, [client]);
+  }, [client, attempt]);
 
   return (
-    <Screen testID="import-screen" align="start">
-      {loaded ? <ImportWizard {...loaded} /> : <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading your programs" />}
+    <Screen testID="import-screen" align="start" scrollRef={scrollRef}>
+      {loaded ? (
+        <ImportWizard {...loaded} onRetryLoad={retry} scrollRef={scrollRef} />
+      ) : (
+        <LoadState status="loading" loadingLabel="Loading your programs" errorMessage="" onRetry={retry} />
+      )}
     </Screen>
   );
 }

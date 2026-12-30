@@ -8,7 +8,7 @@ import { CountTile, ErrorList, Hint, Note, StepTitle, TileRow } from './parts';
 export function PreviewStep({ w }: { w: MobileImportWizard }) {
   const { plannedCommit, commitErrors } = w.state;
   const { unresolvedCount, changedCount } = w.model;
-  const excludedCount = (w.model.previewBody?.deltas ?? []).filter((d) => w.state.excludedKeys.has(d.key)).length;
+  const excludedCount = w.model.reviewCounts.excluded;
   const one = (n: number, single: string, many: string) => (n === 1 ? single : many);
   return (
     <View style={{ gap: 16 }}>

@@ -1,6 +1,9 @@
 import type { CustomLiftResponse } from '@lifting-logbook/types';
 import { ImportStep, importStepLabel } from '@lifting-logbook/view-models/import';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { usePreventRemove } from '@react-navigation/native';
+import { useNavigation } from 'expo-router';
+import { useEffect, type RefObject } from 'react';
+import { ActivityIndicator, Alert, Keyboard, ScrollView, Text, View } from 'react-native';
 
 import { useImportWizard, type ImportWizardProps, type MobileImportWizard } from '../../lib/useImportWizard';
 import { useOpenWeb } from '../../open-web';
@@ -19,16 +22,40 @@ import { SourceStep } from './SourceStep';
  * its rows, preview and commit, then undo if need be. It runs the web's reducer, handlers and
  * model (#3279); grouping lift history into macrocycles is on the web until #3290.
  */
-export function ImportWizard({ customLifts, ...props }: ImportWizardProps & { customLifts: CustomLiftResponse[] }) {
+export function ImportWizard({
+  customLifts,
+  scrollRef,
+  ...props
+}: ImportWizardProps & { customLifts: CustomLiftResponse[]; scrollRef: RefObject<ScrollView | null> }) {
   const { theme } = useTheme();
+  const navigation = useNavigation();
   const w = useImportWizard(props, customLifts);
   const { state, model } = w;
   const { step, preview, commitResult } = state;
   const { destination } = model;
   const index = model.steps.indexOf(step);
+  // Each step starts at its top, as a new page on the web does.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [step, scrollRef]);
+  // Leaving mid-import loses the file and every choice made, and leaving during the commit hides
+  // its result and its Undo, so Back asks first.
+  const inProgress = state.busy || (step !== ImportStep.SOURCE && step !== ImportStep.DONE);
+  usePreventRemove(inProgress, ({ data }) => {
+    Alert.alert(
+      state.busy ? 'Leave while the import runs?' : 'Leave this import?',
+      state.busy
+        ? 'It carries on, but you won’t see what it wrote or be offered Undo here. History → Macrocycles can still undo it.'
+        : 'Your file and the choices you’ve made on these steps will be lost.',
+      [
+        { text: 'Stay', style: 'cancel' },
+        { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      ],
+    );
+  });
   return (
     <View style={{ gap: 16 }} testID="import-wizard">
-      <Text style={{ fontSize: 14, color: theme.colorTextMuted }} testID="import-progress">
+      <Text style={{ fontSize: 14, color: theme.colorTextMuted }} testID="import-progress" accessibilityLiveRegion="polite">
         {`Step ${index + 1} of ${model.steps.length}: ${importStepLabel(step, state.undoResult !== null)}`}
       </Text>
 
@@ -92,7 +119,12 @@ function ImportActions({ w }: { w: MobileImportWizard }) {
       next = {
         label: busy ? 'Checking…' : 'Next',
         // The phone's Assign step only links to the web until #3290, so it fetches no grouping.
-        onPress: () => (assignActive ? dispatch({ type: 'stepSet', step: ImportStep.ASSIGN }) : void commit.enterPreview()),
+        onPress: () => {
+          // A lift box still focused would take typing during the dry run (#1123).
+          Keyboard.dismiss();
+          if (assignActive) dispatch({ type: 'stepSet', step: ImportStep.ASSIGN });
+          else void commit.enterPreview();
+        },
         disabled:
           busy ||
           // A create resolving after the dry run would change what Commit should send.

@@ -25,6 +25,8 @@ export type ImportWizardProps = {
   programs: ImportTarget[];
   /** A read behind `programs` failed, so it may be missing some. */
   programsLoadFailed: boolean;
+  /** Reads the programs again after a failed read. */
+  onRetryLoad: () => void;
   unit: WeightUnit;
 };
 
@@ -34,11 +36,17 @@ export type ImportWizardProps = {
  * the space; each write replaces the last of the same name.
  */
 export function writeCsvFile(csv: string, name: string): ImportFile {
-  const file = new File(Paths.cache, `import-${name}`);
+  // The name keeps the picked file's for the server; the cache path drops a separator it may hold.
+  const file = new File(Paths.cache, `import-${name.replace(/[\\/]/g, '_')}`);
   if (file.exists) file.delete();
   file.create();
   file.write(csv);
   return { uri: file.uri, name, type: 'text/csv' };
+}
+
+function errorSummary(e: unknown) {
+  if (e instanceof ApiClientError) return { name: e.name, message: e.message, status: e.status, code: e.code };
+  return e instanceof Error ? { name: e.name, message: e.message } : String(e);
 }
 
 /** The shared handlers' ports on the phone (#3279): this API client, a cached file, and a warning log. */
@@ -46,7 +54,8 @@ function mobilePorts(client: ApiClient): ImportWizardPorts<ImportFile> {
   return {
     client,
     // The app sends no telemetry yet; the op and ids go to the device log, never the file's text.
-    logError: (operation, error, context) => console.warn(`[import] ${operation} failed`, context ?? {}, error),
+    // An API error's body can carry the file's rows, so only its name, message, status and code.
+    logError: (operation, error, context) => console.warn(`[import] ${operation} failed`, context ?? {}, errorSummary(error)),
     today: () => localToday(),
     csvFile: writeCsvFile,
     fileName: (file) => file.name,
