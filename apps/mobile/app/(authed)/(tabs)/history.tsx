@@ -19,8 +19,8 @@ import {
 import { phaseTag, type PhaseTagText } from '@lifting-logbook/view-models/phases';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
+import { useCallback, useDeferredValue, useMemo, useState, type ReactElement } from 'react';
+import { FlatList, KeyboardAvoidingView, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
 
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
@@ -31,8 +31,10 @@ import { useImportUndo } from '../../../components/history/useImportUndo';
 import { LoadState } from '../../../components/LoadState';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { TextField } from '../../../components/TextField';
+import { WeighInsView } from '../../../components/history/WeighInsView';
 import { useHistory, type HistoryData, type HistoryReadFailure } from '../../../lib/useHistory';
-import { useOpenWeb } from '../../../open-web';
+import { useScrollToEditedRow } from '../../../lib/useScrollToEditedRow';
+import { useWeighIns } from '../../../lib/useWeighIns';
 import { useTheme } from '../../../theme';
 
 const ALL_LIFTS = '';
@@ -50,6 +52,7 @@ type Item =
   | { kind: 'set'; key: string; row: SetRow }
   | { kind: 'tm'; key: string; group: TmTimelineGroup }
   | { kind: 'macrocycle'; key: string; macrocycle: MacrocycleSummaryResponse; batch: ImportBatchSummary | undefined };
+const itemKey = (item: Item) => item.key;
 
 /**
  * The History tab (#3148): the web's History page on the phone. Lift History lists every logged
@@ -62,7 +65,8 @@ type Item =
  * an import touched has an Undo for that import (#3267), as on the web. Each reads the history
  * again, since PRs and % of TM come from every set.
  *
- * Measurements isn't in the app yet (#3147), so its view opens it on the web meanwhile.
+ * Measurements shows the weigh-in chart and list, with an Edit and a Delete for each (#3284); its
+ * body measurement charts are still to come (#3147).
  */
 export default function HistoryScreen() {
   const { theme, scheme } = useTheme();
@@ -133,7 +137,8 @@ function HistoryList({
   onRefresh: () => void;
 }) {
   const { theme } = useTheme();
-  const openWeb = useOpenWeb();
+  // Read when Measurements first opens, and kept when another view is shown, as on the web (#3284).
+  const weighIns = useWeighIns(tab === 'measurements');
   const [search, setSearch] = useState('');
   // The list filters behind the typing, so the field stays quick on a long history.
   const deferredSearch = useDeferredValue(search);
@@ -228,24 +233,8 @@ function HistoryList({
     return [];
   }, [tab, records, deleted, deferredSearch, setLift, listing, rows, tmEntries, tmLift, tmListing, macrocycles, importOf]);
 
-  // The screen shrinks above the keyboard, but the list doesn't follow the focused field, so the
-  // set being edited is brought to the top of what's left (#3267).
-  const listRef = useRef<FlatList<Item>>(null);
-  const editIdRef = useRef<string | null>(null);
-  const itemsRef = useRef(items);
-  useEffect(() => {
-    editIdRef.current = edit?.id ?? null;
-    itemsRef.current = items;
-  });
-  // Read when called, not when scheduled, so a list that changed since can't be scrolled out of range.
-  const scrollToEdit = useCallback(() => {
-    const index = itemsRef.current.findIndex((item) => item.key === editIdRef.current);
-    if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0 });
-  }, []);
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', scrollToEdit);
-    return () => shown.remove();
-  }, [scrollToEdit]);
+  // The set being edited is brought to the top of what's left above the keyboard (#3267).
+  const { listRef, onScrollToIndexFailed } = useScrollToEditedRow(items, edit?.id, itemKey);
 
   const closeEdit = useCallback(
     (saved: boolean, id: string) => {
@@ -336,7 +325,8 @@ function HistoryList({
   const header = (
     <View style={{ gap: 12, marginBottom: 12 }}>
       <SegmentedControl label="History views" options={TAB_OPTIONS} value={tab} onChange={onTab} />
-      {data.programs.length > 1 && data.program !== undefined ? (
+      {/* Weigh-ins belong to no program, so Measurements offers no choice of one (#3284). */}
+      {data.programs.length > 1 && data.program !== undefined && tab !== 'measurements' ? (
         <ChoiceSheet
           label="Program"
           options={data.programs.map((p) => ({
@@ -426,27 +416,22 @@ function HistoryList({
   } else if (tab === 'timeline') empty = <EmptyText>No TM history recorded yet.</EmptyText>;
   else if (tab === 'macrocycles') empty = <EmptyText>No macrocycles yet.</EmptyText>;
   else {
-    empty = (
-      <Card>
-        <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600', color: theme.colorTextHeading }}>
-          Measurements isn’t in the app yet
-        </Text>
-        <Text style={{ fontSize: 16, color: theme.colorText }}>
-          Your weigh-ins and body measurements are on the web until then. Today’s weigh-in is on the Physique tab.
-        </Text>
-        <Button label="Open Measurements on the web" variant="secondary" opensBrowser onPress={() => openWeb('/history?tab=measurements')} />
-      </Card>
+    return (
+      <WeighInsView
+        header={header}
+        unit={unit}
+        state={weighIns.state}
+        onRefresh={weighIns.refresh}
+        onSaved={weighIns.saved}
+        onDeleted={weighIns.deleted}
+      />
     );
   }
 
   return (
     <FlatList
       ref={listRef}
-      // A row not yet measured can't be scrolled to: scroll near it, then to it once drawn.
-      onScrollToIndexFailed={({ index, averageItemLength }) => {
-        listRef.current?.scrollToOffset({ offset: index * averageItemLength });
-        setTimeout(scrollToEdit, 100);
-      }}
+      onScrollToIndexFailed={onScrollToIndexFailed}
       data={items}
       keyExtractor={(item) => item.key}
       ListHeaderComponent={header}

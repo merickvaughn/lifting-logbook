@@ -23,6 +23,7 @@ import {
   bodyFatCalculatedFrom as calculatedFrom,
   bodyFatMethodChoiceLabel,
   bodyFatMethodOf,
+  bodyWeightError,
   CALCULATED_BODY_FAT_METHODS as CALCULATED_METHODS,
   collectMeasurements,
   convertMeasurement,
@@ -36,6 +37,7 @@ import {
   measurementHint,
   measurementRowName as rowName,
   measurementSeries,
+  pickedIndex,
   measurementsSavedText,
   RECORDABLE_MEASUREMENT_KINDS,
   recordedBodyFatMethods,
@@ -50,8 +52,7 @@ import { deleteMeasurement, fetchBodyFatHistory, fetchPhysiqueSettings, recordMe
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
-import { bodyWeightError } from './bodyWeightError';
-import { ChartGuide, ChartReadout, PickedRing, pickFromClick, pickedIndex, useChartPick } from './ChartPick';
+import { ChartGuide, ChartReadout, PickedRing, pickFromClick, useChartPick } from './ChartPick';
 import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
 
