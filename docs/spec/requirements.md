@@ -2210,6 +2210,20 @@ workout days and each lift's sets, reps, increment, load and back-off percentage
 for each of the three weeks, and saves with the same checks and messages as the web editor ([#3251][i-3251]).
 Fields it doesn't edit yet are kept unchanged through a save.
 
+### requirement-312
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3265][i-3265]
+
+On the mobile app's non-cycle workout screen, Finish workout waits for any set being saved, then
+reads the active program's training maxes and asks, for each lift whose sets went past its max,
+whether the max follows them: Yes holds the lift's sets and writes the proposed max, No holds the
+sets only, and Not now leaves them unheld; each way out goes to History, as does a workout with
+nothing to ask or no active program. An answer saves all or nothing: if a hold or the max write
+fails, the holds it made are released unless the max reads back as written, and the question stays
+to answer again. Add to your macrocycle offers the current macrocycle's workouts with nothing logged,
+suggesting the one dated the workout's day (else the last before it, else the first), says when the
+macrocycle starts after this workout, and moves the workout after a confirmation.
+
 ### requirement-313
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3267][i-3267]
@@ -2243,6 +2257,18 @@ and offers Retry.
 The mobile app's Glossary, opened from More, shows in the app every section and term of the web's
 glossary page, with each term's other names, meaning, kinds and meanings elsewhere. A link that
 names a term opens the Glossary at that term, marked, with a screen reader's focus on it.
+
+### requirement-296
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3305][i-3305]
+
+The mobile app has More → Supplements, at `/supplements`, showing what the web page shows for the
+chosen day type, in its words and order: the counts line, the day-type switcher, Supplemental
+protein, Workout by slot, Every day by time of day, Not scheduled, Pending (collapsed, with its
+count) and "Not medical advice." Tapping an item opens its details at `/supplements/<id>` for that
+day type, with the web panel's read-only content; a store link opens only when it has a web host,
+and any other link is shown as text. What the screens don't change yet is one tap away on the web
+page, signed in.
 
 ## Operations
 
@@ -2525,6 +2551,8 @@ rest of that proposal does.
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
 [i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
 [i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251
+[i-3265]: https://github.com/merickvaughn/lifting-logbook/issues/3265
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
 [i-3284]: https://github.com/merickvaughn/lifting-logbook/issues/3284
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
+[i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305

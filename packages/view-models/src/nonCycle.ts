@@ -5,6 +5,10 @@ import { formatWeight, isIsoDate } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
 import { stagesSummary } from './workoutLogger';
 
+// Finish workout's max question and Add to your macrocycle (#3265), for the mobile screen.
+export * from './nonCycleAttach';
+export * from './nonCycleMaxReset';
+
 /** A non-cycle set, as these helpers read it. */
 type NonCycleSet = Pick<LiftRecordResponse, 'lift' | 'setNum' | 'weight' | 'reps' | 'complex' | 'complexRound' | 'stages'>;
 
