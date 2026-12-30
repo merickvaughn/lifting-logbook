@@ -1,10 +1,11 @@
 import { groupLiftOptions, storedLiftLabel, type CustomLiftName } from '@lifting-logbook/view-models/groupsEditor';
 import { matchingLifts } from '@lifting-logbook/view-models/proposedAdditions';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
+import { useShowView } from './Screen';
 import { TextField } from './TextField';
 
 /** How many matches the search lists at once. */
@@ -37,12 +38,19 @@ export function LiftSearch({ label, value, storedName, customLifts, onChange, er
   const [query, setQuery] = useState('');
   const matches = useMemo(() => matchingLifts(options, query, MATCHES), [options, query]);
   const hasError = error !== undefined && error !== null && error !== '';
+  const field = useRef<View>(null);
+  const showView = useShowView();
+  // The matches open under the box, where the keyboard covers them: as they change, the screen
+  // scrolls the box and its matches up into sight.
+  useEffect(() => {
+    if (query.trim() !== '' && field.current) showView(field.current);
+  }, [query, matches.length, showView]);
 
   const chosen =
     value === '' ? null : (options.find((o) => o.value === value)?.label ?? storedLiftLabel(value, storedName, customLifts));
 
   return (
-    <View style={styles.field}>
+    <View ref={field} style={styles.field}>
       {chosen !== null ? (
         <>
           <Text style={styles.label}>{label}</Text>
@@ -82,6 +90,9 @@ export function LiftSearch({ label, value, storedName, customLifts, onChange, er
               accessibilityLabel={m.label}
               disabled={disabled}
               onPress={() => {
+                // The search box goes away once a lift is chosen; without this, Android hands its
+                // focus and the keyboard to another field, where the next keystroke would land.
+                Keyboard.dismiss();
                 onChange(m.value, m.label);
                 setQuery('');
               }}

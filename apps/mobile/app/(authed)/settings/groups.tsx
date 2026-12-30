@@ -18,9 +18,10 @@ import {
   type SavedGroupDraft,
   type SavedGroupField,
 } from '@lifting-logbook/view-models/groupsEditor';
-import { Stack } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
+import { Stack, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
@@ -29,7 +30,7 @@ import { Card } from '../../../components/Card';
 import { ComplexForm } from '../../../components/ComplexForm';
 import { LoadState } from '../../../components/LoadState';
 import { SavedGroupForm } from '../../../components/SavedGroupForm';
-import { Screen } from '../../../components/Screen';
+import { Screen, useShowView } from '../../../components/Screen';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { useTheme, type Theme } from '../../../theme';
 
@@ -66,8 +67,11 @@ export default function GroupsSettingsScreen() {
   const [formError, setFormError] = useState<{ message: string; field?: ComplexField | SavedGroupField } | null>(null);
   // A failed delete, or a save of something deleted elsewhere, shown at its section once the form is gone.
   const [sectionError, setSectionError] = useState<{ kind: 'complex' | 'group'; message: string } | null>(null);
-  // The last change, said to a screen reader and shown at the top.
-  const [said, setSaid] = useState('');
+  // The last change, said to a screen reader and shown in its section, where the form was.
+  const [said, setSaid] = useState<{ kind: 'complex' | 'group'; text: string } | null>(null);
+  // Whether the open form has been changed since it opened, so leaving would lose something.
+  const [edited, setEdited] = useState(false);
+  const navigation = useNavigation();
 
   // Each list has its own read and its own Retry, so retrying one never resets the other or a form
   // open in it.
@@ -110,12 +114,19 @@ export default function GroupsSettingsScreen() {
     setFormKey((k) => k + 1);
     setFormError(null);
     setSectionError(null);
-    setSaid('');
+    setSaid(null);
+    setEdited(false);
   }
 
   function close() {
     setMode(null);
     setFormError(null);
+    setEdited(false);
+  }
+
+  function onEdit() {
+    setFormError(null);
+    setEdited(true);
   }
 
   const own = complexes.status === 'loaded' ? complexes.items.filter((c) => !c.builtIn) : [];
@@ -141,7 +152,7 @@ export default function GroupsSettingsScreen() {
         : { ...s, items: s.items.map((x) => (x.id === saved.id ? saved : x)) },
       );
       close();
-      setSaid(`Saved ${saved.name}.`);
+      setSaid({ kind, text: `Saved ${saved.name}.` });
     } catch (err) {
       const { message, gone } = groupSaveError(err, kind, id !== null);
       if (gone) {
@@ -187,7 +198,7 @@ export default function GroupsSettingsScreen() {
   async function remove(kind: 'complex' | 'group', item: { id: string; name: string }) {
     setBusy(true);
     setSectionError(null);
-    setSaid('');
+    setSaid(null);
     try {
       if (kind === 'complex') {
         await client.deleteBarbellComplex(item.id);
@@ -196,7 +207,7 @@ export default function GroupsSettingsScreen() {
         await client.deleteSavedGroup(item.id);
         setGroups((s) => (s.status === 'loaded' ? { ...s, items: s.items.filter((g) => g.id !== item.id) } : s));
       }
-      setSaid(`Deleted ${item.name}.`);
+      setSaid({ kind, text: `Deleted ${item.name}.` });
     } catch {
       setSectionError({ kind, message: `Couldn’t delete the ${kind}. Try again.` });
     } finally {
@@ -212,12 +223,24 @@ export default function GroupsSettingsScreen() {
     return list.status === 'loaded' && (mode.id === null || list.items.some((x) => x.id === mode.id));
   })();
   const locked = busy || formShown;
+
+  // Leaving with a changed form open asks first, by Back, a swipe or the header's arrow, as the
+  // program editor does; a form left unchanged, or just saved, goes without asking.
+  usePreventRemove(formShown && edited, ({ data }) => {
+    Alert.alert('Leave without saving?', `Your changes to this ${mode?.kind ?? 'complex'} aren’t saved yet.`, [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
   const sectionErrorLine = (kind: 'complex' | 'group') =>
     sectionError?.kind === kind ? (
       <Text accessibilityRole="alert" style={styles.error}>
         {sectionError.message}
       </Text>
     ) : null;
+  const saidLine = (kind: 'complex' | 'group') => (
+    <StatusLine text={said?.kind === kind ? said.text : ''} style={styles.said} />
+  );
 
   const complexForm = (id: string | null) =>
     mode?.kind === 'complex' && mode.id === id ? (
@@ -228,7 +251,7 @@ export default function GroupsSettingsScreen() {
         customLifts={customLifts}
         busy={busy}
         error={formError}
-        onEdit={() => setFormError(null)}
+        onEdit={onEdit}
         onSubmit={(d) => saveComplex(id, d)}
         onCancel={close}
       />
@@ -243,7 +266,7 @@ export default function GroupsSettingsScreen() {
         customLifts={customLifts}
         busy={busy}
         error={formError}
-        onEdit={() => setFormError(null)}
+        onEdit={onEdit}
         onSubmit={(d) => saveGroup(id, d)}
         onCancel={close}
       />
@@ -272,9 +295,6 @@ export default function GroupsSettingsScreen() {
       {/* Its header title, as web's Settings names the section, set here so the shared stack layout isn't edited. */}
       <Stack.Screen options={{ title: 'Complexes & Groups' }} />
       <View style={styles.page}>
-        <Text accessibilityLiveRegion="polite" style={styles.said}>
-          {said}
-        </Text>
         {liftsMissing ? (
           <Text style={styles.text}>Couldn’t read your custom lifts, so only catalog lifts are offered.</Text>
         ) : null}
@@ -323,6 +343,7 @@ export default function GroupsSettingsScreen() {
                 />
               )}
               {sectionErrorLine('complex')}
+              {saidLine('complex')}
               {builtIns.length > 0 ? (
                 <>
                   <Text accessibilityRole="header" style={styles.subheading}>
@@ -395,12 +416,32 @@ export default function GroupsSettingsScreen() {
                 />
               )}
               {sectionErrorLine('group')}
+              {saidLine('group')}
             </>
           )}
         </Card>
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>
+  );
+}
+
+/**
+ * A section's status line: always there, so a screen reader hears each change, and scrolled into
+ * sight when it says something, since a save or delete leaves the lifter lower down the page.
+ */
+function StatusLine({ text, style }: { text: string; style: object }) {
+  const view = useRef<View>(null);
+  const showView = useShowView();
+  useEffect(() => {
+    if (text !== '' && view.current) showView(view.current);
+  }, [text, showView]);
+  return (
+    <View ref={view}>
+      <Text accessibilityLiveRegion="polite" style={style}>
+        {text}
+      </Text>
+    </View>
   );
 }
 

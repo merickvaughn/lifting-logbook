@@ -13,6 +13,7 @@ import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
 import { LiftSearch } from './LiftSearch';
 import { TextField } from './TextField';
+import { useShowField } from './useShowField';
 
 type Props = {
   /** The form's heading: "New group" or "Edit Arms". */
@@ -41,6 +42,7 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onEdi
   const nextKey = useRef(initial.lifts.length);
   const [keys, setKeys] = useState(() => initial.lifts.map((_, i) => i));
   const at = (field: SavedGroupField) => (error?.field === field ? error.message : null);
+  const refFor = useShowField(error);
 
   function edit(change: (d: SavedGroupDraft) => SavedGroupDraft) {
     setDraft(change);
@@ -52,20 +54,22 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onEdi
       <Text accessibilityRole="header" style={styles.heading}>
         {title}
       </Text>
-      <TextField
-        label="Group name"
-        value={draft.name}
-        maxLength={SAVED_GROUP_LIMITS.MAX_NAME_LENGTH}
-        editable={!busy}
-        onChangeText={(name) => edit((d) => ({ ...d, name }))}
-        error={at('name')}
-      />
+      <View ref={refFor('name')}>
+        <TextField
+          label="Group name"
+          value={draft.name}
+          maxLength={SAVED_GROUP_LIMITS.MAX_NAME_LENGTH}
+          editable={!busy}
+          onChangeText={(name) => edit((d) => ({ ...d, name }))}
+          error={at('name')}
+        />
+      </View>
       {/* Announced as lifts are added or removed, since it changes with no other cue. */}
       <Text accessibilityLiveRegion="polite" style={styles.kind}>
         {savedGroupKindLabel(draft.lifts.length)}
       </Text>
       {draft.lifts.map((l, i) => (
-        <View key={keys[i]} style={styles.lift}>
+        <View key={keys[i]} ref={refFor(`lift-${i}`)} style={styles.lift}>
           <LiftSearch
             label={`Group lift ${i + 1}`}
             value={l.lift}
@@ -99,9 +103,11 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onEdi
         }}
       />
       {error && error.field === undefined ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error.message}
-        </Text>
+        <View ref={refFor()}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error.message}
+          </Text>
+        </View>
       ) : null}
       <Button label={busy ? 'Saving…' : 'Save group'} disabled={busy} onPress={() => onSubmit(draft)} />
       <Button label="Cancel" variant="secondary" disabled={busy} onPress={onCancel} />

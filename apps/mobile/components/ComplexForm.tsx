@@ -13,6 +13,7 @@ import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
 import { LiftSearch } from './LiftSearch';
 import { TextField } from './TextField';
+import { useShowField } from './useShowField';
 
 type Props = {
   /** The form's heading and its fields' names: "New complex" or "Edit Bear". */
@@ -42,6 +43,7 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onEdit, 
   const nextKey = useRef(initial.components.length);
   const [keys, setKeys] = useState(() => initial.components.map((_, i) => i));
   const at = (field: ComplexField) => (error?.field === field ? error.message : null);
+  const refFor = useShowField(error);
 
   function edit(change: (d: ComplexDraft) => ComplexDraft) {
     setDraft(change);
@@ -57,16 +59,18 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onEdit, 
       <Text accessibilityRole="header" style={styles.heading}>
         {title}
       </Text>
-      <TextField
-        label="Complex name"
-        value={draft.name}
-        maxLength={COMPLEX_LIMITS.MAX_NAME_LENGTH}
-        editable={!busy}
-        onChangeText={(name) => edit((d) => ({ ...d, name }))}
-        error={at('name')}
-      />
+      <View ref={refFor('name')}>
+        <TextField
+          label="Complex name"
+          value={draft.name}
+          maxLength={COMPLEX_LIMITS.MAX_NAME_LENGTH}
+          editable={!busy}
+          onChangeText={(name) => edit((d) => ({ ...d, name }))}
+          error={at('name')}
+        />
+      </View>
       {draft.components.map((c, i) => (
-        <View key={keys[i]} style={styles.component}>
+        <View key={keys[i]} ref={refFor(`lift-${i}`, `reps-${i}`)} style={styles.component}>
           <LiftSearch
             label={`Lift ${i + 1}`}
             value={c.lift}
@@ -105,14 +109,16 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onEdit, 
           edit((d) => ({ ...d, components: [...d.components, newComplexComponent()] }));
         }}
       />
-      <TextField
-        label="Training max (lbs), optional"
-        value={draft.trainingMax}
-        keyboardType="decimal-pad"
-        editable={!busy}
-        onChangeText={(trainingMax) => edit((d) => ({ ...d, trainingMax }))}
-        error={at('trainingMax')}
-      />
+      <View ref={refFor('trainingMax')}>
+        <TextField
+          label="Training max (lbs), optional"
+          value={draft.trainingMax}
+          keyboardType="decimal-pad"
+          editable={!busy}
+          onChangeText={(trainingMax) => edit((d) => ({ ...d, trainingMax }))}
+          error={at('trainingMax')}
+        />
+      </View>
       <Text style={styles.hint}>
         Left empty, the complex is planned from the lowest training max among its lifts. A program row’s percentages
         apply to whichever it uses.
@@ -129,21 +135,24 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onEdit, 
       </View>
       {draft.timed
         ? COMPLEX_TIMING_FIELDS.map(({ field, label }) => (
-            <TextField
-              key={field}
-              label={label}
-              value={draft.timing[field]}
-              keyboardType="number-pad"
-              editable={!busy}
-              onChangeText={(value) => edit((d) => ({ ...d, timing: { ...d.timing, [field]: value } }))}
-              error={at(field)}
-            />
+            <View key={field} ref={refFor(field)}>
+              <TextField
+                label={label}
+                value={draft.timing[field]}
+                keyboardType="number-pad"
+                editable={!busy}
+                onChangeText={(value) => edit((d) => ({ ...d, timing: { ...d.timing, [field]: value } }))}
+                error={at(field)}
+              />
+            </View>
           ))
         : null}
       {error && error.field === undefined ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error.message}
-        </Text>
+        <View ref={refFor()}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error.message}
+          </Text>
+        </View>
       ) : null}
       <Button label={busy ? 'Saving…' : 'Save complex'} disabled={busy} onPress={() => onSubmit(draft)} />
       <Button label="Cancel" variant="secondary" disabled={busy} onPress={onCancel} />

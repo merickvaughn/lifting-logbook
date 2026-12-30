@@ -1,7 +1,8 @@
 import type { BarbellComplexResponse, CustomLiftResponse, SavedGroupResponse } from '@lifting-logbook/types';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, Keyboard, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -389,6 +390,45 @@ describe('Settings → Complexes & Groups on the phone (#3161)', () => {
     expect(screen.queryByText('Choose lift 1.')).toBeNull();
     expect(screen.getByLabelText('Lift 2, search by name').props.value).toBe('dead');
     expect(screen.getByLabelText('Lift 1, search by name').props.value).toBe('');
+  });
+
+  it('asks before leaving with a changed form, and leaves without asking when nothing changed', async () => {
+    const rendered = renderRouter(
+      {
+        _layout: RootLayout,
+        '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+        '(authed)/(tabs)/_layout': TabsLayout,
+        '(authed)/(tabs)/index': HomeScreen,
+        '(authed)/settings/groups': GroupsSettingsScreen,
+      },
+      { initialUrl: '/' },
+    );
+    act(() => router.push('/settings/groups'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Arms' }));
+    fireEvent.changeText(screen.getByLabelText('Group name'), 'Arm day');
+    act(() => router.back());
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[0]).toBe('Leave without saving?');
+    confirm('Keep editing');
+    expect(rendered.getPathname()).toBe('/settings/groups');
+    expect(screen.getByLabelText('Group name').props.value).toBe('Arm day');
+    act(() => router.back());
+    confirm('Leave');
+    await waitFor(() => expect(rendered.getPathname()).toBe('/'));
+
+    act(() => router.push('/settings/groups'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Arms' }));
+    jest.mocked(Alert.alert).mockClear();
+    act(() => router.back());
+    await waitFor(() => expect(rendered.getPathname()).toBe('/'));
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('puts the keyboard away when a lift is picked, so the next keystroke can’t land in another field', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'New group' }));
+    pick('Group lift 1', 'hammer', 'Hammer Curl');
+    expect(dismiss).toHaveBeenCalled();
   });
 
   it('allows one form at a time', async () => {
