@@ -27,6 +27,7 @@ import { MeasurementsForm } from '../../../components/MeasurementsForm';
 import { PhysiqueBodyMap } from '../../../components/PhysiqueBodyMap';
 import { Screen } from '../../../components/Screen';
 import { WeighInForm } from '../../../components/WeighInForm';
+import { WeighInNoteScan } from '../../../components/WeighInNoteScan';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { openInBrowser } from '../../../open-in-browser';
 import { useOpenWeb } from '../../../open-web';
@@ -152,12 +153,23 @@ function Loaded({
 }) {
   const openWeb = useOpenWeb();
   const [measuring, setMeasuring] = useState(false);
+  // Each of the two weigh-in entries counts its saves for the other (#3336 review): after a notes save
+  // the form reads again what its save would replace, and after a form save a found notes list, read
+  // before it, is dropped. Neither needs its own count: each already knows what it saved.
+  const [formSaves, setFormSaves] = useState(0);
+  const [scanSaves, setScanSaves] = useState(0);
+  const savedBy = (count: typeof setFormSaves) => () => {
+    count((n) => n + 1);
+    onSaved();
+  };
   return (
     <>
       {/* First, so a weigh-in doesn't wait behind five screens of findings (#2882). A button that opens the
           web app says so in words as well as its arrow (#3074). */}
       <Section title="Record" styles={styles}>
-        <WeighInForm unit={settings.unit ?? DEFAULT_WEIGHT_UNIT} onSaved={onSaved} active={onScreen} />
+        <WeighInForm unit={settings.unit ?? DEFAULT_WEIGHT_UNIT} onSaved={savedBy(setFormSaves)} active={onScreen} readAgain={scanSaves} />
+        {/* Under the weigh-in it adds to, as on web History (#3211). */}
+        <WeighInNoteScan unit={settings.unit ?? DEFAULT_WEIGHT_UNIT} onSaved={savedBy(setScanSaves)} active={onScreen} weighInsSaved={formSaves} />
         {/* In the app (#3210), closed until wanted: it is several screens long, and the weigh-in is the everyday entry. */}
         <Button label="Record measurements" variant="secondary" expanded={measuring} onPress={() => setMeasuring((m) => !m)} />
         {measuring ? <MeasurementsForm settings={settings} onSaved={onSaved} /> : null}

@@ -34,6 +34,7 @@ import {
   GROUP_TIMING_LIMITS,
   WEEK_TYPES,
 } from '@lifting-logbook/types/values';
+import { proposedAdditionError, proposedAdditionGone } from './proposedAdditions';
 
 // What a copy of a built-in program starts from, for the phone editor, which doesn't load the
 // package's main entry (#3251).
@@ -448,6 +449,176 @@ export function dayFixes(
     const day = saved === null ? null : saved + 1;
     return day === e.day ? [] : [{ id: e.id, day }];
   });
+}
+
+/** A proposed addition promoted into a day, by the day's editor id and the row it added (#2854). */
+export type StagedPromote = { dayId: string; instId: string };
+
+/** A planned row moved to proposed additions: its day, its place in the day, and the row (#2854). */
+export type StagedMove = { dayId: string; index: number; inst: LiftInstance };
+
+/** What a program save does to the proposed additions, worked out when it saved (#2854). */
+export type ListPlan = {
+  /** Promoted entries whose row was saved: they leave the list. */
+  deletes: readonly string[];
+  /** Rows moved out, each an entry naming its saved day, or no day if that day wasn't saved. */
+  creates: readonly { lift: string; day: number | null }[];
+  /** The day fixes, or null until they're worked out from the list. */
+  fixes: readonly DayFix[] | null;
+  /** The list as it stood at the save, or null when it must be read first. */
+  entries: readonly ProposedAdditionResponse[] | null;
+  /** Each loaded day's offset, and the offset the save gave it (null: not saved). */
+  savedOffsetOf: ReadonlyMap<number, number | null>;
+  /**
+   * Entries this plan has already created. Each already names its saved day, so a day fix, which
+   * reads days as loaded, must leave it alone (#3347).
+   */
+  made: readonly string[];
+};
+
+/**
+ * What a save of `days` does to the list, from the editor as it was saved (#2854): a promoted entry
+ * whose row was saved leaves the list (one whose row was removed before the save stays), a moved
+ * row becomes an entry naming the day it was on, and, when the save moved or dropped a loaded day,
+ * the entries naming one follow it. `loadedSpecs` are the rows the editor opened with.
+ */
+export function planListChanges(input: {
+  loadedSpecs: readonly { offset: number }[];
+  days: readonly WorkoutDayModel[];
+  promotes: ReadonlyMap<string, StagedPromote>;
+  moves: readonly StagedMove[];
+  entries: readonly ProposedAdditionResponse[] | null;
+}): ListPlan {
+  const { days } = input;
+  const rows = new Set(days.flatMap((d) => d.instances.map((i) => i.id)));
+  const offsets = dayOffsets(days);
+  const savedOffsetOf = savedDayOffsets(input.loadedSpecs, days);
+  return {
+    deletes: [...input.promotes].filter(([, p]) => rows.has(p.instId)).map(([id]) => id),
+    creates: input.moves.map((m) => {
+      const offset = offsets[days.findIndex((d) => d.id === m.dayId)] ?? null;
+      return { lift: m.inst.lift, day: offset === null ? null : offset + 1 };
+    }),
+    // Only a save that moved or dropped a loaded day leaves entries to fix.
+    fixes: daysMoved(savedOffsetOf) ? null : [],
+    entries: input.entries,
+    savedOffsetOf,
+    made: [],
+  };
+}
+
+/** The list calls a plan makes: the web's client-api functions and the phone's API client both fit. */
+export type ProposedAdditionsApi = {
+  fetchProposedAdditions(): Promise<ProposedAdditionResponse[]>;
+  createProposedAddition(body: { lift: string; programId: string; day: number | null }): Promise<ProposedAdditionResponse>;
+  updateProposedAddition(id: string, body: { day: number | null }): Promise<ProposedAdditionResponse>;
+  deleteProposedAddition(id: string): Promise<unknown>;
+};
+
+/** What carrying out a list plan did. */
+export type ListPlanOutcome = {
+  /** What the lifter is told and the part left for a retry, or null when all of it landed. */
+  left: { message: string; plan: ListPlan } | null;
+  /**
+   * The list as the calls left it, from the list the screen holds: a list read while carrying out
+   * the plan replaces it, and one the screen couldn't read (null) or hasn't yet (undefined) is kept.
+   */
+  update: (prev: readonly ProposedAdditionResponse[] | null | undefined) => ProposedAdditionResponse[] | null | undefined;
+};
+
+/**
+ * Carries out a list plan for the saved program `programId` (#2854): deletes the promoted entries,
+ * creates the moved ones, then fixes the days of entries naming a day the save moved or dropped,
+ * reading the list first if the plan doesn't hold it. A delete or a day fix for an entry removed on
+ * another device (404) counts as done. `report` hears each failed call, for the app's error log;
+ * a caller with no log passes a no-op, so dropping the reports is a choice it states.
+ */
+export async function runListPlan(
+  api: ProposedAdditionsApi,
+  programId: string,
+  plan: ListPlan,
+  report: (op: string, err: unknown, context: Record<string, string>) => void,
+): Promise<ListPlanOutcome> {
+  let failure: string | null = null;
+  const fail = (op: string, err: unknown, action: string, context: Record<string, string> = {}) => {
+    report(op, err, context);
+    failure ??= proposedAdditionError(err, action);
+  };
+  // A call for an entry removed on another device (404) has nothing left to do.
+  const missing = (r: PromiseSettledResult<unknown> | undefined) => r?.status === 'rejected' && proposedAdditionGone(r.reason);
+
+  const deleted = await Promise.allSettled(plan.deletes.map((id) => api.deleteProposedAddition(id)));
+  const gone = new Set(plan.deletes.filter((_, i) => deleted[i]?.status === 'fulfilled' || missing(deleted[i])));
+  deleted.forEach((r, i) => {
+    if (r.status === 'rejected' && !missing(r)) fail('deleteProposedAddition', r.reason, 'remove a promoted lift from the list', { entry: plan.deletes[i] ?? '' });
+  });
+
+  const created = await Promise.allSettled(plan.creates.map((c) => api.createProposedAddition({ ...c, programId })));
+  const added = created.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  created.forEach((r) => {
+    if (r.status === 'rejected') fail('createProposedAddition', r.reason, 'add a moved lift to the list');
+  });
+  // Created now or by an earlier attempt: these name their saved day already.
+  const made = [...plan.made, ...added.map((e) => e.id)];
+
+  // An entry naming a day the save moved follows it; one naming a day the save dropped keeps the
+  // program and loses the day, as when a program is deleted.
+  let read: ProposedAdditionResponse[] | null = null;
+  let fixes = plan.fixes;
+  if (fixes === null) {
+    let entries = plan.entries;
+    if (entries === null) {
+      try {
+        read = await api.fetchProposedAdditions();
+        entries = read;
+      } catch (err) {
+        fail('fetchProposedAdditions', err, 'check the lifts naming a day this save changed');
+      }
+    }
+    if (entries !== null) fixes = dayFixes(entries, programId, plan.savedOffsetOf, new Set([...gone, ...made]));
+  }
+  const updated = new Map<string, ProposedAdditionResponse>();
+  const removed = new Set<string>();
+  let fixesLeft: readonly DayFix[] | null = null;
+  if (fixes !== null) {
+    const list = fixes;
+    const fixed = await Promise.allSettled(list.map((f) => api.updateProposedAddition(f.id, { day: f.day })));
+    // A fix for an entry removed on another device is dropped, with the entry, so a retry doesn't
+    // repeat it.
+    fixed.forEach((r, i) => {
+      const id = list[i]?.id ?? '';
+      if (r.status === 'fulfilled') updated.set(r.value.id, r.value);
+      else if (missing(r)) removed.add(id);
+      else fail('updateProposedAddition', r.reason, 'update the day of a lift whose day this save changed', { entry: id });
+    });
+    fixesLeft = list.filter((_, i) => fixed[i]?.status === 'rejected' && !missing(fixed[i]));
+  }
+
+  // A list read here already holds the creates and lacks the deletes; it also stands in for a list
+  // the screen couldn't read, which is otherwise left as it is.
+  const update: ListPlanOutcome['update'] = (prev) => {
+    if (read === null && !prev) return prev;
+    // A list the screen read while the calls were out may already hold what they created.
+    const held = (prev ?? []).filter((e) => !gone.has(e.id));
+    const base = read ?? [...held, ...added.filter((a) => held.every((e) => e.id !== a.id))];
+    return base.filter((e) => !removed.has(e.id)).map((e) => updated.get(e.id) ?? e);
+  };
+
+  if (failure === null) return { left: null, update };
+  return {
+    left: {
+      message: failure,
+      plan: {
+        deletes: plan.deletes.filter((id) => !gone.has(id)),
+        creates: plan.creates.filter((_, i) => created[i]?.status === 'rejected'),
+        fixes: fixesLeft,
+        entries: null,
+        savedOffsetOf: plan.savedOffsetOf,
+        made,
+      },
+    },
+    update,
+  };
 }
 
 export const WEEK_LABELS: Record<EditableWeek, string> = {

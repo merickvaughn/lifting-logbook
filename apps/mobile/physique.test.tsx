@@ -58,6 +58,15 @@ beforeEach(() => {
       if (tokens === 'stuck') return new Promise<Response>(() => {});
       return Promise.resolve(new Response(JSON.stringify({ token: 'ticket-1' }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
     }
+    // Find weigh-ins in my notes (#3211): one weigh-in for today, and the batch that saves it.
+    if (String(input).endsWith('/body-weight/note-candidates')) {
+      const found = [{ date: localToday(), weight: 182, unit: 'lbs', sources: [{ lift: 'Pull-up', note: '182' }], conflict: false }];
+      return Promise.resolve(new Response(JSON.stringify(found), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    if (String(input).endsWith('/body-weight/batch')) {
+      latest = JSON.parse(String(init?.body)).entries[0];
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     if (String(input).endsWith('/body-weight/latest')) {
       return Promise.resolve(latest === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(latest), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
@@ -471,6 +480,17 @@ describe('the Physique screen (#2277)', () => {
     screen.unmount();
     await show();
     expect(await screen.findByText('Recorded today: 183.5 lbs. Saving again replaces it.')).toBeTruthy();
+  });
+
+  // #3336 review: the weigh-in form says what a save replaces, so it reads again after the notes scan
+  // under it saves a weigh-in.
+  it('reads today’s weigh-in again after Find weigh-ins in my notes saves it', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
+    await screen.findByText(`${localToday()}: 182 lbs`);
+    expect(screen.queryByText(/^Recorded today/)).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Save 1 weigh-in' }));
+    expect(await screen.findByText('Recorded today: 182 lbs. Saving again replaces it.')).toBeTruthy();
   });
 
   it('keeps a save’s weigh-in when the read of today’s answers after it', async () => {
