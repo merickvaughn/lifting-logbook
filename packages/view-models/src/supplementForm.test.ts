@@ -1,6 +1,21 @@
-import type { SupplementCatalogEntry } from '@lifting-logbook/types';
-import { dose, item } from './supplementsTestStack.test-support';
-import { candidateItem, overlapsFor, sharesLine, sharesSlotWith } from './supplementForm';
+import type { SupplementCatalogEntry, SupplementSuggestion } from '@lifting-logbook/types';
+import { dose, item, STACK } from './supplementsTestStack.test-support';
+import {
+  AI_UNAVAILABLE,
+  aiAnswerMessage,
+  candidateItem,
+  missSentences,
+  overlapsFor,
+  presetValues,
+  replacedText,
+  replaceRows,
+  sharesLine,
+  sharesSlotWith,
+  withAiFill,
+  withoutAiFill,
+  withoutField,
+  type FormState,
+} from './supplementForm';
 
 /** The first overlap, which each of these cases has; failing here says the overlap was missed. */
 function firstOverlap(...args: Parameters<typeof overlapsFor>) {
@@ -66,5 +81,79 @@ describe('supplementForm overlap helpers', () => {
     expect(sharesSlotWith(item('', '', { doses: [dose('pre', '1', ['lift'])] }), pre)).toBe(true);
     expect(sharesSlotWith(item('', '', { doses: [dose('pre', '1', ['rest'])] }), pre)).toBe(false);
     expect(sharesSlotWith(item('', '', { doses: [dose('am', '1')] }), pre)).toBe(false);
+  });
+});
+
+// The form's state rules, shared by the web dialog and the phone's form screen (#3306).
+describe('supplementForm lookup state', () => {
+  const stack = { ...STACK, items: [] };
+  const suggestion: SupplementSuggestion = {
+    name: 'Beet root',
+    keyCompound: 'Nitrates',
+    suggestedDose: '1 scoop',
+    timing: 'Before training',
+    suggestedSlot: 'pre',
+    typicalRange: '',
+    ingredients: [],
+    productType: '',
+    sources: [],
+  };
+  const start = (): FormState => ({ values: { ...presetValues('daily', 'lift'), name: 'Beet root' }, suggested: new Set() });
+
+  it('fills from an AI answer as an add, and puts back what it filled when the name changes', () => {
+    const filled = withAiFill(start(), new Set(), 'Beet root', suggestion, stack, 'lift');
+    expect(filled.values.keyCompound).toBe('Nitrates');
+    expect(filled.values.doses[0]).toMatchObject({ slot: 'pre', amount: '1 scoop', dayTypes: ['lift'] });
+    // The store search is the app's own suggestion, not the AI's.
+    expect([...(filled.ai?.fields ?? [])].sort()).toEqual(['amount', 'keyCompound', 'slot', 'timing']);
+    expect(filled.suggested.has('links')).toBe(true);
+    const back = withoutAiFill(filled);
+    expect(back.ai).toBeUndefined();
+    expect(back.values.keyCompound).toBe('');
+    expect(back.values.doses[0]).toMatchObject({ slot: 'am', amount: '', dayTypes: [] });
+  });
+
+  it('keeps a field the lifter changed after the AI filled it', () => {
+    const filled = withAiFill(start(), new Set(), 'Beet root', suggestion, stack, 'lift');
+    const changed: FormState = {
+      ...filled,
+      values: { ...filled.values, keyCompound: 'Nitrate' },
+      ai: filled.ai && { ...filled.ai, fields: withoutField(filled.ai.fields, 'keyCompound') },
+    };
+    expect(withoutAiFill(changed).values.keyCompound).toBe('Nitrate');
+  });
+
+  it('words a miss one sentence per tier, and the AI’s other answers', () => {
+    expect(missSentences({ name: 'x', filled: 0 }, false)).toEqual(['Not in the shared catalog.']);
+    expect(missSentences({ name: 'x', filled: 0, label: 'none' }, true)).toEqual(['Not in the shared catalog.', 'No matching product label either.']);
+    expect(missSentences({ name: 'x', filled: 0, catalogFailed: true, label: 'none' }, true)).toEqual([
+      'Couldn’t reach the shared catalog.',
+      'No matching product label.',
+    ]);
+    expect(missSentences({ name: 'x', filled: 0, label: 'limited', retryAfterMinutes: 1 }, true)[1]).toBe('Product label lookups are paused for 1 minute.');
+    expect(missSentences({ name: 'x', filled: 0, label: 'unavailable' }, true)[1]).toBe('The product label database didn’t answer.');
+    expect(aiAnswerMessage({ status: 'off' })).toBe('AI suggestions aren’t turned on.');
+    expect(aiAnswerMessage({ status: 'none' })).toBe('The AI had no suggestion for this name.');
+    expect(aiAnswerMessage({ status: 'limited', retryAfterMinutes: 2 })).toBe('You’ve used this hour’s AI suggestions; try again in 2 minutes.');
+    expect(aiAnswerMessage({ status: 'unavailable', reason: 'timeout' })).toBe(AI_UNAVAILABLE);
+  });
+
+  it('lists the replaced item first, ticked, and leaves overlaps unticked for a pending or AI add', () => {
+    const replacing = item('old', 'Old pre', { ingredients: [{ key: 'caffeine', amount: 100, unit: 'mg' }], doses: [dose('pre', '1', ['lift'])] });
+    const other = item('other', 'Other caffeine', { ingredients: [{ key: 'caffeine', amount: 100, unit: 'mg' }], doses: [dose('pre', '1', ['lift'])] });
+    const candidate = item('', '', { ingredients: [{ key: 'caffeine', amount: 200, unit: 'mg' }], doses: [dose('pre', '1', ['lift'])] });
+    const overlaps = overlapsFor(candidate, [other]);
+    const rows = (over: Partial<Parameters<typeof replaceRows>[0]>) =>
+      replaceRows({ replacing, candidate, overlaps, ticks: {}, status: 'active', dayTypeId: 'lift', aiFilled: false, ...over });
+    expect(rows({}).map((r) => [r.item.id, r.on, r.sameSlot])).toEqual([
+      ['old', true, true],
+      ['other', true, true],
+    ]);
+    expect(rows({})[0]?.line).toBe('You chose to replace this');
+    expect(rows({ status: 'pending' }).map((r) => r.on)).toEqual([true, false]);
+    expect(rows({ aiFilled: true }).map((r) => r.on)).toEqual([true, false]);
+    expect(rows({ ticks: { old: false, other: false } }).map((r) => r.on)).toEqual([false, false]);
+    expect(replacedText('New pre', 2, 'pending')).toBe('Added New pre; moved 2 items to Pending.');
+    expect(replacedText('New pre', 1, 'remove')).toBe('Added New pre; removed 1 item.');
   });
 });

@@ -133,7 +133,7 @@ describe('Supplements (#3305)', () => {
 
   it('opens the rest of Supplements on the web, signed in', async () => {
     renderRouter(ROUTES, { initialUrl: '/supplements' });
-    expect(await screen.findByText('Editing your stack, adding items, day types, history, export and import are on the web for now.')).toBeTruthy();
+    expect(await screen.findByText('Editing your stack, day types, history, export and import are on the web for now.')).toBeTruthy();
     fireEvent.press(screen.getByRole('link', { name: 'Open Supplements on the web' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/sign-in/from-app?to=${encodeURIComponent('/supplements')}#ticket=ticket-1`),
@@ -153,7 +153,7 @@ describe('a supplement’s details (#3305)', () => {
     expect(router.getPathname()).toBe('/supplements');
   });
 
-  it('shows the web panel’s content, read-only', async () => {
+  it('shows the web panel’s content', async () => {
     renderRouter(ROUTES, { initialUrl: '/supplements/pre-x?dayType=lift' });
     expect(await screen.findByRole('header', { name: 'How you take it' })).toBeTruthy();
     expect(screen.getByText('300 mg caffeine · 4 g citrulline')).toBeTruthy();
@@ -169,9 +169,11 @@ describe('a supplement’s details (#3305)', () => {
     expect(screen.getByText('STRONG EVIDENCE')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Good to know' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Sources' })).toBeTruthy();
-    // Nothing on it writes: the changes are on the web.
-    for (const name of ['Edit', 'Replace with…', 'Confirm', 'Keep', /^Split/]) expect(screen.queryByRole('button', { name })).toBeNull();
-    expect(screen.getByText('Editing, replacing, confirming or splitting an item is on the web for now.')).toBeTruthy();
+    // Its actions are the web panel's (#3306): no saved link, so Keep; verified and not a mix.
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Replace with…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep the Amazon search' })).toBeTruthy();
+    for (const name of ['Confirm', /^Split/]) expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
   it('opens a link only when it has a web host, and shows any other as text', async () => {

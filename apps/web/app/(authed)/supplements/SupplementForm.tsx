@@ -26,18 +26,27 @@ import {
   overlapsFor,
   presetValues,
   replaceValues,
-  sharesLine,
-  sharesSlotWith,
   suggestionEntry,
   toBody,
   trackName,
   validate,
+  withAiFill,
+  withoutAiFill,
+  withoutField,
+  AI_UNAVAILABLE,
+  aiAnswerMessage,
+  catalogFilledText,
+  missSentences,
+  replaceRows as replaceRowsFor,
+  replacedText,
+  tierFilledText,
   type AutofillField,
+  type FormState,
   type FormValues,
+  type Lookup,
   type Preset,
   type ReplaceHow,
   type Stack,
-  type TieredSuggestion,
 } from '@lifting-logbook/view-models/supplements';
 import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
@@ -60,76 +69,9 @@ interface Props {
 
 const LOOKUP_DELAY_MS = 250;
 
-/** A finished lookup: the entry matched (none when the name isn't in the catalog), for which name. */
-interface Lookup {
-  name: string;
-  entry?: SupplementCatalogEntry;
-  /** A tier 2 (product label) or tier 3 (AI) suggestion that filled the form instead of an entry (#1381). */
-  suggested?: TieredSuggestion;
-  filled: number;
-  /** The catalog lookup failed. An add still goes on to tiers 2 and 3, which don't need it. */
-  catalogFailed?: boolean;
-  /**
-   * After a catalog miss on an add: what the product label lookup said, `limited` when the lifter
-   * has used this hour's lookups. Tier 3 is offered once it's set.
-   */
-  label?: 'none' | 'unavailable' | 'limited';
-  /** With `limited`: how long until the lifter can look labels up again. */
-  retryAfterMinutes?: number;
-}
-
-/**
- * What an AI suggestion filled (#1381): the fields it filled that the lifter hasn't changed since,
- * and what the form held before. When the name moves away from `name` those fields go back, so no
- * AI value can be saved without the item being marked unverified.
- */
-interface AiFill {
-  name: string;
-  suggested: TieredSuggestion;
-  /** How many fields it filled, for the banner. */
-  filled: number;
-  fields: ReadonlySet<AutofillField>;
-  before: FormValues;
-  beforeSuggested: ReadonlySet<AutofillField>;
-  /** The first dose's day types just after the fill: they go back with the slot only if still these. */
-  dayTypes: readonly string[];
-}
-
-interface FormState {
-  values: FormValues;
-  suggested: ReadonlySet<AutofillField>;
-  lookup?: Lookup;
-  ai?: AiFill;
-}
-
-const without = (set: ReadonlySet<AutofillField>, field: AutofillField) => (set.has(field) ? new Set([...set].filter((f) => f !== field)) : set);
-
-/** Puts back what an AI suggestion filled and the lifter hasn't changed. */
-function withoutAiFill(f: FormState): FormState {
-  const { ai } = f;
-  if (!ai) return f;
-  const values = { ...f.values, doses: f.values.doses.map((d) => ({ ...d })) };
-  const suggested = new Set(f.suggested);
-  const first = values.doses[0];
-  const was = ai.before.doses[0];
-  for (const field of ai.fields) {
-    if (field === 'keyCompound' || field === 'typicalRange' || field === 'timing') values[field] = ai.before[field];
-    if (field === 'amount' && first && was) first.amount = was.amount;
-    if (field === 'slot' && first && was) {
-      first.slot = was.slot;
-      if (first.dayTypes.join('\n') === ai.dayTypes.join('\n')) first.dayTypes = was.dayTypes;
-    }
-    if (ai.beforeSuggested.has(field)) suggested.add(field);
-    else suggested.delete(field);
-  }
-  return { ...f, values, suggested, ai: undefined };
-}
-
 /** A field the AI filled gets its tag; a field filled by anything else, SUGGESTED. */
 const Suggested = ({ show, ai }: { show: boolean; ai?: boolean }) =>
   ai ? <span className={styles.aiTag}>AI · unverified</span> : show ? <span className={styles.suggestedTag}>SUGGESTED</span> : null;
-
-const TIER_NAME = { catalog: 'the shared catalog', label: 'a product label', ai: 'an AI suggestion' } as const;
 
 /**
  * The Add/Edit supplement form, a native modal `<dialog>`. Typing a name looks it up in the shared
@@ -287,18 +229,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
   const [ticks, setTicks] = useState<Record<string, boolean>>({});
   const [how, setHow] = useState<ReplaceHow>('pending');
   const replaceRows = useMemo(
-    () => [
-      ...(replacing
-        ? [{ item: replacing, sameSlot: sharesSlotWith(candidate, replacing), line: 'You chose to replace this', on: ticks[replacing.id] ?? true }]
-        : []),
-      ...overlaps.map((o) => ({
-        item: o.item,
-        sameSlot: o.sameSlot,
-        line: sharesLine(o, candidate, dayTypeId),
-        // An unverified AI suggestion never starts out set to replace something the lifter takes.
-        on: ticks[o.item.id] ?? (o.preselect && status === 'active' && !aiFilled),
-      })),
-    ],
+    () => replaceRowsFor({ replacing, candidate, overlaps, ticks, status, dayTypeId, aiFilled }),
     [replacing, candidate, overlaps, ticks, status, dayTypeId, aiFilled],
   );
   // The add went through but dealing with the replaced items didn't: the form can't add again, and
@@ -329,47 +260,21 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
       // The lifter changed the name while waiting: the answer is about a name that's gone.
       if (latestName.current !== asked) return done();
       if (res.status === 'ready') {
-        setForm((f) => {
-          const result = autofill(f.values, typed.current, suggestionEntry(res.suggestion), 'add', stack, dayTypeId);
-          // The store-search link row is the app's own suggestion, not the AI's.
-          const fields = new Set<AutofillField>(result.filled.filter((field) => field !== 'links'));
-          return {
-            ...f,
-            values: result.values,
-            suggested: new Set([...[...f.suggested].filter((field) => !typed.current.has(field) && !fields.has(field)), ...result.filled.filter((field) => !fields.has(field))]),
-            ai: {
-              name: asked,
-              suggested: { tier: 'ai', suggestion: res.suggestion },
-              filled: result.filled.length,
-              fields,
-              before: f.values,
-              beforeSuggested: f.suggested,
-              dayTypes: result.values.doses[0]?.dayTypes ?? [],
-            },
-          };
-        });
+        setForm((f) => withAiFill(f, typed.current, asked, res.suggestion, stack, dayTypeId));
         setFocusTier(true);
         return done();
       }
-      done(
-        res.status === 'off'
-          ? 'AI suggestions aren’t turned on.'
-          : res.status === 'limited'
-            ? `You’ve used this hour’s AI suggestions; try again in ${res.retryAfterMinutes} minute${res.retryAfterMinutes === 1 ? '' : 's'}.`
-            : res.status === 'none'
-              ? 'The AI had no suggestion for this name.'
-              : 'AI suggestions aren’t available right now.',
-      );
+      done(aiAnswerMessage(res));
     } catch (err) {
       logClientError('supplements.aiSuggestion', err);
-      done('AI suggestions aren’t available right now.');
+      done(AI_UNAVAILABLE);
     }
   }
 
   const typedIn = (field: AutofillField) => {
     typed.current.add(field);
     // A field the lifter changes is theirs: no longer the AI's, and kept if the name changes.
-    setForm((f) => ({ ...f, suggested: without(f.suggested, field), ai: f.ai && { ...f.ai, fields: without(f.ai.fields, field) } }));
+    setForm((f) => ({ ...f, suggested: withoutField(f.suggested, field), ai: f.ai && { ...f.ai, fields: withoutField(f.ai.fields, field) } }));
   };
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K], field?: AutofillField) => {
     if (field) typedIn(field);
@@ -426,8 +331,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
       if (choice === 'pending') await setSupplementStatus(ids, 'pending', localToday());
       else await removeSupplementItems(ids, localToday());
       router.refresh();
-      const n = `${ids.length} item${ids.length === 1 ? '' : 's'}`;
-      onDismiss(`Added ${values.name.trim()}; ${choice === 'pending' ? `moved ${n} to Pending` : `removed ${n}`}.`);
+      onDismiss(replacedText(values.name.trim(), ids.length, choice));
     } catch (err) {
       logClientError('supplements.replaceItems', err, { items: ids.length, how: choice });
       // The add went through, so the page re-reads the stack.
@@ -542,16 +446,12 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
             <div role="status" className={styles.lookupStatus}>
               {matched && filledCount > 0 && (
                 <p className={styles.infoBanner}>
-                  Filled {filledCount} field{filledCount === 1 ? '' : 's'} from the shared catalog
-                  {editing ? '' : '; label facts, uses and sources will be attached'}. Blue fields are suggestions; change anything.
+                  {catalogFilledText(filledCount, editing !== undefined)}
                 </p>
               )}
               {suggestedBy && (
                 <p ref={tierRef} tabIndex={-1} className={aiFilled ? styles.aiBanner : styles.infoBanner}>
-                  Filled {filledCount} field{filledCount === 1 ? '' : 's'} from {TIER_NAME[suggestedBy.tier]}.{' '}
-                  {aiFilled
-                    ? 'Purple fields are the AI’s. It saves as unverified and isn’t counted in totals until you press Confirm on its detail panel; check it against your label.'
-                    : 'Ingredients and amounts will be saved. Check them against your product; change anything.'}
+                  {tierFilledText(filledCount, suggestedBy.tier)}
                   {suggestedBy.suggestion.sources.map((s) => (
                     <span key={s.url}>
                       {' '}
@@ -565,19 +465,12 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
               {/* A miss is one banner, each tier's answer a sentence in it, so it grows by words, not by rows. */}
               {name !== '' && looked && !looked.entry && !suggestedBy && (
                 <p className={styles.noMatchBanner}>
-                  <span>{looked.catalogFailed ? 'Couldn’t reach the shared catalog.' : 'Not in the shared catalog.'}</span>
-                  {offerAi && (
-                    <>
-                      {' '}
-                      <span>
-                        {looked.label === 'none'
-                          ? `No matching product label${looked.catalogFailed ? '' : ' either'}.`
-                          : looked.label === 'limited'
-                            ? `Product label lookups are paused for ${looked.retryAfterMinutes ?? 60} minute${looked.retryAfterMinutes === 1 ? '' : 's'}.`
-                            : 'The product label database didn’t answer.'}
-                      </span>
-                    </>
-                  )}
+                  {missSentences(looked, offerAi).map((sentence, i) => (
+                    <span key={i}>
+                      {i > 0 ? ' ' : ''}
+                      {sentence}
+                    </span>
+                  ))}
                   {aiState?.name === name && (aiState.busy || aiState.message) && (
                     <>
                       {' '}
