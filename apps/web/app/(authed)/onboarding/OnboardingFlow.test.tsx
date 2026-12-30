@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { OnboardingFlow } from './OnboardingFlow';
 import { PROGRAMS } from '@lifting-logbook/view-models';
 import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
-import { getSeedLifts } from './lib';
+import { getSeedLifts } from '@lifting-logbook/view-models/onboarding';
 import { createFirstMacrocycle } from './actions';
 import { putEquipment } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';

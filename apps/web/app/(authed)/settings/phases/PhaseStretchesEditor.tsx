@@ -3,9 +3,8 @@
 import Link from 'next/link';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { rangeLabel } from '@lifting-logbook/core';
 import type { CreateFocusBlockRequest, FocusBlockResponse, PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
-import { leftoverFocusBlocks, phaseFocusBlock, phaseQuality } from '@lifting-logbook/view-models';
+import { leftoverFocusBlocks, PHASE_BLOCKS_TIMEOUT_MS, phaseFocusBlock, phaseQuality } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
 import {
   createPhaseStretch,
@@ -19,11 +18,23 @@ import {
   DIET_PHASE_LABELS,
   PHASE_SETTING_LABELS,
   TRAINING_PHASE_LABELS,
+  addPhaseHint,
+  addedFocusBlockStatus,
+  deletedPhaseStatus,
   endedStretch,
+  newestFirst,
+  overlapMessage,
+  phaseDraftProblem,
+  phaseNoun,
+  savedPhaseStatus,
   stretchInTheWay,
   stretchLabel,
+  stretchSpan as span,
+  withLeftoverBlocks,
+  type PhaseDraft as Draft,
+  type PhaseField as Field,
+  type PhaseStatus,
 } from '@/lib/phases';
-import { formatDay, isIsoDay } from '@/lib/supplementHistory';
 import { withTimeout } from '@/lib/with-timeout';
 import buttons from '@/components/button.module.css';
 import styles from '../groups/GroupsEditor.module.css';
@@ -35,28 +46,7 @@ const LABELS: Record<PhaseSetting, Record<string, string>> = {
   training: TRAINING_PHASE_LABELS,
 };
 
-/** The stretch being written: a new one, or an existing one by id. Dates are `YYYY-MM-DD` or ''. */
-interface Draft {
-  id: string | null;
-  phase: string;
-  startDate: string;
-  endDate: string;
-}
-
-type Field = 'phase' | 'start' | 'end';
-
-/**
- * How long a saved or deleted phase waits for the focus blocks. They only add an offer or a note, so
- * a slow read is given up, and the Focus page still makes the offer.
- */
-const BLOCKS_TIMEOUT_MS = 3_000;
-
-/** Newest first, as the page lists them. */
-const newestFirst = (list: PhaseStretchResponse[]) =>
-  [...list].sort((a, b) => (a.startDate < b.startDate ? 1 : a.startDate > b.startDate ? -1 : 0));
-
-const span = (s: Pick<PhaseStretchResponse, 'startDate' | 'endDate'>) =>
-  s.endDate === null ? `${formatDay(s.startDate)} onward` : `${formatDay(s.startDate)} to ${formatDay(s.endDate)}`;
+const BLOCKS_TIMEOUT_MS = PHASE_BLOCKS_TIMEOUT_MS;
 
 /**
  * One setting's stretches on Settings → Phases (#1563): list them newest first, add, edit and
@@ -92,7 +82,7 @@ export default function PhaseStretchesEditor({
   const errorId = `${ids}-error`;
   const labels = LABELS[setting];
   const heading = PHASE_SETTING_LABELS[setting];
-  const noun = heading.toLowerCase();
+  const noun = phaseNoun(setting);
   const name = (s: Pick<PhaseStretchResponse, 'phase'>) => stretchLabel({ setting, phase: s.phase });
 
   // With the commit that shows the target, so focus is never left on a form that has gone.
@@ -125,15 +115,6 @@ export default function PhaseStretchesEditor({
   const invalidProps = (field: Field) =>
     error?.field === field ? { 'aria-invalid': true as const, 'aria-describedby': errorId } : {};
 
-  /** What to fix and where, or nothing. Overlap is left to the API. */
-  function problem(d: Draft): { message: string; field: Field } | undefined {
-    if (d.phase === '') return { message: `Choose a ${noun}.`, field: 'phase' };
-    if (!isIsoDay(d.startDate)) return { message: 'Enter the date it started.', field: 'start' };
-    if (d.endDate !== '' && !isIsoDay(d.endDate)) return { message: 'Enter a whole end date, or leave it blank.', field: 'end' };
-    if (d.endDate !== '' && d.endDate < d.startDate) return { message: 'The end date can’t be before the start date.', field: 'end' };
-    return undefined;
-  }
-
   /** This setting's stretches as stored now, newest first, or `null` when they can't be read. */
   async function reread(): Promise<PhaseStretchResponse[] | null> {
     try {
@@ -158,25 +139,17 @@ export default function PhaseStretchesEditor({
 
   /** Adds the focus blocks a changed, ended or deleted phase leaves planned, if any, to what was done. */
   function report(done: string, left: FocusBlockResponse[]) {
-    const [first] = left;
-    if (!first) {
-      setStatus(done);
-      setLinkedBlock(null);
-      return;
-    }
-    // They are all for the one quality the phase worked on.
-    const ranges = left.map(rangeLabel);
-    setStatus(
-      left.length === 1 ?
-        `${done} Your ${first.area} focus block, ${ranges[0]}, is still planned.`
-      : `${done} Your ${first.area} focus blocks, ${ranges.join(' and ')}, are still planned.`,
-    );
-    setLinkedBlock({ id: first.id, text: left.length === 1 ? 'See it on Focus work' : 'See them on Focus work' });
+    show(withLeftoverBlocks(done, left));
+  }
+
+  function show({ text, block }: PhaseStatus) {
+    setStatus(text);
+    setLinkedBlock(block);
   }
 
   async function save() {
     if (!draft) return;
-    const wrong = problem(draft);
+    const wrong = phaseDraftProblem(draft, setting);
     if (wrong) {
       setError(wrong);
       setFocusTarget(wrong.field);
@@ -196,13 +169,7 @@ export default function PhaseStretchesEditor({
         const fresh = await reread();
         if (fresh) setStretches(fresh);
         const inTheWay = fresh && stretchInTheWay(fresh, setting, body, draft.id ?? undefined);
-        const apiMessage = /[.!?]$/.test(result.conflictMessage) ? result.conflictMessage : `${result.conflictMessage}.`;
-        setError({
-          message: `${
-            inTheWay ? `This overlaps ${name(inTheWay)}, ${span(inTheWay)}.` : apiMessage
-          } Change the dates, or edit that one first.`,
-          field: 'start',
-        });
+        setError({ message: overlapMessage(inTheWay, result.conflictMessage), field: 'start' });
         setFocusTarget('start');
         return;
       }
@@ -229,9 +196,7 @@ export default function PhaseStretchesEditor({
         setFocusTarget('offer');
       }
       report(
-        ended ? `Saved ${name(saved)}, ${span(saved)}. ${name(ended)} now ends ${formatDay(ended.endDate)}.`
-        : draft.id === null && !fresh ? `Saved ${name(saved)}, ${span(saved)}. Reload to see any phase it ended.`
-        : `Saved ${name(saved)}, ${span(saved)}.`,
+        savedPhaseStatus(saved, { ended: ended || undefined, listUnread: draft.id === null && !fresh }),
         before && blocks ? leftoverFocusBlocks(before, now, blocks, today) : [],
       );
     } catch (err) {
@@ -267,7 +232,7 @@ export default function PhaseStretchesEditor({
       setConfirmingDelete(null);
       setOffer(null);
       report(
-        `Deleted ${name(stretch)}, ${span(stretch)}.`,
+        deletedPhaseStatus(stretch),
         blocks ? leftoverFocusBlocks(stretch, now, blocks, today) : [],
       );
       const formStays = draft !== null && draft.id !== stretch.id;
@@ -413,10 +378,7 @@ export default function PhaseStretchesEditor({
             {...invalidProps('end')}
           />
           {draft.id === null && (
-            <p className={styles.hint}>
-              If a {noun} with no end date started earlier, this one ends it the day before. Any other
-              overlap isn’t allowed.
-            </p>
+            <p className={styles.hint}>{addPhaseHint(setting)}</p>
           )}
           {errorMessage}
           <div className={styles.row}>
@@ -444,8 +406,7 @@ export default function PhaseStretchesEditor({
           onBusy={setBusy}
           onAdded={(created) => {
             close();
-            setStatus(`Added the ${created.area} focus block, ${rangeLabel(created)}.`);
-            setLinkedBlock({ id: created.id, text: 'See it on Focus work' });
+            show(addedFocusBlockStatus(created));
           }}
           onDecline={close}
         />

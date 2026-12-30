@@ -17,7 +17,7 @@ import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
 import BusyButton from './BusyButton';
 import PartsList from './PartsList';
-import { failureMessage } from './saveFile';
+import { failureMessage } from '@lifting-logbook/view-models/dataExport';
 
 /** What each count is, in the order the lifter reads them. */
 const COUNT_LABELS: Record<keyof TrainingDataCounts, [one: string, many: string]> = {

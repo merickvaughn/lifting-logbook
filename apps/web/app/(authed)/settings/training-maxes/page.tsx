@@ -13,7 +13,7 @@ import { toCustomLiftName } from '@/lib/liftNames';
 import RepMaxCalculator from '@/components/RepMaxCalculator';
 import TrainingMaxesForm from './TrainingMaxesForm';
 import MissingTrainingMaxes from './MissingTrainingMaxes';
-import { resolveStepIncrements } from './increments';
+import { resolveStepIncrements } from '@lifting-logbook/view-models/trainingMaxes';
 import MaxHistory from './MaxHistory';
 import TrainingMaxImports from './TrainingMaxImports';
 import type { Metadata } from 'next';
