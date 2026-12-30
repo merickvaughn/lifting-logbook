@@ -24,8 +24,8 @@ import {
 } from '@lifting-logbook/view-models/programBrowse';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
@@ -73,41 +73,77 @@ export default function OnboardingScreen() {
   // A new key gives the picker a fresh search after each pick, since a picker leaves once it picks.
   const [pickerKey, setPickerKey] = useState(0);
   const [starting, setStarting] = useState(false);
+  // Set as Start is pressed, before the re-render that disables it, so a second quick tap can't
+  // switch the program twice.
+  const startingNow = useRef(false);
+  // The program a press of Start switched to, so pressing it again after a failed save of the maxes
+  // saves them without switching again.
+  const switchedTo = useRef<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
+  // The switch went through but the maxes didn't save: the lifter can try again or carry on.
+  const [maxesUnsaved, setMaxesUnsaved] = useState(false);
 
   const program = settings.status === 'loaded' ? (settings.settings.activeProgram ?? DEFAULT_PROGRAM) : null;
 
   // With a macrocycle under way the lifter goes to Today; with training maxes but none, to Programs
   // to start the next from them. A failed read shows Retry, never the flow, which would write new
-  // maxes over the stored ones (#1550).
-  const check = useCallback(() => {
-    if (program === null) return;
-    const id = requests.begin();
-    setGate({ status: 'loading' });
-    Promise.all([client.fetchMacrocycleDashboard(program), client.fetchTrainingMaxes(program)]).then(
-      ([dashboard, maxes]) => {
-        if (!requests.isLatest(id)) return;
-        if (dashboard) return router.replace('/');
-        if (maxes.length > 0) return router.replace('/programs');
-        // The lift picker falls back to every catalog lift when the lifter's own can't be read, as
-        // on the web, so a failed read doesn't stop the flow.
-        loadLiftCatalog(client, program).then(
-          (catalog) => requests.isLatest(id) && setGate({ status: 'ready', catalog }),
-          () => requests.isLatest(id) && setGate({ status: 'ready', catalog: { catalog: [...PICKER_LIFT_NAMES], owned: undefined } }),
-        );
-      },
-      () => requests.isLatest(id) && setGate({ status: 'error' }),
-    );
-  }, [client, program, requests]);
+  // maxes over the stored ones (#1550). `fresh` shows the spinner: the first read and Retry. A read
+  // on coming back to the app runs behind the step shown, which a failure leaves as it is.
+  const check = useCallback(
+    (fresh: boolean) => {
+      if (program === null) return;
+      const id = requests.begin();
+      if (fresh) setGate({ status: 'loading' });
+      // The lift picker falls back to every catalog lift when the lifter's own can't be read, as
+      // on the web, so a failed read doesn't stop the flow. It is read alongside the checks, so the
+      // first step doesn't wait a further round trip.
+      // fallback-covered-by: apps/mobile/onboarding.test.tsx ("offers every catalog lift when the lifter’s own can’t be read")
+      const catalogRead = loadLiftCatalog(client, program).catch((err: unknown): LiftCatalog => {
+        console.warn('[onboarding] loadLiftCatalog failed; the picker offers every catalog lift', err);
+        return { catalog: [...PICKER_LIFT_NAMES], owned: undefined };
+      });
+      Promise.all([client.fetchMacrocycleDashboard(program), client.fetchTrainingMaxes(program), catalogRead]).then(
+        ([dashboard, maxes, catalog]) => {
+          if (!requests.isLatest(id)) return;
+          if (dashboard) return router.replace('/');
+          if (maxes.length > 0) return router.replace('/programs');
+          setGate({ status: 'ready', catalog });
+        },
+        () => requests.isLatest(id) && fresh && setGate({ status: 'error' }),
+      );
+    },
+    [client, program, requests],
+  );
 
   useEffect(() => {
-    check();
-    return requests.invalidate;
+    check(true);
+    // Back from the browser, where Import on the web goes, check again: the lifter may have set up
+    // a program there, and this flow would then write new maxes over those (#1550).
+    let left = false;
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background') left = true;
+      if (next === 'active' && left) {
+        left = false;
+        check(false);
+      }
+    });
+    return () => {
+      requests.invalidate();
+      subscription.remove();
+    };
   }, [check, requests]);
 
   const programs = useMemo(() => browsePrograms({ experience, goal, showUnavailable: false }), [experience, goal]);
   const computed = useMemo(() => computeMaxes(lifts, method), [lifts, method]);
   const weightOnly = isWeightOnly(method);
+  // The picker offers the catalog less the lifts already listed. Keyed on their names, not the rows,
+  // so typing a weight doesn't build the picker's options again.
+  const listed = lifts.map((row) => row.lift).join('\n');
+  const pickerCatalog = useMemo(() => {
+    if (gate.status !== 'ready') return [];
+    const names = new Set(listed.split('\n'));
+    return gate.catalog.catalog.filter((lift) => !names.has(lift));
+  }, [gate, listed]);
 
   function next() {
     // Seeds the program's lifts on first arrival only, keeping what the lifter typed if they come
@@ -118,6 +154,7 @@ export default function OnboardingScreen() {
 
   function back() {
     setStartError(null);
+    setMaxesUnsaved(false);
     setStep((s) => Math.max(s - 1, 0));
   }
 
@@ -126,25 +163,42 @@ export default function OnboardingScreen() {
   }
 
   async function start() {
-    if (!programId) return;
+    if (!programId || startingNow.current) return;
+    startingNow.current = true;
     setStarting(true);
     setStartError(null);
+    setMaxesUnsaved(false);
     try {
-      await client.switchProgram(programId);
-    } catch {
+      if (switchedTo.current !== programId) {
+        try {
+          await client.switchProgram(programId);
+        } catch (err) {
+          console.warn('[onboarding] switchProgram failed', { programId }, err);
+          setStartError('Failed to start your program. Please try again.');
+          return;
+        }
+        switchedTo.current = programId;
+      }
+      // The macrocycle exists once the switch is through. A failed save of the maxes says so here,
+      // where the lifter can try again or carry on and set them later, rather than landing on Today
+      // with maxes they typed and never saved (the web says nothing).
+      const maxes = maxesToSave(computed);
+      if (maxes.length > 0) {
+        try {
+          await client.updateTrainingMaxes(programId, {
+            maxes: maxes.map((m) => ({ lift: m.lift, weight: m.trainingMax, unit: 'lbs' })),
+          });
+        } catch (err) {
+          console.warn('[onboarding] updateTrainingMaxes failed', { programId }, err);
+          setMaxesUnsaved(true);
+          return;
+        }
+      }
+      router.replace('/');
+    } finally {
+      startingNow.current = false;
       setStarting(false);
-      setStartError('Failed to start your program. Please try again.');
-      return;
     }
-    // As on the web, the macrocycle exists once the switch is through, so a failed save of the
-    // maxes doesn't hold the lifter here: they can set them later under Settings → Training Maxes.
-    const maxes = maxesToSave(computed);
-    if (maxes.length > 0) {
-      await client
-        .updateTrainingMaxes(programId, { maxes: maxes.map((m) => ({ lift: m.lift, weight: m.trainingMax, unit: 'lbs' })) })
-        .catch(() => undefined);
-    }
-    router.replace('/');
   }
 
   if (settings.status !== 'loaded' || gate.status !== 'ready') {
@@ -155,7 +209,7 @@ export default function OnboardingScreen() {
           status={failed ? 'error' : 'loading'}
           loadingLabel="Loading"
           errorMessage="Couldn’t check whether you’ve started a program. Check your connection and try again."
-          onRetry={settings.status === 'error' ? settings.reload : check}
+          onRetry={settings.status === 'error' ? settings.reload : () => check(true)}
         />
       </Screen>
     );
@@ -227,7 +281,18 @@ export default function OnboardingScreen() {
             </View>
             <View accessibilityRole="radiogroup" accessibilityLabel="Goal" style={styles.chips}>
               {GOAL_OPTIONS.map(({ label, value }) => (
-                <Chip key={value} role="radio" label={label} on={goal === value} onPress={() => setGoal(value)} />
+                <Chip
+                  key={value}
+                  role="radio"
+                  label={label}
+                  on={goal === value}
+                  // A goal can hide the chosen program, so it clears, as Experience does: Next never
+                  // starts a program the list no longer shows.
+                  onPress={() => {
+                    setGoal(value);
+                    setProgramId(null);
+                  }}
+                />
               ))}
             </View>
             {programs.programs.length === 0 ? (
@@ -304,7 +369,7 @@ export default function OnboardingScreen() {
             </Text>
             <LiftPicker
               key={pickerKey}
-              catalog={gate.catalog.catalog.filter((lift) => !lifts.some((row) => row.lift === lift))}
+              catalog={pickerCatalog}
               owned={gate.catalog.owned}
               onPick={async (lift) => {
                 setLifts((rows) => (rows.some((row) => row.lift === lift) ? rows : [...rows, { lift, weight: '', reps: '' }]));
@@ -345,13 +410,26 @@ export default function OnboardingScreen() {
                 );
               })}
             </Card>
-            <Button label={starting ? 'Starting…' : 'Start My Program'} onPress={start} disabled={starting} />
-            {startError ? (
-              <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>
-                {startError}
-              </Text>
-            ) : null}
-            <Button label="Back" variant="secondary" onPress={back} disabled={starting} />
+            {maxesUnsaved ? (
+              <>
+                <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>
+                  Your program started, but your training maxes didn’t save. Try again, or carry on and set them later in
+                  Training Maxes.
+                </Text>
+                <Button label={starting ? 'Saving…' : 'Save my maxes'} onPress={start} disabled={starting} />
+                <Button label="Carry on without them" variant="secondary" onPress={() => router.replace('/')} disabled={starting} />
+              </>
+            ) : (
+              <>
+                <Button label={starting ? 'Starting…' : 'Start My Program'} onPress={start} disabled={starting} />
+                {startError ? (
+                  <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>
+                    {startError}
+                  </Text>
+                ) : null}
+                <Button label="Back" variant="secondary" onPress={back} disabled={starting} />
+              </>
+            )}
           </>
         ) : null}
       </View>

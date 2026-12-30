@@ -1,7 +1,7 @@
 import type { TrainingMaxResponse } from '@lifting-logbook/types';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 import OnboardingScreen from './app/(authed)/onboarding';
 import { ThemeProvider } from './theme';
@@ -20,6 +20,7 @@ let maxes: TrainingMaxResponse[];
 let readsFail: boolean;
 let catalogFails: boolean;
 let switchFails: boolean;
+let saveFails: boolean;
 
 /** The requests sent, as `METHOD path`, with their bodies. */
 const sent = () =>
@@ -36,6 +37,7 @@ beforeEach(() => {
   readsFail = false;
   catalogFails = false;
   switchFails = false;
+  saveFails = false;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -45,7 +47,7 @@ beforeEach(() => {
       if (readsFail) return json({ code: 'internal-error', message: 'x' }, 500);
       return dashboard ? json(dashboard) : json({ code: 'not-found', message: 'none' }, 404);
     }
-    if (url.endsWith('/training-maxes') && method === 'PATCH') return json([]);
+    if (url.endsWith('/training-maxes') && method === 'PATCH') return saveFails ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
     if (url.endsWith('/training-maxes')) return readsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json(maxes);
     if (url.endsWith('/lifts')) return catalogFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(['Squat', 'Bench Press', 'Front Squat']);
     if (url.endsWith('/equipment')) return json({ equipment: null });
@@ -72,6 +74,20 @@ function show() {
 
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 
+/** Goes to the confirm step with Javorek and a training max of 100 for each lift. */
+async function toConfirm() {
+  await screen.findByText('Step 1 of 4: Choose Method');
+  press('Next');
+  fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
+  press('Next');
+  fillLifts('100', '5');
+  press('Next');
+}
+
+/** Tells the screen the app went to `state`, as AppState would. */
+const tell = (state: string) =>
+  jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+
 /** Fills every weight field with `weight` and every reps field with `reps`. */
 function fillLifts(weight: string, reps?: string) {
   for (const field of screen.getAllByLabelText(/ weight \(/)) fireEvent.changeText(field, weight);
@@ -91,6 +107,13 @@ describe('Get Started on the phone (#3280)', () => {
     expect(screen.getByRole('radio', { name: 'Beginner' }).props.accessibilityState).toEqual({ checked: true });
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
     fireEvent.press(screen.getByRole('radio', { name: 'Intermediate' }));
+    fireEvent.press(screen.getByRole('radio', { name: /5\/3\/1 Boring But Big/ }));
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+    // A goal can hide the chosen program, so changing it clears the choice: Next never starts a
+    // program the list no longer shows.
+    fireEvent.press(screen.getByRole('radio', { name: /Fat Loss/ }));
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    fireEvent.press(screen.getByRole('radio', { name: 'All Goals' }));
     fireEvent.press(screen.getByRole('radio', { name: /5\/3\/1 Boring But Big/ }));
     press('Next');
 
@@ -177,10 +200,67 @@ describe('Get Started on the phone (#3280)', () => {
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(expect.stringContaining(`to=${encodeURIComponent('/onboarding')}`)));
   });
 
-  it('falls back to every catalog lift when the lifter’s can’t be read', async () => {
+  it('offers every catalog lift when the lifter’s own can’t be read', async () => {
     catalogFails = true;
     show();
     expect(await screen.findByText('Step 1 of 4: Choose Method')).toBeTruthy();
+    press('Next');
+    fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
+    press('Next');
+    // Not among the lifter's own lifts the read would return: only the fallback offers it.
+    fireEvent.changeText(screen.getByLabelText('Search lifts'), 'romanian');
+    expect(await screen.findByRole('button', { name: 'Romanian Deadlift' })).toBeTruthy();
+  });
+
+  it('offers only the lifter’s own lifts when they can be read', async () => {
+    show();
+    await screen.findByText('Step 1 of 4: Choose Method');
+    press('Next');
+    fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
+    press('Next');
+    fireEvent.changeText(screen.getByLabelText('Search lifts'), 'romanian');
+    await screen.findByLabelText('Search lifts');
+    expect(screen.queryByRole('button', { name: 'Romanian Deadlift' })).toBeNull();
+  });
+
+  it('says so when the maxes don’t save, and saves them again without starting the program again', async () => {
+    saveFails = true;
+    show();
+    await toConfirm();
+    press('Start My Program');
+    expect(
+      await screen.findByText(
+        'Your program started, but your training maxes didn’t save. Try again, or carry on and set them later in Training Maxes.',
+      ),
+    ).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+    saveFails = false;
+    press('Save my maxes');
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+    expect(sent().filter((c) => c.call.endsWith('/switch'))).toHaveLength(1);
+    expect(sent().filter((c) => c.call.startsWith('PATCH'))).toHaveLength(2);
+  });
+
+  it('lets the lifter carry on when the maxes don’t save', async () => {
+    saveFails = true;
+    show();
+    await toConfirm();
+    press('Start My Program');
+    fireEvent.press(await screen.findByRole('button', { name: 'Carry on without them' }));
+    expect(router.replace).toHaveBeenCalledWith('/');
+  });
+
+  it('starts the program once however quickly Start is pressed twice', async () => {
+    show();
+    await toConfirm();
+    const start = screen.getByRole('button', { name: 'Start My Program' });
+    // Both taps land before a render can disable the button.
+    act(() => {
+      fireEvent.press(start);
+      fireEvent.press(start);
+    });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+    expect(sent().filter((c) => c.call.endsWith('/switch'))).toHaveLength(1);
   });
 });
 
@@ -198,6 +278,17 @@ describe('who Get Started is for (#1550)', () => {
     show();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/programs'));
     expect(screen.queryByText(/Step 1 of 4/)).toBeNull();
+  });
+
+  it('checks again on coming back from the browser, where the lifter may have imported maxes', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    show();
+    fireEvent.press(await screen.findByRole('radio', { name: /Import from a file/ }));
+    fireEvent.press(screen.getByRole('link', { name: 'Import on the web' }));
+    maxes = [{ lift: 'Squat', weight: 225, unit: 'lbs', dateUpdated: '2026-12-01' }];
+    act(() => tell('background'));
+    act(() => tell('active'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/programs'));
   });
 
   it('shows Retry, never the flow, when the check fails', async () => {

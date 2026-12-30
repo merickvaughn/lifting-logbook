@@ -79,9 +79,11 @@ export async function loadDashboard(client: ApiClient): Promise<DashboardResult>
   const settings = await client.fetchUserSettings();
   const program = settings.activeProgram ?? DEFAULT_PROGRAM;
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
-  // Started with the dashboard, and awaited only once there is a macrocycle, so with none a
-  // deleted program's failed spec read isn't this read's failure. A lifter with no macrocycle
-  // makes these reads for nothing, the price of not waiting a round trip for the dashboard.
+  // Started with the dashboard, and the spec and complexes awaited only once there is a macrocycle,
+  // so with none a deleted program's failed spec read isn't this read's failure. The maxes are
+  // awaited either way: with no macrocycle they choose the card's offer, and their failed read fails
+  // this one (#3280, #1550). A lifter with no macrocycle makes the other reads for nothing, the
+  // price of not waiting a round trip for the dashboard.
   const later = <T>(read: Promise<T>) => {
     read.catch(() => undefined);
     return read;
