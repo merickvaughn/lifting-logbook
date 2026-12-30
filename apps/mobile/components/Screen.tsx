@@ -111,8 +111,8 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
     [bottomInset],
   );
 
-  // Where the content has come to rest; read only when a view asks to be shown, so the screen
-  // doesn't take a scroll event on every frame.
+  // How far the content is scrolled; kept in a ref, read only when a view asks to be shown or the
+  // keyboard opens, so a scroll doesn't re-render the screen.
   const atRest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     offset.current = e.nativeEvent.contentOffset.y;
   };
@@ -168,9 +168,11 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
         ref={setScroll}
         // React Native types this ref as never null, though it is null until the content mounts.
         innerViewRef={content as RefObject<View>}
-        // While the keyboard is open the screen scrolls itself, which ends no drag, so it follows
-        // every scroll then, clamped or not; otherwise only where the content comes to rest.
-        onScroll={keyboardHeight > 0 ? atRest : undefined}
+        // The screen scrolls itself for the keyboard, which ends no drag, and its first scroll comes
+        // before the keyboard's room is drawn, so the offset follows every scroll, at most every
+        // 64 ms. Following only while the keyboard was open missed that first scroll on the
+        // emulator and left the field under the keyboard (#3179).
+        onScroll={atRest}
         scrollEventThrottle={64}
         onContentSizeChange={reveal}
         contentContainerStyle={[
