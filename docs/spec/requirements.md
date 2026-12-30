@@ -1742,6 +1742,17 @@ measurement form, Physique settings, and starting or opening a focus block) open
 user, with no second sign-in. When the app can't get a sign-in for the browser, it opens the page
 anyway, and the page asks the lifter to sign in.
 
+### requirement-326
+
+**Status:** accepted · **Authority:** [#3321][i-3321] (2026-12-30)
+
+When the phone's browser is already signed in to an account other than the app's, a web page the
+mobile app opens ([requirement-279](#requirement-279)) asks which account to use: continue as the
+browser's account, named by its email address, or switch to the account signed in to the app. It
+never switches the browser to another account without that choice. A browser signed in to the
+app's own account goes straight to the page. If switching fails, the page asks the lifter to sign
+in rather than staying in the other account.
+
 ### requirement-168
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
@@ -2300,6 +2311,21 @@ weight above 0 in the lifter's unit and saves nothing when it is unchanged, and 
 first. A refused save shows the API's reason. When the weigh-ins can't be read, Measurements says so
 and offers Retry.
 
+### requirement-317
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3353][i-3353]
+
+In the mobile app's History, Measurements shows, under the weigh-ins, a chart of one body
+measurement at a time over time, as the web's does: a choice of the measurements the lifter has
+recorded, and body fat once the API calculates it; for body fat a choice of method, starting on the
+newest reading's, a calculated method's readings read from the API; one line per side, each with its
+own pattern and a legend naming it. The value axis spans at least a least span for the unit shown,
+its labels carry the unit and the first and last dates, every reading at one value is labelled
+once, and a line under the chart reads one date's value on each side, the newest until a tap or
+Earlier and Later picks another. The values follow by date, newest first, so readings on one date,
+which draw no chart, still show. Recording is on Physique, which an empty Measurements names. When
+the measurements can't be read, it says so and offers Retry.
+
 ### requirement-295
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
@@ -2337,7 +2363,7 @@ the save did; and a failed write or lookup logs a `[supplements] <operation> fai
 
 ### requirement-315
 
-**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
+**Status:** superseded by [requirement-325](#requirement-325) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
 
 The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
 runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
@@ -2346,6 +2372,22 @@ Preview, and Done, which shows what was written and has Undo, asked first. The f
 import's lift history can be undone later from History → Macrocycles and its training maxes from
 Settings → Training Maxes, and links to both. A file that needs macrocycles
 assigned, and a Google Sheet, are finished on the web page for now.
+
+### requirement-325
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3290][i-3290]
+
+The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
+runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
+Review (leave a row out, pick or create a row's lift, map unknown lift names, edit a training max),
+Assign for a lift-history file that needs grouping into macrocycles, Preview, and Done, which shows
+what was written and has Undo, asked first. Assign loads the grouping the web's does and lets the
+lifter change each macrocycle's program, status, lifts and boundaries, file lone workouts, continue
+the last run, replace stored history once its counts are confirmed, and answer the AI suggestions
+question, sending nothing before a yes; a refused grouping or changed counts show the web's notices.
+The first step says an import's lift history can be undone later from History → Macrocycles and its
+training maxes from Settings → Training Maxes, and links to both. A Google Sheet is finished on the
+web page for now.
 
 ### requirement-318
 
@@ -2356,6 +2398,18 @@ rules: the weight and length units save together, the length unit following the 
 the lifter picks one; the mid-thigh distance is entered in the length unit, within the web's range;
 the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
 once and is kept on that phone only.
+
+### requirement-327
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Schedule, Progression and Equipment in the app, with the web's
+rules: the schedule is none, fixed days or up to eight rotating weeks, each with at least one day,
+and saving can re-date the workouts left in the current macrocycle from the lifter's local day; the
+default progression is checked as the web checks it, and clearing it leaves each lift's catalog
+default; and the equipment is "I have everything" (no saved list) or the ticked items in the
+checklist's order, after which the app says how many lifts in the current program the list can't
+do.
 
 ## Operations
 
@@ -2633,6 +2687,7 @@ rest of that proposal does.
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
+[i-3321]: https://github.com/merickvaughn/lifting-logbook/issues/3321
 [i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
 [i-3001]: https://github.com/merickvaughn/lifting-logbook/issues/3001
 [i-3195]: https://github.com/merickvaughn/lifting-logbook/issues/3195
@@ -2690,8 +2745,10 @@ rest of that proposal does.
 [i-3265]: https://github.com/merickvaughn/lifting-logbook/issues/3265
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
 [i-3284]: https://github.com/merickvaughn/lifting-logbook/issues/3284
+[i-3353]: https://github.com/merickvaughn/lifting-logbook/issues/3353
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
+[i-3290]: https://github.com/merickvaughn/lifting-logbook/issues/3290
 [i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306

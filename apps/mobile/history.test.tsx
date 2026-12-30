@@ -1,4 +1,6 @@
 import type {
+  BodyFatMethod,
+  BodyMeasurementResponse,
   BodyWeightResponse,
   CustomProgramSummaryResponse,
   ImportBatchSummary,
@@ -63,6 +65,13 @@ let macrocycles: MacrocycleSummaryResponse[];
 let failing: boolean;
 let weighIns: BodyWeightResponse[] | 'fail';
 let importBatches: ImportBatchSummary[] | 'fail';
+let measurements: BodyMeasurementResponse[] | 'fail';
+/** What `GET /measurements/body-fat` lists, and each calculated method's readings by `?method=`. */
+let bodyFat:
+  | { formula: null; methods: BodyFatMethod[]; method: null; byMethod: Record<string, { date: string; method: BodyFatMethod; percent: number; calculated: boolean }[]> }
+  | 'fail';
+/** The methods whose own read fails. */
+let failingMethods: string[];
 let writes: { method: string; url: string; body: unknown }[];
 let writeFailure: { status: number; body: unknown } | null;
 /** While set, every write waits for it before answering. */
@@ -96,6 +105,9 @@ beforeEach(() => {
     { date: '2026-12-15', weight: 82, unit: 'kg' },
   ];
   importBatches = [];
+  measurements = [];
+  bodyFat = { formula: null, methods: [], method: null, byMethod: {} };
+  failingMethods = [];
   writes = [];
   writeFailure = null;
   holdWrites = null;
@@ -119,8 +131,15 @@ beforeEach(() => {
       if (holdReads) await holdReads;
       return answer === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(answer);
     }
+    if (url.includes('/measurements/body-fat')) {
+      if (bodyFat === 'fail') return json({ code: 'internal-error', message: 'x' }, 500);
+      const method = /[?&]method=([^&]+)/.exec(url)?.[1];
+      if (method !== undefined && failingMethods.includes(method)) return json({ code: 'internal-error', message: 'x' }, 500);
+      return json({ ...bodyFat, readings: method === undefined ? [] : (bodyFat.byMethod[method] ?? []) });
+    }
+    if (/\/measurements(\?|$)/.test(url)) return measurements === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(measurements);
     if (url.includes('/import/batches')) return importBatches === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(importBatches);
-    if (url.endsWith('/users/me/settings')) return json({ unit: 'lbs', activeProgram: 'lg' });
+    if (url.endsWith('/users/me/settings')) return json({ unit: 'lbs', lengthUnit: 'in', activeProgram: 'lg' });
     if (url.endsWith('/programs/custom')) return json([program('lg', 'LG'), program('other', 'Other')]);
     if (url.includes('/users/me/recorded-programs')) return json(['lg', 'other']);
     if (url.includes('/lifts/custom')) return json([]);
@@ -484,6 +503,150 @@ describe('weigh-ins in Measurements (#3284)', () => {
     expect(await screen.findByTestId('weigh-in-2026-12-15')).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
     expect(jest.mocked(global.fetch).mock.calls.some(([u]) => String(u).endsWith('/web-sign-in-tokens'))).toBe(false);
+  });
+});
+
+// spec: requirement-317
+describe('body measurement charts in Measurements (#3353)', () => {
+  const m = (date: string, kind: string, value: number, side: BodyMeasurementResponse['side'] = 'none', unit: BodyMeasurementResponse['unit'] = 'in'): BodyMeasurementResponse => ({
+    date,
+    kind,
+    side,
+    value,
+    unit,
+  });
+  const fat = (date: string, percent: number, method: BodyFatMethod): BodyMeasurementResponse => ({ ...m(date, 'body_fat', percent, 'none', '%'), method });
+  /** The svg's labels aren't host text, so they're read from its Text elements. */
+  const chartLabels = () => within(screen.getByTestId('measurement-chart')).UNSAFE_getAllByType(SvgText).map((t) => t.props.children);
+  const byDate = () => screen.getAllByTestId(/^measurement-\d/).map((v) => v.props.children as string);
+  const readout = () => screen.getByTestId('measurement-readout').props.children as string;
+  async function choose(current: string, option: string) {
+    fireEvent.press(await screen.findByRole('button', { name: current }));
+    fireEvent.press(screen.getByRole('radio', { name: option }));
+  }
+
+  beforeEach(() => {
+    measurements = [
+      m('2026-12-01', 'chest', 40),
+      m('2026-12-01', 'upper_arm', 14, 'left'),
+      m('2026-12-11', 'upper_arm', 15, 'left'),
+      // Stored in cm, shown in the lifter's inches.
+      m('2026-12-11', 'upper_arm', 36.83, 'right', 'cm'),
+    ];
+  });
+
+  it('charts a measurement one line per side, names them, and reads out the newest date', async () => {
+    await show('/history?tab=measurements');
+    await choose('Chart: Chest', 'Upper arm');
+    const chart = await screen.findByTestId('measurement-chart');
+    expect(chart.props.accessibilityLabel).toBe('Upper arm over time, left and right, between 14 and 15 in');
+    expect(chartLabels()).toEqual(['15 in', '14 in', '2026-12-01', '2026-12-11']);
+    expect(screen.getByLabelText('Left, dotted line, round points')).toBeTruthy();
+    expect(screen.getByLabelText('Right, dashed line, hollow square points')).toBeTruthy();
+    expect(readout()).toBe('2026-12-11: Left 15 in, Right 14.5 in');
+    expect(byDate()).toEqual(['2026-12-11: Left 15 in, Right 14.5 in', '2026-12-01: Left 14 in']);
+  });
+
+  it('moves the readout with Earlier and Later', async () => {
+    await show('/history?tab=measurements');
+    await choose('Chart: Chest', 'Upper arm');
+    expect(screen.getByRole('button', { name: 'Later date' }).props.accessibilityState?.disabled).toBe(true);
+    fireEvent.press(screen.getByRole('button', { name: 'Earlier date' }));
+    expect(readout()).toBe('2026-12-01: Left 14 in');
+    expect(screen.getByRole('button', { name: 'Earlier date' }).props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('draws no chart for readings on one date, and still lists them (#2862)', async () => {
+    await show('/history?tab=measurements');
+    expect(await screen.findByText('The chart starts once readings are on two dates.')).toBeTruthy();
+    expect(screen.queryByTestId('measurement-chart')).toBeNull();
+    expect(byDate()).toEqual(['2026-12-01: 40 in']);
+  });
+
+  it('offers the recorded and calculated body-fat methods, starts on the API’s newest, and reads a calculated one', async () => {
+    measurements = [fat('2026-12-01', 20, 'dexa'), fat('2026-12-11', 19, 'dexa')];
+    bodyFat = {
+      formula: null,
+      methods: ['us_navy', 'dexa'],
+      method: null,
+      byMethod: {
+        us_navy: [
+          { date: '2026-12-02', method: 'us_navy', percent: 18, calculated: true },
+          { date: '2026-12-09', method: 'us_navy', percent: 17.5, calculated: true },
+        ],
+      },
+    };
+    await show('/history?tab=measurements');
+    await waitFor(() => expect(readout()).toBe('2026-12-09: 17.5 %'));
+    expect(jest.mocked(global.fetch).mock.calls.some(([u]) => String(u).endsWith('/measurements/body-fat?method=us_navy'))).toBe(true);
+    expect(screen.getByTestId('measurement-chart').props.accessibilityLabel).toBe(
+      'Body fat, US Navy tape method, over time, between 17.5 and 18 %',
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Body-fat method: US Navy tape method (calculated)' }));
+    expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual([
+      'US Navy tape method (calculated)',
+      'DEXA (dual-energy X-ray absorptiometry)',
+    ]);
+    fireEvent.press(screen.getByRole('radio', { name: 'DEXA (dual-energy X-ray absorptiometry)' }));
+    await waitFor(() => expect(readout()).toBe('2026-12-11: 19 %'));
+  });
+
+  it('says so when a calculated method’s readings can’t be read', async () => {
+    measurements = [fat('2026-12-01', 20, 'dexa')];
+    bodyFat = { formula: null, methods: ['us_navy', 'dexa'], method: null, byMethod: {} };
+    failingMethods = ['us_navy'];
+    await show('/history?tab=measurements');
+    expect(await screen.findByText('We couldn’t load this method’s readings just now. Try again in a moment.')).toBeTruthy();
+  });
+
+  it('charts the recorded methods when the body-fat methods can’t be read', async () => {
+    measurements = [fat('2026-12-01', 20, 'dexa'), fat('2026-12-11', 19, 'dexa')];
+    bodyFat = 'fail';
+    await show('/history?tab=measurements');
+    await waitFor(() => expect(readout()).toBe('2026-12-11: 19 %'));
+    expect(screen.queryByRole('button', { name: /^Body-fat method/ })).toBeNull();
+  });
+
+  it('keeps a calculated method on a refresh whose methods read fails, as the web does', async () => {
+    measurements = [fat('2026-12-01', 20, 'dexa'), fat('2026-12-11', 19, 'dexa')];
+    bodyFat = {
+      formula: null,
+      methods: ['us_navy', 'dexa'],
+      method: null,
+      byMethod: { us_navy: [{ date: '2026-12-09', method: 'us_navy', percent: 17.5, calculated: true }, { date: '2026-12-02', method: 'us_navy', percent: 18, calculated: true }] },
+    };
+    await show('/history?tab=measurements');
+    await waitFor(() => expect(readout()).toBe('2026-12-09: 17.5 %'));
+    bodyFat = 'fail';
+    await act(async () => screen.UNSAFE_getByType(RefreshControl).props.onRefresh());
+    expect(readout()).toBe('2026-12-09: 17.5 %');
+    expect(screen.getByRole('button', { name: 'Body-fat method: US Navy tape method (calculated)' })).toBeTruthy();
+  });
+
+  it('keeps the picked date on a refresh when only the body-fat methods change', async () => {
+    await show('/history?tab=measurements');
+    await choose('Chart: Chest', 'Upper arm');
+    fireEvent.press(screen.getByRole('button', { name: 'Earlier date' }));
+    expect(readout()).toBe('2026-12-01: Left 14 in');
+    bodyFat = { formula: null, methods: ['us_navy'], method: null, byMethod: {} };
+    await act(async () => screen.UNSAFE_getByType(RefreshControl).props.onRefresh());
+    expect(readout()).toBe('2026-12-01: Left 14 in');
+  });
+
+  it('says where to record one when there are none', async () => {
+    measurements = [];
+    await show('/history?tab=measurements');
+    expect(await screen.findByText('No body measurements yet. Record them on Physique.')).toBeTruthy();
+  });
+
+  it('says so when the measurements can’t be read, and reads again on Retry', async () => {
+    measurements = 'fail';
+    await show('/history?tab=measurements');
+    expect(await screen.findByText('Your body measurements couldn’t be loaded. Check your connection and try again.')).toBeTruthy();
+    measurements = [m('2026-12-01', 'chest', 40)];
+    // The weigh-ins loaded, so the only Retry is the measurements'.
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('2026-12-01: 40 in')).toBeTruthy();
   });
 });
 

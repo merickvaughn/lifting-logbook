@@ -17,7 +17,7 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import DataSettingsScreen from './app/(authed)/settings/data';
 import RootLayout from './app/_layout';
-import { dateError } from './components/data/SetsExportCard';
+import { dateError } from './lib/typedDate';
 import { ENVIRONMENTS } from './config';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -469,7 +469,7 @@ describe('Settings > Data: Google Sheet (#3235)', () => {
     fireEvent.press(within(card).getByRole('link', { name: 'Link a Google Sheet' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(
-        `${WEB}/sign-in/from-app?to=${encodeURIComponent(GOOGLE_SHEET_START_PATH)}#ticket=ticket-1`,
+        `${WEB}/sign-in/from-app?to=${encodeURIComponent(GOOGLE_SHEET_START_PATH)}#ticket=ticket-1&user=user_test`,
       ),
     );
     expect(sheetReadCount()).toBe(1);

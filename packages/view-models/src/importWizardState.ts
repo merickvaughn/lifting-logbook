@@ -89,6 +89,15 @@ export type SuggestionAnswer = 'accepted' | 'dismissed';
 /** Where a read of counts stands: under way, failed, or neither (not started, or done). */
 export type CountsRead = 'reading' | 'failed' | null;
 
+/** What the Assign step's overwrite panel reads from the server, which each app's wizard does. */
+export interface OverwriteCountsLoader {
+  /** Reads what all and all imported history hold. */
+  loadScopes: () => void;
+  loadRange: (from: string, to: string) => void;
+  scopes: CountsRead;
+  range: CountsRead;
+}
+
 export interface ImportWizardState<F, O> {
   step: ImportStepValue;
   programId: string;
