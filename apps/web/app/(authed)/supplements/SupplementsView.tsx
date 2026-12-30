@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { localToday } from '@/lib/calendarDay';
 import { removeSupplementItems, setSupplementStatus } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { SLOT_LABEL, buildView, mixLine, type RowModel, type Stack } from '@/lib/supplementsView';
+import { SLOT_LABEL, buildView, mixLine, type RowModel, type Stack } from '@lifting-logbook/view-models/supplements';
 import SelectAllCheckbox from '@/components/SelectAllCheckbox';
 import { CombineDialog, MoveDialog } from './BulkDialogs';
 import { DayTypesDialog, type DaySettings } from './DayTypesDialog';

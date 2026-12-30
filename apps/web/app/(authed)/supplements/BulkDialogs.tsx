@@ -9,9 +9,8 @@ import type { SupplementSlot } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
 import { addToSupplementMix, createSupplementMix, moveSupplementDoses } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { SLOT_OPTION_LABEL } from '@/lib/supplementForm';
+import { SLOT_OPTION_LABEL, type RowModel, type Stack } from '@lifting-logbook/view-models/supplements';
 import { wrapTab } from '@/lib/useFocusTrap';
-import type { RowModel, Stack } from '@/lib/supplementsView';
 import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
 

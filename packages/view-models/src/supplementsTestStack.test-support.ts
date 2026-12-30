@@ -1,5 +1,5 @@
 import type { SupplementDose, SupplementItem } from '@lifting-logbook/types';
-import type { Stack } from '../supplementsView';
+import type { Stack } from './supplementsView';
 
 // Test-only fixture: product names and amounts only. Lift day at 16:30, caffeine cutoff 15:00.
 export const dose = (slot: SupplementDose['slot'], amount: string, dayTypes: string[] = []): SupplementDose => ({
