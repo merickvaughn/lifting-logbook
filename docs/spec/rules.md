@@ -3282,6 +3282,9 @@ logged workout's page still offers Start timed workout, the way into the logger 
 Logging rather than Start Logging) and each set's ▶, and shows
 its logged sets as "Sets Logged". A workout read from an API that sends no `ended` reads Done.
 
+Code: `packages/view-models/src/workoutStatus.ts` (`workoutStatus`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/page.tsx`
+
 ## Program compliance
 
 ### rule-331
@@ -3311,9 +3314,6 @@ apart.
 A legitimate skip reason ([rule-332](#rule-332)) recurs when skips with that reason fall in two or
 more different macrocycles, of any program, over all the lifter's history. The rolling quarter
 doesn't limit it.
-
-Code: `packages/view-models/src/workoutStatus.ts` (`workoutStatus`),
-`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/page.tsx`
 
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
