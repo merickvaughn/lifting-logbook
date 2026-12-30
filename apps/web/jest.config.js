@@ -54,6 +54,7 @@ module.exports = {
     '^@lifting-logbook/view-models/importUndo$': '<rootDir>/../../packages/view-models/src/importUndo.ts',
     '^@lifting-logbook/view-models/importWizard$': '<rootDir>/../../packages/view-models/src/importWizard.ts',
     '^@lifting-logbook/view-models/writeFailure$': '<rootDir>/../../packages/view-models/src/writeFailure.ts',
+    '^@lifting-logbook/view-models/dashboard$': '<rootDir>/../../packages/view-models/src/dashboard.ts',
     '^@lifting-logbook/view-models/history$': '<rootDir>/../../packages/view-models/src/history.ts',
     '^@lifting-logbook/view-models/phases$': '<rootDir>/../../packages/view-models/src/phases.ts',
     '^@lifting-logbook/view-models/userPrograms$': '<rootDir>/../../packages/view-models/src/userPrograms.ts',

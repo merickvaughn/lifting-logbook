@@ -152,7 +152,7 @@ describe('PhysiquePage (#2276)', () => {
     mockFetch.mockResolvedValue(physiqueFixture({ empty: true }));
     await renderPage();
     expect(screen.getByRole('region', { name: 'Findings' })).toHaveTextContent(
-      'No findings: nothing the checks could compare is past your thresholds. Some checks need a measurement or a setting first; see What’s missing below.',
+      'No findings: nothing the checks could compare is outside the limits set in Physique settings. Some checks need a measurement or a setting first; they’re listed under What’s missing, at the end of this page.',
     );
     expect(screen.getByRole('region', { name: 'Findings' })).toHaveTextContent(PHYSIQUE_NOT_A_HEALTH_ASSESSMENT);
     const missing = within(screen.getByRole('region', { name: 'What’s missing' }));
@@ -162,8 +162,8 @@ describe('PhysiquePage (#2276)', () => {
   });
 
   it.each([
-    ['only measurements', false, 'Some checks need more measurements first; see What’s missing below.'],
-    ['only a setting', true, 'Some checks need a setting changed first; see What’s missing below.'],
+    ['only measurements', false, 'Some checks need more measurements first; they’re listed under What’s missing, at the end of this page.'],
+    ['only a setting', true, 'Some checks need a setting changed first; they’re listed under What’s missing, at the end of this page.'],
   ])('with no findings and %s missing, says which (#2276)', async (_, setting, sentence) => {
     const empty = physiqueFixture({ empty: true });
     const keep = <F,>(check: PhysiqueCheckResponse<F>): PhysiqueCheckResponse<F> => ({
@@ -191,7 +191,7 @@ describe('PhysiquePage (#2276)', () => {
   it('opens with the intro sentence', async () => {
     await renderPage();
     expect(screen.getByRole('heading', { name: 'Physique', level: 1 }).nextElementSibling).toHaveTextContent(
-      'Compares your body measurements side by side, against your frame, between areas and over time, and suggests a focus block for an area that lags.',
+      'Compares your body measurements four ways: your left side with your right, each area with the size your height, wrists and ankles predict, one area with another, and each area with its own past. When an area falls behind, it suggests a focus block: a few weeks of extra work for that area.',
     );
   });
 
