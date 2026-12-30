@@ -113,6 +113,10 @@
       "types": "./dist/supplements.d.ts",
       "default": "./dist/supplements.js"
     },
+    "./dashboard": {
+      "types": "./dist/dashboard.d.ts",
+      "default": "./dist/dashboard.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -191,6 +195,9 @@
       ],
       "supplements": [
         "dist/supplements.d.ts"
+      ],
+      "dashboard": [
+        "dist/dashboard.d.ts"
       ]
     }
   },

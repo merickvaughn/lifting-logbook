@@ -2,80 +2,34 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
 import { withTimerAsk } from '@/lib/timerParam';
-import { BODY_WEIGHT_ONLY, computeMacrocycleProgress, isTimeable, pickUpNext, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
+import {
+  computeMacrocycleProgress,
+  findCurrentWeek,
+  findOpenWeek,
+  findUpNext,
+  groupWeeksIntoBlocks,
+  isTimeable,
+  plannedSetWeight,
+  WORKOUT_STATUS_LABELS,
+  type WeekRow,
+  type WorkoutCell,
+} from '@lifting-logbook/view-models/dashboard';
 import styles from './MacrocycleDashboardGrid.module.css';
-
-/**
- * A planned set's weight on a Day card (#2935). A bodyweight lift's is its total, body weight
- * included, which the card can't split, having no day's weigh-in: "total" says so, as the
- * logger's "lbs total" does, so it doesn't read as weight to add. One with no load is body weight.
- */
-function cardWeight(weight: number, bodyweight: boolean, unit: WeightUnit): string {
-  if (!bodyweight) return formatWeight(weight, 'lbs', unit);
-  return weight === 0 ? BODY_WEIGHT_ONLY : `${formatWeight(weight, 'lbs', unit)} total`;
-}
-
-/**
- * Groups week rows into mesocycles ("blocks") of `mesocycleWeeks` weeks — 5/3/1's
- * four 3-week blocks. Returns null when there is nothing to group: one-week blocks
- * (Leangains, RPT) or a program that is a single block, where a lone "Mesocycle 1"
- * header would only add noise.
- */
-export function groupWeeksIntoBlocks(
-  weeks: WeekRow[],
-  mesocycleWeeks: number,
-): { block: number; firstWeek: number; lastWeek: number; rows: WeekRow[] }[] | null {
-  if (mesocycleWeeks <= 1) return null;
-  const blocks = new Map<number, { firstWeek: number; lastWeek: number; rows: WeekRow[] }>();
-  for (const row of weeks) {
-    const block = Math.ceil(row.week / mesocycleWeeks);
-    const group = blocks.get(block);
-    if (group) {
-      group.rows.push(row);
-      group.lastWeek = row.week;
-    } else {
-      blocks.set(block, { firstWeek: row.week, lastWeek: row.week, rows: [row] });
-    }
-  }
-  if (blocks.size <= 1) return null;
-  return [...blocks.entries()].map(([block, group]) => ({ block, ...group }));
-}
 
 /** Whether a week has any set to count, planned or done, or a lift it couldn't count. */
 function hasVolume(volume: NonNullable<WeekRow['volume']>): boolean {
   return [volume.planned.muscles, volume.done.muscles].some((v) => v.counts.length > 0 || v.uncounted.length > 0);
 }
 
-/** The first week with a workout still to do, or undefined when none is left. */
-function findCurrentWeek(weeks: WeekRow[]): number | undefined {
-  return weeks.find((row) => row.workouts.some((w) => w.status === 'upcoming'))?.week;
-}
-
-/**
- * The workout the Up next card offers (#3057): the first upcoming one, or with none upcoming the
- * first missed one, which can still be logged (the rule that picks the open week, #2926).
- */
-export function findUpNext(weeks: WeekRow[]): WorkoutCell | undefined {
-  return pickUpNext(weeks.flatMap((row) => row.workouts));
-}
-
-const STATUS_LABELS: Record<WorkoutCell['status'], string> = {
-  completed: 'Completed',
-  upcoming: 'Upcoming',
-  missed: 'Missed',
-  skipped: 'Skipped',
-};
-
 function StatusBadge({ status }: { status: WorkoutCell['status'] }) {
   return (
     <span className={`${styles.badge} ${styles[`badge_${status}`]}`}>
-      {STATUS_LABELS[status]}
+      {WORKOUT_STATUS_LABELS[status]}
     </span>
   );
 }
@@ -121,7 +75,7 @@ function WorkoutCard({
             <ol className={styles.setList}>
               {lift.sets.map((s) => (
                 <li key={s.setLabel}>
-                  {s.setLabel}: {cardWeight(s.weight, lift.bodyweight === true, unit)} × {s.reps}
+                  {s.setLabel}: {plannedSetWeight(s.weight, lift.bodyweight === true, unit)} × {s.reps}
                 </li>
               ))}
             </ol>
@@ -206,12 +160,8 @@ export default function MacrocycleDashboardGrid({
   volumeNotes?: { muscleSettingsFailed?: boolean; customLiftsFailed?: boolean };
 }) {
   const currentWeek = findCurrentWeek(weeks);
-  // With nothing upcoming, the first week holding a missed workout opens, since it can still be
-  // logged (#2926); with neither, the last week. Only an upcoming workout makes a week current.
-  const openWeek =
-    currentWeek ??
-    weeks.find((row) => row.workouts.some((w) => w.status === 'missed'))?.week ??
-    weeks[weeks.length - 1]?.week;
+  // Only an upcoming workout makes a week current; the open week can be a missed one's (#2926).
+  const openWeek = findOpenWeek(weeks);
 
   const [expanded, setExpanded] = useState<Record<number, boolean>>(() => {
     const initial: Record<number, boolean> = {};
