@@ -13,6 +13,7 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import ImportScreen from './app/(authed)/import';
 import RootLayout from './app/_layout';
 import { MORE_SECTIONS } from './lib/sections';
+import { dateKeyboard } from './lib/dateKeyboard';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
@@ -643,6 +644,9 @@ describe('Mobile import wizard: the Assign step (#3290)', () => {
     await toAssign();
     fireEvent.press(screen.getByRole('radio', { name: 'Replace stored history with this import' }));
     fireEvent.press(await screen.findByRole('radio', { name: /^A date range/ }));
+    // The phone shows a keypad with a dash for the days, as Data export's date fields do.
+    expect(screen.getByLabelText('From (YYYY-MM-DD)').props.keyboardType).toBe(dateKeyboard());
+    expect(screen.getByLabelText('To (YYYY-MM-DD)').props.keyboardType).toBe(dateKeyboard());
     fireEvent.changeText(screen.getByLabelText('From (YYYY-MM-DD)'), '2026-01-01');
     fireEvent.changeText(screen.getByLabelText('To (YYYY-MM-DD)'), '2026-01-31');
 

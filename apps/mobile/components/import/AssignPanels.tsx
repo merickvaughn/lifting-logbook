@@ -24,6 +24,7 @@ import { Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
+import { dateKeyboard } from '../../lib/dateKeyboard';
 import { dateError } from '../../lib/typedDate';
 import { TextField } from '../TextField';
 import { CheckRow, Hint, RadioRow } from './parts';
@@ -216,6 +217,7 @@ function RangeFields({ draft, onChange }: { draft: AssignDraft; onChange: (next:
         label="From (YYYY-MM-DD)"
         value={typedFrom}
         autoCorrect={false}
+        keyboardType={dateKeyboard()}
         error={dateError(typedFrom)}
         onChangeText={(text) => {
           setTypedFrom(text);
@@ -226,6 +228,7 @@ function RangeFields({ draft, onChange }: { draft: AssignDraft; onChange: (next:
         label="To (YYYY-MM-DD)"
         value={typedTo}
         autoCorrect={false}
+        keyboardType={dateKeyboard()}
         error={dateError(typedTo) ?? (backwards ? 'The last day can’t be before the first.' : null)}
         onChangeText={(text) => {
           setTypedTo(text);
