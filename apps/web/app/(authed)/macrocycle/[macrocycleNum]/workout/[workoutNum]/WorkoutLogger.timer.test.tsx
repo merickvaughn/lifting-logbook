@@ -428,7 +428,7 @@ describe('WorkoutLogger: a set’s reps are due when its time ends (#3392)', () 
     expect(within(setRow(1)).getByRole('button', { name: 'Edit set 1' })).toHaveFocus();
   });
 
-  it('moves nothing behind the open timer sheet', async () => {
+  it('moves nothing behind the open timer sheet, and focuses the reps once it closes', async () => {
     const user = userEvent.setup();
     await renderLogger();
     await onSetOne(user);
@@ -443,6 +443,11 @@ describe('WorkoutLogger: a set’s reps are due when its time ends (#3392)', () 
     expect(focus.mock.contexts).not.toContain(reps);
     expect(reps).not.toHaveFocus();
     focus.mockRestore();
+
+    // Back on the workout, the set's reps are still due (#3392 usability test).
+    await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
   });
 });
 

@@ -253,14 +253,21 @@ export default function WorkoutTimerProvider({
   }, [effectiveLifts, settings.behavior.skipWarmups]);
 
   // A set's reps are due when the timer leaves its own time for what follows (#3392): its time ran
-  // out, or End set ended it. Not on a run read back on load, not going back, and not behind the
-  // open sheet. A set the lifter's Log moved on from is logged, so its row has no field to focus.
+  // out, or End set ended it. Not on a run read back on load, and not going back. Behind the open
+  // sheet the reps wait until it closes, so the focus doesn't move under it. A set the lifter's Log
+  // moved on from is logged, so its row has no field to focus.
   const [repsDue, setRepsDue] = useState<TimerRowState['repsDue']>(null);
-  // Read only at the moment a set is left: opening or closing the sheet doesn't make reps due.
+  const markDue = useCallback((setIndex: number) => {
+    setRepsDue((due) => ({ setIndex, seq: (due?.seq ?? 0) + 1 }));
+  }, []);
   const sheetOpenRef = useRef(false);
+  const dueBehindSheet = useRef<number | null>(null);
   useEffect(() => {
     sheetOpenRef.current = sheet !== null;
-  }, [sheet]);
+    if (sheet !== null || dueBehindSheet.current === null) return;
+    markDue(dueBehindSheet.current);
+    dueBehindSheet.current = null;
+  }, [sheet, markDue]);
   const onSet = useRef<{ idx: number; setIndex: number } | null>(null);
   const runIdx = run?.idx ?? null;
   useEffect(() => {
@@ -268,9 +275,10 @@ export default function WorkoutTimerProvider({
     onSet.current = runIdx !== null && phase?.kind === 'set' ? { idx: runIdx, setIndex: phase.setIndex } : null;
     if (was === null) return;
     const movedOn = runIdx === null ? finished : runIdx > was.idx;
-    if (!movedOn || sheetOpenRef.current) return;
-    setRepsDue((due) => ({ setIndex: was.setIndex, seq: (due?.seq ?? 0) + 1 }));
-  }, [phase, runIdx, finished]);
+    if (!movedOn) return;
+    if (sheetOpenRef.current) dueBehindSheet.current = was.setIndex;
+    else markDue(was.setIndex);
+  }, [phase, runIdx, finished, markDue]);
 
   const rowState = useMemo<TimerRowState>(
     () => ({
