@@ -178,13 +178,32 @@ describe('Get Started on the phone (#3280)', () => {
     press('Next');
     fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
     press('Next');
+    // The picker lists the whole catalog, so it stays folded until asked for.
+    expect(screen.queryByLabelText('Search lifts')).toBeNull();
+    press('Add a lift');
     fireEvent.changeText(screen.getByLabelText('Search lifts'), 'front');
     fireEvent.press(await screen.findByRole('button', { name: 'Front Squat' }));
     expect(await screen.findByLabelText('Front Squat weight (lb)')).toBeTruthy();
-    // The picker starts again, ready for another lift.
+    // It folds again once a lift is added, and opens empty the next time.
+    expect(screen.queryByLabelText('Search lifts')).toBeNull();
+    press('Add a lift');
     expect(screen.getByLabelText('Search lifts').props.value).toBe('');
+    press('Cancel adding a lift');
+    expect(screen.queryByLabelText('Search lifts')).toBeNull();
     press('Remove Front Squat');
     expect(screen.queryByLabelText('Front Squat weight (lb)')).toBeNull();
+  });
+
+  it('says why Next is off until every lift has a weight and reps', async () => {
+    show();
+    await screen.findByText('Step 1 of 4: Choose Method');
+    press('Next');
+    fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
+    press('Next');
+    const why = 'Enter a weight and reps for every lift, or remove the ones you won’t train, to go on.';
+    expect(screen.getByText(why)).toBeTruthy();
+    fillLifts('100', '5');
+    expect(screen.queryByText(why)).toBeNull();
   });
 
   it('says so and stays when the program can’t be started', async () => {
@@ -219,6 +238,7 @@ describe('Get Started on the phone (#3280)', () => {
     fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
     press('Next');
     // Not among the lifter's own lifts the read would return: only the fallback offers it.
+    press('Add a lift');
     fireEvent.changeText(screen.getByLabelText('Search lifts'), 'romanian');
     expect(await screen.findByRole('button', { name: 'Romanian Deadlift' })).toBeTruthy();
   });
@@ -229,6 +249,7 @@ describe('Get Started on the phone (#3280)', () => {
     press('Next');
     fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
     press('Next');
+    press('Add a lift');
     fireEvent.changeText(screen.getByLabelText('Search lifts'), 'romanian');
     await screen.findByLabelText('Search lifts');
     expect(screen.queryByRole('button', { name: 'Romanian Deadlift' })).toBeNull();

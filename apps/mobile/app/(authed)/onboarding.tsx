@@ -72,6 +72,8 @@ export default function OnboardingScreen() {
   const [lifts, setLifts] = useState<LiftRow[]>([]);
   // A new key gives the picker a fresh search after each pick, since a picker leaves once it picks.
   const [pickerKey, setPickerKey] = useState(0);
+  /** The picker lists the whole catalog, so it stays folded until asked for: Next stays near the lifts. */
+  const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState(false);
   // Set as Start is pressed, before the re-render that disables it, so a second quick tap can't
   // switch the program twice.
@@ -371,24 +373,42 @@ export default function OnboardingScreen() {
                 </Card>
               );
             })}
-            <Text accessibilityRole="header" style={styles.subheading}>
-              Add a lift
-            </Text>
-            <LiftPicker
-              key={pickerKey}
-              catalog={pickerCatalog}
-              owned={gate.catalog.owned}
-              onPick={async (lift) => {
-                setLifts((rows) => (rows.some((row) => row.lift === lift) ? rows : [...rows, { lift, weight: '', reps: '' }]));
-                setPickerKey((k) => k + 1);
-              }}
-              failureMessage={() => 'Couldn’t add that lift. Try again.'}
-            />
+            {adding ? (
+              <>
+                <Text accessibilityRole="header" style={styles.subheading}>
+                  Add a lift
+                </Text>
+                <LiftPicker
+                  key={pickerKey}
+                  catalog={pickerCatalog}
+                  owned={gate.catalog.owned}
+                  onPick={async (lift) => {
+                    setLifts((rows) => (rows.some((row) => row.lift === lift) ? rows : [...rows, { lift, weight: '', reps: '' }]));
+                    setPickerKey((k) => k + 1);
+                    setAdding(false);
+                  }}
+                  failureMessage={() => 'Couldn’t add that lift. Try again.'}
+                />
+                <Button label="Cancel adding a lift" variant="secondary" onPress={() => setAdding(false)} />
+              </>
+            ) : (
+              <Button label="Add a lift" variant="secondary" onPress={() => setAdding(true)} />
+            )}
             {!weightOnly ? (
               <Text style={styles.muted}>
                 We use the Brzycki formula: 1RM = weight × 36 ÷ (37 − reps). Stay under 10 reps for accuracy.
               </Text>
             ) : null}
+            {canAdvanceFromLifts(lifts, method) ? null : (
+              // Said, not only shown by a greyed-out Next: a lifter with blank accessory rows didn't know why.
+              <Text style={styles.muted}>
+                {lifts.length === 0
+                  ? 'Add at least one lift to go on.'
+                  : weightOnly
+                    ? 'Enter a weight for every lift, or remove the ones you won’t train, to go on.'
+                    : 'Enter a weight and reps for every lift, or remove the ones you won’t train, to go on.'}
+              </Text>
+            )}
             <Button label="Next" onPress={next} disabled={!canAdvanceFromLifts(lifts, method)} />
             <Button label="Back" variant="secondary" onPress={back} />
           </>
