@@ -1,33 +1,32 @@
 import type { ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
-import {
-  ImportStep,
-  columnOverridesKey,
-  defaultTabChoices,
-  kindsForTarget,
-  previewKey,
-  suggestedLiftNames,
-  type CompletedTab,
-  type QueuedTab,
-} from '@lifting-logbook/view-models/import';
-import { fetchGoogleSheetWorkbook, previewImport, undoImport } from '@/lib/client-api';
-import { localToday } from '@/lib/calendarDay';
-import { logClientError } from '@/lib/log-client-error';
-import { tabFile } from '../SheetTabsStep';
-import type { WizardResets } from './resets';
-import type { WizardContext } from './types';
+import { columnOverridesKey } from './importReview';
+import { ImportStep, kindsForTarget } from './importSteps';
+import { type ImportWizardContext, messageOf } from './importWizardPorts';
+import type { ImportWizardResets } from './importWizardResets';
+import { defaultTabChoices, previewKey, type CompletedTab, type QueuedTab } from './importWizardState';
+import { suggestedLiftNames } from './liftSuggestions';
+
+/**
+ * The name a Google Sheets tab's CSV is sent under. The overview's preview of a tab is reused at
+ * Review, so both build the tab's file with this name (#3285 review).
+ */
+export function tabFileName(tab: { name: string }): string {
+  return `${tab.name}.csv`;
+}
 
 /**
  * The handlers from choosing a file through to Review: previewing it, the Google Sheets tab queue,
  * and the preview Review takes again when a column was remapped.
  */
-export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
-  const { state, dispatch, model, props } = ctx;
+export function createSourceActions<F>(ctx: ImportWizardContext<F>, resets: ImportWizardResets) {
+  const { state, dispatch, model, programs, ports } = ctx;
+  const { client } = ports;
   const { programId, file } = state;
   const { destination } = model;
 
   // A template can't take a program file, so moving to one unchecks any tab chosen as one.
   function selectProgram(id: string) {
-    dispatch({ type: 'programSelected', id, kinds: kindsForTarget(props.programs.find((p) => p.id === id)) });
+    dispatch({ type: 'programSelected', id, kinds: kindsForTarget(programs.find((p) => p.id === id)) });
   }
 
   // `source` defaults to the file in state; a Google Sheets tab passes its file directly because
@@ -35,19 +34,19 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
   // is ready, so it isn't uploaded again.
   async function analyze(
     override?: ImportKind,
-    source: File | null = file,
+    source: F | null = file,
     cached?: ImportPreviewResponse,
   ): Promise<ImportPreviewResponse | null> {
     if (!programId || !source) return null;
     dispatch({ type: 'requestStarted', clearError: true });
     try {
-      const res = cached ?? (await previewImport(programId, source, override, { today: localToday() }));
+      const res = cached ?? (await client.previewImport(programId, source, override, { today: ports.today() }));
       resets.discardPreviewRequests();
       dispatch({ type: 'previewLoaded', res });
       return res;
     } catch (e) {
-      logClientError('previewImport', e, { programId });
-      dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Preview failed' });
+      ports.logError('previewImport', e, { programId });
+      dispatch({ type: 'requestFailed', message: messageOf(e, 'Preview failed') });
       return null;
     } finally {
       dispatch({ type: 'requestEnded' });
@@ -70,11 +69,11 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
     if (!programId || !state.sheetUrl.trim()) return;
     dispatch({ type: 'requestStarted', clearError: true });
     try {
-      const { tabs } = await fetchGoogleSheetWorkbook(programId, state.sheetUrl.trim());
+      const { tabs } = await client.fetchGoogleSheetWorkbook(programId, state.sheetUrl.trim());
       dispatch({ type: 'workbookFetched', tabs, choices: defaultTabChoices(tabs) });
     } catch (e) {
-      logClientError('fetchGoogleSheetWorkbook', e, { programId });
-      dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Could not fetch the Google Sheet' });
+      ports.logError('fetchGoogleSheetWorkbook', e, { programId });
+      dispatch({ type: 'requestFailed', message: messageOf(e, 'Could not fetch the Google Sheet') });
     } finally {
       dispatch({ type: 'requestEnded' });
     }
@@ -86,7 +85,7 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
   async function startTab(queue: QueuedTab[], index: number) {
     const tab = queue[index];
     if (!tab) return;
-    const tabAsFile = tabFile(tab);
+    const tabAsFile = ports.csvFile(tab.csv, tabFileName(tab));
     // tabPreviews is emptied by every commit, so a preview found here predates no commit.
     const overview = state.tabPreviews[previewKey(state.workbookId, programId, tab.name, tab.kind)];
     dispatch({ type: 'set', patch: { tabIndex: index, file: tabAsFile } });
@@ -124,11 +123,11 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
     dispatch({ type: 'requestStarted', clearError: false });
     try {
       // The program the tab was committed to, which the selector may no longer show.
-      const undo = await undoImport(entry.programId, entry.batchId, localToday());
+      const undo = await client.undoImport(entry.programId, entry.batchId, ports.today());
       dispatch({ type: 'completedTabUndone', entry, undo });
     } catch (e) {
-      logClientError('undoImport', e, { programId: entry.programId, batchId: entry.batchId });
-      dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Undo failed' });
+      ports.logError('undoImport', e, { programId: entry.programId, batchId: entry.batchId });
+      dispatch({ type: 'requestFailed', message: messageOf(e, 'Undo failed') });
     } finally {
       dispatch({ type: 'requestEnded' });
     }
@@ -147,7 +146,7 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
     if (programId && file && destination && overridesKey !== state.previewedColumnOverrides) {
       dispatch({ type: 'requestStarted', clearError: true });
       try {
-        const res = await previewImport(programId, file, destination, { overrides, today: localToday() });
+        const res = await client.previewImport(programId, file, destination, { overrides, today: ports.today() });
         dispatch({ type: 'previewReplaced', res });
         // A new preview means new rows, so Review's edits can't carry over. Say so: an exclusion
         // that silently vanished would write a row the lifter removed.
@@ -157,8 +156,8 @@ export function createSourceActions(ctx: WizardContext, resets: WizardResets) {
         rows = res.preview;
         rowsReplaced = true;
       } catch (e) {
-        logClientError('previewImport', e, { programId });
-        dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Preview failed' });
+        ports.logError('previewImport', e, { programId });
+        dispatch({ type: 'requestFailed', message: messageOf(e, 'Preview failed') });
         return;
       } finally {
         dispatch({ type: 'requestEnded' });
