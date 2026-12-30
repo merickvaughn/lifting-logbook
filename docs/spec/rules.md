@@ -42,6 +42,7 @@ code`, until the owner confirms it. Weights are in pounds unless an entry says o
 | 19 | [Body weight and measurements](#body-weight-and-measurements) |
 | 20 | [Physique and projection](#physique-and-projection) |
 | 21 | [Supplements](#supplements) |
+| 22 | [Program compliance](#program-compliance) |
 
 ---
 
@@ -3281,6 +3282,36 @@ logged workout's page still offers Start timed workout, the way into the logger 
 Logging rather than Start Logging) and each set's ▶, and shows
 its logged sets as "Sets Logged". A workout read from an API that sends no `ended` reads Done.
 
+## Program compliance
+
+### rule-331
+
+**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+
+Compliance covers a rolling quarter: the 91 days ending on the lifter's today, across macrocycle
+and program boundaries. A workout is due when its day (its reschedule override, else its scheduled
+date, as the dashboard dates it) falls in the window before today, or is today and it has sets
+logged; an upcoming workout never counts. A due workout is done when it has sets logged, completed
+or partly; every other due workout is missed, skipped or not. Compliance is done ÷ due, rounded to
+a whole percent. With nothing due there is no figure.
+
+### rule-332
+
+**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+
+A skip is legitimate when its reason is Injury, Excessive fatigue or Illness. A skip for Travel,
+Schedule conflict or Other, a skip with no reason, and a workout missed without a skip are not. A
+legitimate skip still counts as missed in compliance ([rule-331](#rule-331)); it is only counted
+apart.
+
+### rule-333
+
+**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+
+A legitimate skip reason ([rule-332](#rule-332)) recurs when skips with that reason fall in two or
+more different macrocycles, of any program, over all the lifter's history. The rolling quarter
+doesn't limit it.
+
 Code: `packages/view-models/src/workoutStatus.ts` (`workoutStatus`),
 `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/page.tsx`
 
@@ -3332,11 +3363,13 @@ Code: `packages/view-models/src/workoutStatus.ts` (`workoutStatus`),
 [i-3066]: https://github.com/merickvaughn/lifting-logbook/issues/3066
 [i-3065]: https://github.com/merickvaughn/lifting-logbook/issues/3065
 [i-3081]: https://github.com/merickvaughn/lifting-logbook/issues/3081
+[i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md
 [p-body-weight]: ../proposals/2026-12-03-body-weight-history.md
 [p-complexes]: ../proposals/2026-11-27-barbell-complexes.md
+[p-compliance]: ../proposals/2026-12-30-program-compliance-tracking.md
 [p-dashboard]: ../proposals/2026-04-29-cycle-dashboard-screen.md
 [p-discovery]: ../proposals/2026-04-30-initial-training-max-discovery.md
 [p-equipment]: ../proposals/2026-12-13-available-equipment.md
