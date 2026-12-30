@@ -2237,6 +2237,19 @@ non-cycle set, has no Edit here. Each import that added a macrocycle, or added n
 import, asked first, which says what it did and reads the history again; when the imports can't be
 read, History says Undo isn't available.
 
+### requirement-314
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3284][i-3284]
+
+In the mobile app's History, Measurements lists the lifter's weigh-ins newest first in their weight
+unit, under a chart of body weight over time once there are two or more. The chart follows the
+web's: the weight axis spans at least 10 lbs or 5 kg, its labels carry the unit and the first and
+last dates, every weigh-in at one weight is labelled once, and a line under it reads one weigh-in,
+the newest until a tap or Earlier and Later picks another. Each weigh-in has Edit, which saves a
+weight above 0 in the lifter's unit and saves nothing when it is unchanged, and Delete, which asks
+first. A refused save shows the API's reason. When the weigh-ins can't be read, Measurements says so
+and offers Retry.
+
 ### requirement-295
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
@@ -2552,6 +2565,7 @@ rest of that proposal does.
 [i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251
 [i-3265]: https://github.com/merickvaughn/lifting-logbook/issues/3265
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
+[i-3284]: https://github.com/merickvaughn/lifting-logbook/issues/3284
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
 [i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
