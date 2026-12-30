@@ -34,7 +34,7 @@ test('records measurements and shows the latest values after a reload', async ({
       { kind: 'upper_arm', side: 'right', value: 14.5, unit: 'in' },
     ],
   });
-  await expect(form.getByText('Saved 3 measurements for 2026-12-01: Chest 40 in; Upper arm (left) 15 in; Upper arm (right) 14.5 in.')).toBeVisible();
+  await expect(form.getByText('Saved 3 measurements for 2026-12-01: Chest 40 in around (from 20 in flat); Upper arm (left) 15 in; Upper arm (right) 14.5 in.')).toBeVisible();
 
   await page.reload();
   await page.getByRole('tab', { name: 'Measurements' }).click();
