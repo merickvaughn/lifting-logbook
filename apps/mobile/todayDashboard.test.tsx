@@ -508,6 +508,14 @@ describe('the Today tab’s quick links (#3198)', () => {
     expect(screen.queryByRole('link', { name: 'Weekly volume on the web' })).toBeNull();
   });
 
+  it('lists them above the weeks, as the web does', async () => {
+    install();
+    renderHome();
+    await screen.findByTestId('macrocycle-grid');
+    const order = screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && ['quick-links', 'macrocycle-grid'].includes(node.props.testID)).map((node) => node.props.testID);
+    expect(order).toEqual(['quick-links', 'macrocycle-grid']);
+  });
+
   it.each([
     ['Training Maxes', '/settings/training-maxes'],
     ['Strength Goals', '/settings/strength-goals'],
