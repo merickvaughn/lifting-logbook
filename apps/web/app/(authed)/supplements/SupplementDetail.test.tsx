@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { SupplementItem } from '@lifting-logbook/types';
 import { supplementSourceUrl } from '@lifting-logbook/core';
-import { STACK } from '@/lib/__tests__/supplementsTestStack';
-import { buildView, type Stack } from '@/lib/supplementsView';
+import { STACK } from '@lifting-logbook/view-models/test-support/supplementsTestStack';
+import { buildView, type Stack } from '@lifting-logbook/view-models/supplements';
 import SupplementDetail from './SupplementDetail';
 
 const refresh = jest.fn();

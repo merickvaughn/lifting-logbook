@@ -13,7 +13,7 @@ React hooks and components stay in each app.
 
 Nineteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
-History's Measurements tab uses, with rows 47 and 48, the weigh-in chart and rules that web and
+History's Measurements tab uses, with rows 48 and 49, the weigh-in chart and rules that web and
 mobile History share. `@lifting-logbook/view-models/physique` re-exports row 17, which only the
 Physique page uses. `@lifting-logbook/view-models/proposedAdditions` is row 20 on its own, for the
 mobile Proposed additions screen ([#2881](https://github.com/merickvaughn/lifting-logbook/issues/2881)); web imports it from the main entry. `@lifting-logbook/view-models/logger`, built from [`src/logger.ts`](src/logger.ts),
@@ -64,7 +64,10 @@ on web and mobile ([#3249](https://github.com/merickvaughn/lifting-logbook/issue
 mobile ([#3241](https://github.com/merickvaughn/lifting-logbook/issues/3241)).
 `@lifting-logbook/view-models/nonCycle` is row 41 on its own, for the non-cycle workout pages on
 web and mobile ([#3240](https://github.com/merickvaughn/lifting-logbook/issues/3240)).
-`@lifting-logbook/view-models/dashboard` is row 42 on its own, for the macrocycle dashboard on web
+`@lifting-logbook/view-models/supplements`, built from [`src/supplements.ts`](src/supplements.ts),
+re-exports row 47, for the Supplements page on web and mobile and the links into its history from
+the calendar, History and the macrocycle form ([#3202](https://github.com/merickvaughn/lifting-logbook/issues/3202)).
+`@lifting-logbook/view-models/dashboard` is row 46 on its own, for the macrocycle dashboard on web
 and the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)), and re-exports the week rows and
 macrocycle progress from row 1 that its callers need.
 
@@ -116,8 +119,9 @@ macrocycle progress from row 1 that its callers need.
 | 44 | [`dataExport.ts`](src/dataExport.ts) | Settings → Data's downloads ([#3233](https://github.com/merickvaughn/lifting-logbook/issues/3233)), moved from `apps/web/app/(authed)/settings/data/`: the zip's and each sets part's file names and MIME types, what the zip holds (`DATA_EXPORT_CONTENTS`, `DATA_EXPORT_NOT_IMPORTED`), the sets filter's query and macrocycle label, a listing's summary and part labels, and what each download says when it fails (`dataExportFileName`, `setsPartFileName`, `setsExportQuery`, `programHasMacrocycles`, `macrocycleLabel`, `setsListingSummary`, `setsPartButtonLabel`, `setsPartRange`, `dataExportFailure`, `setsFindFailure`, `setsPartFailure`, `failureMessage`). It must not import `@lifting-logbook/core/csv`, whose csv-parse needs a `Buffer` the phone lacks; `noCsvEntry.test.ts` checks every module |
 | 45 | [`importWizardPorts.ts`](src/importWizardPorts.ts), [`importWizardHandlers.ts`](src/importWizardHandlers.ts), one file per step ([`importWizardResets.ts`](src/importWizardResets.ts), [`importWizardRequest.ts`](src/importWizardRequest.ts), [`importWizardSource.ts`](src/importWizardSource.ts), [`importWizardReview.ts`](src/importWizardReview.ts), [`importWizardAssign.ts`](src/importWizardAssign.ts), [`importWizardCommit.ts`](src/importWizardCommit.ts), [`importWizardOverwriteReads.ts`](src/importWizardOverwriteReads.ts)), [`importWizardModel.ts`](src/importWizardModel.ts), [`importWizardErrors.ts`](src/importWizardErrors.ts) | The import wizard’s handlers from choosing a file to the undo, moved from `apps/web/app/(authed)/import/wizard/` ([#3279](https://github.com/merickvaughn/lifting-logbook/issues/3279)): `createImportWizardHandlers`, `createOverwriteReads` and `buildCommitRequest`, their ports (`ImportWizardPorts`), the derived model (`createImportWizardModeler`), and how a refused request is read (`regroupFor`, `changedCounts`, `rowErrorsFrom`) |
 | 46 | [`dashboard.ts`](src/dashboard.ts) | The macrocycle dashboard's weeks, moved from web's dashboard page for the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)): each week's workouts with their dates, statuses and planned sets, and its planned and done slots for the volume counts (`buildDashboardWeeks`); a program's mesocycle length (`dashboardMesocycleWeeks`); the weeks grouped into mesocycles (`groupWeeksIntoBlocks`); and the current week, the week the grid opens and the Up next workout (`findCurrentWeek`, `findOpenWeek`, `findUpNext`) |
-| 47 | [`timeChart.ts`](src/timeChart.ts) | A chart of values over time, moved from web's body-weight chart for the phone ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): x by date and y by value, the value axis at least a minimum span centred on the readings (#2864), the highest and lowest labels held apart, the flat line and the first and last dates; and the picked date (`timeChart`, `TimeChart`, `TimeChartBox`, `TimePoint`, `LABEL_GAP`, `nearestIndex`, `pickedIndex`) |
-| 48 | [`weighIns.ts`](src/weighIns.ts) | Weigh-in rules web and mobile History share ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): a typed weight checked as invalid, unchanged or to save, the saved message, the weight chart's minimum span, and the API's own reason for a refused write (`weighInSave`, `weighInSavedMessage`, `MIN_WEIGHT_SPAN`, `bodyWeightError`) |
+| 47 | [`supplementsView.ts`](src/supplementsView.ts), [`supplementForm.ts`](src/supplementForm.ts), [`supplementHistory.ts`](src/supplementHistory.ts) | The Supplements page, moved from `apps/web/lib` with their tests and fixture for the mobile screens ([#3202](https://github.com/merickvaughn/lifting-logbook/issues/3202)): the stack's rows, counts, protein line and advisory lines for a day type, an item's overlaps, and where to buy it (`buildView`, `overlapRows`, `linkHost`, `storeName`, `suggestedSearch`, `searchFor`, `placementText`, `mixLine`, `clock12`, `num`); the Add/Edit form's values, autofill, checks and request (`presetValues`, `itemValues`, `autofill`, `validate`, `toBody`, `candidateItem`, `overlapsFor`); and the history's words and days (`describeChanges`, `dosesText`, `restorableSeqs`, `shortDay`, `supplementsOnHref`). `linkHost` reads a link's host by hand, since `URL` isn't in this package's lib |
+| 48 | [`timeChart.ts`](src/timeChart.ts) | A chart of values over time, moved from web's body-weight chart for the phone ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): x by date and y by value, the value axis at least a minimum span centred on the readings (#2864), the highest and lowest labels held apart, the flat line and the first and last dates; and the picked date (`timeChart`, `TimeChart`, `TimeChartBox`, `TimePoint`, `LABEL_GAP`, `nearestIndex`, `pickedIndex`) |
+| 49 | [`weighIns.ts`](src/weighIns.ts) | Weigh-in rules web and mobile History share ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): a typed weight checked as invalid, unchanged or to save, the saved message, the weight chart's minimum span, and the API's own reason for a refused write (`weighInSave`, `weighInSavedMessage`, `MIN_WEIGHT_SPAN`, `bodyWeightError`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File`, and the mobile app with React Native's
@@ -162,9 +166,6 @@ These modules from #1633's list haven't moved yet:
 | # | Module | Why it's still there |
 |---|---|---|
 | 1 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
-| 2 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
-
-Row 2 is tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
 
 ## Testing
 
