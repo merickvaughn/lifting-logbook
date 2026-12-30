@@ -295,7 +295,7 @@ describe('the Proposed additions screen (#2881)', () => {
     const program = screen.getByLabelText('Edit Face Pull program');
     expect(within(program).getByRole('radio', { name: 'LG_Modified' }).props.accessibilityState).toEqual({ checked: true });
     expect(within(await screen.findByLabelText('Edit Face Pull day')).getByRole('radio', { name: 'Day 2' }).props.accessibilityState).toEqual({ checked: true });
-    fireEvent.press(screen.getByRole('button', { name: 'Change lift' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Change lift, Face Pull' }));
     fireEvent.changeText(screen.getByLabelText('Edit Face Pull lift, search by name'), 'front sq');
     fireEvent.press(screen.getByRole('button', { name: 'Front Squat' }));
     fireEvent.press(within(program).getByRole('radio', { name: 'No program' }));
