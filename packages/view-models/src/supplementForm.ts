@@ -10,6 +10,7 @@ import {
 } from '@lifting-logbook/core';
 import type {
   Ingredient,
+  SupplementAiSuggestionResponse,
   SupplementCatalogEntry,
   SupplementItem,
   SupplementItemBody,
@@ -322,3 +323,198 @@ export const sharesLine = (o: Overlap, candidate: SupplementItem, dayTypeId: str
 
 /** How the lifter wants the items a new one replaces dealt with. */
 export type ReplaceHow = 'pending' | 'remove';
+
+/*
+ * The form's state between lookups, shared by the web dialog and the phone's form screen (#3306):
+ * what a name lookup found, what an AI suggestion filled, and the words each outcome shows.
+ */
+
+/** A finished lookup: the entry matched (none when the name isn't in the catalog), for which name. */
+export interface Lookup {
+  name: string;
+  entry?: SupplementCatalogEntry;
+  /** A tier 2 (product label) or tier 3 (AI) suggestion that filled the form instead of an entry (#1381). */
+  suggested?: TieredSuggestion;
+  filled: number;
+  /** The catalog lookup failed. An add still goes on to tiers 2 and 3, which don't need it. */
+  catalogFailed?: boolean;
+  /**
+   * After a catalog miss on an add: what the product label lookup said, `limited` when the lifter
+   * has used this hour's lookups. Tier 3 is offered once it's set.
+   */
+  label?: 'none' | 'unavailable' | 'limited';
+  /** With `limited`: how long until the lifter can look labels up again. */
+  retryAfterMinutes?: number;
+}
+
+/**
+ * What an AI suggestion filled (#1381): the fields it filled that the lifter hasn't changed since,
+ * and what the form held before. When the name moves away from `name` those fields go back, so no
+ * AI value can be saved without the item being marked unverified.
+ */
+export interface AiFill {
+  name: string;
+  suggested: TieredSuggestion;
+  /** How many fields it filled, for the banner. */
+  filled: number;
+  fields: ReadonlySet<AutofillField>;
+  before: FormValues;
+  beforeSuggested: ReadonlySet<AutofillField>;
+  /** The first dose's day types just after the fill: they go back with the slot only if still these. */
+  dayTypes: readonly string[];
+}
+
+export interface FormState {
+  values: FormValues;
+  suggested: ReadonlySet<AutofillField>;
+  lookup?: Lookup | undefined;
+  /** Cleared to `undefined` when the name moves away from the one the AI answered for. */
+  ai?: AiFill | undefined;
+}
+
+/** `set` without `field`, the same set when it hasn't it. */
+export const withoutField = (set: ReadonlySet<AutofillField>, field: AutofillField): ReadonlySet<AutofillField> =>
+  set.has(field) ? new Set([...set].filter((f) => f !== field)) : set;
+
+/** Puts back what an AI suggestion filled and the lifter hasn't changed. */
+export function withoutAiFill(f: FormState): FormState {
+  const { ai } = f;
+  if (!ai) return f;
+  const values = { ...f.values, doses: f.values.doses.map((d) => ({ ...d })) };
+  const suggested = new Set(f.suggested);
+  const first = values.doses[0];
+  const was = ai.before.doses[0];
+  for (const field of ai.fields) {
+    if (field === 'keyCompound' || field === 'typicalRange' || field === 'timing') values[field] = ai.before[field];
+    if (field === 'amount' && first && was) first.amount = was.amount;
+    if (field === 'slot' && first && was) {
+      first.slot = was.slot;
+      if (first.dayTypes.join('\n') === ai.dayTypes.join('\n')) first.dayTypes = was.dayTypes;
+    }
+    if (ai.beforeSuggested.has(field)) suggested.add(field);
+    else suggested.delete(field);
+  }
+  return { ...f, values, suggested, ai: undefined };
+}
+
+/** The form after an AI answer of `suggestion` for `name`: filled as an add, the AI's fields tracked. */
+export function withAiFill(f: FormState, typed: ReadonlySet<string>, name: string, suggestion: SupplementSuggestion, stack: Stack, dayTypeId: string): FormState {
+  const result = autofill(f.values, typed, suggestionEntry(suggestion), 'add', stack, dayTypeId);
+  // The store-search link row is the app's own suggestion, not the AI's.
+  const fields = new Set<AutofillField>(result.filled.filter((field) => field !== 'links'));
+  return {
+    ...f,
+    values: result.values,
+    suggested: new Set([
+      ...[...f.suggested].filter((field) => !typed.has(field) && !fields.has(field)),
+      ...result.filled.filter((field) => !fields.has(field)),
+    ]),
+    ai: {
+      name,
+      suggested: { tier: 'ai', suggestion },
+      filled: result.filled.length,
+      fields,
+      before: f.values,
+      beforeSuggested: f.suggested,
+      dayTypes: result.values.doses[0]?.dayTypes ?? [],
+    },
+  };
+}
+
+const TIER_NAME = { catalog: 'the shared catalog', label: 'a product label', ai: 'an AI suggestion' } as const;
+
+/** What an AI answer other than a suggestion says. */
+export function aiAnswerMessage(res: Exclude<SupplementAiSuggestionResponse, { status: 'ready' }>): string {
+  switch (res.status) {
+    case 'off':
+      return 'AI suggestions aren’t turned on.';
+    case 'limited':
+      return `You’ve used this hour’s AI suggestions; try again in ${res.retryAfterMinutes} minute${res.retryAfterMinutes === 1 ? '' : 's'}.`;
+    case 'none':
+      return 'The AI had no suggestion for this name.';
+    default:
+      return AI_UNAVAILABLE;
+  }
+}
+
+export const AI_UNAVAILABLE = 'AI suggestions aren’t available right now.';
+
+/**
+ * How a form marks a filled field: the web tints it (blue, or purple for the AI), the phone tags
+ * its label ("· suggested", "· AI, unverified"), so each banner names the mark its form shows.
+ */
+export type FillMarks = 'color' | 'label';
+
+/** The banner over the fields a catalog entry filled. */
+export const catalogFilledText = (filled: number, editing: boolean, marks: FillMarks = 'color'): string =>
+  `Filled ${filled} field${filled === 1 ? '' : 's'} from the shared catalog${editing ? '' : '; label facts, uses and sources will be attached'}. ${
+    marks === 'color' ? 'Blue fields are suggestions' : 'Fields marked “suggested” are suggestions'
+  }; change anything.`;
+
+/** The banner over the fields a product label or the AI filled (its sources follow it as links). */
+export const tierFilledText = (filled: number, tier: TieredSuggestion['tier'], marks: FillMarks = 'color'): string =>
+  `Filled ${filled} field${filled === 1 ? '' : 's'} from ${TIER_NAME[tier]}. ${
+    tier === 'ai'
+      ? marks === 'color'
+        ? 'Purple fields are the AI’s. It saves as unverified and isn’t counted in totals until you press Confirm on its detail panel; check it against your label.'
+        : 'Fields marked “AI, unverified” are the AI’s. It saves as unverified and isn’t counted in totals until you press Confirm on its details; check it against your label.'
+      : 'Ingredients and amounts will be saved. Check them against your product; change anything.'
+  }`;
+
+/** A miss in words, each tier's answer a sentence: the catalog's, then the label lookup's once AI is offered. */
+export function missSentences(looked: Lookup, offerAi: boolean): string[] {
+  const out = [looked.catalogFailed ? 'Couldn’t reach the shared catalog.' : 'Not in the shared catalog.'];
+  if (offerAi) {
+    out.push(
+      looked.label === 'none'
+        ? `No matching product label${looked.catalogFailed ? '' : ' either'}.`
+        : looked.label === 'limited'
+          ? `Product label lookups are paused for ${looked.retryAfterMinutes ?? 60} minute${looked.retryAfterMinutes === 1 ? '' : 's'}.`
+          : 'The product label database didn’t answer.',
+    );
+  }
+  return out;
+}
+
+/** A row of "Replace what you already take?". */
+export interface ReplaceRow {
+  item: SupplementItem;
+  sameSlot: boolean;
+  line: string;
+  on: boolean;
+}
+
+/**
+ * Replace what you already take? (#1411) The item being replaced is always listed first, ticked.
+ * The rest are active items sharing an ingredient with what's being added; only same-slot ones it
+ * supplies at least as much of start ticked (core's `findOverlaps`), and none when the new item is
+ * itself pending, since that would set aside something the lifter takes for something they don't
+ * yet. A tick the lifter has changed is kept in `ticks`; every other row follows the rule.
+ */
+export function replaceRows(opts: {
+  replacing?: SupplementItem;
+  candidate: SupplementItem;
+  overlaps: readonly Overlap[];
+  ticks: Readonly<Record<string, boolean>>;
+  status: SupplementStatus;
+  dayTypeId: string;
+  aiFilled: boolean;
+}): ReplaceRow[] {
+  const { replacing, candidate, overlaps, ticks, status, dayTypeId, aiFilled } = opts;
+  return [
+    ...(replacing ? [{ item: replacing, sameSlot: sharesSlotWith(candidate, replacing), line: 'You chose to replace this', on: ticks[replacing.id] ?? true }] : []),
+    ...overlaps.map((o) => ({
+      item: o.item,
+      sameSlot: o.sameSlot,
+      line: sharesLine(o, candidate, dayTypeId),
+      // An unverified AI suggestion never starts out set to replace something the lifter takes.
+      on: ticks[o.item.id] ?? (o.preselect && status === 'active' && !aiFilled),
+    })),
+  ];
+}
+
+/** What a finished replace says: `Added X; moved 2 items to Pending.` */
+export function replacedText(name: string, count: number, how: ReplaceHow): string {
+  const n = `${count} item${count === 1 ? '' : 's'}`;
+  return `Added ${name}; ${how === 'pending' ? `moved ${n} to Pending` : `removed ${n}`}.`;
+}
