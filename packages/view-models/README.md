@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Nineteen entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Twenty entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 rows 1 to 7, 14, 16, 18 to 21, 23 and 24 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
 History's Measurements tab uses, with rows 49 and 50, the weigh-in chart and rules that web and
 mobile History share. `@lifting-logbook/view-models/physique` re-exports row 17, which only the
@@ -25,7 +25,7 @@ web imports them from the same subpaths. `/phases` also carries Settings → Pha
 `@lifting-logbook/view-models/phaseFocus` is row 18 on its own, for the mobile Settings → Phases
 screen ([#3166](https://github.com/merickvaughn/lifting-logbook/issues/3166)); web imports row 18
 from the main entry. `@lifting-logbook/view-models/settingsSections` is row 37, the settings
-sections both the web settings pages and the mobile Settings hub list ([#3160](https://github.com/merickvaughn/lifting-logbook/issues/3160)). They're kept apart because the package builds
+sections both the web settings pages and the mobile Settings hub list ([#3160](https://github.com/merickvaughn/lifting-logbook/issues/3160)), and `@lifting-logbook/view-models/unitSettings` is row 51, the Units form's rules both apps follow ([#3179](https://github.com/merickvaughn/lifting-logbook/issues/3179)). They're kept apart because the package builds
 to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
 every page that imports anything from the package, including the workout pages (#991). A new
 module that only one screen uses should get its own entry the same way.
@@ -123,6 +123,7 @@ macrocycle progress from row 1 that its callers need.
 | 48 | [`maxResetAnswer.ts`](src/maxResetAnswer.ts) | One answer to Finish workout's training-max question saved all or nothing through the app's client: hold the sets, write the max on Yes, read the max back after a failed write, release the holds if it didn't land ([#3265](https://github.com/merickvaughn/lifting-logbook/issues/3265): `answerMaxReset`, `MaxResetAnswerPort`, `MaxWriteRefused`). In the `/logger` subpath, for any max-reset dialog |
 | 49 | [`timeChart.ts`](src/timeChart.ts) | A chart of values over time, moved from web's body-weight chart for the phone ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): x by date and y by value, the value axis at least a minimum span centred on the readings (#2864), the highest and lowest labels held apart, the flat line and the first and last dates; and the picked date (`timeChart`, `TimeChart`, `TimeChartBox`, `TimePoint`, `LABEL_GAP`, `nearestIndex`, `pickedIndex`) |
 | 50 | [`weighIns.ts`](src/weighIns.ts) | Weigh-in rules web and mobile History share ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): a typed weight checked as invalid, unchanged or to save, the saved message, the weight chart's minimum span, and the API's own reason for a refused write (`weighInSave`, `weighInSavedMessage`, `MIN_WEIGHT_SPAN`, `bodyWeightError`) |
+| 51 | [`unitSettings.ts`](src/unitSettings.ts) | The Units form's rules, shared by web's `/settings/units` and the mobile Units screen ([#3179](https://github.com/merickvaughn/lifting-logbook/issues/3179)): the length unit following the weight unit until the lifter picks one, the update a save sends, and the mid-thigh distance shown, bounded and parsed in the length unit (`lengthUnitAfterWeightChange`, `unitsUpdate`, `midThighShown`, `midThighBounds`, `parseMidThighDistance`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File`, and the mobile app with React Native's

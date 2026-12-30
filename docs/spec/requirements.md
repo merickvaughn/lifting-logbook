@@ -2305,6 +2305,16 @@ import's lift history can be undone later from History → Macrocycles and its t
 Settings → Training Maxes, and links to both. A file that needs macrocycles
 assigned, and a Google Sheet, are finished on the web page for now.
 
+### requirement-318
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Units, Weight Rounding and Appearance in the app, with the web's
+rules: the weight and length units save together, the length unit following the weight unit until
+the lifter picks one; the mid-thigh distance is entered in the length unit, within the web's range;
+the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
+once and is kept on that phone only.
+
 ## Operations
 
 ### requirement-204
