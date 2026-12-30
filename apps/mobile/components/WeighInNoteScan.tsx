@@ -1,5 +1,5 @@
-import { ApiClientError } from '@lifting-logbook/api-client';
 import type { BodyWeightNoteCandidate, BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
+import { bodyWeightError } from '@lifting-logbook/view-models/measurements';
 import {
   initialNoteTicks,
   NOTE_SCAN_BUTTON,
@@ -89,8 +89,7 @@ export function WeighInNoteScan({ unit, onSaved, active, weighInsSaved }: Props)
       onSaved();
     } catch (e) {
       // The API's own words for a weight it refuses, as on the web; otherwise try again.
-      const refused = e instanceof ApiClientError && (e.status === 400 || e.status === 422) && e.body?.message !== undefined;
-      setError(refused ? e.message : NOTE_SCAN_SAVE_FAILED);
+      setError(bodyWeightError(e, NOTE_SCAN_SAVE_FAILED));
     } finally {
       setSaving(false);
     }

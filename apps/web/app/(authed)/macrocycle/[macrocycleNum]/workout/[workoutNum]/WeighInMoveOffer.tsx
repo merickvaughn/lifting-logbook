@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
+import { bodyWeightError } from '@lifting-logbook/view-models/measurements';
 import { deleteBodyWeight, fetchBodyWeights, recordBodyWeight } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { bodyWeightError } from '@/app/(authed)/history/bodyWeightError';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 import { ISO_DATE } from './useWorkoutDate';

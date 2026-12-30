@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { BodyWeightNoteCandidate, BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
+import { bodyWeightError } from '@lifting-logbook/view-models/measurements';
 import {
   initialNoteTicks,
   NOTE_SCAN_BUTTON,
@@ -21,7 +22,6 @@ import {
 } from '@lifting-logbook/view-models/weighInNotes';
 import { fetchBodyWeightNoteCandidates, recordBodyWeights } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { bodyWeightError } from './bodyWeightError';
 import styles from './history.module.css';
 
 type Scan =

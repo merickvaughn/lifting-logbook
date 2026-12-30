@@ -334,3 +334,7 @@ export function measurementsSavedText(
 export function withoutValueIndex(message: string): string {
   return message.replace(/^values\[\d+\](?:: |\.)/, '');
 }
+
+// Weigh-ins and the time-chart layout their chart uses (#3284).
+export * from './timeChart';
+export * from './weighIns';
