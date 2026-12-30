@@ -40,6 +40,8 @@ fixed list, with the existing note kept.
   dates it) falls in the window and before today, plus today's workout once it has sets logged. An
   upcoming workout never counts. The window is the 91 days ending today.
 - **Done:** a due workout with sets logged (completed or partly logged, as the dashboard's status).
+  Counting a partly logged workout as done is a default the session picked, not one of the
+  owner's six decisions; the owner can revise it at PR 1's sign-off.
 - **Missed:** every other due workout: no sets and no skip, or skipped. A skip is legitimate when
   its reason is Injury, Excessive fatigue or Illness.
 - **Compliance** = done ÷ due, rounded to a whole percent. With nothing due, no figure is shown.
