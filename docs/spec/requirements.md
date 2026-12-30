@@ -2116,6 +2116,15 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-290
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings → Complexes & Groups works as the web's does: the lifter can create,
+edit and delete their own complexes and saved supersets and circuits, see built-in complexes
+read-only and copy one to edit, and choose lifts from the catalog and their own lifts. The rules
+for what can be saved are the web's, from code both apps share.
+
 ### requirement-304
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
