@@ -126,10 +126,10 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
       setForm((f) => {
         const result = autofill(f.values, typed.current, entry, editing ? 'edit' : 'add', stack, dayTypeId);
         return {
+          ...f,
           values: result.values,
           lookup: { name, ...found, filled: result.filled.length },
           suggested: new Set([...[...f.suggested].filter((field) => !typed.current.has(field)), ...result.filled]),
-          ai: f.ai,
         };
       });
     // Tier 2, after a catalog miss on an add: the product label database.
@@ -262,6 +262,19 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
     });
   };
 
+  // `busy` disables the buttons only from the next render, so two quick taps could both start a
+  // write; an add sent twice is a duplicate item. This lets one write run at a time.
+  const writing = useRef(false);
+  const once = (write: () => Promise<void>) => async () => {
+    if (writing.current) return;
+    writing.current = true;
+    try {
+      await write();
+    } finally {
+      writing.current = false;
+    }
+  };
+
   async function submit() {
     const invalid = validate(values);
     setNameMissing(values.name.trim() === '');
@@ -302,7 +315,6 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
 
   async function remove() {
     if (!editing) return;
-    if (!confirmRemove) return setConfirmRemove(true);
     setBusy(true);
     setError(undefined);
     try {
@@ -349,7 +361,7 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
           Added {values.name.trim()}, but couldn’t {added.how === 'pending' ? 'move' : 'remove'} the items it replaces. None of them changed; you can try
           again.
         </Text>
-        <Button label="Try again" disabled={busy} onPress={() => void replaceThem(added.ids, added.how)} />
+        <Button label="Try again" disabled={busy} onPress={() => void once(() => replaceThem(added.ids, added.how))()} />
         <Button label="Close" variant="secondary" disabled={busy} onPress={() => onDone(`Added ${values.name.trim()}.`)} />
       </View>
     );
@@ -576,10 +588,10 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
           {error}
         </Text>
       }
-      <Button label={editing ? 'Save' : 'Add'} disabled={busy} onPress={() => void submit()} />
+      <Button label={editing ? 'Save' : 'Add'} disabled={busy} onPress={() => void once(submit)()} />
       <Button label="Cancel" variant="secondary" disabled={busy} onPress={onCancel} />
       {editing ?
-        <Button label={confirmRemove ? 'Tap again to remove' : 'Remove'} variant="secondary" disabled={busy} onPress={() => void remove()} />
+        <Button label={confirmRemove ? 'Tap again to remove' : 'Remove'} variant="secondary" disabled={busy} onPress={() => (confirmRemove ? void once(remove)() : setConfirmRemove(true))} />
       : null}
     </View>
   );

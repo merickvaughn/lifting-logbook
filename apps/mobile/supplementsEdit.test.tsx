@@ -154,6 +154,31 @@ describe('adding a supplement on the phone (#3306)', () => {
     expect(reads()).toBe(before + 1);
   });
 
+  it('sends one add for two quick taps', async () => {
+    await openAdd('+ Add daily item');
+    typeName('Beta-alanine');
+    const add = screen.getByRole('button', { name: 'Add' });
+    // Both in one act, so no render disables the button between them.
+    act(() => {
+      fireEvent.press(add);
+      fireEvent.press(add);
+    });
+    expect(await screen.findByText('Added Beta-alanine.')).toBeTruthy();
+    expect(writes().filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('ticks a day type the stack has, not one a stale link names', async () => {
+    renderRouter(ROUTES, { initialUrl: '/supplements/form?kind=add&preset=workout&dayType=gone' });
+    await screen.findByLabelText('Name');
+    const first = STACK.dayTypes[0];
+    expect(screen.getByRole('togglebutton', { name: first?.name }).props.accessibilityState).toEqual({ checked: true });
+    typeName('Beta-alanine');
+    fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    const body = writes()[0]?.body as { doses: { dayTypes: string[] }[] };
+    expect(body.doses[0]?.dayTypes).toEqual([first?.id]);
+  });
+
   it('checks the form before sending, with the web’s messages', async () => {
     await openAdd('+ Add to this day');
     fireEvent.press(screen.getByRole('button', { name: 'Add' }));

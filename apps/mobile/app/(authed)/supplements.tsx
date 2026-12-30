@@ -56,7 +56,12 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
 
   // What the last save on the phone did, said under the summary until the next one (#3306).
   // A list that mounts after the write, as one a save went back to by a link does, takes it then.
-  const [done, setDone] = useState<string | undefined>(takeSupplementsDone);
+  const [done, setDone] = useState<string | undefined>();
+  // Taken after mount, not while rendering: a render React throws away would lose the message.
+  useEffect(() => {
+    const said = takeSupplementsDone();
+    if (said !== undefined) setDone(said);
+  }, []);
   useEffect(
     () =>
       onSupplementsChanged((said) => {

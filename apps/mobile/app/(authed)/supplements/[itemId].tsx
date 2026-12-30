@@ -16,7 +16,7 @@ import {
 import { localToday } from '@lifting-logbook/core';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Text, View } from 'react-native';
 
 import { Button } from '../../../components/Button';
@@ -34,6 +34,9 @@ import { useTheme } from '../../../theme';
 const EVIDENCE_LABEL = { strong: 'Strong evidence', moderate: 'Moderate evidence', limited: 'Limited evidence' } as const;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/** The details screen's writes. */
+type Action = 'keep' | 'confirm' | 'split';
 
 /**
  * An item's details (#3305), the web page's detail panel: how it's taken, what's in it, where to
@@ -82,66 +85,63 @@ function Detail({ stack, item, dayTypeId }: { stack: SupplementStack; item: Supp
   const overlaps = overlapRows(stack, item, dayTypeId);
   const protein = ingredients.filter((i) => i.key === 'protein').reduce((n, i) => n + i.amount, 0);
 
-  const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [confirmFailed, setConfirmFailed] = useState(false);
+  // One action at a time: which is running, and which last failed.
+  const [action, setAction] = useState<{ busy?: Action; failed?: Action }>({});
   // Confirm went through: the button stays off until the re-read, verified item replaces this one.
   const [confirmed, setConfirmed] = useState(false);
-  const [splitting, setSplitting] = useState(false);
-  const [splitFailed, setSplitFailed] = useState(false);
+  // `action.busy` disables the buttons only from the next render; this stops a second quick tap.
+  const writing = useRef(false);
 
   const openForm = (kind: 'edit' | 'replace') =>
     router.push({ pathname: '/supplements/form', params: { kind, itemId: item.id, dayType: dayTypeId, from: 'details' } });
 
-  /** Saves the suggested store search as the item's link. */
-  async function keep() {
-    if (!suggestion) return;
-    setSaving(true);
-    setSaveFailed(false);
+  /** Runs one write; on failure, logs it under `operation` and marks `kind` failed. */
+  async function run(kind: Action, operation: string, write: () => Promise<void>, onFail?: () => void) {
+    if (writing.current) return;
+    writing.current = true;
+    setAction({ busy: kind });
     try {
-      await client.updateSupplementItem(item.id, { links: [{ label: '', url: suggestion.url }] }, localToday());
-      supplementsChanged();
+      await write();
+      setAction({});
     } catch (err) {
-      logSupplementError('keepLink', err, { itemId: item.id });
-      setSaveFailed(true);
+      logSupplementError(operation, err, { itemId: item.id });
+      onFail?.();
+      setAction({ failed: kind });
     } finally {
-      setSaving(false);
+      writing.current = false;
     }
   }
 
+  /** Saves the suggested store search as the item's link. */
+  const keep = () =>
+    suggestion &&
+    run('keep', 'keepLink', async () => {
+      await client.updateSupplementItem(item.id, { links: [{ label: '', url: suggestion.url }] }, localToday());
+      supplementsChanged();
+    });
+
   /** Counts the item: it was saved unverified, and the lifter has now checked it against their label (#1381). */
-  async function confirm() {
-    setSaving(true);
-    setConfirmFailed(false);
-    try {
+  const confirm = () =>
+    run('confirm', 'confirmItem', async () => {
       await client.updateSupplementItem(item.id, { unverified: false }, localToday());
       setConfirmed(true);
       AccessibilityInfo.announceForAccessibility('Confirmed. It now counts in your totals.');
       supplementsChanged();
-    } catch (err) {
-      logSupplementError('confirmItem', err, { itemId: item.id });
-      setConfirmFailed(true);
-    } finally {
-      setSaving(false);
-    }
-  }
+    });
 
   /** Splits a mix back into its parts (#2314); the mix is gone, so back to the list, which says so. */
-  async function split(count: number) {
-    setSplitting(true);
-    setSplitFailed(false);
-    try {
-      await client.splitSupplementMix(item.id, localToday());
-      supplementsChanged(`Split ${item.name} into ${count} items.`);
-      router.dismissTo('/supplements');
-    } catch (err) {
-      logSupplementError('splitMix', err, { itemId: item.id });
+  const split = (count: number) =>
+    run(
+      'split',
+      'splitMix',
+      async () => {
+        await client.splitSupplementMix(item.id, localToday());
+        supplementsChanged(`Split ${item.name} into ${count} items.`);
+        router.dismissTo('/supplements');
+      },
       // A lost response can hide a split that went through, so show the stack as it is now.
-      supplementsChanged();
-      setSplitFailed(true);
-      setSplitting(false);
-    }
-  }
+      () => supplementsChanged(),
+    );
 
   const section = (title: string, children: ReactNode, testID?: string) => (
     <Card testID={testID}>
@@ -224,8 +224,8 @@ function Detail({ stack, item, dayTypeId }: { stack: SupplementStack; item: Supp
             <Text style={{ fontWeight: '700' }}>AI · unverified </Text>
             Not counted in your totals, protein or advisories until you confirm it against the product’s label.
           </Text>
-          <Button label="Confirm" disabled={saving || confirmed} onPress={() => void confirm()} />
-          {confirmFailed ?
+          <Button label="Confirm" disabled={action.busy !== undefined || confirmed} onPress={() => void confirm()} />
+          {action.failed === 'confirm' ?
             <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
               Couldn’t confirm the item. Try again.
             </Text>
@@ -281,8 +281,8 @@ function Detail({ stack, item, dayTypeId }: { stack: SupplementStack; item: Supp
               </Text>
             ))}
             <Text style={muted}>Splitting puts each one back as its own item, with its own doses.</Text>
-            <Button label={`Split into ${parts.length} items`} variant="secondary" disabled={splitting} onPress={() => void split(parts.length)} />
-            {splitFailed ?
+            <Button label={`Split into ${parts.length} items`} variant="secondary" disabled={action.busy !== undefined} onPress={() => void split(parts.length)} />
+            {action.failed === 'split' ?
               <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
                 Couldn’t split {item.name}. Check the list, then try again.
               </Text>
@@ -312,9 +312,9 @@ function Detail({ stack, item, dayTypeId }: { stack: SupplementStack; item: Supp
                 {link(`Search ${suggestion.store}`, suggestion.url)}
                 <Pill label="suggested" />
               </View>
-              <Button label="Keep" accessibilityLabel={`Keep the ${suggestion.store} search`} variant="secondary" disabled={saving} onPress={() => void keep()} />
+              <Button label="Keep" accessibilityLabel={`Keep the ${suggestion.store} search`} variant="secondary" disabled={action.busy !== undefined} onPress={() => void keep()} />
               <Text style={muted}>No link saved yet, so this searches the store you usually use. Keep it, or edit the item to paste the exact product.</Text>
-              {saveFailed ?
+              {action.failed === 'keep' ?
                 <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
                   Couldn’t save the link. Try again.
                 </Text>

@@ -10,6 +10,14 @@ import { useSupplements } from '../../../lib/useSupplements';
 import { useTheme } from '../../../theme';
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/**
+ * The link's day type, if the stack just read still has it; else the first. A stale list or an old
+ * link can name one deleted on the web, which the form would tick out of sight and the API refuse.
+ */
+const knownDayType = (dayTypes: readonly { id: string }[], asked: string | undefined): string =>
+  (dayTypes.find((d) => d.id === asked) ?? dayTypes[0])?.id ?? '';
+
 const PRESETS = ['workout', 'daily', 'pending'] as const;
 
 /**
@@ -44,7 +52,7 @@ export default function SupplementFormScreen() {
       : <SupplementForm
           stack={state.stack}
           mode={mode}
-          dayTypeId={one(params.dayType) ?? state.stack.dayTypes[0]?.id ?? ''}
+          dayTypeId={knownDayType(state.stack.dayTypes, one(params.dayType))}
           fromDetails={one(params.from) === 'details'}
           onCancel={() => router.back()}
           onDone={(done) => {
