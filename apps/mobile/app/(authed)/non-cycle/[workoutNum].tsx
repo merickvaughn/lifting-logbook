@@ -773,7 +773,7 @@ export default function NonCycleWorkoutScreen() {
     const count = source.records.length;
     confirm(
       `Move into workout ${target.workoutNum}?`,
-      `This non-cycle workout’s ${count === 1 ? "1 set" : `${count} sets`} move into workout ${target.workoutNum} of your macrocycle. It belongs to no macrocycle now; after the move it is part of this one and no longer a non-cycle workout.`,
+      `This non-cycle workout’s ${count === 1 ? "1 set moves" : `${count} sets move`} into workout ${target.workoutNum} of your macrocycle. It belongs to no macrocycle now; after the move it is part of this one and no longer a non-cycle workout.`,
       () => void move(offer, source, target),
       "Move",
     );
