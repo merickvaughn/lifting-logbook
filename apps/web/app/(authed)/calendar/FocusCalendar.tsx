@@ -26,7 +26,7 @@ import {
   FOCUS_TARGETS,
 } from '@lifting-logbook/types/values';
 import { PHASE_SETTING_LABELS, stretchLabel } from '@/lib/phases';
-import { formatDay } from '@/lib/supplementHistory';
+import { formatDay } from '@lifting-logbook/view-models/supplements';
 import {
   createFocusBlock,
   deleteFocusBlock,
