@@ -6,8 +6,7 @@ import type { SupplementAsOfResponse, SupplementChange } from '@lifting-logbook/
 import { localToday } from '@/lib/calendarDay';
 import { fetchSupplementChanges, fetchSupplementsAsOf, restoreSupplementItem } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { describeChanges, dosesText, formatDay, isIsoDay, restorableSeqs, shortDay } from '@/lib/supplementHistory';
-import type { Stack } from '@/lib/supplementsView';
+import { describeChanges, dosesText, formatDay, isIsoDay, restorableSeqs, shortDay, type Stack } from '@lifting-logbook/view-models/supplements';
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';
 

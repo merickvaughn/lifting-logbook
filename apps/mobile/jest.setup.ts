@@ -31,6 +31,7 @@ export const APP_REACT_NATIVE_IMPORTS = [
   'Switch',
   'Text',
   'TextInput',
+  'Vibration',
   'View',
   'useColorScheme',
 ] as const;

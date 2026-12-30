@@ -4,6 +4,7 @@ import {
   TIMER_STORAGE_KEY,
   createTimerStorage,
   defaultTimerSettings,
+  hasSavedTimerSettings,
   isProvisionalWorkoutKey,
   provisionalWorkoutKey,
   sameWorkout,
@@ -306,6 +307,17 @@ describe('run persistence — classifications', () => {
     const run = await storage.loadRun(WORKOUT);
     expect(Object.prototype.hasOwnProperty.call(run?.classifications, 'Cable Curls')).toBe(true);
     expect(run?.classifications['Cable Curls']).toBeNull();
+  });
+});
+
+describe('hasSavedTimerSettings', () => {
+  it('is true only for a blob holding settings', () => {
+    expect(hasSavedTimerSettings(JSON.stringify({ settings: defaultTimerSettings(), run: null }))).toBe(true);
+    expect(hasSavedTimerSettings(JSON.stringify({ settings: null, run: null }))).toBe(false);
+    expect(hasSavedTimerSettings(JSON.stringify({ run: null }))).toBe(false);
+    expect(hasSavedTimerSettings(null)).toBe(false);
+    expect(hasSavedTimerSettings('not json')).toBe(false);
+    expect(hasSavedTimerSettings('[]')).toBe(false);
   });
 });
 

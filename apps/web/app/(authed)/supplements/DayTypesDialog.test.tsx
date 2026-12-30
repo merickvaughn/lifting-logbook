@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { STACK } from '@/lib/__tests__/supplementsTestStack';
+import { STACK } from '@lifting-logbook/view-models/test-support/supplementsTestStack';
 import { DayTypesDialog } from './DayTypesDialog';
 
 const refresh = jest.fn();

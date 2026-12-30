@@ -34,18 +34,20 @@ export function createCommitActions<F>(ctx: ImportWizardContext<F>, assign: Impo
   // lifter's excludes, remaps and edits rather than the file as uploaded (#1123).
   async function enterPreview() {
     if (!programId || !file || !destination) return;
-    const request = reviewRequest(ctx, file);
-    // The lifter's day bounds a lift record's date, with Assign or without it (#1427).
-    const opts: ImportRequestOpts | undefined =
-      model.assignActive && state.assignRes && state.assignDraft
-        ? { ...request.opts, breakdown: buildBreakdown(state.assignDraft, state.assignRes), today: ports.today() }
-        : destination === 'lift-records'
-          ? { ...request.opts, today: ports.today() }
-          : request.opts;
     const startGeneration = refs.previewGeneration.current;
     dispatch({ type: 'set', patch: { commitErrors: null } });
     dispatch({ type: 'requestStarted', clearError: true });
     try {
+      // Inside the try: a port that writes the rebuilt file can fail (the phone's cache), and that
+      // failure belongs on screen like a failed request, not in an unhandled rejection.
+      const request = reviewRequest(ctx, file);
+      // The lifter's day bounds a lift record's date, with Assign or without it (#1427).
+      const opts: ImportRequestOpts | undefined =
+        model.assignActive && state.assignRes && state.assignDraft
+          ? { ...request.opts, breakdown: buildBreakdown(state.assignDraft, state.assignRes), today: ports.today() }
+          : destination === 'lift-records'
+            ? { ...request.opts, today: ports.today() }
+            : request.opts;
       const result = await client.dryRunImport(programId, request.file, destination, opts);
       if (refs.previewGeneration.current !== startGeneration) return; // preview discarded mid-request
       // The spellings still ticked go on the commit alone: the dry run, Assign and suggestions

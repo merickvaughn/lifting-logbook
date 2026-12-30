@@ -1,0 +1,351 @@
+// The workout timer on the phone (#3110): the web's `useWorkoutTimer` (apps/web/lib), ported to
+// React Native. How a run moves, what a tick sounds and how long each phase is are core's pure
+// functions (`reduceTimerRun`, `timerTickCue`, `buildTimerQueue`), so the phone times a workout as
+// the web does; this hook only owns the clock, the storage and the alerts.
+//
+// Not yet here, each its own follow-up of #3127: sounds and the spoken phase (they need expo-audio
+// and expo-speech), and the phone notification with its buttons (#3082, #3068). Until then a tick alerts by vibrating, and a run left in the background
+// catches up when the app comes back, as a hidden web tab does.
+import type { ApiClient } from '@lifting-logbook/api-client';
+import {
+  activeTimerPhase,
+  applyClassifications,
+  buildTimerQueue,
+  flattenSets,
+  defaultTimerSettings,
+  formatDuration,
+  phaseProgress,
+  phaseRemaining,
+  phaseSubject,
+  reanchorIndex,
+  reduceTimerRun,
+  setProgress,
+  startedNewPhase,
+  timerTickCue,
+} from '@lifting-logbook/core';
+import type {
+  TimerEvent,
+  TimerLiftPlan,
+  TimerPhase,
+  TimerRunState,
+  TimerSettings,
+  TimerWorkoutKey,
+} from '@lifting-logbook/core';
+import {
+  PAUSED_ANNOUNCEMENT,
+  RESET_ANNOUNCEMENT,
+  RESUMED_ANNOUNCEMENT,
+  WORKOUT_FINISHED_LABEL,
+} from '@lifting-logbook/view-models/timer';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, Vibration } from 'react-native';
+
+import { syncTimerSettings, timerStorage } from './timerStorage';
+
+/** How often the dial re-renders. Every value is recomputed from `Date.now()`, so this is smoothness only. */
+const TICK_MS = 200;
+
+export interface WorkoutTimer {
+  queue: TimerPhase[];
+  /** The active phase, or null with no run. */
+  phase: TimerPhase | null;
+  run: TimerRunState | null;
+  running: boolean;
+  paused: boolean;
+  /** Seconds left; negative once the phase has run over. */
+  remaining: number;
+  /** Dial fill, 0 to 1. */
+  progress: number;
+  overrun: boolean;
+  setOrdinal: { current: number; total: number };
+  settings: TimerSettings;
+  /** False until the saved run and settings are read. */
+  hydrated: boolean;
+  /** True once the run went past its last phase, until the next start. */
+  finished: boolean;
+  /** A set's index, as `finishSet` takes it, by lift index and set label. */
+  setIndexOf: (liftIndex: number, setLabel: string) => number | null;
+  next: () => void;
+  /** Starts the run at a set, by its index from `setIndexOf`, with the phases that lead into it. */
+  startAtSet: (setIndex: number) => void;
+  skipStayPaused: () => void;
+  previous: () => void;
+  restartSet: () => void;
+  /** A set was logged: if the timer is on it, goes on to its rest. */
+  finishSet: (setIndex: number) => void;
+  togglePause: () => void;
+  nudge: (seconds: number) => void;
+  reset: () => void;
+  end: () => void;
+}
+
+/** Says `text` to a screen reader, as the web's polite live region does. */
+function announce(text: string): void {
+  AccessibilityInfo.announceForAccessibility(text);
+}
+
+/** Vibrates when the alert mode allows it; sounds come with expo-audio. */
+function buzz(mode: TimerSettings['behavior']['alert'], pattern: number | number[]): void {
+  if (mode !== 'Both' && mode !== 'Vibrate') return;
+  Vibration.vibrate(typeof pattern === 'number' ? pattern : [0, ...pattern]);
+}
+
+/** Names this timer's hold on the screen, so releasing it frees no one else's. */
+const KEEP_AWAKE_TAG = 'workout-timer';
+
+/**
+ * Drives a timed workout. `lifts` is null until the plan is read; `workout` must be stable for one
+ * workout (memoize it), as the saved run is read per workout.
+ */
+export function useWorkoutTimer(
+  client: ApiClient,
+  lifts: readonly TimerLiftPlan[] | null,
+  workout: TimerWorkoutKey,
+): WorkoutTimer {
+  const [settings, setSettings] = useState<TimerSettings>(defaultTimerSettings);
+  const [run, setRun] = useState<TimerRunState | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [, setTick] = useState(0);
+  // The run as of the latest commit, so a control fired before a re-render reads the run it made.
+  const runRef = useRef(run);
+  const settingsRef = useRef(settings);
+  const runCommitsRef = useRef(0);
+  // Set once the server's settings are applied, so a local read resolving later doesn't undo them.
+  const serverSettingsRef = useRef(false);
+  // Last whole second an alert fired for, so a 200 ms tick alerts once a second.
+  const alertedAtRef = useRef(-1);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  const commitRun = useCallback((next: TimerRunState | null) => {
+    runCommitsRef.current += 1;
+    runRef.current = next;
+    setRun(next);
+    void timerStorage.saveRun(next);
+  }, []);
+
+  // The saved settings and this workout's run, read once per workout. A run the lifter started
+  // while the read was in flight is theirs, and is kept over what the read found. Another workout
+  // starts from nothing: the last one's run and Done aren't its own.
+  useEffect(() => {
+    let cancelled = false;
+    runRef.current = null;
+    setRun(null);
+    setFinished(false);
+    setHydrated(false);
+    const commits = runCommitsRef.current;
+    void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(([loaded, stored]) => {
+      if (cancelled) return;
+      if (!serverSettingsRef.current) setSettings(loaded);
+      if (runCommitsRef.current === commits) {
+        runRef.current = stored;
+        setRun(stored);
+      }
+      setHydrated(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [workout]);
+
+  // The settings saved on another device (#962), which win over the phone's. Changing them on the
+  // phone comes with the timer's settings screen; until then they're changed on the web.
+  useEffect(() => {
+    let cancelled = false;
+    void syncTimerSettings(client).then((synced) => {
+      if (cancelled || !synced) return;
+      serverSettingsRef.current = true;
+      setSettings(synced);
+      void timerStorage.saveSettings(synced);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
+
+  // A live run pins its lifts' classification, so a rebuilt queue keeps each rest's length (#966).
+  const runClassifications = run?.classifications;
+  const effectiveLifts = useMemo(
+    () => (lifts && runClassifications ? applyClassifications(lifts, runClassifications) : (lifts ?? [])),
+    [lifts, runClassifications],
+  );
+  const queue = useMemo(() => buildTimerQueue(effectiveLifts, settings), [effectiveLifts, settings]);
+  const anchor = run?.on;
+  const anchored = useMemo(() => (anchor ? reanchorIndex(queue, anchor) : null), [queue, anchor]);
+  const phase = anchored?.exact ? (queue[anchored.index] ?? null) : null;
+  const activeIndex = anchored?.exact ? anchored.index : -1;
+
+  const setIndexes = useMemo(() => {
+    const map = new Map<string, number>();
+    flattenSets(effectiveLifts, settings.behavior.skipWarmups).forEach((entry, index) => {
+      map.set(`${entry.liftIndex}\u0000${entry.set.setLabel}`, index);
+    });
+    return map;
+  }, [effectiveLifts, settings.behavior.skipWarmups]);
+  const setIndexOf = useCallback(
+    (liftIndex: number, setLabel: string) => setIndexes.get(`${liftIndex}\u0000${setLabel}`) ?? null,
+    [setIndexes],
+  );
+
+  const dispatch = useCallback(
+    (event: TimerEvent, now: number = Date.now()): boolean => {
+      if (!lifts) return false;
+      const previous = runRef.current;
+      const next = reduceTimerRun(previous, event, {
+        queue,
+        lifts,
+        workout,
+        behavior: settingsRef.current.behavior,
+        now,
+      });
+      if (next === previous) return false;
+      const began = next !== null && startedNewPhase(previous, next);
+      if (began) alertedAtRef.current = -1;
+      const ranOut =
+        previous !== null &&
+        next === null &&
+        (event.type === 'next' || event.type === 'tick' || event.type === 'finishSet');
+      setFinished(ranOut);
+      if (ranOut) announce(WORKOUT_FINISHED_LABEL);
+      commitRun(next);
+      return began || ranOut;
+    },
+    [lifts, queue, workout, commitRun],
+  );
+
+  // A rebuilt queue under a live run (a settings sync, a plan read again) moves the run's index to
+  // where its phase now is.
+  useEffect(() => {
+    if (!run || !anchored) return;
+    if (anchored.exact && anchored.index === run.idx) return;
+    dispatch({ type: 'reanchor' });
+  }, [anchored, run, dispatch]);
+
+  // Each new phase said once, for a screen reader; the countdown itself isn't.
+  useEffect(() => {
+    if (!phase) return;
+    const paused = runRef.current?.pausedAt != null;
+    announce(`${paused ? `${PAUSED_ANNOUNCEMENT}: ` : ''}${phase.label}, ${phaseSubject(phase)}`);
+  }, [phase]);
+
+  const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
+  const startAtSet = useCallback((setIndex: number) => dispatch({ type: 'startAtSet', setIndex }), [dispatch]);
+  const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
+  const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
+  const restartSet = useCallback(() => dispatch({ type: 'restartSet' }), [dispatch]);
+  const finishSet = useCallback((setIndex: number) => dispatch({ type: 'finishSet', setIndex }), [dispatch]);
+  const nudge = useCallback((seconds: number) => dispatch({ type: 'nudge', seconds }), [dispatch]);
+  const togglePause = useCallback(() => {
+    const active = activeTimerPhase(queue, runRef.current);
+    if (!active) return;
+    const pausing = runRef.current?.pausedAt == null;
+    dispatch({ type: 'togglePause' });
+    announce(`${pausing ? PAUSED_ANNOUNCEMENT : RESUMED_ANNOUNCEMENT}: ${active.phase.label}, ${phaseSubject(active.phase)}`);
+  }, [queue, dispatch]);
+  const reset = useCallback(() => {
+    const active = activeTimerPhase(queue, runRef.current);
+    if (!active) return;
+    const paused = runRef.current?.pausedAt != null;
+    dispatch({ type: 'reset' });
+    announce(
+      `${RESET_ANNOUNCEMENT} to ${formatDuration(active.phase.dur)}${paused ? ', paused' : ''}: ` +
+        `${active.phase.label}, ${phaseSubject(active.phase)}`,
+    );
+  }, [queue, dispatch]);
+  const end = useCallback(() => {
+    if (hydrated) dispatch({ type: 'end' });
+    else commitRun(null);
+  }, [hydrated, dispatch, commitRun]);
+
+  // The tick: settles a phase that ran out and alerts its last seconds. Held in a ref so the
+  // interval depends only on whether a run is going.
+  const advanceRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    advanceRef.current = () => {
+      const current = runRef.current;
+      const onPhase = activeTimerPhase(queue, current);
+      if (!current || !onPhase) return;
+      const now = Date.now();
+      const behavior = settingsRef.current.behavior;
+      const cue = timerTickCue({
+        phase: onPhase.phase,
+        run: current,
+        now,
+        alertedAt: alertedAtRef.current,
+        isLast: onPhase.index === queue.length - 1,
+        behavior,
+      });
+      alertedAtRef.current = cue.alertedAt;
+      dispatch({ type: 'tick' }, now);
+      if (cue.vibrate !== null) buzz(behavior.alert, cue.vibrate);
+    };
+  }, [queue, dispatch]);
+
+  // The screen redraws only while it can be seen. In the background the phone may pause this
+  // interval, so nothing is sure to buzz there until the notification work (#3082, #3068); a
+  // phase that ran out meanwhile is settled on coming back (the AppState listener below).
+  const active = run !== null && run.pausedAt === null && lifts !== null;
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => {
+      advanceRef.current();
+      if (AppState.currentState === 'active') setTick((n) => n + 1);
+    }, TICK_MS);
+    return () => clearInterval(id);
+  }, [active]);
+
+  // The screen stays on while a run is going, as the web's wake lock does, unless the lifter turned
+  // that off in the timer's settings.
+  const wantsAwake = run !== null && settings.behavior.awake;
+  useEffect(() => {
+    if (!wantsAwake) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch((err: unknown) => console.warn('[timer] keep awake failed', err));
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch((err: unknown) => console.warn('[timer] keep awake release failed', err));
+    };
+  }, [wantsAwake]);
+
+  // Back in the app: settle what ran out meanwhile at once, rather than on the next tick.
+  useEffect(() => {
+    if (!active) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        advanceRef.current();
+        setTick((n) => n + 1);
+      }
+    });
+    return () => subscription.remove();
+  }, [active]);
+
+  const now = Date.now();
+  const remaining = phase && run ? phaseRemaining(phase, run, now) : 0;
+  return {
+    queue,
+    phase,
+    run,
+    running: run !== null,
+    paused: run?.pausedAt != null,
+    remaining,
+    progress: phase && run ? phaseProgress(phase, run, now) : 0,
+    overrun: remaining < 0,
+    setOrdinal: setProgress(queue, activeIndex),
+    settings,
+    hydrated,
+    finished,
+    setIndexOf,
+    next,
+    startAtSet,
+    skipStayPaused,
+    previous,
+    restartSet,
+    finishSet,
+    togglePause,
+    nudge,
+    reset,
+    end,
+  };
+}

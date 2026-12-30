@@ -1,8 +1,7 @@
 import 'server-only';
 
-import { builtInLiftFor, complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
+import { builtInLiftFor, complexIdOf, convertWeight, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES, FOCUS_STYLES } from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   FocusDayPlanResponse,
@@ -23,7 +22,8 @@ import {
 import { liftListing, toCustomLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
-import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
+import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans, withBodyweights } from '@lifting-logbook/view-models/timer';
+import { isKnownFocusShape } from '@lifting-logbook/view-models/focusWorkout';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, sessionDateOf, statusOf, type WorkoutLiftDetail, type WorkoutStatus } from '@lifting-logbook/view-models';
@@ -110,24 +110,6 @@ export interface FocusPlanResult {
 export const FOCUS_PLAN_TIMEOUT_MS = 3000;
 
 /**
- * Whether every value the pages switch on is one this build knows. The API ships before
- * the web, so a newer placement or progression would otherwise throw while rendering
- * (`workoutOrder`, `describePrescription`) instead of falling back.
- */
-function isKnownShape(plan: FocusDayPlanResponse): boolean {
-  return (
-    FOCUS_PLACEMENTS.includes(plan.dayState.placement) &&
-    plan.groups.every((group) =>
-      group.items.every(({ prescription }) =>
-        prescription.progression === 'style' ?
-          FOCUS_STYLES.includes(prescription.style)
-        : FOCUS_PROGRESSION_TYPES.includes(prescription.progression),
-      ),
-    )
-  );
-}
-
-/**
  * Loads one workout's focus work for the user's calendar day (`getUserToday`, #1072).
  *
  * Shared by the details, timer and logging pages so all three list the same focus lifts
@@ -149,7 +131,7 @@ export async function loadFocusPlan(
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
   const loaded = fetchFocusPlan(program, workoutNum, today, date).then(
     (plan): FocusPlanResult => {
-      if (!isKnownShape(plan)) {
+      if (!isKnownFocusShape(plan)) {
         console.error(`[${caller}] focus plan has a placement or progression this build doesn’t know, showing planned lifts only`);
         return failed;
       }
@@ -253,19 +235,6 @@ export async function readCustomLiftNames(
   );
   // Only the id and name, which is all naming needs and all that crosses to a client component.
   return customLifts?.map(toCustomLiftName) ?? null;
-}
-
-/**
- * `planned` with each bodyweight lift carrying the day's body weight (lbs), so its sets show as
- * added weight (#1326). Shared by this loader and the logger page, which builds the timer's plan
- * from its own reads (#2709), so a run started on either page counts down the same plan.
- */
-export function withBodyweights(
-  planned: readonly WorkoutLiftDetail[],
-  customLifts: Awaited<CustomLifts>,
-  bodyWeight: number | null,
-): WorkoutLiftDetail[] {
-  return planned.map((d) => (isBodyweightLift(d.lift, customLifts) ? { ...d, bodyweight: { bodyWeight } } : d));
 }
 
 /**

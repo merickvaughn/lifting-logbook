@@ -23,6 +23,7 @@ import { ModificationToggles } from '../../../components/ModificationToggles';
 import { Screen } from '../../../components/Screen';
 import { SetRow } from '../../../components/SetRow';
 import { StageRows } from '../../../components/StageRows';
+import { WorkoutTimerEntry, type LoggedSetRef } from '../../../components/timer/WorkoutTimerEntry';
 import { openWeb } from '../../../lib/openWeb';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { macrocycleChanged, refusal, useSetLogger, type SetEntryText, type SetOptions } from '../../../lib/useSetLogger';
@@ -171,6 +172,31 @@ export default function WorkoutScreen() {
   /** The sets as they stand, counted as the web logger counts them (`packages/view-models`). */
   const shownLifts = load.status === 'loaded' && load.result.kind === 'workout' ? load.result.workout.lifts : NO_LIFTS;
   const day = useMemo(() => loggedState(shownLifts, logger.recordOf), [shownLifts, logger.recordOf]);
+  // Whether the timer's Log can log a set: a set of a lift this tab logs, not one sent to the web.
+  // Kept across renders, so typing in a field doesn't make the timer work out where Start begins again.
+  const canLogFromTimer = useCallback(
+    (ref: LoggedSetRef) =>
+      shownLifts.some(
+        (l) =>
+          l.kind === 'sets' &&
+          l.lift === ref.lift &&
+          (l.occurrence ?? 0) === (ref.occurrence ?? 0) &&
+          l.workingSets.some((s) => s.setNum === ref.setNum),
+      ),
+    [shownLifts],
+  );
+  // The sets as they stand, logged before or on this screen: one logged moves the timer on to its
+  // rest, and Start begins at the first set not logged (#3110). Kept across renders, so typing in a
+  // field doesn't hand the timer a new list.
+  const loggedSets = useMemo(
+    (): LoggedSetRef[] =>
+      day.lifts.flatMap((l) =>
+        l.workingSets
+          .filter((s) => day.state.loggedSets.has(setKey(l, s.setNum)))
+          .map((s) => ({ lift: l.lift, ...(l.occurrence !== undefined && { occurrence: l.occurrence }), setNum: s.setNum })),
+      ),
+    [day],
+  );
 
   // Read again on coming back to this tab, which stays mounted under the others: Physique records
   // the weigh-in a bodyweight lift needs. While another tab is shown, nothing reads.
@@ -326,6 +352,16 @@ export default function WorkoutScreen() {
   // program doesn't: the web logger counts no focus lift either (`loggedSetCount`).
   const webLifts = workout.lifts.filter((l) => l.kind === 'web' && l.reason !== 'extra').length;
   const { lifts: liftData, state, next } = day;
+
+  // A set's offered weight, its record and what its fields hold: what its row shows and its Log
+  // sends, for the row and the timer alike.
+  const setEntryOf = (lift: LoggableLift, set: LoggableLift['workingSets'][number]) => {
+    const key = setKey(lift, set.setNum);
+    const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
+    const record = logger.recordOf(key, set.existing);
+    const edit = record ? editing[record.id] : undefined;
+    return { key, offered, record, edit, entry: edit ?? entries[key] ?? initialSetEntry(null, undefined, set, offered.value) };
+  };
   const everyLogged = allSetsLogged(liftData, state);
   const count = loggedSetCount(liftData, state);
   const finishing = finish.status === 'sending';
@@ -347,6 +383,41 @@ export default function WorkoutScreen() {
     const { opts, toInput } = planLift(lift);
     const stagePlan = opts.planned.workingSets.find((p) => p.setNum === setNum)?.stagePlan;
     return { ...opts.setOptions(), stages: options.stagesOf(setKey(lift, setNum), stagePlan, toInput) };
+  };
+  // The timer's Log, for a set still to log: as the set's own Log sends it, with the values its
+  // fields show and its options (#3110). A lift the tab sends to the web has none.
+  const loggableLift = (ref: LoggedSetRef) =>
+    workout.lifts.find((l): l is LoggableLift => l.kind === 'sets' && l.lift === ref.lift && (l.occurrence ?? 0) === (ref.occurrence ?? 0));
+  const timerSet = (ref: LoggedSetRef) => {
+    const lift = loggableLift(ref);
+    if (!lift) return undefined;
+    const { shown, planOf } = planLift(lift);
+    const shownSet = shown.find((s) => s.setNum === ref.setNum);
+    if (!shownSet) return undefined;
+    const set = planOf(shownSet);
+    const { key, offered, entry } = setEntryOf(lift, set);
+    return { lift, set, key, offered, entry };
+  };
+  const logFromTimer = (ref: LoggedSetRef) => {
+    const found = timerSet(ref);
+    if (!found) return;
+    void logger.logSet(workout, found.lift, found.set, found.offered.value, found.entry, logOptionsOf(found.lift, found.set.setNum)).then((done) => {
+      if (done) options.logged(found.key);
+    });
+  };
+  const timerEntry = (ref: LoggedSetRef) => {
+    const found = timerSet(ref);
+    return found ? `${found.entry.reps} × ${found.entry.weight} ${unit}` : undefined;
+  };
+  // A drop or rest-pause set logs with its stages, which its row shows; the timer leaves it there.
+  const timerStaged = (ref: LoggedSetRef) => {
+    const lift = loggableLift(ref);
+    const stages = lift ? logOptionsOf(lift, ref.setNum).stages : undefined;
+    return stages !== undefined && (stages.setStyle !== null || stages.stages.length > 0);
+  };
+  const timerLogState = (ref: LoggedSetRef) => {
+    const lift = loggableLift(ref);
+    return lift ? logger.sendOf(setKey(lift, ref.setNum)) : ({ status: 'idle' } as const);
   };
 
   // Opens at the first set still to log (#3121), once its card and row are laid out.
@@ -416,6 +487,17 @@ export default function WorkoutScreen() {
           This workout changed since you opened it, so it’s shown again. Check your set and log it again.
         </Text>
       ) : null}
+      <WorkoutTimerEntry
+        client={client}
+        workout={workout}
+        webPath={workoutWebPath(workout)}
+        loggedSets={loggedSets}
+        onLogSet={logFromTimer}
+        logStateOf={timerLogState}
+        entryOf={timerEntry}
+        canLog={canLogFromTimer}
+        stagedOf={timerStaged}
+      />
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (
         <Text style={styles.muted}>Body weight for the day: {formatWeight(bodyWeight, 'lbs', unit)}</Text>
@@ -475,12 +557,8 @@ export default function WorkoutScreen() {
             {lift.workingSets.length === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
             {shown.map((shownSet) => {
               const set = planOf(shownSet);
-              const key = setKey(lift, set.setNum);
+              const { key, offered, record, edit, entry } = setEntryOf(lift, set);
               const label = `Set ${set.setNum}`;
-              const offered = formatWorkingWeight(set.totalLoad, bodyWeight, lift.isBodyweightComponent, unit);
-              const record = logger.recordOf(key, set.existing);
-              const edit = record ? editing[record.id] : undefined;
-              const entry = edit ?? entries[key] ?? initialSetEntry(null, undefined, set, offered.value);
               const setName = `${lift.name} ${label.toLowerCase()}`;
               const sending = logger.sendOf(key).status === 'sending';
               const stages = options.stagesOf(key, set.stagePlan, toInput);
@@ -626,7 +704,7 @@ export default function WorkoutScreen() {
           </>
         ) : null}
         <Text style={styles.muted}>
-          Timers, training-max changes after a workout and logging a lift your plan doesn’t have are on the web for now. To add a lift to this workout here, use Manage Lifts at the top.
+          Training-max changes after a workout and logging a lift your plan doesn’t have are on the web for now. To add a lift to this workout here, use Manage Lifts at the top.
         </Text>
         <Button label="Open this workout on the web" variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
         <Text style={styles.muted}>Trained outside your program today? Log it as a non-cycle workout.</Text>

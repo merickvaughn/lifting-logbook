@@ -1,4 +1,4 @@
-import { REFERENCE, STACK, dose, item } from './__tests__/supplementsTestStack';
+import { REFERENCE, STACK, dose, item } from './supplementsTestStack.test-support';
 import { buildView, clock12, linkHost, num, placementText, storeName, type Stack } from './supplementsView';
 
 describe('supplementsView helpers', () => {
@@ -24,6 +24,33 @@ describe('supplementsView helpers', () => {
     expect(linkHost('https://www.amazon.com/dp/x')).toBe('amazon.com');
     expect(linkHost('javascript:alert(1)')).toBeUndefined();
     expect(linkHost('not a url')).toBeUndefined();
+  });
+
+  it('reads a link’s host without URL (#3202)', () => {
+    expect(linkHost('http://iherb.com/pr/x')).toBe('iherb.com');
+    expect(linkHost('https://www.thorne.com')).toBe('thorne.com');
+    expect(linkHost('https://www.amazon.com:8443/dp/x?ref=y#z')).toBe('amazon.com');
+    expect(linkHost('https://user:pass@shop.example.com/x')).toBe('shop.example.com');
+    expect(linkHost('HTTPS://WWW.Amazon.COM/dp/x')).toBe('amazon.com');
+    expect(linkHost('  https://amazon.com/x  ')).toBe('amazon.com');
+    expect(linkHost('https://amazon.com?k=x')).toBe('amazon.com');
+    expect(linkHost('mailto:help@amazon.com')).toBeUndefined();
+    expect(linkHost('javascript://amazon.com/%0aalert(1)')).toBeUndefined();
+    expect(linkHost('ftp://amazon.com/x')).toBeUndefined();
+    expect(linkHost('/dp/x')).toBeUndefined();
+    expect(linkHost('//amazon.com/dp/x')).toBeUndefined();
+    expect(linkHost('amazon.com/dp/x')).toBeUndefined();
+    expect(linkHost('https://')).toBeUndefined();
+    expect(linkHost('https://user@/x')).toBeUndefined();
+    expect(linkHost('https://ama zon.com/x')).toBeUndefined();
+  });
+
+  it('keeps reading the hosts URL read (#3202)', () => {
+    expect(linkHost('https://my_shop.com/x')).toBe('my_shop.com');
+    expect(linkHost('https://Bücher.de/x')).toBe('bücher.de');
+    expect(linkHost('https://[::1]:8080/x')).toBe('[::1]');
+    expect(linkHost('https:amazon.com/dp/x')).toBe('amazon.com');
+    expect(linkHost('https:\\\\amazon.com\\dp')).toBe('amazon.com');
   });
 
   it('names a store from its host', () => {

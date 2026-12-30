@@ -2157,6 +2157,17 @@ body weight or a target weight, saved and removed under the lift spelling the go
 the same progress, hints and error messages as the web; and the goals no card reaches, each with
 Remove.
 
+### requirement-293
+
+**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [ADR-050][adr-050] decision 6
+
+The mobile app's Workout tab runs the workout timer for the workout it shows, with the web timer's
+phases, lengths, words and controls, and a dial in the web's phase colours. A work set logs from the
+timer as from the tab, and a set logged either way moves the timer on to that set's rest. Start
+begins at the first set still to log. A run is kept on the phone, so it carries on when the app
+closes and opens again, and the screen stays on while it runs. Its alerts vibrate; sounds, voice
+cues, the timer's settings and the phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
+
 ### requirement-300
 
 **Status:** accepted · **Authority:** [#3166][i-3166] (2026-12-29); [#3127][i-3127]
@@ -2210,6 +2221,20 @@ workout days and each lift's sets, reps, increment, load and back-off percentage
 for each of the three weeks, and saves with the same checks and messages as the web editor ([#3251][i-3251]).
 Fields it doesn't edit yet are kept unchanged through a save.
 
+### requirement-312
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3265][i-3265]
+
+On the mobile app's non-cycle workout screen, Finish workout waits for any set being saved, then
+reads the active program's training maxes and asks, for each lift whose sets went past its max,
+whether the max follows them: Yes holds the lift's sets and writes the proposed max, No holds the
+sets only, and Not now leaves them unheld; each way out goes to History, as does a workout with
+nothing to ask or no active program. An answer saves all or nothing: if a hold or the max write
+fails, the holds it made are released unless the max reads back as written, and the question stays
+to answer again. Add to your macrocycle offers the current macrocycle's workouts with nothing logged,
+suggesting the one dated the workout's day (else the last before it, else the first), says when the
+macrocycle starts after this workout, and moves the workout after a confirmation.
+
 ### requirement-313
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3267][i-3267]
@@ -2223,6 +2248,19 @@ non-cycle set, has no Edit here. Each import that added a macrocycle, or added n
 import, asked first, which says what it did and reads the history again; when the imports can't be
 read, History says Undo isn't available.
 
+### requirement-314
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3284][i-3284]
+
+In the mobile app's History, Measurements lists the lifter's weigh-ins newest first in their weight
+unit, under a chart of body weight over time once there are two or more. The chart follows the
+web's: the weight axis spans at least 10 lbs or 5 kg, its labels carry the unit and the first and
+last dates, every weigh-in at one weight is labelled once, and a line under it reads one weigh-in,
+the newest until a tap or Earlier and Later picks another. Each weigh-in has Edit, which saves a
+weight above 0 in the lifter's unit and saves nothing when it is unchanged, and Delete, which asks
+first. A refused save shows the API's reason. When the weigh-ins can't be read, Measurements says so
+and offers Retry.
+
 ### requirement-295
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
@@ -2230,6 +2268,30 @@ read, History says Undo isn't available.
 The mobile app's Glossary, opened from More, shows in the app every section and term of the web's
 glossary page, with each term's other names, meaning, kinds and meanings elsewhere. A link that
 names a term opens the Glossary at that term, marked, with a screen reader's focus on it.
+
+### requirement-296
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3305][i-3305]
+
+The mobile app has More → Supplements, at `/supplements`, showing what the web page shows for the
+chosen day type, in its words and order: the counts line, the day-type switcher, Supplemental
+protein, Workout by slot, Every day by time of day, Not scheduled, Pending (collapsed, with its
+count) and "Not medical advice." Tapping an item opens its details at `/supplements/<id>` for that
+day type, with the web panel's read-only content; a store link opens only when it has a web host,
+and any other link is shown as text. What the screens don't change yet is one tap away on the web
+page, signed in.
+
+### requirement-315
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
+
+The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
+runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
+Review (leave a row out, pick or create a row's lift, map unknown lift names, edit a training max),
+Preview, and Done, which shows what was written and has Undo, asked first. The first step says an
+import's lift history can be undone later from History → Macrocycles and its training maxes from
+Settings → Training Maxes, and links to both. A file that needs macrocycles
+assigned, and a Google Sheet, are finished on the web page for now.
 
 ## Operations
 
@@ -2506,11 +2568,19 @@ rest of that proposal does.
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3107]: https://github.com/merickvaughn/lifting-logbook/issues/3107
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3068]: https://github.com/merickvaughn/lifting-logbook/issues/3068
+[i-3082]: https://github.com/merickvaughn/lifting-logbook/issues/3082
+[i-3110]: https://github.com/merickvaughn/lifting-logbook/issues/3110
 [i-3201]: https://github.com/merickvaughn/lifting-logbook/issues/3201
 [i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
 [i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
 [i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251
+[i-3265]: https://github.com/merickvaughn/lifting-logbook/issues/3265
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
+[i-3284]: https://github.com/merickvaughn/lifting-logbook/issues/3284
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
+[i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
+[i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
+[i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
