@@ -1,10 +1,16 @@
 import { localToday } from '@lifting-logbook/core';
-import type { DataSnapshotSummary, TrainingDataCounts } from '@lifting-logbook/types';
-import { DATA_EXPORT_MESSAGES, TRAINING_DATA_TEXT } from '@lifting-logbook/view-models/dataExport';
+import type { DataSnapshotSummary, GoogleSheetLinkView, TrainingDataCounts } from '@lifting-logbook/types';
+import {
+  DATA_EXPORT_MESSAGES,
+  GOOGLE_SHEET_NOTICES,
+  GOOGLE_SHEET_START_PATH,
+  GOOGLE_SHEET_TEXT,
+  TRAINING_DATA_TEXT,
+} from '@lifting-logbook/view-models/dataExport';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import * as Sharing from 'expo-sharing';
-import { Alert, Linking, Platform, Text } from 'react-native';
+import { Alert, AppState, Linking, Platform, Text } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -130,6 +136,34 @@ function trainingDataAnswer(url: string, method: string): Response | undefined {
   return undefined;
 }
 
+const UNLINKED: GoogleSheetLinkView = { configured: true, status: 'unlinked', spreadsheetUrl: null, lastMirroredAt: null, syncFailed: false };
+const LINKED: GoogleSheetLinkView = {
+  configured: true,
+  status: 'linked',
+  spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-1',
+  lastMirroredAt: null,
+  syncFailed: false,
+};
+/** What reading the link answers in turn (the last one repeats), and how sync and unlink answer. */
+let sheetReads: (GoogleSheetLinkView | Response)[];
+let syncAnswer: Response | undefined;
+let unlinkRevoked: boolean;
+/** When set, every link read waits for it; when set, Unlink's request fails with it. */
+let sheetReadGate: Promise<void> | undefined;
+let unlinkError: Error | undefined;
+
+/** The Google Sheet endpoints, or undefined for any other URL. */
+function googleSheetAnswer(url: string, method: string): Response | undefined {
+  if (url.endsWith('/integrations/google-sheet') && method === 'GET') {
+    const next = sheetReads.length > 1 ? sheetReads.shift() : sheetReads[0];
+    return next instanceof Response ? next : json(next);
+  }
+  if (url.endsWith('/integrations/google-sheet/sync')) return syncAnswer ?? json({ queued: true }, 202);
+  if (url.endsWith('/integrations/google-sheet/sheet')) return json(LINKED, 201);
+  if (url.endsWith('/integrations/google-sheet') && method === 'DELETE') return json({ revoked: unlinkRevoked });
+  return undefined;
+}
+
 /** The URLs fetched, in order. */
 const fetched = () => jest.mocked(global.fetch).mock.calls.map(([url]) => String(url));
 
@@ -143,10 +177,20 @@ beforeEach(() => {
   storedCounts = COUNTS;
   backups = [BACKUP];
   clearAnswers = [];
+  sheetReads = [UNLINKED];
+  syncAnswer = undefined;
+  unlinkRevoked = true;
+  sheetReadGate = undefined;
+  unlinkError = undefined;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
+    const method = init?.method ?? 'GET';
+    if (url.endsWith('/integrations/google-sheet') && method === 'GET' && sheetReadGate) await sheetReadGate;
+    if (url.endsWith('/integrations/google-sheet') && method === 'DELETE' && unlinkError) throw unlinkError;
     const training = trainingDataAnswer(url, init?.method ?? 'GET');
     if (training) return training;
+    const sheet = googleSheetAnswer(url, init?.method ?? 'GET');
+    if (sheet) return sheet;
     if (url.endsWith('/web-sign-in-tokens')) return json({ token: 'ticket-1' }, 201);
     if (url.endsWith('/users/me/settings')) return json({ activeProgram: 'rpt' });
     if (url.endsWith('/programs/custom')) return json([{ id: '11111111-2222-3333-4444-555555555555', name: 'My Split' }]);
@@ -404,15 +448,171 @@ describe('Settings > Data: Backups (#3234)', () => {
   });
 });
 
-describe('Settings > Data: the Google Sheet on the web (#3233)', () => {
-  it('opens the web’s Settings > Data signed in for the Google Sheet', async () => {
+// spec: requirement-303
+describe('Settings > Data: Google Sheet (#3235)', () => {
+  const sheetReadCount = () => fetched().filter((u) => u.endsWith('/integrations/google-sheet')).length;
+  /** Tells every AppState listener the app is now `state`. */
+  const appBecomes = (state: string) =>
+    act(() => {
+      jest
+        .mocked(AppState.addEventListener)
+        .mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+    });
+
+  it('links in the browser, signed in, and reads the link again on coming back', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    sheetReads = [UNLINKED, LINKED];
     await openData();
-    fireEvent.press(screen.getByRole('link', { name: 'Open the Data page on the web' }));
+    const card = await screen.findByTestId('google-sheet');
+    expect(within(card).getByText(GOOGLE_SHEET_TEXT.unlinkedIntro)).toBeTruthy();
+
+    fireEvent.press(within(card).getByRole('link', { name: 'Link a Google Sheet' }));
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith(
-        `${WEB}/sign-in/from-app?to=${encodeURIComponent('/settings/data')}#ticket=ticket-1&user=user_test`,
+        `${WEB}/sign-in/from-app?to=${encodeURIComponent(GOOGLE_SHEET_START_PATH)}#ticket=ticket-1&user=user_test`,
       ),
     );
+    expect(sheetReadCount()).toBe(1);
+
+    await appBecomes('background');
+    expect(sheetReadCount()).toBe(1);
+    await appBecomes('active');
+    expect(await within(card).findByText(GOOGLE_SHEET_NOTICES.linked)).toBeTruthy();
+    expect(sheetReadCount()).toBe(2);
+    expect(within(card).getByText(GOOGLE_SHEET_TEXT.linkedIntro)).toBeTruthy();
+    expect(within(card).getByText(GOOGLE_SHEET_TEXT.notSynced)).toBeTruthy();
+
+    fireEvent.press(within(card).getByRole('link', { name: 'Open your sheet' }));
+    expect(Linking.openURL).toHaveBeenLastCalledWith(LINKED.spreadsheetUrl);
+  });
+
+  it('reads again only after the app was in the background, and says nothing new without a Link tap', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    sheetReads = [LINKED];
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    await within(card).findByText(GOOGLE_SHEET_TEXT.linkedIntro);
+    // A system dialog or the notification shade: inactive, then active, without leaving the app.
+    await appBecomes('inactive');
+    await appBecomes('active');
+    expect(sheetReadCount()).toBe(1);
+    await appBecomes('background');
+    await appBecomes('active');
+    await waitFor(() => expect(sheetReadCount()).toBe(2));
+    expect(within(card).queryByText(GOOGLE_SHEET_NOTICES.linked)).toBeNull();
+  });
+
+  it('announces a link only on the first return after Link', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    sheetReads = [UNLINKED, UNLINKED, LINKED];
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    fireEvent.press(await within(card).findByRole('link', { name: 'Link a Google Sheet' }));
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
+    // The lifter backed out of Google, then linked some other way before coming back again.
+    await appBecomes('background');
+    await appBecomes('active');
+    await waitFor(() => expect(sheetReadCount()).toBe(2));
+    await appBecomes('background');
+    await appBecomes('active');
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.linkedIntro)).toBeTruthy();
+    expect(within(card).queryByText(GOOGLE_SHEET_NOTICES.linked)).toBeNull();
+  });
+
+  it('drops a read that answers after Unlink, so the link doesn’t come back', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    sheetReads = [LINKED];
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    await within(card).findByText(GOOGLE_SHEET_TEXT.linkedIntro);
+    let release = () => {};
+    sheetReadGate = new Promise<void>((resolve) => (release = resolve));
+    await appBecomes('background');
+    await appBecomes('active');
+    await waitFor(() => expect(sheetReadCount()).toBe(2));
+
+    fireEvent.press(within(card).getByRole('button', { name: 'Unlink' }));
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.unlinked)).toBeTruthy();
+    await act(async () => release());
+    expect(within(card).getByText(GOOGLE_SHEET_TEXT.unlinkedIntro)).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Sync now' })).toBeNull();
+  });
+
+  it('reads the link again when Unlink times out, as its message says to check it', async () => {
+    sheetReads = [LINKED, UNLINKED];
+    unlinkError = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    fireEvent.press(await within(card).findByRole('button', { name: 'Unlink' }));
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.timedOut)).toBeTruthy();
+    // The server had unlinked after all: the fresh read shows it.
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.unlinkedIntro)).toBeTruthy();
+    // The first read, the DELETE (same address) and the read after the timeout.
+    expect(sheetReadCount()).toBe(3);
+  });
+
+  it.each([
+    ['the API answers 503 google-sheet-unconfigured', () => json({ statusCode: 503, error: 'google-sheet-unconfigured' }, 503)],
+    ['the link says it isn’t configured', () => ({ ...UNLINKED, configured: false })],
+  ])('isn’t shown when %s', async (_label, answer) => {
+    sheetReads = [answer()];
+    await openData();
+    await screen.findByTestId('backups');
+    await waitFor(() => expect(sheetReadCount()).toBe(1));
+    expect(screen.queryByTestId('google-sheet')).toBeNull();
+  });
+
+  it('says when the link can’t be read, and reads it again on Try again', async () => {
+    sheetReads = [json({ code: 'internal', message: 'x' }, 500), UNLINKED];
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    expect(await within(card).findByText('Couldn’t load your Google Sheet link.')).toBeTruthy();
+    fireEvent.press(within(card).getByRole('button', { name: 'Try again' }));
+    expect(await within(card).findByRole('link', { name: 'Link a Google Sheet' })).toBeTruthy();
+    expect(within(card).queryByText('Couldn’t load your Google Sheet link.')).toBeNull();
+  });
+
+  it('starts a sync', async () => {
+    sheetReads = [LINKED];
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    fireEvent.press(await within(card).findByRole('button', { name: 'Sync now' }));
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.syncStarted)).toBeTruthy();
+  });
+
+  it('shows the state a 409 from Sync now reveals', async () => {
+    sheetReads = [LINKED];
+    syncAnswer = json({ statusCode: 409, error: 'google-sheet-needs-relink' }, 409);
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    fireEvent.press(await within(card).findByRole('button', { name: 'Sync now' }));
+    expect(await within(card).findAllByText(GOOGLE_SHEET_TEXT.needsRelink)).toHaveLength(2);
+    expect(within(card).getByRole('link', { name: 'Link a Google Sheet' })).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Sync now' })).toBeNull();
+  });
+
+  it('creates a new sheet when the linked one is gone', async () => {
+    sheetReads = [{ ...LINKED, status: 'sheet_missing', spreadsheetUrl: null }];
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.sheetMissing)).toBeTruthy();
+    fireEvent.press(within(card).getByRole('button', { name: 'Create a new sheet' }));
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.created)).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Open your sheet' })).toBeTruthy();
+  });
+
+  it('unlinks, and names Google’s permissions page when access wasn’t revoked', async () => {
+    sheetReads = [LINKED];
+    unlinkRevoked = false;
+    await openData();
+    const card = await screen.findByTestId('google-sheet');
+    fireEvent.press(await within(card).findByRole('button', { name: 'Unlink' }));
+    expect(await within(card).findByText(GOOGLE_SHEET_TEXT.unlinked)).toBeTruthy();
+    expect(within(card).getByText(`${GOOGLE_SHEET_TEXT.revokeFailed}https://myaccount.google.com/permissions.`)).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Link a Google Sheet' })).toBeTruthy();
+    fireEvent.press(within(card).getByRole('link', { name: 'Open Google’s permissions page' }));
+    expect(Linking.openURL).toHaveBeenLastCalledWith('https://myaccount.google.com/permissions');
+    expect(fetched().filter((u) => u.endsWith('/integrations/google-sheet'))).toHaveLength(2);
   });
 });
 

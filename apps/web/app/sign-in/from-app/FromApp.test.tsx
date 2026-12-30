@@ -53,7 +53,7 @@ describe('FromApp: the mobile app’s sign-in hand-off (#2997)', () => {
     expect(screen.getByText('Signing you in…')).toBeTruthy();
   });
 
-  // spec: requirement-320
+  // spec: requirement-326
   describe('a browser already signed in (#3321)', () => {
     // The client Clerk gives after signing out: a fresh sign-in resource to redeem the ticket on.
     const signOut = jest.fn();

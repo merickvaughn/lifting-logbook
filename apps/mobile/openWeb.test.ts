@@ -3,7 +3,7 @@ import { signedInWebUrl } from './open-web';
 
 const WEB = ENVIRONMENTS.staging.webUrl;
 
-// spec: requirement-320
+// spec: requirement-326
 describe('signedInWebUrl (#3321)', () => {
   it('carries the app’s user id next to the token, so the web can tell whether its account matches', () => {
     expect(signedInWebUrl('/settings/physique', 'a.b-c', 'user_2abc')).toBe(

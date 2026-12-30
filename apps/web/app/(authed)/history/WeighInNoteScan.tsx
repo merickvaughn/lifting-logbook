@@ -1,28 +1,40 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightNoteCandidate, BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { bodyWeightError } from '@lifting-logbook/view-models/measurements';
+import {
+  initialNoteTicks,
+  NOTE_SCAN_BUTTON,
+  NOTE_SCAN_NONE,
+  NOTE_SCAN_READ_FAILED,
+  NOTE_SCAN_READING,
+  NOTE_SCAN_SAVE_FAILED,
+  noteCandidateKey as keyOf,
+  noteCandidateSources,
+  noteCandidateStatus,
+  noteCandidateTickLabel,
+  noteScanFoundText,
+  noteScanSaveLabel,
+  noteScanSavedText,
+  tickedWeighIns,
+  toggleNoteTick,
+} from '@lifting-logbook/view-models/weighInNotes';
 import { fetchBodyWeightNoteCandidates, recordBodyWeights } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './history.module.css';
-
-const keyOf = (c: BodyWeightNoteCandidate) => `${c.date}:${c.weight}`;
-
-/** Ticked to start with: a new date with one weight. A conflict or a recorded date waits for the lifter. */
-const startsTicked = (c: BodyWeightNoteCandidate) => !c.conflict && c.recorded === undefined;
 
 type Scan =
   | { state: 'idle' }
   | { state: 'loading' }
   | { state: 'found'; candidates: BodyWeightNoteCandidate[] }
-  | { state: 'saved'; count: number };
+  | { state: 'saved'; entries: BodyWeightResponse[] };
 
 /**
  * **Find weigh-ins in my notes** (#1630): reads the weigh-ins written in the notes of the lifter's
  * bodyweight-lift sets and lists them to tick. Nothing is saved until the lifter presses Save, which
- * records the ticked ones in one request. The notes are left as they are.
+ * records the ticked ones in one request. The notes are left as they are. Which start ticked, and the
+ * words, are in `@lifting-logbook/view-models/weighInNotes`, shared with the phone (#3211).
  */
 export default function WeighInNoteScan({
   unit,
@@ -48,42 +60,31 @@ export default function WeighInNoteScan({
     setError(null);
     try {
       const candidates = await fetchBodyWeightNoteCandidates();
-      setTicked(new Set(candidates.filter(startsTicked).map(keyOf)));
+      setTicked(initialNoteTicks(candidates));
       setScan({ state: 'found', candidates });
     } catch (e) {
       logClientError('fetchBodyWeightNoteCandidates', e);
-      setError('Reading your notes failed. Try again in a moment.');
+      setError(NOTE_SCAN_READ_FAILED);
       setScan({ state: 'idle' });
     }
   }
 
   function toggle(candidates: BodyWeightNoteCandidate[], candidate: BodyWeightNoteCandidate) {
-    setTicked((current) => {
-      const next = new Set(current);
-      if (next.has(keyOf(candidate))) {
-        next.delete(keyOf(candidate));
-      } else {
-        // One weight per date: ticking one of a conflict unticks the other.
-        for (const other of candidates) if (other.date === candidate.date) next.delete(keyOf(other));
-        next.add(keyOf(candidate));
-      }
-      return next;
-    });
+    // One weight per date: ticking one of a conflict unticks the other.
+    setTicked((current) => toggleNoteTick(current, candidates, candidate));
   }
 
   async function save(candidates: BodyWeightNoteCandidate[]) {
-    const entries = candidates
-      .filter((c) => ticked.has(keyOf(c)))
-      .map(({ date, weight, unit: candidateUnit }) => ({ date, weight, unit: candidateUnit }));
+    const entries = tickedWeighIns(candidates, ticked);
     setSaving(true);
     setError(null);
     try {
       await recordBodyWeights(entries);
       onSaved(entries);
-      setScan({ state: 'saved', count: entries.length });
+      setScan({ state: 'saved', entries });
     } catch (e) {
       logClientError('recordBodyWeights', e, { count: entries.length });
-      setError(bodyWeightError(e, 'Saving the weigh-ins failed. Try again in a moment.'));
+      setError(bodyWeightError(e, NOTE_SCAN_SAVE_FAILED));
     } finally {
       setSaving(false);
     }
@@ -99,11 +100,11 @@ export default function WeighInNoteScan({
     return (
       <div className={styles.noteScan}>
         <button type="button" className={styles.inlineButton} onClick={find} disabled={scan.state === 'loading'}>
-          {scan.state === 'loading' ? 'Reading your notes…' : 'Find weigh-ins in my notes'}
+          {scan.state === 'loading' ? NOTE_SCAN_READING : NOTE_SCAN_BUTTON}
         </button>
         {scan.state === 'saved' && (
           <p ref={results} tabIndex={-1} role="status" className={styles.noteScanResult}>
-            Saved {scan.count} {scan.count === 1 ? 'weigh-in' : 'weigh-ins'}.
+            {noteScanSavedText(scan.entries)}
           </p>
         )}
         {errorLine}
@@ -117,12 +118,9 @@ export default function WeighInNoteScan({
     <div className={styles.noteScan}>
       <div ref={results} tabIndex={-1} className={styles.noteScanResult}>
         {candidates.length === 0 ? (
-          <p role="status">No weigh-ins found in your notes. Only notes on bodyweight lifts that start with a weight are read.</p>
+          <p role="status">{NOTE_SCAN_NONE}</p>
         ) : (
-          <p role="status">
-            Found {candidates.length} in the notes on your bodyweight lifts, read in {unit}. Tick the ones to save;
-            nothing is saved until you press Save, and your notes stay as they are.
-          </p>
+          <p role="status">{noteScanFoundText(candidates.length, unit)}</p>
         )}
       </div>
       {candidates.length > 0 && (
@@ -146,21 +144,15 @@ export default function WeighInNoteScan({
                       checked={ticked.has(keyOf(c))}
                       onChange={() => toggle(candidates, c)}
                       disabled={saving}
-                      aria-label={`Save ${c.weight} ${c.unit} for ${c.date}`}
+                      aria-label={noteCandidateTickLabel(c)}
                     />
                   </td>
                   <td>{c.date}</td>
                   <td>
                     {c.weight} {c.unit}
                   </td>
-                  <td>{c.sources.map((s) => `${s.lift}: ${s.note}`).join('; ')}</td>
-                  <td>
-                    {c.conflict
-                      ? 'Conflict: another weight on this date'
-                      : c.recorded
-                        ? `Already recorded: ${formatWeight(c.recorded.weight, c.recorded.unit, unit)}`
-                        : ''}
-                  </td>
+                  <td>{noteCandidateSources(c)}</td>
+                  <td>{noteCandidateStatus(c, unit, ticked, candidates)}</td>
                 </tr>
               ))}
             </tbody>
@@ -175,7 +167,7 @@ export default function WeighInNoteScan({
             onClick={() => save(candidates)}
             disabled={saving || count === 0}
           >
-            {saving ? 'Saving…' : `Save ${count} ${count === 1 ? 'weigh-in' : 'weigh-ins'}`}
+            {saving ? 'Saving…' : noteScanSaveLabel(count)}
           </button>
         )}
         <button

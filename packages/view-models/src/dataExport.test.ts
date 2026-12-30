@@ -1,9 +1,15 @@
 // Only this test reads core's CSV entry: the module itself must not, since csv-parse needs a
 // global Buffer that the phone doesn't have (#1618). noCsvEntry.test.ts guards that.
 import { liftRecordExportFileName } from '@lifting-logbook/core/csv';
-import type { DataSnapshotSummary, TrainingDataCounts } from '@lifting-logbook/types';
+import type { DataSnapshotSummary, GoogleSheetLinkView, TrainingDataCounts } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import {
+  GOOGLE_SHEET_TEXT,
+  googleSheetErrorName,
+  googleSheetFailure,
+  googleSheetLinkIn,
+  isGoogleSheetNotice,
+  lastSyncedLine,
   backupDescription,
   backupHolds,
   backupMadeAt,
@@ -167,5 +173,50 @@ describe('clear training data and backups (#3234)', () => {
     expect(trainingDataWriteFailure(timeout, 'fallback')).toMatch(/may or may not have finished. Check your backups/);
     expect(trainingDataWriteFailure(new Error('Server says no.'), 'fallback')).toBe('Server says no.');
     expect(trainingDataWriteFailure('x', 'fallback')).toBe('fallback');
+  });
+});
+
+// spec: requirement-303
+describe('the Google Sheet link (#3235)', () => {
+  const LINKED: GoogleSheetLinkView = {
+    configured: true,
+    status: 'linked',
+    spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/x',
+    lastMirroredAt: '2026-12-01T12:00:00.000Z',
+    syncFailed: false,
+  };
+  const apiError = (error: unknown) => Object.assign(new Error('x'), { name: 'ApiClientError', body: { error } });
+
+  it('knows its notice codes and nothing else', () => {
+    expect(isGoogleSheetNotice('linked')).toBe(true);
+    expect(isGoogleSheetNotice('unstarted')).toBe(true);
+    expect(isGoogleSheetNotice('toString')).toBe(false);
+    expect(isGoogleSheetNotice(['linked'])).toBe(false);
+  });
+
+  it('reads the API’s error name from the body’s error, not its code', () => {
+    expect(googleSheetErrorName(apiError('google-sheet-missing'))).toBe('google-sheet-missing');
+    expect(googleSheetErrorName(apiError(42))).toBeUndefined();
+    expect(googleSheetErrorName(null)).toBeUndefined();
+  });
+
+  it('turns a 409 into the state it names, a timeout into its own words, and anything else into the fallback', () => {
+    expect(googleSheetFailure(apiError('google-sheet-needs-relink'), 'fallback')).toEqual({
+      message: GOOGLE_SHEET_TEXT.needsRelink,
+      status: 'needs_relink',
+    });
+    expect(googleSheetFailure(apiError('google-sheet-not-linked'), 'fallback')).toEqual({ message: 'No sheet is linked.', status: 'unlinked' });
+    expect(googleSheetFailure(apiError('constructor'), 'fallback')).toEqual({ message: 'fallback' });
+    expect(googleSheetFailure(timeout, 'fallback')).toEqual({ message: GOOGLE_SHEET_TEXT.timedOut });
+  });
+
+  it('drops the sheet and sync time from a link that becomes unlinked, and keeps them otherwise', () => {
+    expect(googleSheetLinkIn(LINKED, 'unlinked')).toEqual({ ...LINKED, status: 'unlinked', spreadsheetUrl: null, lastMirroredAt: null });
+    expect(googleSheetLinkIn(LINKED, 'sheet_missing')).toEqual({ ...LINKED, status: 'sheet_missing' });
+  });
+
+  it('says when it last synced, or that it hasn’t yet', () => {
+    expect(lastSyncedLine(LINKED)).toMatch(/^Last synced .*2026.*\.$/);
+    expect(lastSyncedLine({ ...LINKED, lastMirroredAt: null })).toBe(GOOGLE_SHEET_TEXT.notSynced);
   });
 });

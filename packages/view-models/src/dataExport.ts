@@ -1,9 +1,11 @@
 // Settings > Data's downloads, shared by web and mobile (#3233): file names, the sets filter and
-// what each download says when it fails; and Clear training data and its backups (#3234). Moved
-// from apps/web/app/(authed)/settings/data/.
+// what each download says when it fails; Clear training data and its backups (#3234); and the
+// Google Sheet link's words, notices and failures (#3235). Moved from
+// apps/web/app/(authed)/settings/data/.
 
 import type {
   DataSnapshotSummary,
+  GoogleSheetLinkView,
   LiftRecordExportPartsResponse,
   LiftRecordExportQuery,
   MacrocycleSummaryResponse,
@@ -327,4 +329,107 @@ export function countsChangedCounts(err: unknown): TrainingDataCounts | undefine
 function isTrainingDataCounts(value: unknown): value is TrainingDataCounts {
   if (typeof value !== 'object' || value === null) return false;
   return COUNT_KEYS.every((key) => typeof (value as Record<string, unknown>)[key] === 'number');
+}
+
+// The Google Sheet link (#1433, ADR-047), shared by web and mobile (#3235). Moved from
+// apps/web/app/(authed)/settings/data/googleSheetNotice.ts and GoogleSheet.tsx.
+
+/**
+ * What the web's start and callback routes tell Settings > Data about a link attempt, as a
+ * `?google_sheet=` value. It's a fixed code, never anything Google sent, so it's safe to put in a
+ * URL and to show.
+ */
+export const GOOGLE_SHEET_NOTICES = {
+  linked: 'Your Google Sheet is linked.',
+  denied: 'Google access wasn’t granted, so nothing was linked.',
+  scope: 'Google access to the sheet wasn’t granted. Link again and allow access to files this app creates.',
+  expired: 'That link attempt expired or isn’t yours. Link again.',
+  signin: 'Your session ended before linking finished. Sign in again, then link again.',
+  failed: 'Google couldn’t finish linking your sheet. Try again in a moment.',
+  unstarted: 'Linking couldn’t start. Try again in a moment.',
+} as const;
+
+export type GoogleSheetNoticeCode = keyof typeof GOOGLE_SHEET_NOTICES;
+
+export const GOOGLE_SHEET_NOTICE_PARAM = 'google_sheet';
+
+/**
+ * The web route the app opens to link a sheet (#3235): it starts linking under the browser's own
+ * session, which Google's return to the web's callback needs, and sends the browser to Google.
+ */
+export const GOOGLE_SHEET_START_PATH = '/settings/data/google-sheet/start';
+
+export function isGoogleSheetNotice(value: unknown): value is GoogleSheetNoticeCode {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(GOOGLE_SHEET_NOTICES, value);
+}
+
+/** The API's own error name for a failed call: its Nest exceptions carry it as `error`, not `code`. */
+export function googleSheetErrorName(err: unknown): string | undefined {
+  const name = (err as { body?: { error?: unknown } } | null)?.body?.error;
+  return typeof name === 'string' ? name : undefined;
+}
+
+/** Where Google lets the lifter remove this app's access, named when Unlink couldn't revoke it. */
+export const GOOGLE_PERMISSIONS_URL = 'https://myaccount.google.com/permissions';
+
+/** What the Google Sheet section says, on web and mobile. */
+export const GOOGLE_SHEET_TEXT = {
+  linkedIntro: 'Your supplements are mirrored to a sheet in your Google Drive.',
+  unlinkedIntro: 'Mirror your supplements to a Google Sheet in your own Drive. This app can only open files it creates.',
+  notSynced: 'Not synced yet.',
+  syncFailed: 'Last sync failed.',
+  sheetMissing: 'The sheet was deleted or can’t be found.',
+  needsRelink: 'Google access was removed. Link again.',
+  created: 'New sheet created.',
+  syncStarted: 'Sync started. Your sheet updates in a minute or so.',
+  unlinked: 'Unlinked.',
+  revokeFailed: 'Your sheet is unlinked, but Google didn’t confirm removing access. You can remove it at ',
+  timedOut: 'No answer came back in time. Check the link below, then try again.',
+  startFailed: 'Couldn’t start linking. Please try again.',
+  createFailed: 'Couldn’t create a new sheet. Please try again.',
+  syncFailedToStart: 'Couldn’t start a sync. Please try again.',
+  unlinkFailed: 'Couldn’t unlink your sheet. Please try again.',
+} as const;
+
+/**
+ * API errors that say what state the link is really in (Sync now's 409s, #1444): the section
+ * switches to that state's view and says so in fixed words.
+ */
+const LINK_STATE_ERRORS: Record<string, { status: GoogleSheetLinkView['status']; copy: string }> = {
+  'google-sheet-not-linked': { status: 'unlinked', copy: 'No sheet is linked.' },
+  'google-sheet-needs-relink': { status: 'needs_relink', copy: GOOGLE_SHEET_TEXT.needsRelink },
+  'google-sheet-missing': { status: 'sheet_missing', copy: GOOGLE_SHEET_TEXT.sheetMissing },
+};
+
+/**
+ * What a failed Google Sheet action shows, and the link state it reveals, if any: a 409 naming the
+ * link's real state, a timeout, or the action's own `fallback`.
+ */
+export function googleSheetFailure(err: unknown, fallback: string): { message: string; status?: GoogleSheetLinkView['status'] } {
+  const name = googleSheetErrorName(err);
+  const state = name !== undefined && Object.prototype.hasOwnProperty.call(LINK_STATE_ERRORS, name) ? LINK_STATE_ERRORS[name] : undefined;
+  if (state) return { message: state.copy, status: state.status };
+  return { message: err instanceof Error && err.name === 'TimeoutError' ? GOOGLE_SHEET_TEXT.timedOut : fallback };
+}
+
+/** The link as it is once in `status`: an unlinked one has no sheet or sync time left. */
+export function googleSheetLinkIn(link: GoogleSheetLinkView, status: GoogleSheetLinkView['status']): GoogleSheetLinkView {
+  return status === 'unlinked' ? { ...link, status, spreadsheetUrl: null, lastMirroredAt: null } : { ...link, status };
+}
+
+/** When the mirror last ran, as the lifter's own date and time with its time zone. */
+function formatLastSynced(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
+}
+
+/** The line under Open your sheet: when it last synced, or that it hasn't yet. */
+export function lastSyncedLine(link: GoogleSheetLinkView): string {
+  return link.lastMirroredAt ? `Last synced ${formatLastSynced(link.lastMirroredAt)}.` : GOOGLE_SHEET_TEXT.notSynced;
 }
