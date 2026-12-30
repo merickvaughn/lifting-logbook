@@ -2,7 +2,7 @@ import { displayWeight, formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { bodyWeightError, weighInSave, weighInSavedMessage } from '@lifting-logbook/view-models/measurements';
 import { memo, useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
-import { Alert, FlatList, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
+import { Alert, FlatList, RefreshControl, ScrollView, Text, View, type ListRenderItem } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { useScrollToEditedRow } from '../../lib/useScrollToEditedRow';
@@ -26,6 +26,8 @@ const dateOf = (entry: BodyWeightResponse) => entry.date;
  */
 export function WeighInsView({
   header,
+  footer,
+  footerRefreshing,
   unit,
   state,
   onRefresh,
@@ -34,6 +36,10 @@ export function WeighInsView({
 }: {
   /** The History tab's own header: the view picker and the program. */
   header: ReactElement;
+  /** What follows the weigh-ins: the body measurement charts (#3353). */
+  footer: ReactElement;
+  /** The footer is reading again, so pull-to-refresh keeps spinning until it has its answer too. */
+  footerRefreshing: boolean;
   unit: WeightUnit;
   state: WeighInsState;
   onRefresh: () => void;
@@ -141,8 +147,9 @@ export function WeighInsView({
   );
 
   if (state.status !== 'loaded') {
+    // Scrolls, since the measurement charts below can run past the screen.
     return (
-      <View style={{ padding: 16, gap: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
         {header}
         <LoadState
           status={state.status}
@@ -150,7 +157,8 @@ export function WeighInsView({
           errorMessage="Your weigh-ins couldn’t be loaded. Check your connection and try again."
           onRetry={onRefresh}
         />
-      </View>
+        {footer}
+      </ScrollView>
     );
   }
 
@@ -182,13 +190,14 @@ export function WeighInsView({
       data={newestFirst}
       keyExtractor={(e) => e.date}
       ListHeaderComponent={listHeader}
+      ListFooterComponent={footer}
       ListEmptyComponent={
         <Text style={{ fontSize: 16, color: theme.colorText }}>No weigh-ins yet. Record one on Today or Physique.</Text>
       }
       contentContainerStyle={{ padding: 16, gap: 12 }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={onRefresh} colors={[theme.colorAccent]} />}
+      refreshControl={<RefreshControl refreshing={state.refreshing || footerRefreshing} onRefresh={onRefresh} colors={[theme.colorAccent]} />}
       renderItem={renderItem}
     />
   );
