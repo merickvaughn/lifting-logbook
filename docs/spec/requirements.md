@@ -2116,6 +2116,15 @@ web's order and with the same one-line descriptions, from one list both apps sha
 app has opens its screen; a section it doesn't have yet says it is on the web before the tap and
 opens that section's web page signed in.
 
+### requirement-290
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings → Complexes & Groups works as the web's does: the lifter can create,
+edit and delete their own complexes and saved supersets and circuits, see built-in complexes
+read-only and copy one to edit, and choose lifts from the catalog and their own lifts. The rules
+for what can be saved are the web's, from code both apps share.
+
 ### requirement-304
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
@@ -2213,6 +2222,14 @@ time, and an edit survives its row leaving the screen. A set in an imported macr
 non-cycle set, has no Edit here. Each import that added a macrocycle, or added none, has Undo
 import, asked first, which says what it did and reads the history again; when the imports can't be
 read, History says Undo isn't available.
+
+### requirement-295
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
+
+The mobile app's Glossary, opened from More, shows in the app every section and term of the web's
+glossary page, with each term's other names, meaning, kinds and meanings elsewhere. A link that
+names a term opens the Glossary at that term, marked, with a screen reader's focus on it.
 
 ## Operations
 
@@ -2489,6 +2506,7 @@ rest of that proposal does.
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3107]: https://github.com/merickvaughn/lifting-logbook/issues/3107
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3201]: https://github.com/merickvaughn/lifting-logbook/issues/3201
 [i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
