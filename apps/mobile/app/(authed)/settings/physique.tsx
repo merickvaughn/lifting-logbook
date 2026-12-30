@@ -8,10 +8,10 @@ import {
   POPULAR_RATIO_CONVENTIONS,
 } from '@lifting-logbook/core';
 import type { PhysiqueSettingsResponse, UpdatePhysiqueSettingsRequest, WeightUnit } from '@lifting-logbook/types';
-import { PHYSIQUE_FRAME_AREAS, PHYSIQUE_RATIO_IDS, WEIGHT_UNIT_OPTIONS } from '@lifting-logbook/types/values';
+import { DEFAULT_WEIGHT_UNIT, PHYSIQUE_FRAME_AREAS, PHYSIQUE_RATIO_IDS, WEIGHT_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import {
   ageYearOld,
-  convertRangeEdges,
+  changeRangeUnit,
   physiqueFields,
   physiqueUpdate,
   type PhysiqueFields,
@@ -58,8 +58,11 @@ export default function PhysiqueSettingsScreen() {
     setState({ status: 'loading' });
     // A range not yet set starts in the lifter's weight unit (#2874); without it, the app default.
     const unit = client.fetchUserSettings().then(
-      (s) => s.unit ?? 'lbs',
-      () => 'lbs' as const,
+      (s) => s.unit ?? DEFAULT_WEIGHT_UNIT,
+      () => {
+        console.warn('[settings] user settings read failed; the range unit starts at the default');
+        return DEFAULT_WEIGHT_UNIT;
+      },
     );
     Promise.all([client.fetchPhysiqueSettings(), unit]).then(
       ([stored, u]) => requests.isLatest(id) && setState({ status: 'loaded', stored, unit: u }),
@@ -98,6 +101,8 @@ function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResp
   const [saved, setSaved] = useState(initial);
   const [fields, setFields] = useState(() => physiqueFields(initial, unit));
   const [busy, setBusy] = useState(false);
+  /** Set at once, unlike `busy`, so a second tap before the next render sends nothing. */
+  const sending = useRef(false);
   /** The last problem, and the input it is in (none for a failed save). */
   const [error, setError] = useState<{ message: string; field: PhysiqueInput | null } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -105,14 +110,22 @@ function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResp
   const rangeEntered = useRef<RangeEdges | null>(null);
   const today = localToday();
 
-  const set = <K extends keyof PhysiqueFields>(key: K, value: PhysiqueFields[K]) => {
-    if (key === 'rangeBottom' || key === 'rangeTop') rangeEntered.current = null;
-    setFields((f) => ({ ...f, [key]: value }));
+  /** A change from the form as React has it, so quick taps each count. */
+  const update = (change: (f: PhysiqueFields) => PhysiqueFields) => {
+    setFields(change);
     setStatus(null);
     setError(null);
   };
+  const set = <K extends keyof PhysiqueFields>(key: K, value: PhysiqueFields[K]) => {
+    if (key === 'rangeBottom' || key === 'rangeTop') rangeEntered.current = null;
+    update((f) => ({ ...f, [key]: value }));
+  };
+  /** A decimal comma, as some keyboards type it, read as the point the rules expect. */
+  const decimal = (t: string) => t.replace(',', '.');
 
   async function send(body: UpdatePhysiqueSettingsRequest, done: string) {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     setStatus(null);
@@ -127,6 +140,7 @@ function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResp
       console.warn('[settings] physique settings save failed');
       setError({ message: saveErrorMessage(e), field: null });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -142,10 +156,9 @@ function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResp
   }
 
   function setRangeUnit(next: WeightUnit) {
-    const entered = rangeEntered.current ?? { bottom: fields.rangeBottom, top: fields.rangeTop, unit: fields.rangeUnit };
-    rangeEntered.current = entered;
-    const converted = convertRangeEdges(entered, next);
-    setFields((f) => ({ ...f, rangeUnit: next, rangeBottom: converted.bottom, rangeTop: converted.top }));
+    const changed = changeRangeUnit(fields, rangeEntered.current, next);
+    rangeEntered.current = changed.entered;
+    setFields(changed.fields);
     setStatus(null);
     setError(null);
   }
@@ -155,13 +168,14 @@ function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResp
     <TextField
       label={`${label} (${unitWord})`}
       value={fields[key]}
-      onChangeText={(t) => set(key, t)}
+      onChangeText={(t) => set(key, whole ? t : decimal(t))}
       keyboardType={whole ? 'number-pad' : 'decimal-pad'}
+      editable={!busy}
       error={problem(key)}
     />
   );
   const toggle = (key: 'leftRightOn' | 'frameOn' | 'ratioOn' | 'changeOn', label: string) => (
-    <CheckRow label={label} checked={fields[key]} onPress={() => set(key, !fields[key])}>
+    <CheckRow label={label} checked={fields[key]} disabled={busy} onPress={() => update((f) => ({ ...f, [key]: !f[key] }))}>
       <Text style={{ fontSize: 16, color: theme.colorText }}>{label}</Text>
     </CheckRow>
   );
@@ -200,7 +214,7 @@ function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResp
         {heading('Maintenance range')}
         {hint('The body weight you aim to stay within when you aren’t cutting or bulking. Leave both empty to clear it.')}
         <FieldLabel>Unit</FieldLabel>
-        <SegmentedControl label="Maintenance range unit" options={UNIT_OPTIONS} value={fields.rangeUnit} onChange={setRangeUnit} />
+        <SegmentedControl label="Maintenance range unit" options={UNIT_OPTIONS} value={fields.rangeUnit} onChange={setRangeUnit} disabled={busy} />
         {numberField('rangeBottom', 'Bottom', unitWord)}
         {numberField('rangeTop', 'Top', unitWord)}
         {hint(`From ${min} to ${max} ${unitWord}.`)}
@@ -225,7 +239,8 @@ function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResp
               key={area}
               label={label}
               checked={fields.frameAreas[area]}
-              onPress={() => set('frameAreas', { ...fields.frameAreas, [area]: !fields.frameAreas[area] })}
+              disabled={busy}
+              onPress={() => update((f) => ({ ...f, frameAreas: { ...f.frameAreas, [area]: !f.frameAreas[area] } }))}
             >
               <Text style={{ fontSize: 16, color: theme.colorText }}>{label}</Text>
               {FRAME_MEASUREMENT_NOTES[area] !== null ? (
@@ -254,8 +269,11 @@ function PhysiqueSettingsForm({ initial, unit }: { initial: PhysiqueSettingsResp
                 label={end === 'min' ? 'Lowest' : 'Highest'}
                 accessibilityLabel={`${label}, ${end === 'min' ? 'lowest' : 'highest'}`}
                 value={fields.bands[id][end]}
-                onChangeText={(t) => set('bands', { ...fields.bands, [id]: { ...fields.bands[id], [end]: t } })}
+                onChangeText={(t) =>
+                  update((f) => ({ ...f, bands: { ...f.bands, [id]: { ...f.bands[id], [end]: decimal(t) } } }))
+                }
                 keyboardType="decimal-pad"
+                editable={!busy}
                 error={problem(`${id}.${end}`)}
               />
             </View>

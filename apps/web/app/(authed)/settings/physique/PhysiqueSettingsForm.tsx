@@ -20,7 +20,7 @@ import {
 import type { PhysiqueSettingsResponse, UpdatePhysiqueSettingsRequest, WeightUnit } from '@lifting-logbook/types';
 import {
   ageYearOld,
-  convertRangeEdges,
+  changeRangeUnit,
   physiqueFields,
   physiqueUpdate,
   type PhysiqueFields,
@@ -33,6 +33,8 @@ import { localToday } from '@/lib/calendarDay';
 import { updatePhysiqueSettings } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './physiqueSettings.module.css';
+
+const DEFAULTS = DEFAULT_PHYSIQUE_SETTINGS;
 
 /**
  * Settings > Physique (#2276, proposal section 3): each check's switch and thresholds, and the
@@ -102,11 +104,9 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
 
   /** A new unit converts the edges already typed, so 160 lb doesn't become 160 kg (#2874 usability test). */
   const setRangeUnit = (next: WeightUnit) => {
-    // Converted from the edges as last entered, so switching back gives them exactly (160, not 159.99).
-    const entered = rangeEntered.current ?? { bottom: fields.rangeBottom, top: fields.rangeTop, unit: fields.rangeUnit };
-    rangeEntered.current = entered;
-    const { bottom, top } = convertRangeEdges(entered, next);
-    setFields((f) => ({ ...f, rangeUnit: next, rangeBottom: bottom, rangeTop: top }));
+    const changed = changeRangeUnit(fields, rangeEntered.current, next);
+    rangeEntered.current = changed.entered;
+    setFields(changed.fields);
     setStatus(null);
     setError(null);
   };
@@ -215,7 +215,7 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
         {toggle('leftRightOn', 'Compare left and right')}
         {numberField('leftRightPercent', 'Flag a difference above', '%', 'percent', PHYSIQUE_SETTINGS_LIMITS.leftRightThresholdPercent)}
         <p className={styles.hint}>
-          Default {DEFAULT_PHYSIQUE_SETTINGS.leftRight.thresholdPercent}%: a tape measurement repeats to within about 1 to 2%.
+          Default {DEFAULTS.leftRight.thresholdPercent}%: a tape measurement repeats to within about 1 to 2%.
         </p>
       </fieldset>
 
@@ -311,7 +311,7 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
         {numberField('changePercent', 'Least growth', '%', 'percent', PHYSIQUE_SETTINGS_LIMITS.changeThresholdPercent)}
         {numberField('changeMonths', 'Window', 'months', 'months', PHYSIQUE_SETTINGS_LIMITS.changeWindowMonths, '1')}
         <p className={styles.hint}>
-          Default {DEFAULT_PHYSIQUE_SETTINGS.change.thresholdPercent}% over {DEFAULT_PHYSIQUE_SETTINGS.change.windowMonths} months, only while your body
+          Default {DEFAULTS.change.thresholdPercent}% over {DEFAULTS.change.windowMonths} months, only while your body
           weight held or rose.
         </p>
       </fieldset>

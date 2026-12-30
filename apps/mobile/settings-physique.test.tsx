@@ -1,6 +1,6 @@
 import { DEFAULT_PHYSIQUE_SETTINGS } from '@lifting-logbook/core';
 import type { LiftAliasResponse, PhysiqueSettingsResponse } from '@lifting-logbook/types';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
@@ -25,6 +25,10 @@ let stored: PhysiqueSettingsResponse;
 let patches: { url: string; body: Record<string, unknown> }[];
 let failPhysiqueRead: boolean;
 let failPhysiqueSave: number | null;
+/** The lifter's weight unit from `GET /users/me/settings`, or `'fail'` for a failed read. */
+let userUnit: 'lbs' | 'kg' | 'fail';
+/** When set, a save waits for this before answering. */
+let holdSave: Promise<void> | null;
 let aliases: LiftAliasResponse[];
 let deletes: string[];
 let failDelete: boolean;
@@ -48,6 +52,8 @@ beforeEach(() => {
   patches = [];
   failPhysiqueRead = false;
   failPhysiqueSave = null;
+  userUnit = 'lbs';
+  holdSave = null;
   aliases = [alias('a-2', 'Incl. Bench', 'Incline Bench Press'), alias('a-1', 'Sqaut', 'Back Squat')];
   deletes = [];
   failDelete = false;
@@ -67,11 +73,13 @@ beforeEach(() => {
           ...('maintenanceRange' in body ? { maintenanceRange: body.maintenanceRange as PhysiqueSettingsResponse['maintenanceRange'] } : {}),
           settings: (body.settings as PhysiqueSettingsResponse['settings'] | null) ?? DEFAULT_PHYSIQUE_SETTINGS,
         };
-        return json(stored);
+        return holdSave ? holdSave.then(() => json(stored)) : json(stored);
       }
       return failPhysiqueRead ? json({ message: 'Server error' }, 503) : json(stored);
     }
-    if (url.endsWith('/users/me/settings')) return json({ unit: 'lbs', lengthUnit: 'in' });
+    if (url.endsWith('/users/me/settings')) {
+      return userUnit === 'fail' ? json({ message: 'Server error' }, 503) : json({ unit: userUnit, lengthUnit: 'in' });
+    }
     if (url.includes('/lifts/aliases/') && init?.method === 'DELETE') {
       if (failDelete) return json({ message: 'Server error' }, 500);
       const id = decodeURIComponent(url.split('/lifts/aliases/')[1] ?? '');
@@ -171,6 +179,67 @@ describe('Settings → Physique (#3378)', () => {
     expect(console.warn).toHaveBeenCalledWith('[settings] physique settings save failed');
   });
 
+  it('reads a decimal comma as a point', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings/physique' });
+    fireEvent.changeText(await screen.findByLabelText('Top (lb)'), '185,5');
+    expect(screen.getByLabelText('Top (lb)').props.value).toBe('185.5');
+    save();
+    await screen.findByText('Saved your Physique settings.');
+    expect(patches[0]!.body).toMatchObject({ maintenanceRange: { bottom: 170, top: 185.5, unit: 'lbs' } });
+  });
+
+  it('counts two quick taps on two areas, before the screen redraws', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings/physique' });
+    const [first, second] = (await screen.findAllByRole('checkbox')).filter((c) =>
+      /^(Chest|Waist|Upper arm|Forearm|Thigh|Calf|Neck|Shoulders)/.test(String(c.props.accessibilityLabel)),
+    );
+    // One act: both taps land before React redraws, as a quick double tap can on a phone.
+    act(() => {
+      fireEvent.press(first!);
+      fireEvent.press(second!);
+    });
+    save();
+    await screen.findByText('Saved your Physique settings.');
+    const areas = (patches[0]!.body.settings as { frame: { areas: Record<string, boolean> } }).frame.areas;
+    expect(Object.values(areas).filter(Boolean)).toHaveLength(
+      Object.values(DEFAULT_PHYSIQUE_SETTINGS.frame.areas).filter(Boolean).length + 2,
+    );
+  });
+
+  it('locks the form while a save runs', async () => {
+    let release = () => undefined as void;
+    holdSave = new Promise<void>((r) => {
+      release = r;
+    });
+    renderRouter(ROUTES, { initialUrl: '/settings/physique' });
+    await screen.findByLabelText('Age (whole years)');
+    save();
+    expect(await screen.findByRole('button', { name: 'Saving…' })).toBeTruthy();
+    expect(screen.getByLabelText('Age (whole years)').props.editable).toBe(false);
+    expect(screen.getByLabelText('Shoulders to waist, lowest').props.editable).toBe(false);
+    expect(screen.getByRole('checkbox', { name: 'Compare left and right' }).props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByRole('tab', { name: 'kg' }).props.accessibilityState).toMatchObject({ disabled: true });
+    release();
+    await screen.findByText('Saved your Physique settings.');
+    expect(patches).toHaveLength(1);
+    expect(screen.getByLabelText('Age (whole years)').props.editable).toBe(true);
+  });
+
+  it('starts a range not yet set in the lifter’s weight unit', async () => {
+    stored = { ...stored, maintenanceRange: null };
+    userUnit = 'kg';
+    renderRouter(ROUTES, { initialUrl: '/settings/physique' });
+    expect(await screen.findByLabelText('Bottom (kg)')).toBeTruthy();
+  });
+
+  it('starts a range not yet set in lb, and warns, when the weight unit can’t be read', async () => {
+    stored = { ...stored, maintenanceRange: null };
+    userUnit = 'fail';
+    renderRouter(ROUTES, { initialUrl: '/settings/physique' });
+    expect(await screen.findByLabelText('Bottom (lb)')).toBeTruthy();
+    expect(console.warn).toHaveBeenCalledWith('[settings] user settings read failed; the range unit starts at the default');
+  });
+
   it('shows no form when the read fails, and offers Retry', async () => {
     failPhysiqueRead = true;
     renderRouter(ROUTES, { initialUrl: '/settings/physique' });
@@ -199,6 +268,8 @@ describe('Settings → Lift Aliases (#3378)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Remove Sqaut' }));
     expect(await screen.findByText('Couldn’t remove the alias. Try again.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove Sqaut' })).toBeTruthy();
+    // The operation only: the error's text can carry an alias's spelling.
+    expect(console.warn).toHaveBeenCalledWith('[settings] lift alias remove failed');
   });
 
   it('says so when there are none', async () => {

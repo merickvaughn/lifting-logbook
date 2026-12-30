@@ -193,11 +193,10 @@ export interface RangeEdges {
 
 /**
  * The edges in a new unit, converted so 160 lb doesn't become 160 kg (#2874), rounded to 2 places
- * as any converted weight is shown. Convert from the edges as last entered, so switching back gives
- * them exactly. An edge the rule accepts stays accepted: 20 lb becomes 9.08 kg, the lowest kg edge,
- * not 9.07. An edge outside the bounds, or not a number, converts as it is.
+ * as any converted weight is shown. An edge the rule accepts stays accepted: 20 lb becomes 9.08 kg,
+ * the lowest kg edge, not 9.07. An edge outside the bounds, or not a number, converts as it is.
  */
-export function convertRangeEdges(entered: RangeEdges, next: WeightUnit): RangeEdges {
+function convertRangeEdges(entered: RangeEdges, next: WeightUnit): Pick<RangeEdges, 'bottom' | 'top'> {
   const was = maintenanceRangeLimits(entered.unit);
   const to = maintenanceRangeLimits(next);
   const convert = (raw: string) => {
@@ -206,7 +205,23 @@ export function convertRangeEdges(entered: RangeEdges, next: WeightUnit): RangeE
     const converted = displayWeight(n, entered.unit, next);
     return String(n >= was.min && n <= was.max ? Math.min(to.max, Math.max(to.min, converted)) : converted);
   };
-  return { bottom: convert(entered.bottom), top: convert(entered.top), unit: next };
+  return { bottom: convert(entered.bottom), top: convert(entered.top) };
+}
+
+/**
+ * The form after the range's unit changes to `next`, with its edges converted. They're converted
+ * from `entered`, the edges as last typed, when the screen kept them, so switching back gives them
+ * exactly (160, not 159.99). The screen keeps the returned `entered` until an edge is typed in, when
+ * it passes `null` again.
+ */
+export function changeRangeUnit(
+  fields: PhysiqueFields,
+  entered: RangeEdges | null,
+  next: WeightUnit,
+): { fields: PhysiqueFields; entered: RangeEdges } {
+  const from = entered ?? { bottom: fields.rangeBottom, top: fields.rangeTop, unit: fields.rangeUnit };
+  const { bottom, top } = convertRangeEdges(from, next);
+  return { fields: { ...fields, rangeUnit: next, rangeBottom: bottom, rangeTop: top }, entered: from };
 }
 
 /** True when `setOn` (YYYY-MM-DD) is a year or more before `today`, so the age may have moved on. */

@@ -1,6 +1,6 @@
 import { DEFAULT_PHYSIQUE_SETTINGS } from '@lifting-logbook/core';
 import type { PhysiqueSettingsResponse } from '@lifting-logbook/types';
-import { ageYearOld, convertRangeEdges, physiqueFields, physiqueUpdate } from './physiqueSettings';
+import { ageYearOld, changeRangeUnit, physiqueFields, physiqueUpdate } from './physiqueSettings';
 
 // spec: requirement-328
 
@@ -65,15 +65,25 @@ describe('physiqueUpdate', () => {
   });
 });
 
-describe('convertRangeEdges', () => {
+describe('changeRangeUnit', () => {
+  const typed = (bottom: string, top: string) => ({ ...physiqueFields(STORED, 'lbs'), rangeBottom: bottom, rangeTop: top });
+
   it('converts typed edges to the new unit, leaving text that isn’t a number', () => {
-    expect(convertRangeEdges({ bottom: '160', top: 'x', unit: 'lbs' }, 'kg')).toEqual({ bottom: '72.57', top: 'x', unit: 'kg' });
+    const { fields, entered } = changeRangeUnit(typed('160', 'x'), null, 'kg');
+    expect(fields).toMatchObject({ rangeUnit: 'kg', rangeBottom: '72.57', rangeTop: 'x' });
+    expect(entered).toEqual({ bottom: '160', top: 'x', unit: 'lbs' });
   });
 
   it('keeps an accepted edge accepted at the new unit’s bounds', () => {
     // 20 lb is the lowest lb edge; 9.07 kg would be under it, so it becomes the lowest kg edge.
-    const { bottom } = convertRangeEdges({ bottom: '20', top: '', unit: 'lbs' }, 'kg');
-    expect(Number(bottom)).toBeGreaterThanOrEqual(9.08);
+    const { fields } = changeRangeUnit(typed('20', ''), null, 'kg');
+    expect(Number(fields.rangeBottom)).toBeGreaterThanOrEqual(9.08);
+  });
+
+  it('converts from the edges as last typed, so switching back restores them exactly', () => {
+    const toKg = changeRangeUnit(typed('170', '185'), null, 'kg');
+    const back = changeRangeUnit(toKg.fields, toKg.entered, 'lbs');
+    expect(back.fields).toMatchObject({ rangeUnit: 'lbs', rangeBottom: '170', rangeTop: '185' });
   });
 });
 

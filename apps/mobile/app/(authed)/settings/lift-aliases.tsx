@@ -29,8 +29,8 @@ export default function LiftAliasesScreen() {
     setState({ status: 'loading' });
     client.fetchLiftAliases().then(
       (aliases) => requests.isLatest(id) && setState({ status: 'loaded', aliases }),
-      (e) => {
-        console.warn('[settings] lift aliases read failed', e);
+      () => {
+        console.warn('[settings] lift aliases read failed');
         if (requests.isLatest(id)) setState({ status: 'error' });
       },
     );
@@ -74,8 +74,8 @@ function AliasesList({ initial }: { initial: LiftAliasResponse[] }) {
       await client.deleteLiftAlias(alias.id);
       setAliases((list) => list.filter((a) => a.id !== alias.id));
       setStatus(`Removed ${alias.name}.`);
-    } catch (e) {
-      console.warn('[settings] lift alias remove failed', e);
+    } catch {
+      console.warn('[settings] lift alias remove failed');
       setError('Couldn’t remove the alias. Try again.');
     } finally {
       setBusy(false);
