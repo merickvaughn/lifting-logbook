@@ -13,6 +13,9 @@ import MoreScreen from './app/(authed)/(tabs)/more';
 import SettingsScreen from './app/(authed)/settings';
 import AppearanceScreen from './app/(authed)/settings/appearance';
 import GroupsSettingsScreen from './app/(authed)/settings/groups';
+import EquipmentScreen from './app/(authed)/settings/equipment';
+import ProgressionScreen from './app/(authed)/settings/progression';
+import ScheduleScreen from './app/(authed)/settings/schedule';
 import UnitsScreen from './app/(authed)/settings/units';
 import WeightRoundingScreen from './app/(authed)/settings/weight-rounding';
 import PhasesScreen from './app/(authed)/settings/phases';
@@ -40,6 +43,9 @@ const ROUTES = {
   '(authed)/settings/strength-goals': () => <Text testID="strength-goals-screen">Strength Goals</Text>,
   '(authed)/settings/data': () => <Text testID="data-settings-screen">Data</Text>,
   '(authed)/settings/phases': PhasesScreen,
+  '(authed)/settings/schedule': ScheduleScreen,
+  '(authed)/settings/progression': ProgressionScreen,
+  '(authed)/settings/equipment': EquipmentScreen,
 };
 
 const realFetch = global.fetch;
@@ -106,17 +112,20 @@ describe('the Settings hub (#3160)', () => {
 
   it('opens a section the app doesn’t have yet on the web, signed in, and says so before the tap', async () => {
     renderRouter(ROUTES, { initialUrl: '/settings' });
-    const schedule = await screen.findByRole('link', { name: /^Schedule, .*\sOn the web for now\.$/ });
-    expect(schedule.props.accessibilityHint).toBe('Opens in your browser');
-    fireEvent.press(schedule);
-    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/schedule')));
+    const physique = await screen.findByRole('link', { name: /^Physique, .*\sOn the web for now\.$/ });
+    expect(physique.props.accessibilityHint).toBe('Opens in your browser');
+    fireEvent.press(physique);
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(signedIn('/settings/physique')));
   });
 
   it.each([
     ['Units', '/settings/units', 'settings-units'],
     ['Weight Rounding', '/settings/weight-rounding', 'settings-weight-rounding'],
     ['Appearance', '/settings/appearance', 'settings-appearance'],
-  ])('opens %s in the app (#3179)', async (label, path, testID) => {
+    ['Schedule', '/settings/schedule', 'settings-schedule'],
+    ['Progression', '/settings/progression', 'settings-progression'],
+    ['Equipment', '/settings/equipment', 'settings-equipment'],
+  ])('opens %s in the app (#3179, #3375)', async (label, path, testID) => {
     const router = renderRouter(ROUTES, { initialUrl: '/settings' });
     fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^${label}, `) }));
     expect(await screen.findByTestId(testID)).toBeTruthy();

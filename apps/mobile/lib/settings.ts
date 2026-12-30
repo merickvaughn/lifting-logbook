@@ -14,6 +14,9 @@ export const IN_APP_SETTINGS: ReadonlySet<SettingsSection['href']> = new Set<str
   '/settings/data',
   '/settings/phases',
   '/settings/groups',
+  '/settings/schedule',
+  '/settings/progression',
+  '/settings/equipment',
 ]);
 
 export type HubRow = SettingsSection & { inApp: boolean };

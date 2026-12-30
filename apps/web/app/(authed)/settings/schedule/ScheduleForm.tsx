@@ -2,6 +2,16 @@
 
 import { useState } from 'react';
 import type { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import {
+  MAX_ROTATING_WEEKS,
+  SCHEDULE_DAY_LABELS,
+  redateMessage as sharedRedateMessage,
+  scheduleDraft as initialState,
+  scheduleError as validate,
+  schedulePayload,
+  toggleScheduleDay as toggleDay,
+  type ScheduleMode as Mode,
+} from '@lifting-logbook/view-models/scheduleSettings';
 import { localToday } from '@/lib/calendarDay';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
@@ -9,52 +19,11 @@ import buttons from '@/components/button.module.css';
 import { redateMacrocycle, saveSchedule } from './actions';
 import styles from './ScheduleForm.module.css';
 
-const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-
-type Mode = 'none' | 'fixed' | 'rotating';
-
-function initialState(schedule: UserWorkoutSchedule | null): {
-  mode: Mode;
-  fixedDays: number[];
-  rotatingWeeks: number[][];
-} {
-  if (!schedule) return { mode: 'none', fixedDays: [], rotatingWeeks: [[]] };
-  if (schedule.type === 'fixed') {
-    return {
-      mode: 'fixed',
-      fixedDays: schedule.days ?? [],
-      rotatingWeeks: [[]],
-    };
-  }
-  return {
-    mode: 'rotating',
-    fixedDays: [],
-    rotatingWeeks: schedule.weeks?.length ? schedule.weeks : [[]],
-  };
-}
-
-function toggleDay(days: number[], day: number): number[] {
-  return days.includes(day)
-    ? days.filter((d) => d !== day).sort((a, b) => a - b)
-    : [...days, day].sort((a, b) => a - b);
-}
+const DAY_LABELS = SCHEDULE_DAY_LABELS;
 
 /** What re-dating the current macrocycle did (#1032), in the lifter's words. */
 export function redateMessage(result: RedateMacrocycleResponse): string {
-  if (result.macrocycleNum === null) return 'You have no current macrocycle, so there was nothing to re-date.';
-  if (!result.scheduled) {
-    if (result.kept === 0) return 'Your current macrocycle is no longer scheduled.';
-    return (
-      `The workouts left in your current macrocycle are no longer scheduled. The ${result.kept} ` +
-      `you've logged or skipped keep their scheduled dates, so the macrocycle still lists them by ` +
-      `those dates.`
-    );
-  }
-  if (result.redated === 0 || result.firstDate === null) {
-    return 'Every workout in your current macrocycle is logged, skipped or rescheduled, so none were re-dated.';
-  }
-  const workouts = result.redated === 1 ? '1 workout' : `${result.redated} workouts`;
-  return `Re-dated ${workouts} in your current macrocycle, starting ${formatDay(result.firstDate)}.`;
+  return sharedRedateMessage(result, formatDay);
 }
 
 export default function ScheduleForm({
@@ -95,23 +64,7 @@ export default function ScheduleForm({
   }
 
   function buildPayload(): UserWorkoutSchedule | null {
-    if (mode === 'none') return null;
-    if (mode === 'fixed') return { type: 'fixed', days: fixedDays };
-    return { type: 'rotating', weeks: rotatingWeeks };
-  }
-
-  function validate(payload: UserWorkoutSchedule | null): string | null {
-    if (payload === null) return null;
-    if (payload.type === 'fixed') {
-      if (!payload.days || payload.days.length === 0) {
-        return 'Pick at least one day.';
-      }
-    } else {
-      if (!payload.weeks || payload.weeks.some((w) => w.length === 0)) {
-        return 'Each week must have at least one day.';
-      }
-    }
-    return null;
+    return schedulePayload({ mode, fixedDays, rotatingWeeks });
   }
 
   async function handleSave() {
@@ -253,7 +206,7 @@ export default function ScheduleForm({
               )}
             </fieldset>
           ))}
-          {rotatingWeeks.length < 8 && (
+          {rotatingWeeks.length < MAX_ROTATING_WEEKS && (
             <button type="button" className={buttons.button} onClick={() => setRotatingWeeks((w) => [...w, []])}>
               Add week
             </button>

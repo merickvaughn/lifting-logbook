@@ -8,6 +8,9 @@ import AuthedLayout from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import AppearanceScreen from './app/(authed)/settings/appearance';
+import EquipmentScreen from './app/(authed)/settings/equipment';
+import ProgressionScreen from './app/(authed)/settings/progression';
+import ScheduleScreen from './app/(authed)/settings/schedule';
 import UnitsScreen from './app/(authed)/settings/units';
 import WeightRoundingScreen from './app/(authed)/settings/weight-rounding';
 import RootLayout from './app/_layout';
@@ -25,6 +28,9 @@ const ROUTES = {
   '(authed)/settings/units': UnitsScreen,
   '(authed)/settings/weight-rounding': WeightRoundingScreen,
   '(authed)/settings/appearance': AppearanceScreen,
+  '(authed)/settings/schedule': ScheduleScreen,
+  '(authed)/settings/progression': ProgressionScreen,
+  '(authed)/settings/equipment': EquipmentScreen,
 };
 
 let settings: UserSettingsResponse;
@@ -35,10 +41,19 @@ let failPatch: number | null;
 /** When set, a distance save is answered only once `releaseDistance` is called. */
 let holdDistance: boolean;
 let releaseDistance: () => void;
+/** Other requests' bodies, keyed `METHOD path`. */
+let sent: { key: string; body: unknown }[];
+let equipment: unknown;
+let failRedate: boolean;
+let failEquipmentRead: boolean;
 
 const realFetch = global.fetch;
 beforeEach(() => {
   holdDistance = false;
+  sent = [];
+  equipment = null;
+  failRedate = false;
+  failEquipmentRead = false;
   settings = { unit: 'lbs', lengthUnit: 'in', defaultWeightIncrement: 5 } as UserSettingsResponse;
   chosenCm = 15.24;
   patches = [];
@@ -62,6 +77,25 @@ beforeEach(() => {
       }
       return json({ ...settings, midThighDistanceCm: resolveMidThighDistanceCm(chosenCm, settings.lengthUnit) });
     }
+    const path = new URL(String(input)).pathname;
+    const key = `${init?.method ?? 'GET'} ${path}`;
+    if (init?.body) sent.push({ key, body: JSON.parse(String(init.body)) });
+    if (key.endsWith('/macrocycles/current/redate')) {
+      return failRedate
+        ? json({ message: 'Server error' }, 503)
+        : json({ macrocycleNum: 4, scheduled: true, redated: 3, kept: 1, firstDate: '2027-01-04' });
+    }
+    if (path.endsWith('/equipment')) {
+      if (init?.method === 'PUT') {
+        equipment = (JSON.parse(String(init.body)) as { equipment: unknown }).equipment;
+      } else if (failEquipmentRead) {
+        return json({ message: 'Server error' }, 503);
+      }
+      return json({ equipment });
+    }
+    if (path.endsWith('/macrocycles/current')) return json({ macrocycleNum: 4 });
+    if (path.endsWith('/spec')) return json([{ lift: 'Squat' }, { lift: 'Deadlift' }, { lift: 'Squat' }, { lift: 'My Carry' }]);
+    if (path.endsWith('/lifts/custom')) return json([{ id: 'c1', name: 'My Carry' }]);
     return json({});
   }) as typeof fetch;
 });
@@ -194,5 +228,188 @@ describe('Settings → Appearance (#3179)', () => {
     SecureStore.setItem('color-mode', 'light');
     renderRouter(ROUTES, { initialUrl: '/settings/appearance' });
     expect((await screen.findByRole('tab', { name: 'Light' })).props.accessibilityState).toEqual({ selected: true });
+  });
+});
+
+// spec: requirement-327
+
+describe('Settings → Schedule (#3375)', () => {
+  it('saves fixed days and re-dates the current macrocycle from the local day', async () => {
+    settings = { ...settings, activeProgram: '5-3-1', workoutSchedule: null } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    await screen.findByTestId('settings-schedule');
+    expect(tab('No schedule').props.accessibilityState).toEqual({ selected: true });
+    fireEvent.press(tab('Fixed days'));
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Training days, Mon' }));
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Training days, Thu' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save schedule' }));
+    expect(
+      await screen.findByText('Saved. Re-dated 3 workouts in your current macrocycle, starting Jan 4, 2027.'),
+    ).toBeTruthy();
+    expect(patches).toEqual([{ workoutSchedule: { type: 'fixed', days: [0, 3] } }]);
+    expect(sent.find((r) => r.key.endsWith('/redate'))).toEqual({
+      key: 'POST /v1/programs/5-3-1/macrocycles/current/redate',
+      body: { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+    });
+  });
+
+  it('refuses a fixed schedule with no day, and an empty rotating week, without sending', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'Fixed days' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save schedule' }));
+    expect(await screen.findByText('Pick at least one day.')).toBeTruthy();
+    fireEvent.press(tab('Rotating weeks'));
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Week 1, Tue' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add week' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save schedule' }));
+    expect(await screen.findByText('Each week must have at least one day.')).toBeTruthy();
+    expect(patches).toEqual([]);
+  });
+
+  it('saves rotating weeks, removes a week, and skips re-dating when unticked', async () => {
+    settings = {
+      ...settings,
+      activeProgram: '5-3-1',
+      workoutSchedule: { type: 'rotating', weeks: [[0, 2], [1]] },
+    } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    expect((await screen.findByRole('togglebutton', { name: 'Week 2, Tue' })).props.accessibilityState).toEqual({ checked: true });
+    fireEvent.press(screen.getByRole('button', { name: 'Add week' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Remove week 3' }));
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Week 2, Sat' }));
+    fireEvent.press(screen.getByRole('checkbox', { name: 'Also re-date the workouts left in my current macrocycle' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save schedule' }));
+    await screen.findByText('Saved.');
+    expect(patches).toEqual([{ workoutSchedule: { type: 'rotating', weeks: [[0, 2], [1, 5]] } }]);
+    expect(sent.some((r) => r.key.endsWith('/redate'))).toBe(false);
+  });
+
+  it('offers no re-dating without a current program, and clears the schedule', async () => {
+    settings = { ...settings, activeProgram: null, workoutSchedule: { type: 'fixed', days: [1] } } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'No schedule' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Save schedule' }));
+    await screen.findByText('Saved.');
+    expect(patches).toEqual([{ workoutSchedule: null }]);
+  });
+
+  it('says the schedule is saved when re-dating fails', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    failRedate = true;
+    settings = { ...settings, activeProgram: '5-3-1', workoutSchedule: { type: 'fixed', days: [1] } } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    fireEvent.press(await screen.findByRole('button', { name: 'Save schedule' }));
+    expect(
+      await screen.findByText('Your schedule is saved, but re-dating your current macrocycle failed. Save again to retry.'),
+    ).toBeTruthy();
+    expect(patches).toHaveLength(1);
+  });
+
+  it('keeps the days and says so when the save fails', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    failPatch = 503;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'Fixed days' }));
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Training days, Wed' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save schedule' }));
+    expect(await screen.findByText('Couldn’t save. Check your connection and try again.')).toBeTruthy();
+    expect(screen.getByRole('togglebutton', { name: 'Training days, Wed' }).props.accessibilityState).toEqual({ checked: true });
+  });
+});
+
+describe('Settings → Progression (#3375)', () => {
+  it('saves a type with its increment and rep range', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings/progression' });
+    await screen.findByTestId('settings-progression');
+    expect(screen.getByLabelText('Increment').props.editable).toBe(false);
+    fireEvent.press(screen.getByRole('button', { name: 'Default progression: Each lift’s catalog default' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Double: work up a rep range, then add weight' }));
+    fireEvent.changeText(screen.getByLabelText('Increment'), '2.5');
+    fireEvent.changeText(screen.getByLabelText('Rep range bottom'), '8');
+    fireEvent.changeText(screen.getByLabelText('Rep range top'), '12');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    expect(patches).toEqual([{ defaultProgression: { type: 'double', increment: 2.5, repsLow: 8, repsHigh: 12 } }]);
+  });
+
+  it('clears the default back to each lift’s catalog default', async () => {
+    settings = { ...settings, defaultProgression: { type: 'linear', increment: 5, repsLow: null, repsHigh: null } } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/progression' });
+    expect((await screen.findByLabelText('Increment')).props.value).toBe('5');
+    fireEvent.press(screen.getByRole('button', { name: /^Default progression: Linear/ }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Each lift’s catalog default' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    expect(patches).toEqual([{ defaultProgression: null }]);
+  });
+
+  it('refuses an increment that isn’t a number above 0 without sending', async () => {
+    settings = { ...settings, defaultProgression: { type: 'linear', increment: 5, repsLow: null, repsHigh: null } } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/progression' });
+    fireEvent.changeText(await screen.findByLabelText('Increment'), 'abc');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Increment must be a number above 0.')).toBeTruthy();
+    expect(patches).toEqual([]);
+  });
+
+  it('keeps the entry and says so when the save fails', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    failPatch = 503;
+    settings = { ...settings, defaultProgression: { type: 'linear', increment: 5, repsLow: null, repsHigh: null } } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/progression' });
+    fireEvent.changeText(await screen.findByLabelText('Increment'), '10');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Couldn’t save. Check your connection and try again.')).toBeTruthy();
+    expect(screen.getByLabelText('Increment').props.value).toBe('10');
+  });
+});
+
+describe('Settings → Equipment (#3375)', () => {
+  it('saves the ticked list in the checklist’s order and counts the program lifts it can’t do', async () => {
+    renderRouter(ROUTES, { initialUrl: '/settings/equipment' });
+    await screen.findByTestId('settings-equipment');
+    expect(screen.getByRole('radio', { name: 'I have everything' }).props.accessibilityState).toMatchObject({ checked: true });
+    fireEvent.press(screen.getByRole('radio', { name: 'Only what I tick' }));
+    expect(screen.getByText('Nothing ticked: only lifts that need no equipment will count as ones you can do.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('checkbox', { name: 'Kettlebells' }));
+    fireEvent.press(screen.getByRole('checkbox', { name: 'Dumbbells' }));
+    expect(screen.getByText('2 of 16 ticked')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Save equipment' }));
+    // Squat and Deadlift need a barbell; the custom lift isn't counted.
+    expect(
+      await screen.findByText('Saved: 2 items. 2 lifts in your program need equipment you don’t have.'),
+    ).toBeTruthy();
+    expect(sent).toEqual([{ key: 'PUT /v1/equipment', body: { equipment: ['dumbbells', 'kettlebells'] } }]);
+    expect(screen.getByRole('link', { name: 'See them marked, with swaps' })).toBeTruthy();
+  });
+
+  it('saves "I have everything" as no list, keeping the ticks to come back to', async () => {
+    equipment = ['barbell', 'rack'];
+    renderRouter(ROUTES, { initialUrl: '/settings/equipment' });
+    expect((await screen.findByRole('checkbox', { name: 'Barbell and plates' })).props.accessibilityState).toMatchObject({ checked: true });
+    fireEvent.press(screen.getByRole('radio', { name: 'I have everything' }));
+    expect(screen.queryByRole('checkbox', { name: 'Barbell and plates' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Save equipment' }));
+    expect(await screen.findByText('Saved: you have everything.')).toBeTruthy();
+    expect(sent).toEqual([{ key: 'PUT /v1/equipment', body: { equipment: null } }]);
+    fireEvent.press(screen.getByRole('radio', { name: 'Only what I tick' }));
+    expect(screen.getByRole('checkbox', { name: 'Squat or power rack' }).props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it('ticks and unticks everything with Select all', async () => {
+    equipment = [];
+    renderRouter(ROUTES, { initialUrl: '/settings/equipment' });
+    fireEvent.press(await screen.findByRole('checkbox', { name: 'Select all equipment' }));
+    expect(screen.getByText('16 of 16 ticked')).toBeTruthy();
+    fireEvent.press(screen.getByRole('checkbox', { name: 'Select all equipment' }));
+    expect(screen.getByText('Nothing ticked: only lifts that need no equipment will count as ones you can do.')).toBeTruthy();
+  });
+
+  it('shows no form when the list can’t be read', async () => {
+    failEquipmentRead = true;
+    renderRouter(ROUTES, { initialUrl: '/settings/equipment' });
+    expect(await screen.findByText('Couldn’t load your equipment. Check your connection and try again.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save equipment' })).toBeNull();
   });
 });
