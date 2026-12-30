@@ -25,10 +25,14 @@ export default function GlossaryScreen() {
   const sectionY = useRef<Record<string, number>>({});
   const targetY = useRef<{ section: string; y: number } | null>(null);
 
+  // Once, like the focus below: a later layout (a rotation) leaves the reader where they scrolled to.
+  const scrolled = useRef(false);
   const scrollToTarget = () => {
     const at = targetY.current;
     const top = at ? sectionY.current[at.section] : undefined;
-    if (at && top !== undefined) scrollRef.current?.scrollTo({ y: top + at.y, animated: false });
+    if (scrolled.current || !at || top === undefined) return;
+    scrolled.current = true;
+    scrollRef.current?.scrollTo({ y: top + at.y, animated: false });
   };
 
   // A screen reader's focus moves to the term once, when it is first laid out, so it is on screen.

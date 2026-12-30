@@ -68,7 +68,9 @@ describe('the Glossary screen (#3201)', () => {
     expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
     // Once only: a later layout (a rotation) doesn't pull a screen reader back.
     fireEvent(entry, 'layout', { nativeEvent: { layout: { y: 130 } } });
+    fireEvent(screen.getByTestId(`glossary-section-${section.id}`), 'layout', { nativeEvent: { layout: { y: 410 } } });
     expect(focus).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
     // Only the named term is marked.
     expect(screen.getByTestId(`glossary-term-${TERMS[0].id}`).props.accessibilityState).toBeUndefined();
     focus.mockRestore();
