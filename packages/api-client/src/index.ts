@@ -477,7 +477,8 @@ type ImportFailureBody = Partial<ImportErrorList> & { code?: ApiErrorCode; messa
  * An import's errors as the server sent them, with their total and codes. A server from before
  * #928 sent every error with no total or codes, so those are counted from the list. That happens
  * only after an API rollback (the API deploys before the web), so this and the other #928
- * fallbacks in this file can go once no such API can be deployed again.
+ * fallbacks in this file can go once no such API can be deployed again. `errorListOf` in
+ * `packages/view-models/src/importWizardErrors.ts` is a copy of this one: retire it too.
  */
 export function importErrorListOf(body: Partial<ImportErrorList> & { errors: ImportError[] }): ImportErrorList {
   return {

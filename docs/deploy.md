@@ -236,7 +236,7 @@ pipeline runs the `lifting-logbook-stg-migrate` Cloud Run Job automatically — 
 come from the preset spec (`PRESET_BASE_SPECS['5-3-1']`: Squat, Bench Press, Deadlift, Overhead
 Press), so the dashboard plans the seed user's lifts and finds their training maxes
 ([#1022](https://github.com/merickvaughn/lifting-logbook/issues/1022)). The rows are built in
-`apps/api/prisma/seed-plan.ts`.
+`apps/api/src/seed/seed-plan.ts`.
 
 | Table | Rows |
 |---|---|

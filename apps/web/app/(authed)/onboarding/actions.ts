@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { switchProgram, updateTrainingMaxes } from '@/lib/api';
-import { PROGRAMS } from '@lifting-logbook/view-models';
+import { isStartableProgram } from '@lifting-logbook/view-models/onboarding';
 
 export type CreateFirstMacrocycleResult = { ok: false; error: string };
 
@@ -10,8 +10,7 @@ export async function createFirstMacrocycle(
   programId: string,
   maxes: { lift: string; trainingMax: number }[] = [],
 ): Promise<CreateFirstMacrocycleResult | never> {
-  const allowed = PROGRAMS.filter((p) => p.available).map((p) => p.id);
-  if (!allowed.includes(programId)) {
+  if (!isStartableProgram(programId)) {
     return { ok: false, error: 'That program is not yet available.' };
   }
   let macrocycleNum = 1;

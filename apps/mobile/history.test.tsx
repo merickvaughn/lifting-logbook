@@ -1,5 +1,6 @@
 import type {
   CustomProgramSummaryResponse,
+  ImportBatchSummary,
   LiftRecordResponse,
   MacrocycleSummaryResponse,
   TrainingMaxHistoryEntryResponse,
@@ -8,7 +9,7 @@ import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking, RefreshControl, Text } from 'react-native';
+import { Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
 import { ThemeProvider } from './theme';
@@ -58,6 +59,11 @@ let nonCycle: LiftRecordResponse[];
 let tm: TrainingMaxHistoryEntryResponse[];
 let macrocycles: MacrocycleSummaryResponse[];
 let failing: boolean;
+let importBatches: ImportBatchSummary[] | 'fail';
+let writes: { method: string; url: string; body: unknown }[];
+let writeFailure: { status: number; body: unknown } | null;
+/** While set, every write waits for it before answering. */
+let holdWrites: Promise<void> | null;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -79,10 +85,25 @@ beforeEach(() => {
   ];
   macrocycles = [macrocycle(1), macrocycle(2, { current: true, status: 'in-progress', origin: 'imported' })];
   failing = false;
-  global.fetch = jest.fn(async (input: unknown) => {
+  importBatches = [];
+  writes = [];
+  writeFailure = null;
+  holdWrites = null;
+  global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
+    const method = init?.method ?? 'GET';
     if (url.endsWith('/web-sign-in-tokens')) return json({ token: 'ticket-1' }, 201);
     if (failing) return json({ code: 'internal-error', message: 'x' }, 500);
+    if (method !== 'GET') {
+      writes.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (holdWrites) await holdWrites;
+      if (writeFailure) return json(writeFailure.body, writeFailure.status);
+      if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
+      if (/\/undo\?today=/.test(url)) return json({ restored: 3, skipped: 1, flagged: [] });
+      const id = /\/lift-records\/([^/?]+)$/.exec(url)?.[1];
+      return json({ ...records.lg!.find((r) => r.id === id), ...(init?.body ? JSON.parse(String(init.body)) : {}) });
+    }
+    if (url.includes('/import/batches')) return importBatches === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(importBatches);
     if (url.endsWith('/users/me/settings')) return json({ unit: 'lbs', activeProgram: 'lg' });
     if (url.endsWith('/programs/custom')) return json([program('lg', 'LG'), program('other', 'Other')]);
     if (url.includes('/users/me/recorded-programs')) return json(['lg', 'other']);
@@ -133,11 +154,12 @@ describe('the History tab (#3148)', () => {
     expect(screen.getAllByText('Macrocycle 2, Workout 3').length).toBeGreaterThan(0);
     expect(screen.getByText('Complex: Bear Complex, round 1')).toBeTruthy();
     expect(screen.getByText('felt easy')).toBeTruthy();
-    // A non-cycle set has no max, and its workout opens on the web.
+    // A non-cycle set has no max, and its workout opens in the app (#3240).
     expect(screen.getByText('2026-12-05')).toBeTruthy();
-    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     fireEvent.press(screen.getByRole('link', { name: 'Non-cycle workout 4' }));
-    await waitFor(() => expect(open).toHaveBeenCalledWith(expect.stringContaining('to=%2Fnon-cycle%2F4')));
+    expect(push).toHaveBeenCalledWith({ pathname: '/non-cycle/[workoutNum]', params: { workoutNum: '4' } });
+    push.mockRestore();
   });
 
   it('reads each set to a screen reader as one item', async () => {
@@ -284,5 +306,177 @@ describe('the History tab (#3148)', () => {
   it('opens Measurements on the web until it is in the app', async () => {
     await show('/history?tab=measurements');
     expect(await screen.findByRole('header', { name: 'Measurements isn’t in the app yet' })).toBeTruthy();
+  });
+});
+
+/** Presses the destructive button of the confirmation `Alert.alert` was last called with. */
+function confirmAlert() {
+  const call = jest.mocked(Alert.alert).mock.calls.at(-1);
+  const destructive = call?.[2]?.find((b) => b.style === 'destructive');
+  act(() => destructive?.onPress?.());
+}
+
+/** How many times the program's sets were read. */
+const setReads = () => jest.mocked(global.fetch).mock.calls.filter(([u]) => /\/programs\/lg\/lift-records$/.test(String(u))).length;
+
+// spec: requirement-313
+describe('editing a set and undoing an import (#3267)', () => {
+  beforeEach(() => {
+    // Macrocycle 2 was logged in the app, so its sets can be edited.
+    macrocycles = [macrocycle(1, { origin: 'imported' }), macrocycle(2, { current: true, status: 'in-progress' })];
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+
+  it('saves reps and notes, leaving out a weight that wasn’t changed, then reads the history again', async () => {
+    await show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Squat set of 2026-12-01' }));
+    expect(screen.getByLabelText('Weight (lbs)').props.value).toBe('225');
+    fireEvent.changeText(screen.getByLabelText('Reps'), '6');
+    fireEvent.changeText(screen.getByLabelText('Notes'), 'paused');
+    const reads = setReads();
+    fireEvent.press(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' }));
+    expect(await screen.findByText('Set saved.')).toBeTruthy();
+    // The set's own card says so too, for a lifter scrolled away from the note above the list.
+    expect(within(screen.getByTestId('set-s2')).getByText('Saved.')).toBeTruthy();
+    expect(writes).toEqual([
+      { method: 'PATCH', url: expect.stringMatching(/\/programs\/lg\/lift-records\/s2$/), body: { reps: 6, notes: 'paused' } },
+    ]);
+    expect(setReads()).toBeGreaterThan(reads);
+    expect(screen.queryByTestId('edit-set-s2')).toBeNull();
+  });
+
+  it('says what to fix and sends nothing when the reps aren’t a whole number of 1 or more', async () => {
+    await show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Squat set of 2026-12-01' }));
+    fireEvent.changeText(screen.getByLabelText('Reps'), '0');
+    fireEvent.press(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' }));
+    expect(await screen.findByText('Enter reps as a whole number of 1 or more.')).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  it('shows the API’s own message when a save is refused, and keeps the form open', async () => {
+    writeFailure = { status: 409, body: { code: 'macrocycle-read-only', message: 'Undo its import to change this set.' } };
+    await show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Squat set of 2026-12-01' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' }));
+    expect(await screen.findByText('Undo its import to change this set.')).toBeTruthy();
+    expect(screen.getByTestId('edit-set-s2')).toBeTruthy();
+  });
+
+  it('locks a complex round’s weight and says why', async () => {
+    await show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Bench Press set of 2026-11-20' }));
+    expect(screen.getByLabelText('Weight (lbs)').props.editable).toBe(false);
+    expect(screen.getByText(/A complex round has one weight for every lift/)).toBeTruthy();
+  });
+
+  it('deletes a set only once the lifter confirms, and takes it off the list', async () => {
+    await show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Squat set of 2026-11-10' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Delete Squat set of 2026-11-10' }));
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[0]).toBe('Delete Squat set of 2026-11-10 (200 lbs × 5)?');
+    expect(writes).toEqual([]);
+    confirmAlert();
+    expect(await screen.findByText('Set deleted.')).toBeTruthy();
+    expect(writes).toEqual([{ method: 'DELETE', url: expect.stringMatching(/\/lift-records\/s1$/), body: undefined }]);
+    expect(screen.queryByText('felt easy')).toBeNull();
+  });
+
+  it('offers no Edit for a set in an imported macrocycle or a non-cycle set', async () => {
+    records.lg!.push(set({ id: 'i1', macrocycleNum: 1, lift: 'Deadlift', date: '2026-01-15', weight: 315 }));
+    await show();
+    await screen.findByText('225 lbs × 5');
+    expect(screen.queryByRole('button', { name: /^Edit Deadlift/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Edit Row/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(3);
+  });
+
+  it('undoes an import once the lifter confirms, says what it did, and reads the history again', async () => {
+    importBatches = [
+      { id: 'b-new', program: 'lg', createdAt: '2026-12-20T10:00:00Z', macrocycleIds: ['m1'] },
+      { id: 'b-old', program: 'lg', createdAt: '2026-11-20T10:00:00Z', macrocycleIds: ['m1', 'm2'] },
+      { id: 'b-none', program: 'lg', createdAt: '2026-10-01T10:00:00Z', macrocycleIds: [] },
+    ];
+    await show('/history?tab=macrocycles');
+    // The newest import that touched each macrocycle, and the import that added none here.
+    const m1 = await screen.findByRole('button', { name: 'Undo import of macrocycle 1' });
+    expect(screen.getByRole('button', { name: 'Undo import of macrocycle 2' })).toBeTruthy();
+    expect(screen.getByText('Import of 2026-10-01, which replaced stored history and added no macrocycle here')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo import of 2026-10-01' })).toBeTruthy();
+
+    fireEvent.press(m1);
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[0]).toBe('Undo this import?');
+    expect(writes).toEqual([]);
+    const reads = setReads();
+    confirmAlert();
+    expect(await screen.findByText('Undo complete: 3 restored, 1 skipped.')).toBeTruthy();
+    expect(writes).toEqual([
+      { method: 'POST', url: expect.stringMatching(/\/programs\/lg\/import\/b-new\/undo\?today=/), body: undefined },
+    ]);
+    expect(setReads()).toBeGreaterThan(reads);
+  });
+
+  it('shows a refused undo under its own macrocycle', async () => {
+    importBatches = [{ id: 'b1', program: 'lg', createdAt: '2026-12-20T10:00:00Z', macrocycleIds: ['m2'] }];
+    writeFailure = { status: 409, body: { code: 'macrocycle-busy', message: 'Another change is running. Try again in a moment.' } };
+    await show('/history?tab=macrocycles');
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo import of macrocycle 2' }));
+    confirmAlert();
+    expect(await screen.findByText('Another change is running. Try again in a moment.')).toBeTruthy();
+  });
+
+  it('brings the set being edited to the top when the keyboard opens', async () => {
+    const scroll = jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => {});
+    await show();
+    act(() => DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }));
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Squat set of 2026-12-01' }));
+    act(() => DeviceEventEmitter.emit('keyboardDidShow', { endCoordinates: { height: 300 } }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    const { index } = scroll.mock.calls[0]![0];
+    const list = screen.UNSAFE_getByType(FlatList);
+    expect(list.props.data[index].key).toBe('s2');
+    scroll.mockRestore();
+  });
+
+  it('keeps an edit, still waiting on its save, when the view changes and comes back', async () => {
+    let answer!: () => void;
+    holdWrites = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Squat set of 2026-12-01' }));
+    fireEvent.changeText(screen.getByLabelText('Notes'), 'belt');
+    fireEvent.press(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Macrocycles' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Lift History' }));
+    // The form came back as it was: the note typed, and no second save possible.
+    expect(screen.getByLabelText('Notes').props.value).toBe('belt');
+    expect(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit Squat set of 2026-11-10' })).toBeDisabled();
+    fireEvent.press(screen.getByRole('button', { name: 'Save Squat set of 2026-12-01' }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    await act(async () => answer());
+    expect(writes).toHaveLength(1);
+    expect(await screen.findByText('Set saved.')).toBeTruthy();
+  });
+
+  it('forgets an undo’s outcome and a saved note when another program is chosen', async () => {
+    importBatches = [{ id: 'b1', program: 'lg', createdAt: '2026-12-20T10:00:00Z', macrocycleIds: ['m2'] }];
+    await show('/history?tab=macrocycles');
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo import of macrocycle 2' }));
+    confirmAlert();
+    expect(await screen.findByText('Undo complete: 3 restored, 1 skipped.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Program: LG (active)' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
+    expect(await screen.findByText('No macrocycles yet.')).toBeTruthy();
+    expect(screen.queryByText('Undo complete: 3 restored, 1 skipped.')).toBeNull();
+  });
+
+  it('says Undo isn’t available when the imports can’t be read', async () => {
+    importBatches = 'fail';
+    await show('/history?tab=macrocycles');
+    expect(await screen.findByText('Undoing an import isn’t available right now. Pull down to try again.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Undo import/ })).toBeNull();
   });
 });

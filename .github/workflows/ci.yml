@@ -306,6 +306,11 @@ jobs:
       - name: Check staging Preflight's checkout is bounded and retried
         run: python scripts/test_staging_preflight_checkout.py -v
 
+      # staging.yml leaves staging alone for a pull_request run whose files are all in apps/mobile/
+      # or docs, so it doesn't reset the PR database under an emulator test (#3215). Needs PyYAML.
+      - name: Check staging skips the deploy only for a PR that changes nothing it runs
+        run: python scripts/test_staging_skip_unaffected_pr.py -v
+
       # staging.yml's pre-test check: passes on this run's image by tag or digest, fails naming both
       # images when another run's deploy replaced it.
       - name: Unit test the staging deployed-image check (scripts/check-staging-deployed-image.py)

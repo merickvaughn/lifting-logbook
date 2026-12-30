@@ -26,6 +26,7 @@ import {
   type MaxResetRow,
   type StageEntries,
 } from '@lifting-logbook/view-models';
+import { nextNonCycleSetNum } from '@lifting-logbook/view-models/nonCycle';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
 import HowToLink from '@/components/HowToLink';
@@ -317,10 +318,7 @@ export default function NonCycleWorkout({
    * (#1737); a complex's sets are numbered on their own slot.
    */
   function setNumFor(name: string): number {
-    const listed = listing(name);
-    return (
-      Math.max(0, ...records.filter((r) => listing(r.lift) === listed && r.complex === undefined).map((r) => r.setNum)) + 1
-    );
+    return nextNonCycleSetNum(records, name, listing);
   }
 
   async function saveSet(event: React.FormEvent) {
