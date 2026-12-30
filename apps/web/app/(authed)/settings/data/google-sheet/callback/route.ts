@@ -4,7 +4,7 @@ import {
   GOOGLE_SHEET_NOTICE_PARAM,
   googleSheetErrorName,
   type GoogleSheetNoticeCode,
-} from '../../googleSheetNotice';
+} from '@lifting-logbook/view-models/dataExport';
 
 // Where Google sends the lifter back after the consent screen (#1433, ADR-047). It posts `code`
 // and `state` to the API under the lifter's Clerk session, then redirects to Settings > Data with

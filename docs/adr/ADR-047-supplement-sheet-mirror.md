@@ -458,6 +458,24 @@ again, and the tokens left at Google would expire after six months unused.
 4. **Cross-Account Protection (RISC).** Not used. A revoked grant is found at the next refresh
    (decision 11), which sends nothing because the grant no longer works.
 
+## Amendment 1 (2026-12-29): linking from the mobile app
+
+The mobile app links a sheet through the web ([#3235](https://github.com/merickvaughn/lifting-logbook/issues/3235)).
+Its Link a Google Sheet opens `/settings/data/google-sheet/start` in the phone's browser through the
+signed-in hand-off (`/sign-in/from-app`, #2997). That route handler calls
+`POST /integrations/google-sheet/authorize` under the browser's Clerk session and redirects to the
+URL it returns, so decision 5's steps 2 to 5 run unchanged, and Google's return to the web's
+callback finds the session that started the link. A failure goes back to `/settings/data` with a
+fixed notice (`signin` on a 401, else `unstarted`). The app reads the link again whenever it
+becomes active, and says the sheet is linked when the lifter comes back from Link.
+
+Rejected: the app calling `authorize` itself and opening Google's URL in the browser, since the
+callback then needs a browser session the app never established; a native redirect URI (an app
+link or custom scheme), which needs a second Google client, a second redirect URI and an API flow
+that returns to the app; and leaving linking on the web page, which the owner's full-parity decision
+(#3127) rules out. Cost: linking leaves the app for the browser, and the browser keeps its own
+account if it was already signed in as someone else (#3321).
+
 ## References
 
 1. Google Identity, [Using OAuth 2.0 for Web Server Applications](https://developers.google.com/identity/protocols/oauth2/web-server) — `access_type=offline`, `prompt=consent`, `state`, granular consent and checking the returned `scope`, the token and revoke endpoints, and redirect URI rules.

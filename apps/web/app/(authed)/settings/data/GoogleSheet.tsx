@@ -11,36 +11,20 @@ import {
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import BusyButton from './BusyButton';
-import { GOOGLE_SHEET_NOTICES, GOOGLE_SHEET_NOTICE_PARAM, googleSheetErrorName, type GoogleSheetNoticeCode } from './googleSheetNotice';
-
-const PERMISSIONS_URL = 'https://myaccount.google.com/permissions';
-
-const TIMED_OUT = 'No answer came back in time. Check the link below, then try again.';
-
-/**
- * API errors that say what state the link is really in (Sync now's 409s, #1444): the section
- * switches to that state's view and says so in fixed words.
- */
-const LINK_STATE_ERRORS: Record<string, { status: GoogleSheetLinkView['status']; copy: string }> = {
-  'google-sheet-not-linked': { status: 'unlinked', copy: 'No sheet is linked.' },
-  'google-sheet-needs-relink': { status: 'needs_relink', copy: 'Google access was removed. Link again.' },
-  'google-sheet-missing': { status: 'sheet_missing', copy: 'The sheet was deleted or can’t be found.' },
-};
+import {
+  GOOGLE_PERMISSIONS_URL as PERMISSIONS_URL,
+  GOOGLE_SHEET_NOTICES,
+  GOOGLE_SHEET_NOTICE_PARAM,
+  GOOGLE_SHEET_TEXT,
+  googleSheetErrorName,
+  googleSheetFailure,
+  googleSheetLinkIn,
+  lastSyncedLine,
+  type GoogleSheetNoticeCode,
+} from '@lifting-logbook/view-models/dataExport';
 
 /** Sends the browser to Google; a seam so tests can watch it, since jsdom can't navigate. */
 export const navigation = { go: (url: string) => window.location.assign(url) };
-
-/** When the mirror last ran, as the lifter's own date and time with its time zone. */
-export function formatLastSynced(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  });
-}
 
 /**
  * Link a Google Sheet and Unlink (#1433, ADR-047 decisions 9-12). The section isn't shown when the
@@ -118,18 +102,9 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
         leaving = (await fn()) === true;
       } catch (err) {
         logClientError(action, err);
-        const name = googleSheetErrorName(err);
-        const state = name !== undefined && Object.hasOwn(LINK_STATE_ERRORS, name) ? LINK_STATE_ERRORS[name] : undefined;
-        setError(state ? state.copy : err instanceof Error && err.name === 'TimeoutError' ? TIMED_OUT : fallback);
-        if (state) {
-          setLink((l) =>
-            l
-              ? state.status === 'unlinked'
-                ? { ...l, status: 'unlinked', spreadsheetUrl: null, lastMirroredAt: null }
-                : { ...l, status: state.status }
-              : l,
-          );
-        }
+        const { message, status } = googleSheetFailure(err, fallback);
+        setError(message);
+        if (status) setLink((l) => (l ? googleSheetLinkIn(l, status) : l));
       } finally {
         if (!leaving) {
           running.current = false;
@@ -148,7 +123,7 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
         navigation.go(url);
         return true;
       },
-      'Couldn’t start linking. Please try again.',
+      GOOGLE_SHEET_TEXT.startFailed,
     );
 
   const createSheet = () =>
@@ -156,10 +131,10 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
       'createGoogleSheetSpreadsheet',
       async () => {
         setLink(await createGoogleSheetSpreadsheet());
-        setMessage('New sheet created.');
+        setMessage(GOOGLE_SHEET_TEXT.created);
         settleFocus();
       },
-      'Couldn’t create a new sheet. Please try again.',
+      GOOGLE_SHEET_TEXT.createFailed,
     );
 
   const syncNow = () =>
@@ -167,10 +142,10 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
       'syncGoogleSheet',
       async () => {
         await syncGoogleSheet();
-        setMessage('Sync started. Your sheet updates in a minute or so.');
+        setMessage(GOOGLE_SHEET_TEXT.syncStarted);
         settleFocus();
       },
-      'Couldn’t start a sync. Please try again.',
+      GOOGLE_SHEET_TEXT.syncFailedToStart,
     );
 
   const unlink = () =>
@@ -180,10 +155,10 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
         const result = await unlinkGoogleSheet();
         setRevokeFailed(!result.revoked);
         setLink((l) => (l ? { ...l, status: 'unlinked', spreadsheetUrl: null, lastMirroredAt: null } : l));
-        setMessage('Unlinked.');
+        setMessage(GOOGLE_SHEET_TEXT.unlinked);
         settleFocus();
       },
-      'Couldn’t unlink your sheet. Please try again.',
+      GOOGLE_SHEET_TEXT.unlinkFailed,
     );
 
   if (hidden) return null;
@@ -216,9 +191,9 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
       {link && (
         <>
           {status === 'linked' ? (
-            <p>Your supplements are mirrored to a sheet in your Google Drive.</p>
+            <p>{GOOGLE_SHEET_TEXT.linkedIntro}</p>
           ) : (
-            <p>Mirror your supplements to a Google Sheet in your own Drive. This app can only open files it creates.</p>
+            <p>{GOOGLE_SHEET_TEXT.unlinkedIntro}</p>
           )}
           {status === 'linked' && (
             <>
@@ -227,14 +202,14 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
                   Open your sheet
                 </a>
               </p>
-              <p>{link.lastMirroredAt ? `Last synced ${formatLastSynced(link.lastMirroredAt)}.` : 'Not synced yet.'}</p>
-              {link.syncFailed && <p>Last sync failed.</p>}
+              <p>{lastSyncedLine(link)}</p>
+              {link.syncFailed && <p>{GOOGLE_SHEET_TEXT.syncFailed}</p>}
               {syncButton} {unlinkButton}
             </>
           )}
           {status === 'sheet_missing' && (
             <>
-              <p>The sheet was deleted or can’t be found.</p>
+              <p>{GOOGLE_SHEET_TEXT.sheetMissing}</p>
               <BusyButton onClick={createSheet} busy={anyBusy}>
                 {busy === 'createGoogleSheetSpreadsheet' ? 'Creating…' : 'Create a new sheet'}
               </BusyButton>{' '}
@@ -243,7 +218,7 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
           )}
           {status === 'needs_relink' && (
             <>
-              <p>Google access was removed. Link again.</p>
+              <p>{GOOGLE_SHEET_TEXT.needsRelink}</p>
               {linkButton} {unlinkButton}
             </>
           )}
@@ -255,7 +230,7 @@ export default function GoogleSheet({ notice }: { notice?: GoogleSheetNoticeCode
         {message && <p>{message}</p>}
         {revokeFailed && status === 'unlinked' && (
           <p>
-            Your sheet is unlinked, but Google didn’t confirm removing access. You can remove it at{' '}
+            {GOOGLE_SHEET_TEXT.revokeFailed}
             <a href={PERMISSIONS_URL} target="_blank" rel="noreferrer">
               {PERMISSIONS_URL}
             </a>
