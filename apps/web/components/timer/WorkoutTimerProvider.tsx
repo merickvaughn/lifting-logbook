@@ -261,22 +261,25 @@ export default function WorkoutTimerProvider({
     setRepsDue((due) => ({ setIndex, seq: (due?.seq ?? 0) + 1 }));
   }, []);
   const sheetOpenRef = useRef(false);
-  const dueBehindSheet = useRef<number | null>(null);
+  // The set left behind the open sheet, and the phase it was at: going back to it or before drops it.
+  const dueBehindSheet = useRef<{ idx: number; setIndex: number } | null>(null);
   useEffect(() => {
     sheetOpenRef.current = sheet !== null;
     if (sheet !== null || dueBehindSheet.current === null) return;
-    markDue(dueBehindSheet.current);
+    markDue(dueBehindSheet.current.setIndex);
     dueBehindSheet.current = null;
   }, [sheet, markDue]);
   const onSet = useRef<{ idx: number; setIndex: number } | null>(null);
   const runIdx = run?.idx ?? null;
   useEffect(() => {
+    const held = dueBehindSheet.current;
+    if (held && runIdx !== null && runIdx <= held.idx) dueBehindSheet.current = null;
     const was = onSet.current;
     onSet.current = runIdx !== null && phase?.kind === 'set' ? { idx: runIdx, setIndex: phase.setIndex } : null;
     if (was === null) return;
     const movedOn = runIdx === null ? finished : runIdx > was.idx;
     if (!movedOn) return;
-    if (sheetOpenRef.current) dueBehindSheet.current = was.setIndex;
+    if (sheetOpenRef.current) dueBehindSheet.current = was;
     else markDue(was.setIndex);
   }, [phase, runIdx, finished, markDue]);
 

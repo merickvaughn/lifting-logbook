@@ -296,10 +296,13 @@ export default function WorkingSetRow({
 
   // The set's own time ran out (#3392): its reps are due, so the reps field takes the focus, its
   // text selected to type over. Not while the lifter is typing in another field, and not on a set
-  // already logged, which shows no field.
+  // already logged, which shows no field. Only a change seen while the row is on screen counts: a row
+  // mounting while its set's reps are due (coming back to the lift) leaves the focus alone.
   const repsDue = timer?.repsDue ?? null;
+  const repsDueSeen = useRef(repsDue);
   useEffect(() => {
-    if (repsDue === null) return;
+    if (repsDue === null || repsDue === repsDueSeen.current) return;
+    repsDueSeen.current = repsDue;
     const field = repsInput.current;
     if (!field || field.disabled) return;
     const active = document.activeElement;

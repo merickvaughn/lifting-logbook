@@ -449,6 +449,38 @@ describe('WorkoutLogger: a set’s reps are due when its time ends (#3392)', () 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
   });
+
+  it('drops reps held behind the sheet when the timer goes back to that set', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = within(screen.getByRole('dialog'));
+    await user.click(sheet.getByRole('button', { name: 'End set' }));
+
+    await user.click(sheet.getByRole('button', { name: 'Restart Set 1' }));
+    await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
+
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+  });
+
+  it('leaves the focus alone when the logger comes back while a set’s reps are due', async () => {
+    const user = userEvent.setup();
+    const { rerender } = await renderLogger();
+    await onSetOne(user);
+    await user.click(screen.getByRole('button', { name: 'End set' }));
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    // The lifter goes to another lift and back: the rows mount again under the same timer.
+    rerender(
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+        <WorkoutLogger key="again" {...props()} />
+      </WorkoutTimerProvider>,
+    );
+
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+  });
 });
 
 // The logger and the timer page are one workout screen (#3067).
