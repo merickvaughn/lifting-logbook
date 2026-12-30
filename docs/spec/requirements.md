@@ -2268,6 +2268,18 @@ day type, with the web panel's read-only content; a store link opens only when i
 and any other link is shown as text. What the screens don't change yet is one tap away on the web
 page, signed in.
 
+### requirement-315
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
+
+The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
+runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
+Review (leave a row out, pick or create a row's lift, map unknown lift names, edit a training max),
+Preview, and Done, which shows what was written and has Undo, asked first. The first step says an
+import's lift history can be undone later from History → Macrocycles and its training maxes from
+Settings → Training Maxes, and links to both. A file that needs macrocycles
+assigned, and a Google Sheet, are finished on the web page for now.
+
 ## Operations
 
 ### requirement-204
@@ -2555,4 +2567,6 @@ rest of that proposal does.
 [i-3265]: https://github.com/merickvaughn/lifting-logbook/issues/3265
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
+[i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
+[i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305

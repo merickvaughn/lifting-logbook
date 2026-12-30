@@ -84,6 +84,7 @@ describe('reviewCounts', () => {
     );
     expect([...counts.needsLiftKeys]).toEqual(['a2']);
     expect(counts.incomplete).toBe(1);
+    expect(counts.excluded).toBe(2);
   });
 });
 
