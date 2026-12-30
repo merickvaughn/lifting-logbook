@@ -253,17 +253,9 @@ export default function WorkoutTimerProvider({
   }, [effectiveLifts, settings.behavior.skipWarmups]);
 
   // A set's reps are due when the timer leaves its own time for what follows (#3392): its time ran
-  // out, or End set ended it. Not when the lifter's Log moved it on (the set is logged), not on a
-  // run read back on load, not going back, and not behind the open sheet.
+  // out, or End set ended it. Not on a run read back on load, not going back, and not behind the
+  // open sheet. A set the lifter's Log moved on from is logged, so its row has no field to focus.
   const [repsDue, setRepsDue] = useState<TimerRowState['repsDue']>(null);
-  const loggedSet = useRef<number | null>(null);
-  const finishLoggedSet = useCallback(
-    (setIndex: number) => {
-      loggedSet.current = setIndex;
-      finishSet(setIndex);
-    },
-    [finishSet],
-  );
   // Read only at the moment a set is left: opening or closing the sheet doesn't make reps due.
   const sheetOpenRef = useRef(false);
   useEffect(() => {
@@ -276,9 +268,7 @@ export default function WorkoutTimerProvider({
     onSet.current = runIdx !== null && phase?.kind === 'set' ? { idx: runIdx, setIndex: phase.setIndex } : null;
     if (was === null) return;
     const movedOn = runIdx === null ? finished : runIdx > was.idx;
-    const logged = loggedSet.current === was.setIndex;
-    loggedSet.current = null;
-    if (!movedOn || logged || sheetOpenRef.current) return;
+    if (!movedOn || sheetOpenRef.current) return;
     setRepsDue((due) => ({ setIndex: was.setIndex, seq: (due?.seq ?? 0) + 1 }));
   }, [phase, runIdx, finished]);
 
@@ -303,7 +293,7 @@ export default function WorkoutTimerProvider({
         if (!running && hydrated) playStartChime(settings);
         startAt(0);
       },
-      finishSet: finishLoggedSet,
+      finishSet,
       repsDue,
       openTimer,
       planSummary:
@@ -312,7 +302,7 @@ export default function WorkoutTimerProvider({
         : null,
       setIndexOf: (liftIndex, setLabel) => setIndexes.get(setKey(liftIndex, setLabel)) ?? null,
     }),
-    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishLoggedSet, repsDue, openTimer, settings, summary, setIndexes],
+    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishSet, repsDue, openTimer, settings, summary, setIndexes],
   );
 
   return (

@@ -416,11 +416,14 @@ describe('WorkoutLogger: a set’s reps are due when its time ends (#3392)', () 
     await renderLogger();
     await onSetOne(user);
     expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+    const focus = jest.spyOn(HTMLInputElement.prototype, 'focus');
 
     mockCreateLiftRecord.mockResolvedValueOnce(record(1));
     await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
     await within(setRow(1)).findByText(/200 lbs × 5/);
 
+    expect(focus.mock.contexts.filter((field) => (field as HTMLElement).hasAttribute('data-reps'))).toEqual([]);
+    focus.mockRestore();
     expect(within(setRow(2)).getByLabelText('Set 2 reps')).not.toHaveFocus();
     expect(within(setRow(1)).getByRole('button', { name: 'Edit set 1' })).toHaveFocus();
   });
@@ -431,10 +434,15 @@ describe('WorkoutLogger: a set’s reps are due when its time ends (#3392)', () 
     await onSetOne(user);
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     const sheet = within(screen.getByRole('dialog'));
+    const reps = within(setRow(1)).getByLabelText('Set 1 reps');
+    // The sheet holds the focus, so the check is that the field behind it never took it.
+    const focus = jest.spyOn(HTMLInputElement.prototype, 'focus');
 
     await user.click(sheet.getByRole('button', { name: 'End set' }));
 
-    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+    expect(focus.mock.contexts).not.toContain(reps);
+    expect(reps).not.toHaveFocus();
+    focus.mockRestore();
   });
 });
 

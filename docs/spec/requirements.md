@@ -801,6 +801,15 @@ beside the sets with the dial, progress and session queue on a wide screen. The 
 sheet with the dial, the controls, the session queue, the progress and estimate, and a settings tab.
 The old timer page's address opens the logger.
 
+### requirement-331
+
+**Status:** accepted · **Authority:** owner request, [#3392][i-3392] (2026-12-30)
+
+When a set's own time runs out, or End set ends it, the logger puts the focus in that set's reps
+field with its text selected, so the lifter can type the count at once. It leaves the focus where
+it is while the lifter is typing in another field or has the timer sheet open, and moves nothing
+when the lifter's Log ends the set, when a run is read back on load, or when the timer goes back.
+
 ## Training maxes
 
 ### requirement-60
@@ -2736,3 +2745,4 @@ rest of that proposal does.
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
