@@ -1,7 +1,9 @@
 import { SAVED_GROUP_LIMITS } from '@lifting-logbook/types/values';
 import {
+  groupLiftOptions,
   newGroupLift,
   savedGroupKindLabel,
+  storedLiftLabel,
   type CustomLiftName,
   type SavedGroupDraft,
   type SavedGroupField,
@@ -37,6 +39,7 @@ type Props = {
 export function SavedGroupForm({ title, initial, customLifts, busy, error, onEdit, onSubmit, onCancel }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const liftOptions = useMemo(() => groupLiftOptions(customLifts), [customLifts]);
   const [draft, setDraft] = useState<SavedGroupDraft>(initial);
   // Each lift row keeps its key when an earlier row is removed, so a half-typed search stays with its lift.
   const nextKey = useRef(initial.lifts.length);
@@ -72,9 +75,9 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onEdi
         <View key={keys[i]} ref={refFor(`lift-${i}`)} style={styles.lift}>
           <LiftSearch
             label={`Group lift ${i + 1}`}
+            options={liftOptions}
             value={l.lift}
-            storedName={l.name}
-            customLifts={customLifts}
+            fallbackName={storedLiftLabel(l.lift, l.name, customLifts)}
             disabled={busy}
             onChange={(lift, name) =>
               edit((d) => ({ ...d, lifts: d.lifts.map((x, j) => (j === i ? { lift, name } : x)) }))
