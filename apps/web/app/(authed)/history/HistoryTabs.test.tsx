@@ -1235,7 +1235,7 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
     expect(box('Save 180.5 lbs for 2026-11-30')).not.toBeChecked();
     const found = screen.getByRole('table', { name: 'Weigh-ins found in your notes' });
     expect(within(found).getAllByText('Conflict: another weight on this date; only one can be saved')).toHaveLength(2);
-    expect(within(found).getByText('Already recorded: 178.57 lbs')).toBeInTheDocument();
+    expect(within(found).getByText('Already recorded: 178.57 lbs; saving replaces it')).toBeInTheDocument();
     expect(within(found).getByText('Chin-up: 178.6; Dip: 178.6')).toBeInTheDocument();
     expect(mockSaveMany).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Save 2 weigh-ins' })).toBeEnabled();
@@ -1247,6 +1247,10 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
     await user.click(box('Save 179 lbs for 2025-12-20'));
     await user.click(box('Save 180 lbs for 2025-12-20'));
     expect(box('Save 179 lbs for 2025-12-20')).not.toBeChecked();
+    // Each of the date's weights says which one is ticked (#3211 usability test).
+    const found = screen.getByRole('table', { name: 'Weigh-ins found in your notes' });
+    expect(within(found).getByText('Conflict: this is the weight saved for this date')).toBeInTheDocument();
+    expect(within(found).getByText('Conflict: another weight on this date is ticked to save instead')).toBeInTheDocument();
     await user.click(box('Save 182.1 lbs for 2025-12-09'));
     await user.click(screen.getByRole('button', { name: 'Save 2 weigh-ins' }));
 

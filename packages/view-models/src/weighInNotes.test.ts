@@ -71,7 +71,16 @@ describe('words', () => {
   it('says why a weigh-in starts unticked, in the lifter’s unit', () => {
     expect(noteCandidateStatus(fresh, 'lbs')).toBe('');
     expect(noteCandidateStatus(conflictA, 'lbs')).toBe('Conflict: another weight on this date; only one can be saved');
-    expect(noteCandidateStatus(recorded, 'lbs')).toMatch(/^Already recorded: 180\.78 lbs$/);
+    expect(noteCandidateStatus(recorded, 'lbs')).toMatch(/^Already recorded: 180\.78 lbs; saving replaces it$/);
+  });
+
+  it('says which of a conflict’s weights is ticked to save', () => {
+    const ticked = toggleNoteTick(initialNoteTicks(all), all, conflictB);
+    expect(noteCandidateStatus(conflictB, 'lbs', ticked, all)).toBe('Conflict: this is the weight saved for this date');
+    expect(noteCandidateStatus(conflictA, 'lbs', ticked, all)).toBe('Conflict: another weight on this date is ticked to save instead');
+    expect(noteCandidateStatus(conflictA, 'lbs', initialNoteTicks(all), all)).toBe(
+      'Conflict: another weight on this date; only one can be saved',
+    );
   });
 
   it('names where it was read, the tick box and the counts', () => {

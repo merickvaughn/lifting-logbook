@@ -73,9 +73,9 @@ it('lists each weigh-in found with its date, weight, note and status', async () 
   expect(screen.getByText('2026-12-01: 180 lbs')).toBeTruthy();
   expect(screen.getByText('Found in Pull-up: 180 bw')).toBeTruthy();
   expect(screen.getAllByText('Conflict: another weight on this date; only one can be saved')).toHaveLength(2);
-  expect(screen.getByText('Already recorded: 179 lbs')).toBeTruthy();
+  expect(screen.getByText('Already recorded: 179 lbs; saving replaces it')).toBeTruthy();
   // The status is in each box's name, so a screen reader hears why it starts unticked.
-  expect(box(/^Save 182 lbs for 2026-12-03\. Already recorded: 179 lbs\. From Chin-up: 182$/)).toBeTruthy();
+  expect(box(/^Save 182 lbs for 2026-12-03\. Already recorded: 179 lbs; saving replaces it\. From Chin-up: 182$/)).toBeTruthy();
 });
 
 it('ticks a new date with one weight, and leaves conflicts and recorded dates unticked', async () => {
@@ -98,6 +98,9 @@ it('ticking one weight of a conflict unticks the other', async () => {
   fireEvent.press(box(/^Save 183 lbs/));
   expect(checked(/^Save 183 lbs/)).toBe(true);
   expect(checked(/^Save 181 lbs/)).toBe(false);
+  // Each of the date's weights says which one is ticked (#3211 usability test).
+  expect(box(/^Save 183 lbs for 2026-12-02\. Conflict: this is the weight saved for this date\./)).toBeTruthy();
+  expect(box(/^Save 181 lbs for 2026-12-02\. Conflict: another weight on this date is ticked to save instead\./)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Save 2 weigh-ins' })).toBeTruthy();
 });
 

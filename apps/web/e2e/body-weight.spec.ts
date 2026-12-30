@@ -178,6 +178,7 @@ test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)'
   await expect(found.getByText('Conflict: another weight on this date; only one can be saved')).toHaveCount(2);
 
   await found.getByRole('checkbox', { name: 'Save 180 lbs for 2025-12-20' }).check();
+  await expect(found.getByText('Conflict: this is the weight saved for this date')).toHaveCount(1);
   const batch = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/body-weight/batch'));
   await page.getByRole('button', { name: 'Save 2 weigh-ins' }).click();
   expect((await batch).postDataJSON()).toEqual({

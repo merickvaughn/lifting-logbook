@@ -53,11 +53,26 @@ export function noteScanFoundText(count: number, unit: WeightUnit): string {
   return `Found ${count} in the notes on your bodyweight lifts, read in ${unit}. Tick the ones to save; nothing is saved until you press Save, and your notes stay as they are.`;
 }
 
-/** Why a candidate starts unticked, or `''` for a new date with one weight. Shown in `unit`. */
-export function noteCandidateStatus(c: BodyWeightNoteCandidate, unit: WeightUnit): string {
-  // Says that ticking one unticks the other (#3211 usability test).
-  if (c.conflict) return 'Conflict: another weight on this date; only one can be saved';
-  if (c.recorded) return `Already recorded: ${formatWeight(c.recorded.weight, c.recorded.unit, unit)}`;
+/**
+ * Why a candidate starts unticked, or `''` for a new date with one weight. Shown in `unit`. Given the
+ * ticked set and the candidates, a conflict says which of its date's weights is ticked to save.
+ */
+export function noteCandidateStatus(
+  c: BodyWeightNoteCandidate,
+  unit: WeightUnit,
+  ticked: ReadonlySet<string> = new Set(),
+  candidates: readonly BodyWeightNoteCandidate[] = [],
+): string {
+  // Says that ticking one unticks the other, and which one is ticked (#3211 usability tests).
+  if (c.conflict) {
+    if (ticked.has(noteCandidateKey(c))) return 'Conflict: this is the weight saved for this date';
+    if (candidates.some((o) => o.date === c.date && o !== c && ticked.has(noteCandidateKey(o)))) {
+      return 'Conflict: another weight on this date is ticked to save instead';
+    }
+    return 'Conflict: another weight on this date; only one can be saved';
+  }
+  // The batch save replaces a date's weigh-in, so say so (#3211 usability test).
+  if (c.recorded) return `Already recorded: ${formatWeight(c.recorded.weight, c.recorded.unit, unit)}; saving replaces it`;
   return '';
 }
 

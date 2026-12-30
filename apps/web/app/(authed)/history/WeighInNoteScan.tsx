@@ -152,7 +152,7 @@ export default function WeighInNoteScan({
                     {c.weight} {c.unit}
                   </td>
                   <td>{noteCandidateSources(c)}</td>
-                  <td>{noteCandidateStatus(c, unit)}</td>
+                  <td>{noteCandidateStatus(c, unit, ticked, candidates)}</td>
                 </tr>
               ))}
             </tbody>

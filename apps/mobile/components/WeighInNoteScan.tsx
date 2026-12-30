@@ -120,7 +120,7 @@ export function WeighInNoteScan({ unit, onSaved }: Props) {
         <Candidate
           key={noteCandidateKey(c)}
           candidate={c}
-          unit={unit}
+          status={noteCandidateStatus(c, unit, ticked, candidates)}
           ticked={ticked.has(noteCandidateKey(c))}
           disabled={saving}
           // One weight per date: ticking one of a conflict unticks the other.
@@ -148,20 +148,19 @@ export function WeighInNoteScan({ unit, onSaved }: Props) {
 /** A found weigh-in: a tick box the width of the screen, with its date, weight, note and status. */
 function Candidate({
   candidate,
-  unit,
+  status,
   ticked,
   disabled,
   onPress,
   styles,
 }: {
   candidate: BodyWeightNoteCandidate;
-  unit: WeightUnit;
+  status: string;
   ticked: boolean;
   disabled: boolean;
   onPress: () => void;
   styles: Styles;
 }) {
-  const status = noteCandidateStatus(candidate, unit);
   const sources = noteCandidateSources(candidate);
   return (
     <Pressable
@@ -171,7 +170,7 @@ function Candidate({
       accessibilityState={{ checked: ticked, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.candidate, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.candidate, ticked ? styles.candidateOn : null, pressed ? styles.pressed : null]}
     >
       {/* The box's state is in the card's checked state; the tick itself isn't read out. */}
       <View importantForAccessibility="no-hide-descendants" style={[styles.box, ticked ? styles.boxOn : null]}>{ticked ? <Text style={styles.tick}>✓</Text> : null}</View>
@@ -203,6 +202,8 @@ function makeStyles(theme: Theme) {
       borderRadius: 8,
       backgroundColor: theme.colorSurface,
     },
+    // A ticked card's edge takes the accent too, so the whole card shows its state (#3211 usability test).
+    candidateOn: { borderColor: theme.colorAccent, borderWidth: 2 },
     pressed: { backgroundColor: theme.colorSurfaceAlt },
     // The box's edge needs 3:1 against the card (SC 1.4.11); ticked fills it, so the state isn't colour alone.
     box: {
