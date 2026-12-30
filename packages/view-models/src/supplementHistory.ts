@@ -1,8 +1,8 @@
 import type { SupplementChange, SupplementDayType, SupplementItem, SupplementStackResponse } from '@lifting-logbook/types';
-import { formatDay, isIsoDay } from '@lifting-logbook/view-models/phases';
+import { formatDay, isIsoDay } from './phases';
 import { clock12, placementText } from './supplementsView';
 
-// Moved to the view-models package so the mobile app writes days the same way (#3166).
+// The days live in `phases` (#3166); re-exported so the supplements entry has them too.
 export { formatDay, isIsoDay };
 
 /** `Nov 18` for a day in the same year as `today`, else `Nov 18, 2025`. */

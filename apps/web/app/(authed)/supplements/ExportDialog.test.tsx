@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { dose, item } from '@/lib/__tests__/supplementsTestStack';
-import type { Stack } from '@/lib/supplementsView';
+import { dose, item } from '@lifting-logbook/view-models/test-support/supplementsTestStack';
+import type { Stack } from '@lifting-logbook/view-models/supplements';
 
 jest.mock('@/lib/calendarDay', () => ({ localToday: () => '2026-12-13' }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));

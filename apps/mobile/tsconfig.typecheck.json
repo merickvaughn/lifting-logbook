@@ -33,7 +33,8 @@
       "@lifting-logbook/view-models/onboarding": ["../../packages/view-models/src/onboarding.ts"],
       "@lifting-logbook/view-models/groupsEditor": ["../../packages/view-models/src/groupsEditor.ts"],
       "@lifting-logbook/view-models/settingsSections": ["../../packages/view-models/src/settingsSections.ts"],
-      "@lifting-logbook/view-models/dataExport": ["../../packages/view-models/src/dataExport.ts"]
+      "@lifting-logbook/view-models/dataExport": ["../../packages/view-models/src/dataExport.ts"],
+      "@lifting-logbook/view-models/supplements": ["../../packages/view-models/src/supplements.ts"]
     }
   }
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { fetchSupplements } from '@/lib/api';
-import { isIsoDay } from '@/lib/supplementHistory';
+import { isIsoDay } from '@lifting-logbook/view-models/supplements';
 import SupplementsView from './SupplementsView';
 import LoadError from './LoadError';
 import styles from './supplements.module.css';

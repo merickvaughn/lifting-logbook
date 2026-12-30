@@ -63,6 +63,9 @@ on web and mobile ([#3249](https://github.com/merickvaughn/lifting-logbook/issue
 mobile ([#3241](https://github.com/merickvaughn/lifting-logbook/issues/3241)).
 `@lifting-logbook/view-models/nonCycle` is row 41 on its own, for the non-cycle workout pages on
 web and mobile ([#3240](https://github.com/merickvaughn/lifting-logbook/issues/3240)).
+`@lifting-logbook/view-models/supplements`, built from [`src/supplements.ts`](src/supplements.ts),
+re-exports row 46, for the Supplements page on web and mobile and the links into its history from
+the calendar, History and the macrocycle form ([#3202](https://github.com/merickvaughn/lifting-logbook/issues/3202)).
 
 | # | Module | What it holds |
 |---|---|---|
@@ -111,6 +114,7 @@ web and mobile ([#3240](https://github.com/merickvaughn/lifting-logbook/issues/3
 | 43 | [`strengthGoals.ts`](src/strengthGoals.ts) | Settings → Strength Goals ([#3165](https://github.com/merickvaughn/lifting-logbook/issues/3165)), moved from web's `StrengthGoalsForm.tsx`: a lift card's goal as typed and its progress toward the goal across units (`GoalDraft`, `goalDraftOf`, `computeProgress`), a goal as text (`goalText`), the goal a card reaches under another spelling and which cards reach a goal (#1135: `findGoal`, `sameGoal`, `cardsOfGoal`), the cards' names (`goalNames`), the goals no card reaches (`uncardedGoals`), the unsaved check (`goalsUnsaved`), the body-weight check (`bodyWeightToSave`), the save body and its messages (`goalToSave`, `RATIO_ERROR`, `TARGET_ERROR`, `withSavedGoal`), the field's hints (`goalHints`) and a card after its goal is removed (`afterRemoval`) |
 | 44 | [`dataExport.ts`](src/dataExport.ts) | Settings → Data's downloads ([#3233](https://github.com/merickvaughn/lifting-logbook/issues/3233)), moved from `apps/web/app/(authed)/settings/data/`: the zip's and each sets part's file names and MIME types, what the zip holds (`DATA_EXPORT_CONTENTS`, `DATA_EXPORT_NOT_IMPORTED`), the sets filter's query and macrocycle label, a listing's summary and part labels, and what each download says when it fails (`dataExportFileName`, `setsPartFileName`, `setsExportQuery`, `programHasMacrocycles`, `macrocycleLabel`, `setsListingSummary`, `setsPartButtonLabel`, `setsPartRange`, `dataExportFailure`, `setsFindFailure`, `setsPartFailure`, `failureMessage`). It must not import `@lifting-logbook/core/csv`, whose csv-parse needs a `Buffer` the phone lacks; `noCsvEntry.test.ts` checks every module |
 | 45 | [`importWizardPorts.ts`](src/importWizardPorts.ts), [`importWizardHandlers.ts`](src/importWizardHandlers.ts), one file per step ([`importWizardResets.ts`](src/importWizardResets.ts), [`importWizardRequest.ts`](src/importWizardRequest.ts), [`importWizardSource.ts`](src/importWizardSource.ts), [`importWizardReview.ts`](src/importWizardReview.ts), [`importWizardAssign.ts`](src/importWizardAssign.ts), [`importWizardCommit.ts`](src/importWizardCommit.ts), [`importWizardOverwriteReads.ts`](src/importWizardOverwriteReads.ts)), [`importWizardModel.ts`](src/importWizardModel.ts), [`importWizardErrors.ts`](src/importWizardErrors.ts) | The import wizard’s handlers from choosing a file to the undo, moved from `apps/web/app/(authed)/import/wizard/` ([#3279](https://github.com/merickvaughn/lifting-logbook/issues/3279)): `createImportWizardHandlers`, `createOverwriteReads` and `buildCommitRequest`, their ports (`ImportWizardPorts`), the derived model (`createImportWizardModeler`), and how a refused request is read (`regroupFor`, `changedCounts`, `rowErrorsFrom`) |
+| 46 | [`supplementsView.ts`](src/supplementsView.ts), [`supplementForm.ts`](src/supplementForm.ts), [`supplementHistory.ts`](src/supplementHistory.ts) | The Supplements page, moved from `apps/web/lib` with their tests and fixture for the mobile screens ([#3202](https://github.com/merickvaughn/lifting-logbook/issues/3202)): the stack's rows, counts, protein line and advisory lines for a day type, an item's overlaps, and where to buy it (`buildView`, `overlapRows`, `linkHost`, `storeName`, `suggestedSearch`, `searchFor`, `placementText`, `mixLine`, `clock12`, `num`); the Add/Edit form's values, autofill, checks and request (`presetValues`, `itemValues`, `autofill`, `validate`, `toBody`, `candidateItem`, `overlapsFor`); and the history's words and days (`describeChanges`, `dosesText`, `restorableSeqs`, `shortDay`, `supplementsOnHref`). `linkHost` reads a link's host by hand, since `URL` isn't in this package's lib |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File`, and the mobile app with React Native's
@@ -155,9 +159,6 @@ These modules from #1633's list haven't moved yet:
 | # | Module | Why it's still there |
 |---|---|---|
 | 1 | `apps/web/lib/calendarDay.ts` | Handled by the shared date module in core, [#1663](https://github.com/merickvaughn/lifting-logbook/issues/1663) |
-| 2 | `apps/web/lib/supplementsView.ts`, `apps/web/lib/supplementForm.ts` | `supplementsView` reads `new URL(link).hostname`, and `URL` isn't in this package's ES2020 lib; it needs a check that React Native's `URL` supports it first |
-
-Row 2 is tracked in [#1672](https://github.com/merickvaughn/lifting-logbook/issues/1672).
 
 ## Testing
 

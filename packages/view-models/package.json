@@ -109,6 +109,10 @@
       "types": "./dist/dataExport.d.ts",
       "default": "./dist/dataExport.js"
     },
+    "./supplements": {
+      "types": "./dist/supplements.d.ts",
+      "default": "./dist/supplements.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -184,6 +188,9 @@
       ],
       "dataExport": [
         "dist/dataExport.d.ts"
+      ],
+      "supplements": [
+        "dist/supplements.d.ts"
       ]
     }
   },

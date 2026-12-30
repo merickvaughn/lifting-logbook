@@ -34,7 +34,8 @@ export const DAILY_ORDER: SupplementSlot[] = ['all', 'am', 'noon', 'pm'];
 /** `16:30` as `4:30 PM`; anything that isn't 24-hour `HH:MM` is shown as it is. */
 export function clock12(hhmm: string): string {
   if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(hhmm)) return hhmm;
-  const [h, m] = hhmm.split(':').map(Number);
+  const h = Number(hhmm.slice(0, 2));
+  const m = Number(hhmm.slice(3));
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
@@ -64,13 +65,13 @@ export interface RowModel {
   key: string;
   item: SupplementItem;
   /** The slot of the dose this row shows (a pending row shows its first dose); none for an item with no dose. */
-  slot?: SupplementSlot;
+  slot?: SupplementSlot | undefined;
   /** Where that dose sits in `item.doses`, so a bulk move names exactly this dose (#1410). */
-  doseIndex?: number;
+  doseIndex?: number | undefined;
   amount: string;
   /** The typical range, shown after the dose when the item has one dose. */
-  range?: string;
-  protein?: string;
+  range?: string | undefined;
+  protein?: string | undefined;
   /** Line 2: key compound · timing. */
   detail: string;
   note: string;
@@ -333,29 +334,41 @@ export function overlapRows(stack: Stack, item: SupplementItem, dayTypeId: strin
 // -- Where to buy ----------------------------------------------------------
 
 /** Stores a search can be built for, by site. */
-const STORE_SEARCH: Record<string, { name: string; url: (q: string) => string }> = {
-  'amazon.com': { name: 'Amazon', url: (q) => `https://www.amazon.com/s?k=${q}` },
+interface StoreSearch {
+  name: string;
+  url: (q: string) => string;
+}
+/** The search used when the lifter links to no store we can search. */
+const DEFAULT_SEARCH: StoreSearch = { name: 'Amazon', url: (q) => `https://www.amazon.com/s?k=${q}` };
+const STORE_SEARCH: Record<string, StoreSearch> = {
+  'amazon.com': DEFAULT_SEARCH,
   'iherb.com': { name: 'iHerb', url: (q) => `https://www.iherb.com/search?kw=${q}` },
   'walmart.com': { name: 'Walmart', url: (q) => `https://www.walmart.com/search?q=${q}` },
   'costco.com': { name: 'Costco', url: (q) => `https://www.costco.com/CatalogSearch?keyword=${q}` },
 };
-const DEFAULT_STORE = 'amazon.com';
 
-/** The https host of a link without `www.`, or undefined for anything else (so a `javascript:` link is never made a link). */
+/**
+ * The host of an http or https link, lower case, without `www.`, a port or credentials; undefined
+ * for anything else, so a `javascript:` link is never made a link. Parsed by hand: `URL` isn't in
+ * this package's lib, and React Native's `URL` has thrown on `hostname` (#1649, #3202).
+ */
 export function linkHost(link: string): string | undefined {
-  try {
-    const u = new URL(link);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.hostname.replace(/^www\./, '') : undefined;
-  } catch {
-    return undefined;
-  }
+  const authority = /^https?:\/\/([^/?#\\]*)/i.exec(link.trim())?.[1];
+  if (authority === undefined) return undefined;
+  const host = authority
+    .slice(authority.lastIndexOf('@') + 1)
+    .replace(/:\d*$/, '')
+    .toLowerCase();
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(host) ? host.replace(/^www\./, '') : undefined;
 }
 
 /** `amazon.com` as `Amazon`; a known store keeps its own spelling. */
 export function storeName(host: string): string {
-  if (STORE_SEARCH[host]) return STORE_SEARCH[host].name;
+  const known = STORE_SEARCH[host];
+  if (known) return known.name;
   const parts = host.split('.');
-  const label = parts.length > 2 && ['co', 'com'].includes(parts[parts.length - 2]) ? parts[parts.length - 3] : parts[parts.length - 2] ?? host;
+  const second = parts[parts.length - 2];
+  const label = (parts.length > 2 && second !== undefined && ['co', 'com'].includes(second) ? parts[parts.length - 3] : second) ?? host;
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
@@ -382,7 +395,8 @@ export function searchFor(stack: Stack, name: string): Suggestion {
     const site = host && Object.keys(STORE_SEARCH).find((s) => host === s || host.endsWith(`.${s}`));
     if (site) counts.set(site, (counts.get(site) ?? 0) + 1);
   }
-  const site = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? DEFAULT_STORE;
-  return { store: STORE_SEARCH[site].name, url: STORE_SEARCH[site].url(encodeURIComponent(name)) };
+  const site = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const store = (site !== undefined ? STORE_SEARCH[site] : undefined) ?? DEFAULT_SEARCH;
+  return { store: store.name, url: store.url(encodeURIComponent(name)) };
 }
 
