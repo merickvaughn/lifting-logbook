@@ -39,8 +39,6 @@ import { useTheme } from '../../theme';
 
 const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 
-
-
 /**
  * More → Supplements (#3305), as the web page `/supplements` reads: what the lifter takes on the
  * chosen day type, by workout slot and time of day, then what isn't scheduled and what's pending.
@@ -166,7 +164,7 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
         supplementsChanged(done);
       } catch (err) {
         logSupplementError(operation, err, context);
-        setWriteError('Couldn’t save that. Your selection is kept; try again.');
+        setWriteError('Couldn’t confirm that saved. Check the list, then try again.');
         supplementsChanged();
       }
     });
@@ -278,9 +276,10 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
         )}
         {showBar ?
           <View testID="supplements-selection" style={{ gap: 8 }}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: theme.colorText }}>
-              {selectedText(rowCount, itemIds.length)}
-            </Text>
+            {/* With nothing ticked the bar stays only for its message and Clear. */}
+            {rowCount > 0 ?
+              <Text style={{ fontSize: 16, fontWeight: '600', color: theme.colorText }}>{selectedText(rowCount, itemIds.length)}</Text>
+            : null}
             {confirmRemove === removeKey && rowCount > 0 ?
               <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, color: theme.colorText }}>
                 {removeAgainText(itemIds.length)}
@@ -311,16 +310,21 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
       </View>
     );
 
-  const closeSheet = () => setSheet(null);
-  // A failed Combine reads the stack again, and if the write went through after all, that unticks
-  // every row the sheet was for: close it, and say so where the list shows.
+  // The rows a failed Combine was for. Its re-read unticks any the write changed after all: then
+  // the sheet closes, and the list says so.
+  const [failedKeys, setFailedKeys] = useState<readonly string[] | null>(null);
   useEffect(() => {
-    if (sheet === null || rowCount > 0) return;
+    if (failedKeys === null || failedKeys.every((k) => selected.has(k))) return;
     setSheet(null);
-    setWriteError('The ticked items changed while that was saving, so it may have gone through. Check the list.');
-  }, [sheet, rowCount]);
+    setFailedKeys(null);
+    setWriteError('That may have saved after all: the ticked items changed. Check the list.');
+  }, [failedKeys, selected]);
+  const closeSheet = () => {
+    setSheet(null);
+    setFailedKeys(null);
+  };
   const sheetDone = () => {
-    setSheet(null);
+    closeSheet();
     clearSelection();
   };
 
@@ -452,7 +456,13 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
         <Text style={muted}>Not medical advice.</Text>
       </View>
       {sheet === 'move' ? <MoveSheet stack={stack} rows={selectedRows} onCancel={closeSheet} onDone={sheetDone} /> : null}
-      {sheet === 'combine' ? <CombineSheet stack={stack} rows={selectedRows} onCancel={closeSheet} onDone={sheetDone} /> : null}
+      {sheet === 'combine' ? <CombineSheet
+          stack={stack}
+          rows={selectedRows}
+          onCancel={closeSheet}
+          onDone={sheetDone}
+          onFailed={(rows) => setFailedKeys(rows.map(selectionKey))}
+        /> : null}
       {statusBar}
     </Screen>
   );

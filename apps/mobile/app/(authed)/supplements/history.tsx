@@ -113,34 +113,37 @@ function History({ stack, initialDate }: { stack: SupplementStack; initialDate: 
   const words = useMemo(() => describeChanges(changes, current.items), [changes, current.items]);
   const restorable = useMemo(() => restorableSeqs(changes, current), [changes, current]);
   const newestFirst = useMemo(() => [...changes].sort((a, b) => b.seq - a.seq), [changes]);
-  const restore = (change: Removal) =>
-    restoreOnce.run(async () => {
+  async function restore(change: Removal) {
+    let ok = false;
+    await restoreOnce.run(async () => {
       setRestoring(change.seq);
       setRestoreError(undefined);
       setRestoredText(undefined);
       try {
         setRestored({ against: stack, stack: await client.restoreSupplementItem(change.item.id, localToday()) });
+        ok = true;
       } catch (err) {
         logSupplementError('restoreItem', err, { itemId: change.item.id });
         setRestoreError(`Couldn’t restore ${change.item.name}. Try again in a moment.`);
-        return;
       } finally {
         setRestoring(null);
       }
-      const said = `Restored ${change.item.name}.`;
-      setRestoredText(said);
-      supplementsChanged(said);
-      setAsOfVersion((v) => v + 1);
-      try {
-        const page = await client.fetchSupplementChanges({ limit: HISTORY_PAGE });
-        merge(page);
-        setLogError(undefined);
-        setLogLoaded(true);
-      } catch (err) {
-        // The restore worked and the log shown is still right, less this one change: only log it.
-        logSupplementError('historyLoad', err, { part: 'changes' });
-      }
     });
+    if (!ok) return;
+    const said = `Restored ${change.item.name}.`;
+    setRestoredText(said);
+    supplementsChanged(said);
+    setAsOfVersion((v) => v + 1);
+    // Outside `run`, so the next Restore needn't wait for it: pages merge by `seq`, so reads can overlap.
+    try {
+      merge(await client.fetchSupplementChanges({ limit: HISTORY_PAGE }));
+      setLogError(undefined);
+      setLogLoaded(true);
+    } catch (err) {
+      // The restore worked and the log shown is still right, less this one change: only log it.
+      logSupplementError('historyLoad', err, { part: 'changes' });
+    }
+  }
 
   const loadEarlier = () =>
     earlier.run(async () => {

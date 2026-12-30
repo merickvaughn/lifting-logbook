@@ -95,10 +95,10 @@ describe('useUserSettings', () => {
 describe('useSingleFlight', () => {
   it('runs one task at a time, busy while it runs', async () => {
     const { result } = renderHook(() => useSingleFlight());
-    let finish: (v: string) => void = () => {};
-    const task = jest.fn(() => new Promise<string>((resolve) => (finish = resolve)));
-    let first: Promise<string | undefined> = Promise.resolve(undefined);
-    let second: Promise<string | undefined> = Promise.resolve(undefined);
+    let finish: () => void = () => {};
+    const task = jest.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    let first = Promise.resolve(false);
+    let second = Promise.resolve(true);
     // Both before React renders, as a quick double tap lands.
     act(() => {
       first = result.current.run(task);
@@ -106,9 +106,9 @@ describe('useSingleFlight', () => {
     });
     expect(task).toHaveBeenCalledTimes(1);
     expect(result.current.busy).toBe(true);
-    await expect(second).resolves.toBeUndefined();
-    await act(async () => finish('done'));
-    await expect(first).resolves.toBe('done');
+    await expect(second).resolves.toBe(false);
+    await act(async () => finish());
+    await expect(first).resolves.toBe(true);
     expect(result.current.busy).toBe(false);
   });
 
@@ -119,7 +119,7 @@ describe('useSingleFlight', () => {
     });
     expect(result.current.busy).toBe(false);
     await act(async () => {
-      await expect(result.current.run(() => Promise.resolve(2))).resolves.toBe(2);
+      await expect(result.current.run(() => Promise.resolve())).resolves.toBe(true);
     });
   });
 });

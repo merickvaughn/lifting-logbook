@@ -43,6 +43,8 @@ type Props = {
   onCancel: () => void;
   /** A write went through: the list clears the selection. What it did reaches the list through `supplementsChanged`. */
   onDone: () => void;
+  /** Combine's write failed, for these rows: the list reads the stack again to see if it went through. */
+  onFailed?: (rows: RowModel[]) => void;
 };
 
 /**
@@ -151,7 +153,7 @@ export function MoveSheet({ stack, rows, onCancel, onDone }: Props) {
  * `Combine into mix…`: a new mix of the ticked items, named here and taking one item's doses and
  * place; or, with a mix among them (or one item and a mix on the list to join), the others join it.
  */
-export function CombineSheet({ stack, rows, onCancel, onDone }: Props) {
+export function CombineSheet({ stack, rows, onCancel, onDone, onFailed }: Props) {
   const { theme } = useTheme();
   const client = useApiClient();
   const [pickedId, setPickedId] = useState<string | undefined>();
@@ -181,7 +183,8 @@ export function CombineSheet({ stack, rows, onCancel, onDone }: Props) {
       } catch (err) {
         logSupplementError('combine', err, { items: items.length, toMix: mode === 'add' ? 1 : 0 });
         // A lost response can hide a write that went through, so the list reads the stack again;
-        // if the ticked items are gone, it closes this sheet and says so.
+        // if a row this was for is no longer ticked, it closes this sheet and says so.
+        onFailed?.(rows);
         supplementsChanged();
         setError(combineFailedText(plan, 'list'));
       }

@@ -169,11 +169,28 @@ describe('Edit stack on the phone (#3306)', () => {
     await openEditStack();
     tick(/^Select Fish oil/);
     fireEvent.press(bar().getByRole('button', { name: 'Mark pending' }));
-    expect(await screen.findByText('Couldn’t save that. Your selection is kept; try again.')).toBeTruthy();
+    expect(await screen.findByText('Couldn’t confirm that saved. Check the list, then try again.')).toBeTruthy();
     // A lost response can hide a write that went through, so the list reads the stack again.
     await waitFor(() => expect(reads()).toBe(2));
     expect(bar().getByText('1 selected')).toBeTruthy();
     expect(console.warn).toHaveBeenCalledWith('[supplements] bulkStatus failed', { status: 'pending', items: 1 }, expect.anything());
+  });
+
+  it('says to check the list when a failed write went through after all, unticking its rows', async () => {
+    failing.add('POST /supplements/items/status');
+    const answer = global.fetch;
+    global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+      // The status was saved, but its answer was lost: the stack read after it has Fish oil pending.
+      if (init?.method === 'POST' && String(input).includes('/supplements/items/status'))
+        stack = { ...STACK, items: STACK.items.map((i) => (i.id === 'fish-oil' ? { ...i, status: 'pending' as const } : i)) };
+      return answer(input as RequestInfo, init);
+    }) as typeof fetch;
+    await openEditStack();
+    tick(/^Select Fish oil/);
+    fireEvent.press(bar().getByRole('button', { name: 'Mark pending' }));
+    expect(await screen.findByText('Couldn’t confirm that saved. Check the list, then try again.')).toBeTruthy();
+    await waitFor(() => expect(bar().queryByText(/selected/)).toBeNull());
+    expect(bar().getByRole('button', { name: 'Clear' })).toBeTruthy();
   });
 
   it('sends one write for two quick taps', async () => {
@@ -307,10 +324,39 @@ describe('Move and Combine on the phone (#3306)', () => {
     fireEvent.changeText(await screen.findByLabelText('Mix name'), 'Morning mix');
     fireEvent.press(screen.getByRole('button', { name: 'Combine' }));
     expect(
-      await screen.findByText('The ticked items changed while that was saving, so it may have gone through. Check the list.'),
+      await screen.findByText('That may have saved after all: the ticked items changed. Check the list.'),
     ).toBeTruthy();
     expect(screen.queryByRole('header', { name: 'Combine into a mix' })).toBeNull();
     expect(screen.queryByText(/undefined/)).toBeNull();
+  });
+
+  it('closes Combine when a failed add to a ticked mix went through, though the mix stays ticked', async () => {
+    const night = item('mix', 'Night mix', { parts: [{ itemId: 'zma', name: 'ZMA', ingredients: [] }], doses: [dose('pm', '1 scoop')] });
+    stack = { ...STACK, items: [...STACK.items, night] };
+    failing.add('POST /supplements/mixes/mix/parts');
+    const answer = global.fetch;
+    global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+      // Ashwagandha joined, but the answer was lost: the mix keeps its id, doses and status.
+      if (init?.method === 'POST' && String(input).includes('/supplements/mixes/mix/parts'))
+        stack = {
+          ...STACK,
+          items: [
+            ...STACK.items.filter((i) => i.id !== 'ashwagandha'),
+            { ...night, parts: [...(night.parts ?? []), { itemId: 'ashwagandha', name: 'Ashwagandha', ingredients: [] }] },
+          ],
+        };
+      return answer(input as RequestInfo, init);
+    }) as typeof fetch;
+    await openEditStack();
+    tick(/^Select Night mix/);
+    tick(/^Select Ashwagandha/);
+    fireEvent.press(bar().getByRole('button', { name: 'Combine into mix…' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Add to Night mix' }));
+    expect(
+      await screen.findByText('That may have saved after all: the ticked items changed. Check the list.'),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('supplements-combine')).toBeNull();
+    expect(bar().getByText('1 selected')).toBeTruthy();
   });
 });
 

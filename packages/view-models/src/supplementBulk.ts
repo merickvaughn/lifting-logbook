@@ -122,7 +122,7 @@ export function combineHeading(plan: CombinePlan): { title: string; subtitle: st
       add: `${listNames(joining.map((i) => i.name))} ${joining.length === 1 ? 'joins' : 'join'} ${target?.name}; totals and overlaps still count each one.`,
       create: `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`,
       // No items: a re-read unticked them while the dialog was open.
-    needSecond: items[0] ? `${items[0].name} needs something to combine with.` : 'Nothing ticked is left to combine.',
+      needSecond: items[0] ? `${items[0].name} needs something to combine with.` : 'Nothing ticked is left to combine.',
     }[mode],
   };
 }

@@ -125,7 +125,6 @@ function ColumnHeader() {
 
 const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 
-
 /**
  * The Supplements page: day-type switcher, protein total, the Workout and Every day cards, Pending,
  * and the detail panel. `historyDate` opens History at that date, from a Lift History link.
