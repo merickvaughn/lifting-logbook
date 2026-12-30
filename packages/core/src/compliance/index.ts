@@ -3,6 +3,7 @@
 // can't disagree. The decisions behind it are in docs/proposals/2026-12-30-program-compliance-tracking.md.
 
 import type { SkipReason } from '@lifting-logbook/types';
+import { SKIP_REASONS } from '@lifting-logbook/types/values';
 
 import { addDaysUTC, parseIsoDate, toIsoDate } from '../utils/dates';
 
@@ -26,9 +27,6 @@ export function isLegitimateSkipReason(reason: SkipReason | null | undefined): b
 
 /** The days compliance looks back over, today included: a quarter of a year (rule-331). */
 export const COMPLIANCE_WINDOW_DAYS = 91;
-
-/** The goal a lifter has until they set one (requirement-321). */
-export const DEFAULT_COMPLIANCE_GOAL = 90;
 
 /** One workout of any of the lifter's macrocycles, as compliance needs it. */
 export interface ComplianceWorkout {
@@ -108,7 +106,7 @@ export interface SkipReasonCount {
 }
 
 /**
- * Each reason's skips, in `SKIP_REASON_LABELS` order with no-reason skips last, leaving out
+ * Each reason's skips, in `SKIP_REASONS` order with no-reason skips last, leaving out
  * reasons with none. Rule-333: a legitimate reason recurs when its skips fall in two or more
  * macrocycles, of any program.
  */
@@ -120,7 +118,7 @@ export function skipReasonCounts(skips: readonly ComplianceSkip[]): SkipReasonCo
     entry.macrocycles.add(macrocycleKey);
     byReason.set(reason, entry);
   }
-  const order: (SkipReason | null)[] = [...(Object.keys(SKIP_REASON_LABELS) as SkipReason[]), null];
+  const order: (SkipReason | null)[] = [...SKIP_REASONS, null];
   return order.flatMap((reason) => {
     const entry = byReason.get(reason);
     if (!entry) return [];
