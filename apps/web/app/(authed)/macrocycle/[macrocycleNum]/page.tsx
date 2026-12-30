@@ -1,13 +1,5 @@
 import { notFound } from 'next/navigation';
 import {
-  buildMuscleTargetResolver,
-  movementPatternsFor,
-  weeklySetsByMuscleGroup,
-  weeklySetsByPattern,
-  type VolumeSlot,
-  type WeeklyVolume,
-} from '@lifting-logbook/core';
-import {
   fetchMacrocycleDashboard,
   fetchProgramSpec,
   fetchTrainingMaxes,
@@ -18,12 +10,11 @@ import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
-import type { WeekVolumeCounts } from '@lifting-logbook/view-models';
 import {
   buildDashboardWeeks,
   computeMacrocycleProgress,
   dashboardMesocycleWeeks,
-  type WeekRow,
+  weeksWithVolume,
 } from '@lifting-logbook/view-models/dashboard';
 import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import ChangeMacrocycleLength from './ChangeMacrocycleLength';
@@ -86,28 +77,11 @@ export default async function MacrocycleDashboardPage({
     unit,
     today,
   });
-  // Import and a swap can store a lift by its id; named as the cards name it (#1963).
-  const { unlistedLogged, lastDate, liftName } = built;
+  const { unlistedLogged, lastDate } = built;
 
-  // Weekly working sets, Planned and Done, per muscle group and per pattern (#1019).
-  const targetsFor = buildMuscleTargetResolver(volumeInputs.overrides, volumeInputs.customLifts);
-  const patternsFor = (lift: string) => movementPatternsFor(lift, volumeInputs.customLifts);
-  const countsOf = (week: number, slots: VolumeSlot[]): WeekVolumeCounts => {
-    const named = ({ counts, uncounted }: WeeklyVolume = { week, counts: [], uncounted: [] }): WeeklyVolume => ({
-      week,
-      counts,
-      uncounted: uncounted.map((u) => ({ ...u, lift: liftName(u.lift) })),
-    });
-    return {
-      muscles: named(weeklySetsByMuscleGroup(slots, targetsFor)[0]),
-      patterns: named(weeklySetsByPattern(slots, patternsFor)[0]),
-    };
-  };
-  const weeks: WeekRow[] = built.weeks.map(({ week, workouts, planned, done }) => ({
-    week,
-    workouts,
-    volume: { planned: countsOf(week, planned), done: countsOf(week, done) },
-  }));
+  // Weekly working sets, Planned and Done, per muscle group and per pattern (#1019), counted as
+  // the mobile Today tab counts them (#3198).
+  const weeks = weeksWithVolume(built, volumeInputs.overrides, volumeInputs.customLifts);
 
   // Same rule as the plan page: only a 'mesocycle'-style program groups its
   // weeks into blocks. A 'repeating' program (Leangains, RPT, custom) stays flat.

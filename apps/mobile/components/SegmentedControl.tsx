@@ -10,6 +10,8 @@ type Props<T extends string> = {
   options: readonly Option<T>[];
   value: T;
   onChange: (value: T) => void;
+  /** No segment can be pressed, such as while a save is running; announced as disabled and dimmed. */
+  disabled?: boolean;
 };
 
 /**
@@ -17,7 +19,7 @@ type Props<T extends string> = {
  * 48 dp tall and is announced as a tab with its selected state. The chosen one is filled with the
  * accent; the others are outlined, so the choice doesn't rest on color alone.
  */
-export function SegmentedControl<T extends string>({ label, options, value, onChange }: Props<T>) {
+export function SegmentedControl<T extends string>({ label, options, value, onChange, disabled = false }: Props<T>) {
   const { theme } = useTheme();
   // Four or more segments go two to a row: four in one row leave each about 80 dp on a phone, so
   // "Measurements" broke mid-word (#3148).
@@ -42,9 +44,11 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
             key={option.value}
             accessibilityRole="tab"
             accessibilityLabel={option.label}
-            accessibilityState={{ selected }}
+            accessibilityState={disabled ? { selected, disabled } : { selected }}
             onPress={() => onChange(option.value)}
+            disabled={disabled || undefined}
             style={({ pressed }) => ({
+              opacity: disabled ? 0.6 : 1,
               width: `${100 / columns}%`,
               // An odd last segment fills its row rather than leaving a gap.
               flexGrow: 1,
