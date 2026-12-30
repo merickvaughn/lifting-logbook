@@ -28,7 +28,7 @@ export const MORE_SECTIONS: readonly Section[] = [
   { path: '/programs', title: 'Programs', detail: 'Browse, switch and edit programs' },
   { path: '/proposed-additions', title: 'Proposed additions', detail: 'Lifts you might add to a program later' },
   { path: '/calendar', title: 'Calendar', detail: 'Your training calendar', webOnly: true },
-  { path: '/supplements', title: 'Supplements', detail: 'What you take and when', webOnly: true },
+  { path: '/supplements', title: 'Supplements', detail: 'What you take and when' },
   { path: '/import', title: 'Import', detail: 'Bring in a training log' },
   { path: '/settings', title: 'Settings', detail: 'Units, maxes, schedule and more' },
   { path: '/glossary', title: 'Glossary', detail: 'What the training words mean' },
