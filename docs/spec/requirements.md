@@ -2189,6 +2189,20 @@ workout days and each lift's sets, reps, increment, load and back-off percentage
 for each of the three weeks, and saves with the same checks and messages as the web editor ([#3251][i-3251]).
 Fields it doesn't edit yet are kept unchanged through a save.
 
+### requirement-312
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3265][i-3265]
+
+On the mobile app's non-cycle workout screen, Finish workout waits for any set being saved, then
+reads the active program's training maxes and asks, for each lift whose sets went past its max,
+whether the max follows them: Yes holds the lift's sets and writes the proposed max, No holds the
+sets only, and Not now leaves them unheld; each way out goes to History, as does a workout with
+nothing to ask or no active program. An answer saves all or nothing: if a hold or the max write
+fails, the holds it made are released unless the max reads back as written, and the question stays
+to answer again. Add to your macrocycle offers the current macrocycle's workouts with nothing logged,
+suggesting the one dated the workout's day (else the last before it, else the first), says when the
+macrocycle starts after this workout, and moves the workout after a confirmation.
+
 ### requirement-313
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3267][i-3267]
@@ -2481,5 +2495,6 @@ rest of that proposal does.
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
 [i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
 [i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251
+[i-3265]: https://github.com/merickvaughn/lifting-logbook/issues/3265
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225

@@ -1,5 +1,11 @@
 import { localToday } from '@lifting-logbook/core';
-import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
+import type {
+  LiftingProgramSpecResponse,
+  LiftRecordResponse,
+  MacrocycleDashboardResponse,
+  NonCycleWorkoutResponse,
+  TrainingMaxResponse,
+} from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { Stack, router } from 'expo-router';
@@ -35,6 +41,35 @@ let workout: NonCycleWorkoutResponse | null;
 /** How the next set write answers. */
 let writeAnswer: 'ok' | 'offline';
 let nextId: number;
+/** The lifter's active program, null for none. */
+let activeProgram: string | null;
+/** The active program's maxes, which a max write changes. */
+let maxes: TrainingMaxResponse[];
+/** How a max write answers: stored, stored but answered 500, or refused with a 500 and not stored. */
+let maxWrite: 'ok' | 'landed-500' | 'fail';
+/** A set whose hold (holdsMax: true) fails. */
+let holdFails: string | null;
+/** Holds a new set's POST until released, to press Finish while it's sending. */
+let postGate: Promise<void> | null;
+/** The current macrocycle's dashboard, or null for none. */
+let dashboard: MacrocycleDashboardResponse | null;
+
+const SPEC: LiftingProgramSpecResponse[] = [
+  {
+    week: 1,
+    lift: 'Back Squat',
+    order: 1,
+    offset: 0,
+    increment: 5,
+    sets: 3,
+    reps: 5,
+    amrap: false,
+    warmUpPct: '',
+    wtDecrementPct: 0,
+    activation: 'none',
+    progression: 'linear',
+  },
+];
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -58,10 +93,33 @@ beforeEach(() => {
   workout = { workoutNum: 7, date: '2026-12-20', macrocycleId: MC, records: [set({ id: 'r1' }), set({ id: 'r2', lift: 'custom-1', setNum: 1, weight: 40, reps: 10 })] };
   writeAnswer = 'ok';
   nextId = 10;
+  activeProgram = PROGRAM;
+  maxes = [{ lift: 'Back Squat', weight: 300, unit: 'lbs', dateUpdated: '2026-11-01' }];
+  maxWrite = 'ok';
+  holdFails = null;
+  postGate = null;
+  dashboard = null;
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
-    if (url.endsWith('/users/me/settings')) return json({ activeProgram: PROGRAM, unit: 'lbs' });
+    if (url.endsWith('/users/me/settings')) return json({ activeProgram, unit: 'lbs' });
+    if (url.endsWith(`/programs/${PROGRAM}/spec`)) return json(SPEC);
+    if (url.endsWith('/lifts/metadata')) return json([]);
+    if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
+      if (method === 'PATCH') {
+        const [sent] = JSON.parse(String(init?.body)).maxes;
+        if (maxWrite !== 'fail') maxes = maxes.map((m) => (m.lift === sent.lift ? { ...m, weight: sent.weight } : m));
+        if (maxWrite !== 'ok') return json({ code: 'internal', message: 'Internal server error' }, 500);
+      }
+      return json(maxes);
+    }
+    if (url.endsWith(`/programs/${PROGRAM}/macrocycles/current`)) {
+      return dashboard ? json(dashboard) : json({ code: 'not-found', message: 'No macrocycle' }, 404);
+    }
+    if (url.endsWith(`/programs/${PROGRAM}/macrocycles`)) {
+      return json(dashboard ? [{ id: 'mc-old', current: false }, { id: 'mc-3', current: true }] : []);
+    }
+    if (url.endsWith('/attach') && method === 'POST') return new Response(null, { status: 204 });
     if (url.includes('/lifts/custom')) return json([{ id: 'custom-1', name: 'Yoke Walk', isCustom: true, createdAt: '2026-01-01' }]);
     if (url.endsWith(`/programs/${PROGRAM}/lifts`)) return json(CATALOG);
     if (url.endsWith('/equipment')) return json({ equipment: null });
@@ -81,12 +139,18 @@ beforeEach(() => {
       return workout ? json(workout) : json({ statusCode: 404, message: 'Not Found' }, 404);
     }
     if (url.includes(`/programs/${NON_CYCLE_PROGRAM}/lift-records`)) {
+      if (method === 'POST' && postGate) await postGate;
       if (writeAnswer === 'offline') throw new TypeError('Network request failed');
-      if (method === 'POST') return json(set({ id: `r${nextId++}`, ...JSON.parse(String(init?.body)) }), 201);
+      if (method === 'POST') {
+        return json(set({ id: `r${nextId++}`, ...JSON.parse(String(init?.body)) }), 201);
+      }
       if (method === 'PATCH') {
         const id = url.split('/').at(-1);
         const before = workout?.records.find((r) => r.id === id);
-        return json({ ...before, ...JSON.parse(String(init?.body)) });
+        const { holdsMax, ...changes } = JSON.parse(String(init?.body));
+        if (holdsMax === true && id === holdFails) return json({ code: 'internal', message: 'Internal server error' }, 500);
+        // The API sends holdsMax only when true.
+        return json({ ...before, ...changes, ...(holdsMax === true && { holdsMax }) });
       }
       if (method === 'DELETE') return new Response(null, { status: 204 });
     }
@@ -108,6 +172,7 @@ async function open(url: string) {
       ),
       'non-cycle/[workoutNum]': NonCycleWorkoutScreen,
       history: () => <Text>History list</Text>,
+      workout: () => <Text>Workout tab</Text>,
     },
     { initialUrl: url },
   );
@@ -288,5 +353,222 @@ describe('a non-cycle workout on the phone (#3240)', () => {
     expect(await screen.findByText('There’s no non-cycle workout 7. It may have been deleted.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Start a new one' }));
     expect(await screen.findByLabelText('Date (year-month-day)')).toBeTruthy();
+  });
+});
+
+/** Workout 7 with two Back Squat sets, the top one past the 300 lbs max. */
+function heavyWorkout() {
+  workout = {
+    workoutNum: 7,
+    date: '2026-12-20',
+    macrocycleId: MC,
+    records: [set({ id: 'r1', weight: 315 }), set({ id: 'r2', setNum: 2, weight: 295 })],
+  };
+}
+
+/** The PATCHes of lift records, as [record id, holdsMax] pairs. */
+const holds = () =>
+  writes('PATCH')
+    .filter((w) => w.path.includes('/lift-records/'))
+    .map((w) => [w.path.split('/').at(-1), w.body.holdsMax]);
+const maxWrites = () => writes('PATCH').filter((w) => w.path === `/programs/${PROGRAM}/training-maxes`);
+
+async function finish() {
+  fireEvent.press(await screen.findByRole('button', { name: 'Finish workout' }));
+  return screen.findByTestId('max-reset-sheet');
+}
+
+// spec: requirement-312
+describe('Finish workout’s training-max question on the phone (#3265)', () => {
+  it('goes to History when no set went past a max', async () => {
+    await open('/non-cycle/7');
+    fireEvent.press(await screen.findByRole('button', { name: 'Finish workout' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    expect(writes('PATCH')).toEqual([]);
+  });
+
+  it('goes to History with no active program, reading no maxes', async () => {
+    heavyWorkout();
+    activeProgram = null;
+    await open('/non-cycle/7');
+    fireEvent.press(await screen.findByRole('button', { name: 'Finish workout' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    expect(jest.mocked(global.fetch).mock.calls.some(([url]) => String(url).includes('/training-maxes'))).toBe(false);
+  });
+
+  it('Yes holds the lift’s sets, writes the proposed max, then goes to History', async () => {
+    heavyWorkout();
+    await open('/non-cycle/7');
+    const sheet = await finish();
+    expect(within(sheet).getByText(/You hit the target reps at 315 lbs\./)).toBeTruthy();
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: yes, set 320 lbs' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    expect(holds()).toEqual([['r1', true], ['r2', true]]);
+    expect(maxWrites()).toEqual([expect.objectContaining({ body: { maxes: [{ lift: 'Back Squat', weight: 320, unit: 'lbs' }] } })]);
+    // Held under non-cycle, in the workout's own macrocycle.
+    expect(writes('PATCH')[0]).toMatchObject({ path: `/programs/${NON_CYCLE_PROGRAM}/lift-records/r1`, macrocycleId: MC });
+  });
+
+  it('No holds the sets and writes no max', async () => {
+    heavyWorkout();
+    await open('/non-cycle/7');
+    const sheet = await finish();
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: no, keep 300 lbs' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    expect(holds()).toEqual([['r1', true], ['r2', true]]);
+    expect(maxWrites()).toEqual([]);
+  });
+
+  it('Not now leaves the sets unheld and goes to History', async () => {
+    heavyWorkout();
+    await open('/non-cycle/7');
+    const sheet = await finish();
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Not now' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    expect(writes('PATCH')).toEqual([]);
+  });
+
+  it('releases the holds an answer made when another hold fails, and keeps the row to try again', async () => {
+    heavyWorkout();
+    holdFails = 'r2';
+    await open('/non-cycle/7');
+    const sheet = await finish();
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: yes, set 320 lbs' }));
+    expect(await within(sheet).findByText('Couldn’t save your answer for Back Squat. Try again, or choose Not now.')).toBeTruthy();
+    expect(holds()).toEqual([['r1', true], ['r2', true], ['r1', false]]);
+    expect(maxWrites()).toEqual([]);
+
+    holdFails = null;
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: yes, set 320 lbs' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    expect(maxWrites()).toHaveLength(1);
+  });
+
+  it('keeps the answer when a failed max write reads back as written', async () => {
+    heavyWorkout();
+    maxWrite = 'landed-500';
+    await open('/non-cycle/7');
+    const sheet = await finish();
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: yes, set 320 lbs' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    expect(holds()).toEqual([['r1', true], ['r2', true]]);
+  });
+
+  it('releases the holds when a failed max write reads back the old max', async () => {
+    heavyWorkout();
+    maxWrite = 'fail';
+    await open('/non-cycle/7');
+    const sheet = await finish();
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: yes, set 320 lbs' }));
+    expect(await within(sheet).findByText(/Couldn’t save your answer for Back Squat/)).toBeTruthy();
+    expect(holds()).toEqual([['r1', true], ['r2', true], ['r1', false], ['r2', false]]);
+    expect(screen.getByRole('button', { name: 'Back Squat: yes, set 320 lbs' })).toBeTruthy();
+  });
+
+  it('waits for a set being saved, and reads it too', async () => {
+    let release = () => undefined as void;
+    postGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await open('/non-cycle/7');
+    await chooseLift('Back Squat', 'Lift: Yoke Walk. Change the lift');
+    fireEvent.changeText(screen.getByLabelText('Weight (lbs)'), '315');
+    fireEvent.changeText(screen.getByLabelText('Reps'), '5');
+    fireEvent.press(screen.getByRole('button', { name: 'Save set' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // No max is read until the set has saved.
+    expect(jest.mocked(global.fetch).mock.calls.some(([url]) => String(url).includes('/training-maxes'))).toBe(false);
+    act(() => release());
+    const sheet = await screen.findByTestId('max-reset-sheet');
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: no, keep 300 lbs' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    // The new set (r10) is the one past the max; the lift's earlier set is held with it.
+    expect(holds()).toEqual([['r1', true], ['r10', true]]);
+  });
+
+  it('stops when the set it waited for didn’t save', async () => {
+    await open('/non-cycle/7');
+    await chooseLift('Back Squat', 'Lift: Yoke Walk. Change the lift');
+    fireEvent.changeText(screen.getByLabelText('Weight (lbs)'), '315');
+    fireEvent.changeText(screen.getByLabelText('Reps'), '5');
+    let release = () => undefined as void;
+    postGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fireEvent.press(screen.getByRole('button', { name: 'Save set' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    // The POST, let go, finds no connection.
+    writeAnswer = 'offline';
+    act(() => release());
+    expect(await screen.findByText('A set didn’t save, so Finish workout stopped. Save it again, then finish.')).toBeTruthy();
+    expect(screen.queryByText('History list')).toBeNull();
+    expect(jest.mocked(global.fetch).mock.calls.some(([url]) => String(url).includes('/training-maxes'))).toBe(false);
+  });
+
+  it('no longer lists these as web-only', async () => {
+    await open('/non-cycle/7');
+    expect(await screen.findByText('On the web for now: complexes, supersets and drop sets.')).toBeTruthy();
+  });
+});
+
+const DASHBOARD: MacrocycleDashboardResponse = {
+  program: PROGRAM,
+  macrocycleNum: 3,
+  macrocycleStartDate: '2026-12-07',
+  weeks: [],
+  currentWeekType: 'training',
+  dateOverrides: {},
+  loggedDates: {},
+  skippedWorkoutNums: [],
+  completedWorkoutNums: [1],
+  liftOverrides: {},
+  loggedSetCounts: [],
+};
+
+// spec: requirement-312
+describe('Add to your macrocycle on the phone (#3265)', () => {
+  it('offers the workouts with nothing logged, suggests the one before its day, and moves it after a confirmation', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    dashboard = DASHBOARD;
+    await open('/non-cycle/7');
+    const section = await screen.findByTestId('attach-to-macrocycle');
+    // Workout 1 is logged; 5-3-1's workouts run every other day from 2026-12-07, so 2026-12-20's
+    // own day has none and the last one before it is offered.
+    const choice = within(section).getByRole('button', { name: /^Workout: Workout \d+ · Week \d · planned 2026-12-1\d$/ });
+    expect(String(choice.props.accessibilityLabel)).not.toMatch(/Workout 1 ·/);
+    fireEvent.press(within(section).getByRole('button', { name: 'Move to this workout' }));
+    const [title, message] = jest.mocked(Alert.alert).mock.calls.at(-1) ?? [];
+    expect(title).toMatch(/^Move into workout \d+\?$/);
+    expect(message).toMatch(/^This non-cycle workout’s 2 sets move into workout \d+ of your macrocycle\./);
+    expect(writes('POST')).toEqual([]);
+    confirmAlert();
+    expect(await screen.findByText('Workout tab')).toBeTruthy();
+    const target = Number(String(title).match(/\d+/)?.[0]);
+    expect(writes('POST')).toEqual([
+      {
+        path: `/programs/${PROGRAM}/macrocycles/3/workouts/${target}/attach`,
+        body: { sourceMacrocycleId: MC, sourceWorkoutNum: 7 },
+        key: null,
+        macrocycleId: 'mc-3',
+      },
+    ]);
+  });
+
+  it('says so when the macrocycle starts after this workout', async () => {
+    dashboard = { ...DASHBOARD, macrocycleStartDate: '2026-12-21' };
+    await open('/non-cycle/7');
+    expect(
+      await screen.findByText('Your current macrocycle starts on 2026-12-21, after this workout, so it can’t be added to it.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Move to this workout' })).toBeNull();
+  });
+
+  it('offers nothing with no current macrocycle', async () => {
+    await open('/non-cycle/7');
+    await screen.findByRole('button', { name: 'Finish workout' });
+    expect(screen.queryByText('Add to your macrocycle')).toBeNull();
   });
 });
