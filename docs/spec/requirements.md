@@ -2214,6 +2214,14 @@ non-cycle set, has no Edit here. Each import that added a macrocycle, or added n
 import, asked first, which says what it did and reads the history again; when the imports can't be
 read, History says Undo isn't available.
 
+### requirement-295
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
+
+The mobile app's Glossary, opened from More, shows in the app every section and term of the web's
+glossary page, with each term's other names, meaning, kinds and meanings elsewhere. A link that
+names a term opens the Glossary at that term, marked, with a screen reader's focus on it.
+
 ### requirement-315
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
@@ -2222,7 +2230,8 @@ The mobile app's More → Import picks a CSV on the phone and the program to imp
 runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
 Review (leave a row out, pick or create a row's lift, map unknown lift names, edit a training max),
 Preview, and Done, which shows what was written and has Undo, asked first. The first step says an
-import can be undone from History → Macrocycles and links there. A file that needs macrocycles
+import's lift history can be undone later from History → Macrocycles and its training maxes from
+Settings → Training Maxes, and links to both. A file that needs macrocycles
 assigned, and a Google Sheet, are finished on the web page for now.
 
 ## Operations
@@ -2500,6 +2509,7 @@ rest of that proposal does.
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3107]: https://github.com/merickvaughn/lifting-logbook/issues/3107
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3201]: https://github.com/merickvaughn/lifting-logbook/issues/3201
 [i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067

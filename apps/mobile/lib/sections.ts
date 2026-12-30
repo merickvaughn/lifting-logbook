@@ -31,7 +31,7 @@ export const MORE_SECTIONS: readonly Section[] = [
   { path: '/supplements', title: 'Supplements', detail: 'What you take and when', webOnly: true },
   { path: '/import', title: 'Import', detail: 'Bring in a training log' },
   { path: '/settings', title: 'Settings', detail: 'Units, maxes, schedule and more' },
-  { path: '/glossary', title: 'Glossary', detail: 'What the training words mean', webOnly: true },
+  { path: '/glossary', title: 'Glossary', detail: 'What the training words mean' },
 ];
 
 export function sectionAt(path: Section['path']): Section {
