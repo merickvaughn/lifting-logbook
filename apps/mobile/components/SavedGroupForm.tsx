@@ -6,7 +6,7 @@ import {
   type SavedGroupDraft,
   type SavedGroupField,
 } from '@lifting-logbook/view-models/groupsEditor';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
@@ -22,6 +22,8 @@ type Props = {
   busy: boolean;
   /** What the last save attempt refused, and the field it is about. */
   error: { message: string; field?: string } | null;
+  /** Called on every change to the draft, so a refusal of the last save doesn't outlive what it was about. */
+  onEdit: () => void;
   onSubmit: (draft: SavedGroupDraft) => void;
   onCancel: () => void;
 };
@@ -31,11 +33,19 @@ type Props = {
  * in turn, two for a superset, three or more for a circuit. The draft is checked by
  * `savedGroupRequestOf`, shared with web, when saved.
  */
-export function SavedGroupForm({ title, initial, customLifts, busy, error, onSubmit, onCancel }: Props) {
+export function SavedGroupForm({ title, initial, customLifts, busy, error, onEdit, onSubmit, onCancel }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [draft, setDraft] = useState<SavedGroupDraft>(initial);
+  // Each lift row keeps its key when an earlier row is removed, so a half-typed search stays with its lift.
+  const nextKey = useRef(initial.lifts.length);
+  const [keys, setKeys] = useState(() => initial.lifts.map((_, i) => i));
   const at = (field: SavedGroupField) => (error?.field === field ? error.message : null);
+
+  function edit(change: (d: SavedGroupDraft) => SavedGroupDraft) {
+    setDraft(change);
+    onEdit();
+  }
 
   return (
     <View style={styles.form}>
@@ -47,7 +57,7 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onSub
         value={draft.name}
         maxLength={SAVED_GROUP_LIMITS.MAX_NAME_LENGTH}
         editable={!busy}
-        onChangeText={(name) => setDraft({ ...draft, name })}
+        onChangeText={(name) => edit((d) => ({ ...d, name }))}
         error={at('name')}
       />
       {/* Announced as lifts are added or removed, since it changes with no other cue. */}
@@ -55,7 +65,7 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onSub
         {savedGroupKindLabel(draft.lifts.length)}
       </Text>
       {draft.lifts.map((l, i) => (
-        <View key={i} style={styles.lift}>
+        <View key={keys[i]} style={styles.lift}>
           <LiftSearch
             label={`Group lift ${i + 1}`}
             value={l.lift}
@@ -63,7 +73,7 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onSub
             customLifts={customLifts}
             disabled={busy}
             onChange={(lift, name) =>
-              setDraft((d) => ({ ...d, lifts: d.lifts.map((x, j) => (j === i ? { lift, name } : x)) }))
+              edit((d) => ({ ...d, lifts: d.lifts.map((x, j) => (j === i ? { lift, name } : x)) }))
             }
             error={at(`lift-${i}`)}
           />
@@ -72,7 +82,10 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onSub
             accessibilityLabel={`Remove group lift ${i + 1}`}
             variant="secondary"
             disabled={busy || draft.lifts.length <= SAVED_GROUP_LIMITS.MIN_LIFTS}
-            onPress={() => setDraft({ ...draft, lifts: draft.lifts.filter((_, j) => j !== i) })}
+            onPress={() => {
+              setKeys((k) => k.filter((_, j) => j !== i));
+              edit((d) => ({ ...d, lifts: d.lifts.filter((_, j) => j !== i) }));
+            }}
           />
         </View>
       ))}
@@ -80,7 +93,10 @@ export function SavedGroupForm({ title, initial, customLifts, busy, error, onSub
         label="Add lift to group"
         variant="secondary"
         disabled={busy || draft.lifts.length >= SAVED_GROUP_LIMITS.MAX_LIFTS}
-        onPress={() => setDraft({ ...draft, lifts: [...draft.lifts, newGroupLift()] })}
+        onPress={() => {
+          setKeys((k) => [...k, nextKey.current++]);
+          edit((d) => ({ ...d, lifts: [...d.lifts, newGroupLift()] }));
+        }}
       />
       {error && error.field === undefined ? (
         <Text accessibilityRole="alert" style={styles.error}>

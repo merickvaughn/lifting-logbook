@@ -6,7 +6,7 @@ import {
   type ComplexField,
   type CustomLiftName,
 } from '@lifting-logbook/view-models/groupsEditor';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
@@ -22,6 +22,8 @@ type Props = {
   busy: boolean;
   /** What the last save attempt refused, and the field it is about. */
   error: { message: string; field?: string } | null;
+  /** Called on every change to the draft, so a refusal of the last save doesn't outlive what it was about. */
+  onEdit: () => void;
   onSubmit: (draft: ComplexDraft) => void;
   onCancel: () => void;
 };
@@ -32,14 +34,22 @@ type Props = {
  * interval timing (#1556). The draft is checked by `complexRequestOf`, shared with web, when saved;
  * a refusal shows under the field it is about.
  */
-export function ComplexForm({ title, initial, customLifts, busy, error, onSubmit, onCancel }: Props) {
+export function ComplexForm({ title, initial, customLifts, busy, error, onEdit, onSubmit, onCancel }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [draft, setDraft] = useState<ComplexDraft>(initial);
+  // Each lift row keeps its key when an earlier row is removed, so a half-typed search stays with its lift.
+  const nextKey = useRef(initial.components.length);
+  const [keys, setKeys] = useState(() => initial.components.map((_, i) => i));
   const at = (field: ComplexField) => (error?.field === field ? error.message : null);
 
+  function edit(change: (d: ComplexDraft) => ComplexDraft) {
+    setDraft(change);
+    onEdit();
+  }
+
   function setComponent(index: number, patch: Partial<ComplexDraft['components'][number]>) {
-    setDraft((d) => ({ ...d, components: d.components.map((c, i) => (i === index ? { ...c, ...patch } : c)) }));
+    edit((d) => ({ ...d, components: d.components.map((c, i) => (i === index ? { ...c, ...patch } : c)) }));
   }
 
   return (
@@ -52,11 +62,11 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onSubmit
         value={draft.name}
         maxLength={COMPLEX_LIMITS.MAX_NAME_LENGTH}
         editable={!busy}
-        onChangeText={(name) => setDraft({ ...draft, name })}
+        onChangeText={(name) => edit((d) => ({ ...d, name }))}
         error={at('name')}
       />
       {draft.components.map((c, i) => (
-        <View key={i} style={styles.component}>
+        <View key={keys[i]} style={styles.component}>
           <LiftSearch
             label={`Lift ${i + 1}`}
             value={c.lift}
@@ -79,7 +89,10 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onSubmit
             accessibilityLabel={`Remove lift ${i + 1}`}
             variant="secondary"
             disabled={busy || draft.components.length <= COMPLEX_LIMITS.MIN_COMPONENTS}
-            onPress={() => setDraft({ ...draft, components: draft.components.filter((_, j) => j !== i) })}
+            onPress={() => {
+              setKeys((k) => k.filter((_, j) => j !== i));
+              edit((d) => ({ ...d, components: d.components.filter((_, j) => j !== i) }));
+            }}
           />
         </View>
       ))}
@@ -87,14 +100,17 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onSubmit
         label="Add lift"
         variant="secondary"
         disabled={busy || draft.components.length >= COMPLEX_LIMITS.MAX_COMPONENTS}
-        onPress={() => setDraft({ ...draft, components: [...draft.components, newComplexComponent()] })}
+        onPress={() => {
+          setKeys((k) => [...k, nextKey.current++]);
+          edit((d) => ({ ...d, components: [...d.components, newComplexComponent()] }));
+        }}
       />
       <TextField
         label="Training max (lbs), optional"
         value={draft.trainingMax}
         keyboardType="decimal-pad"
         editable={!busy}
-        onChangeText={(trainingMax) => setDraft({ ...draft, trainingMax })}
+        onChangeText={(trainingMax) => edit((d) => ({ ...d, trainingMax }))}
         error={at('trainingMax')}
       />
       <Text style={styles.hint}>
@@ -107,7 +123,7 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onSubmit
           accessibilityLabel="Time each round, with rest between"
           value={draft.timed}
           disabled={busy}
-          onValueChange={(timed) => setDraft({ ...draft, timed })}
+          onValueChange={(timed) => edit((d) => ({ ...d, timed }))}
           trackColor={{ true: theme.colorAccent, false: theme.colorBorderStrong }}
         />
       </View>
@@ -119,7 +135,7 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onSubmit
               value={draft.timing[field]}
               keyboardType="number-pad"
               editable={!busy}
-              onChangeText={(value) => setDraft({ ...draft, timing: { ...draft.timing, [field]: value } })}
+              onChangeText={(value) => edit((d) => ({ ...d, timing: { ...d.timing, [field]: value } }))}
               error={at(field)}
             />
           ))

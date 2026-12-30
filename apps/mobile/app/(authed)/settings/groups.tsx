@@ -20,11 +20,12 @@ import {
 } from '@lifting-logbook/view-models/groupsEditor';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
+import { Card } from '../../../components/Card';
 import { ComplexForm } from '../../../components/ComplexForm';
 import { LoadState } from '../../../components/LoadState';
 import { SavedGroupForm } from '../../../components/SavedGroupForm';
@@ -51,7 +52,9 @@ export default function GroupsSettingsScreen() {
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
-  const latest = useLatestRequest();
+  const latestComplexes = useLatestRequest();
+  const latestGroups = useLatestRequest();
+  const latestLifts = useLatestRequest();
   const [complexes, setComplexes] = useState<List<BarbellComplexResponse>>({ status: 'loading' });
   const [groups, setGroups] = useState<List<SavedGroupResponse>>({ status: 'loading' });
   const [customLifts, setCustomLifts] = useState<CustomLiftName[]>([]);
@@ -66,31 +69,41 @@ export default function GroupsSettingsScreen() {
   // The last change, said to a screen reader and shown at the top.
   const [said, setSaid] = useState('');
 
-  const load = useCallback(() => {
-    const id = latest.begin();
+  // Each list has its own read and its own Retry, so retrying one never resets the other or a form
+  // open in it.
+  const loadComplexes = useCallback(() => {
+    const id = latestComplexes.begin();
     setComplexes({ status: 'loading' });
-    setGroups({ status: 'loading' });
     client.fetchBarbellComplexes().then(
-      (items) => latest.isLatest(id) && setComplexes({ status: 'loaded', items }),
-      () => latest.isLatest(id) && setComplexes({ status: 'error' }),
+      (items) => latestComplexes.isLatest(id) && setComplexes({ status: 'loaded', items }),
+      () => latestComplexes.isLatest(id) && setComplexes({ status: 'error' }),
     );
+  }, [client, latestComplexes]);
+
+  const loadGroups = useCallback(() => {
+    const id = latestGroups.begin();
+    setGroups({ status: 'loading' });
     client.fetchSavedGroups().then(
-      (items) => latest.isLatest(id) && setGroups({ status: 'loaded', items }),
-      () => latest.isLatest(id) && setGroups({ status: 'error' }),
+      (items) => latestGroups.isLatest(id) && setGroups({ status: 'loaded', items }),
+      () => latestGroups.isLatest(id) && setGroups({ status: 'error' }),
     );
+  }, [client, latestGroups]);
+
+  useEffect(() => {
+    loadComplexes();
+    loadGroups();
     // Custom lifts only widen the lift choices, so the forms still work with the catalog's when
     // they can't be read. Deleted ones too, which name a stored member but are never offered (#1293).
+    const id = latestLifts.begin();
     client.fetchCustomLifts({ includeArchived: true }).then(
       (lifts) => {
-        if (!latest.isLatest(id)) return;
+        if (!latestLifts.isLatest(id)) return;
         setCustomLifts(lifts.map(toCustomLiftName));
         setLiftsMissing(false);
       },
-      () => latest.isLatest(id) && setLiftsMissing(true),
+      () => latestLifts.isLatest(id) && setLiftsMissing(true),
     );
-  }, [client, latest]);
-
-  useEffect(load, [load]);
+  }, [client, latestLifts, loadComplexes, loadGroups]);
 
   function open(next: NonNullable<Mode>) {
     setMode(next);
@@ -109,61 +122,54 @@ export default function GroupsSettingsScreen() {
   // Built-in complexes (#1818) come with the app and can't be changed: they are listed apart and copied.
   const builtIns = complexes.status === 'loaded' ? complexes.items.filter((c) => c.builtIn) : [];
 
-  async function saveComplex(id: string | null, draft: ComplexDraft) {
-    const body = complexRequestOf(draft);
-    if ('message' in body) return setFormError(body);
+  /** Saves a complex or group, new (`id` null) or edited, and puts the API's copy in its list. */
+  async function save<T extends { id: string; name: string }>(
+    kind: 'complex' | 'group',
+    id: string | null,
+    send: () => Promise<{ ok: true; data: T } | { ok: false; conflictMessage: string }>,
+    setList: Dispatch<SetStateAction<List<T>>>,
+  ) {
     setBusy(true);
     setFormError(null);
     try {
-      const result = id === null ? await client.createBarbellComplex(body) : await client.updateBarbellComplex(id, body);
+      const result = await send();
       if (!result.ok) return setFormError({ message: result.conflictMessage, field: 'name' });
       const saved = result.data;
-      setComplexes((s) =>
+      setList((s) =>
         s.status !== 'loaded' ? s
         : id === null ? { ...s, items: [...s.items, saved] }
-        : { ...s, items: s.items.map((c) => (c.id === saved.id ? saved : c)) },
+        : { ...s, items: s.items.map((x) => (x.id === saved.id ? saved : x)) },
       );
       close();
       setSaid(`Saved ${saved.name}.`);
     } catch (err) {
-      const { message, gone } = groupSaveError(err, 'complex', id !== null);
+      const { message, gone } = groupSaveError(err, kind, id !== null);
       if (gone) {
         // Deleted elsewhere, such as on the web: a retry can't succeed, so it leaves the list.
-        setComplexes((s) => (s.status === 'loaded' ? { ...s, items: s.items.filter((c) => c.id !== id) } : s));
+        setList((s) => (s.status === 'loaded' ? { ...s, items: s.items.filter((x) => x.id !== id) } : s));
         close();
-        setSectionError({ kind: 'complex', message });
+        setSectionError({ kind, message });
       } else setFormError({ message });
     } finally {
       setBusy(false);
     }
   }
 
-  async function saveGroup(id: string | null, draft: SavedGroupDraft) {
+  function saveComplex(id: string | null, draft: ComplexDraft) {
+    const body = complexRequestOf(draft);
+    if ('message' in body) return setFormError(body);
+    void save(
+      'complex',
+      id,
+      () => (id === null ? client.createBarbellComplex(body) : client.updateBarbellComplex(id, body)),
+      setComplexes,
+    );
+  }
+
+  function saveGroup(id: string | null, draft: SavedGroupDraft) {
     const body = savedGroupRequestOf(draft, customLifts);
     if ('message' in body) return setFormError(body);
-    setBusy(true);
-    setFormError(null);
-    try {
-      const result = id === null ? await client.createSavedGroup(body) : await client.updateSavedGroup(id, body);
-      if (!result.ok) return setFormError({ message: result.conflictMessage, field: 'name' });
-      const saved = result.data;
-      setGroups((s) =>
-        s.status !== 'loaded' ? s
-        : id === null ? { ...s, items: [...s.items, saved] }
-        : { ...s, items: s.items.map((g) => (g.id === saved.id ? saved : g)) },
-      );
-      close();
-      setSaid(`Saved ${saved.name}.`);
-    } catch (err) {
-      const { message, gone } = groupSaveError(err, 'group', id !== null);
-      if (gone) {
-        setGroups((s) => (s.status === 'loaded' ? { ...s, items: s.items.filter((g) => g.id !== id) } : s));
-        close();
-        setSectionError({ kind: 'group', message });
-      } else setFormError({ message });
-    } finally {
-      setBusy(false);
-    }
+    void save('group', id, () => (id === null ? client.createSavedGroup(body) : client.updateSavedGroup(id, body)), setGroups);
   }
 
   /** Asks first, since a tap lands on the wrong button more easily than a click. */
@@ -198,7 +204,14 @@ export default function GroupsSettingsScreen() {
     }
   }
 
-  const locked = busy || mode !== null;
+  // A form locks the rest of the screen only while it is on screen: its list is loaded and still
+  // holds what it edits. A form that can't be drawn would leave every button disabled with no Cancel.
+  const formShown = (() => {
+    if (mode === null) return false;
+    const list = mode.kind === 'complex' ? complexes : groups;
+    return list.status === 'loaded' && (mode.id === null || list.items.some((x) => x.id === mode.id));
+  })();
+  const locked = busy || formShown;
   const sectionErrorLine = (kind: 'complex' | 'group') =>
     sectionError?.kind === kind ? (
       <Text accessibilityRole="alert" style={styles.error}>
@@ -215,7 +228,8 @@ export default function GroupsSettingsScreen() {
         customLifts={customLifts}
         busy={busy}
         error={formError}
-        onSubmit={(d) => void saveComplex(id, d)}
+        onEdit={() => setFormError(null)}
+        onSubmit={(d) => saveComplex(id, d)}
         onCancel={close}
       />
     ) : null;
@@ -229,7 +243,8 @@ export default function GroupsSettingsScreen() {
         customLifts={customLifts}
         busy={busy}
         error={formError}
-        onSubmit={(d) => void saveGroup(id, d)}
+        onEdit={() => setFormError(null)}
+        onSubmit={(d) => saveGroup(id, d)}
         onCancel={close}
       />
     ) : null;
@@ -264,7 +279,7 @@ export default function GroupsSettingsScreen() {
           <Text style={styles.text}>Couldn’t read your custom lifts, so only catalog lifts are offered.</Text>
         ) : null}
 
-        <View style={styles.section}>
+        <Card style={styles.section}>
           <Text accessibilityRole="header" style={styles.heading}>
             Complexes
           </Text>
@@ -278,7 +293,7 @@ export default function GroupsSettingsScreen() {
               status={complexes.status}
               loadingLabel="Loading your complexes"
               errorMessage="Couldn’t load your complexes. Check your connection and try again."
-              onRetry={load}
+              onRetry={loadComplexes}
             />
           ) : (
             <>
@@ -337,9 +352,9 @@ export default function GroupsSettingsScreen() {
               ) : null}
             </>
           )}
-        </View>
+        </Card>
 
-        <View style={styles.section}>
+        <Card style={styles.section}>
           <Text accessibilityRole="header" style={styles.heading}>
             Supersets and circuits
           </Text>
@@ -352,7 +367,7 @@ export default function GroupsSettingsScreen() {
               status={groups.status}
               loadingLabel="Loading your supersets and circuits"
               errorMessage="Couldn’t load your supersets and circuits. Check your connection and try again."
-              onRetry={load}
+              onRetry={loadGroups}
             />
           ) : (
             <>
@@ -382,7 +397,7 @@ export default function GroupsSettingsScreen() {
               {sectionErrorLine('group')}
             </>
           )}
-        </View>
+        </Card>
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>
@@ -396,14 +411,7 @@ function makeStyles(theme: Theme) {
     detail: { fontSize: 14, color: theme.colorTextMuted },
     said: { fontSize: 14, color: theme.colorText },
     error: { fontSize: 14, color: theme.colorErrorText },
-    section: {
-      backgroundColor: theme.colorSurface,
-      borderColor: theme.colorBorder,
-      borderWidth: 1,
-      borderRadius: 8,
-      padding: 16,
-      gap: 16,
-    },
+    section: { gap: 16 },
     heading: { fontSize: 18, fontWeight: 'bold', color: theme.colorTextHeading },
     subheading: { fontSize: 16, fontWeight: 'bold', color: theme.colorTextHeading },
     item: { gap: 4 },

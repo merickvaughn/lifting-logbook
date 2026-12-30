@@ -1,10 +1,11 @@
 import { groupLiftOptions, storedLiftLabel, type CustomLiftName } from '@lifting-logbook/view-models/groupsEditor';
 import { matchingLifts } from '@lifting-logbook/view-models/proposedAdditions';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
+import { TextField } from './TextField';
 
 /** How many matches the search lists at once. */
 const MATCHES = 8;
@@ -42,29 +43,36 @@ export function LiftSearch({ label, value, storedName, customLifts, onChange, er
 
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
       {chosen !== null ? (
-        <View style={styles.chosen}>
-          <Text style={styles.value}>{chosen}</Text>
-          <Button
-            label="Change"
-            accessibilityLabel={`Change ${label.toLowerCase()}, ${chosen}`}
-            variant="secondary"
-            disabled={disabled}
-            onPress={() => onChange('', '')}
-          />
-        </View>
+        <>
+          <Text style={styles.label}>{label}</Text>
+          <View style={styles.chosen}>
+            <Text style={styles.value}>{chosen}</Text>
+            <Button
+              label="Change"
+              accessibilityLabel={`Change ${label.toLowerCase()}, ${chosen}`}
+              variant="secondary"
+              disabled={disabled}
+              onPress={() => onChange('', '')}
+            />
+          </View>
+          {hasError ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+        </>
       ) : (
         <>
-          <TextInput
+          <TextField
+            label={label}
             accessibilityLabel={`${label}, search by name`}
             autoCorrect={false}
             editable={!disabled}
             onChangeText={setQuery}
             placeholder="Type part of its name"
-            placeholderTextColor={theme.colorTextMuted}
-            style={[styles.input, hasError ? styles.inputError : null]}
             value={query}
+            error={error}
           />
           {query.trim() !== '' && matches.length === 0 ? <Text style={styles.text}>No lift matches.</Text> : null}
           {matches.map((m) => (
@@ -84,11 +92,6 @@ export function LiftSearch({ label, value, storedName, customLifts, onChange, er
           ))}
         </>
       )}
-      {hasError ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -100,16 +103,6 @@ function makeStyles(theme: Theme) {
     text: { fontSize: 14, color: theme.colorText },
     value: { flex: 1, fontSize: 16, fontWeight: '600', color: theme.colorText },
     chosen: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    input: {
-      minHeight: 48,
-      borderWidth: 1,
-      borderColor: theme.colorBorderField,
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      fontSize: 16,
-      color: theme.colorText,
-    },
-    inputError: { borderColor: theme.colorErrorText },
     option: {
       minHeight: 48,
       justifyContent: 'center',

@@ -332,6 +332,65 @@ describe('Settings → Complexes & Groups on the phone (#3161)', () => {
     expect(within(screen.getByTestId('groups-settings-screen')).queryByRole('button', { name: 'Zercher Hold' })).toBeNull();
   });
 
+  it('edits a group under a new name', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Edit Arms' }));
+    fireEvent.changeText(screen.getByLabelText('Group name'), 'Arm day');
+    fireEvent.press(screen.getByRole('button', { name: 'Save group' }));
+    expect(await screen.findByText('Saved Arm day.')).toBeTruthy();
+    expect(writes()).toEqual([
+      { method: 'PATCH', path: '/lifts/groups/g1', body: { name: 'Arm day', lifts: ['Hammer Curl', 'cl2'] } },
+    ]);
+    expect(screen.queryByText('Arms')).toBeNull();
+  });
+
+  it('deletes a group after asking', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Delete Arms' }));
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[0]).toBe('Delete Arms?');
+    confirm('Delete');
+    expect(await screen.findByText('Deleted Arms.')).toBeTruthy();
+    expect(writes()).toEqual([{ method: 'DELETE', path: '/lifts/groups/g1', body: undefined }]);
+    expect(screen.getByText('No supersets or circuits yet.')).toBeTruthy();
+  });
+
+  it('retries one list without re-reading the other or losing a form open in it', async () => {
+    failing.add('complexes');
+    renderRouter(
+      {
+        _layout: RootLayout,
+        '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+        '(authed)/(tabs)/_layout': TabsLayout,
+        '(authed)/(tabs)/index': HomeScreen,
+        '(authed)/settings/groups': GroupsSettingsScreen,
+      },
+      { initialUrl: '/settings/groups' },
+    );
+    fireEvent.press(await screen.findByRole('button', { name: 'Edit Arms' }));
+    fireEvent.changeText(screen.getByLabelText('Group name'), 'Arm day');
+    const groupReads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/lifts/groups')).length;
+    const before = groupReads();
+    failing.delete('complexes');
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Bear')).toBeTruthy();
+    expect(groupReads()).toBe(before);
+    expect(screen.getByLabelText('Group name').props.value).toBe('Arm day');
+  });
+
+  it('keeps a half-typed search with its lift, and drops a stale error, when a lift is removed', async () => {
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'New complex' }));
+    fireEvent.changeText(screen.getByLabelText('Complex name'), 'Morning');
+    fireEvent.press(screen.getByRole('button', { name: 'Save complex' }));
+    expect(screen.getByText('Choose lift 1.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Add lift' }));
+    fireEvent.changeText(screen.getByLabelText('Lift 3, search by name'), 'dead');
+    fireEvent.press(screen.getByRole('button', { name: 'Remove lift 1' }));
+    expect(screen.queryByText('Choose lift 1.')).toBeNull();
+    expect(screen.getByLabelText('Lift 2, search by name').props.value).toBe('dead');
+    expect(screen.getByLabelText('Lift 1, search by name').props.value).toBe('');
+  });
+
   it('allows one form at a time', async () => {
     await show();
     fireEvent.press(screen.getByRole('button', { name: 'New complex' }));
