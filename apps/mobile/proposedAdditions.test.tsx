@@ -1,6 +1,7 @@
 import type { CustomLiftResponse, CustomProgramSummaryResponse, ProposedAdditionResponse } from '@lifting-logbook/types';
 import { PROPOSED_ADDITIONS_FULL } from '@lifting-logbook/view-models/proposedAdditions';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Linking, type AlertButton } from 'react-native';
 
@@ -10,7 +11,7 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import MoreScreen from './app/(authed)/(tabs)/more';
 import ProposedAdditionsScreen from './app/(authed)/proposed-additions';
 import RootLayout from './app/_layout';
-import { ENVIRONMENTS } from './config';
+import { programsChanged } from './lib/programsChanged';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -167,7 +168,7 @@ function confirm(text: string) {
   act(() => buttons.find((b) => b.text === text)?.onPress?.());
 }
 
-// spec: requirement-282
+// spec: requirement-311
 describe('the Proposed additions screen (#2881)', () => {
   it('opens from the More tab under its own header', async () => {
     const router = renderRouter(
@@ -228,22 +229,29 @@ describe('the Proposed additions screen (#2881)', () => {
     expect(await screen.findByRole('header', { name: 'LG_Modified' })).toBeTruthy();
   });
 
-  it('opens the web program editor signed in, and reads the list again on coming back', async () => {
+  it('opens My Programs in the app, where a program’s editor promotes and moves lifts (#3327)', async () => {
+    const push = jest.spyOn(appRouter, 'push').mockImplementation(() => {});
+    await show();
+    expect(screen.queryByText(/on the web/)).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'My Programs' }));
+    expect(push).toHaveBeenCalledWith('/programs');
+  });
+
+  it('reads the list again on coming back to the app, and when a program is saved in the app', async () => {
     let onChange: (state: string) => void = () => {};
     jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
       onChange = handler as (state: string) => void;
       return { remove: () => {} } as ReturnType<typeof AppState.addEventListener>;
     });
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Program editor on the web' }));
-    // Signed in as the app's user (#2997): the web's hand-off page with a one-time token.
-    await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms#ticket=ticket-1`),
-    );
     entries = [...entries, entry('e', 'Incline Bench Press', 'lg', 1, null, '2026-12-05')];
     act(() => onChange('background'));
     act(() => onChange('active'));
     expect(await screen.findByText('Incline Bench Press, Day 1')).toBeTruthy();
+    // A save in the program editor promoted it.
+    entries = entries.filter((e) => e.id !== 'e');
+    act(() => programsChanged());
+    await waitFor(() => expect(screen.queryByText('Incline Bench Press, Day 1')).toBeNull());
   });
 
   it('adds an entry with a searched lift, a program, one of its saved days and a note, kept at once', async () => {

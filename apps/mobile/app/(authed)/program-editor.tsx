@@ -12,6 +12,7 @@ import type {
   CustomLiftResponse,
   CustomProgramResponse,
   CustomProgramSpecResponseRow,
+  ProposedAdditionResponse,
   WarmUpBasis,
 } from '@lifting-logbook/types';
 import {
@@ -20,6 +21,7 @@ import {
   DEFAULT_WEIGHT_INCREMENT,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
+  PROPOSED_ADDITION_LIMITS,
 } from '@lifting-logbook/types/values';
 import {
   CUSTOM_PROGRAM_WEEKS,
@@ -31,29 +33,27 @@ import {
   WEEK_LABELS,
   backOffProblem,
   catalogProgramFor,
-  dayFixes,
   dayOffsets,
   daysFromSpecs,
-  daysMoved,
   defaultWeeks,
   editorSave,
+  listPlanEmpty,
   loneGroupError,
   percentOf,
-  savedDayOffsets,
+  planListChanges,
+  runListPlan,
   templateSeedSpecs,
   templateWeeks,
   uid,
-  type DayFix,
   type EditableWeek,
+  type ListPlan,
+  type StagedMove,
+  type StagedPromote,
   type WeekParams,
   type WorkoutDayModel,
 } from '@lifting-logbook/view-models/programEditor';
 import { switchProgramError } from '@lifting-logbook/view-models/programBrowse';
-import {
-  proposedAdditionError,
-  proposedAdditionGone,
-  proposedLiftChoices,
-} from '@lifting-logbook/view-models/proposedAdditions';
+import { orderProposedAdditions, proposedLiftChoices } from '@lifting-logbook/view-models/proposedAdditions';
 import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
 import { usePreventRemove } from '@react-navigation/native';
 import { Stack, router, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -129,11 +129,10 @@ const formKey = (f: Pick<Seed, 'name' | 'description' | 'lengthText' | 'days'>):
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'loaded' };
 
-/** Day fixes a save left unsent: the loaded days' new offsets, and the fixes, or null to read the list again. */
+/** The proposed-additions update a save left unsent, and what the save does once it's settled. */
 type ListFailure = {
   programId: string;
-  savedOffsetOf: ReadonlyMap<number, number | null>;
-  fixes: readonly DayFix[] | null;
+  plan: ListPlan;
   finish: () => void;
 };
 
@@ -145,6 +144,12 @@ type ListFailure = {
  * A row's warm-ups, group and its timing, activation movement, last-set plan and starting
  * modifications aren't edited here yet: they are carried through a save unchanged, and a note
  * says where to change them.
+ *
+ * Its Proposed additions section brings an entry into a day (Promote), and a lift's Move to
+ * proposed additions takes it out of every week (#3327). Both change the program, so they are
+ * staged and the list changes after the save, with the web's rules
+ * (`planListChanges`/`runListPlan`). Adding, editing and removing entries is the Proposed
+ * additions screen's.
  *
  * My Programs opens it as one screen (`dangerouslySingular`), so a second tap reuses this screen
  * with new params; the key starts the editor afresh for each program, as its state assumes.
@@ -187,6 +192,18 @@ function ProgramEditor() {
   const [customLifts, setCustomLifts] = useState<readonly CustomLiftResponse[]>([]);
   // Undefined while they load, null when they couldn't be read.
   const [complexes, setComplexes] = useState<readonly BarbellComplexResponse[] | null | undefined>(undefined);
+  // The lifter's proposed additions: undefined while they load, null when they couldn't be read.
+  const [proposed, setProposed] = useState<ProposedAdditionResponse[] | null | undefined>(undefined);
+  // The lifter's custom programs by id, for an entry's place; null when they couldn't be read.
+  const [programNames, setProgramNames] = useState<ReadonlyMap<string, string> | null>(new Map());
+  // A promoted entry's id, and the row it added; and the rows moved out. Both wait for a save.
+  const [promotes, setPromotes] = useState<ReadonlyMap<string, StagedPromote>>(new Map());
+  const [moves, setMoves] = useState<readonly StagedMove[]>([]);
+  // The entry whose day is being picked, if any.
+  const [promoting, setPromoting] = useState<ProposedAdditionResponse | null>(null);
+  // The last promote, move or undo, read out by a screen reader.
+  const [said, setSaid] = useState('');
+  const [proposedAttempt, setProposedAttempt] = useState(0);
   // A save in flight: a second tap before the next render mustn't send another create.
   const saving = useRef(false);
   // Leaving the screen mid-save lets the writes finish, but nothing then sets state or navigates.
@@ -216,7 +233,7 @@ function ProgramEditor() {
       return;
     }
     const [title, message] = unsentFixes.current
-      ? ['Leave without updating the list?', 'The program is saved, but your proposed additions still name the days it had before. Leaving now leaves them as they are.']
+      ? ['Leave without updating the list?', 'The program is saved, but your proposed additions weren’t updated with it. Leaving now leaves them as they are.']
       : ['Leave without saving?', 'Your changes to this program aren’t saved yet.'];
     Alert.alert(title, message, [
       { text: 'Keep editing', style: 'cancel' },
@@ -268,6 +285,23 @@ function ProgramEditor() {
       current = false;
     };
   }, [client]);
+
+  // The proposed additions, and the programs they name. Read once the editor opens, and again on Try again.
+  useEffect(() => {
+    let current = true;
+    setProposed(undefined);
+    client.fetchProposedAdditions().then(
+      (entries) => current && setProposed(entries),
+      () => current && setProposed(null),
+    );
+    client.fetchCustomPrograms().then(
+      (found) => current && setProgramNames(new Map(found.map((p) => [p.id, p.name]))),
+      () => current && setProgramNames(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, proposedAttempt]);
 
   const liftLabel = (lift: string): string => {
     const complexId = complexIdOf(lift);
@@ -337,43 +371,98 @@ function ProgramEditor() {
   }
 
   /**
-   * Sends the day fixes for the lifter's proposed additions, reading the list first when `fixes`
-   * is null. Returns the part left unsent, with what to say, or null when all of it landed. An
-   * entry removed on another device is dropped with its fix, as the web does.
+   * After a save: update the proposed additions as the web does (promoted entries leave, moved
+   * lifts join, entries follow a day the save moved), then `finish`, or offer a retry.
    */
-  async function sendDayFixes(
-    programId: string,
-    savedOffsetOf: ReadonlyMap<number, number | null>,
-    fixes: readonly DayFix[] | null,
-  ): Promise<{ message: string; fixes: readonly DayFix[] | null } | null> {
-    let list = fixes;
-    if (list === null) {
-      try {
-        list = dayFixes(await client.fetchProposedAdditions(), programId, savedOffsetOf, new Set());
-      } catch (err) {
-        return { message: proposedAdditionError(err, 'check the lifts naming a day this save changed'), fixes: null };
-      }
-    }
-    const sent = list;
-    const results = await Promise.allSettled(sent.map((f) => client.updateProposedAddition(f.id, { day: f.day })));
-    const failed = (r: PromiseSettledResult<unknown> | undefined) =>
-      r?.status === 'rejected' && !proposedAdditionGone(r.reason);
-    const left = sent.filter((_, i) => failed(results[i]));
-    const first = results.find((r): r is PromiseRejectedResult => failed(r));
-    if (first === undefined) return null;
-    return { message: proposedAdditionError(first.reason, 'update the day of a lift whose day this save changed'), fixes: left };
-  }
-
-  /** After a save: fix the days its proposed additions name, then `finish`, or offer a retry. */
   async function afterSave(failure: ListFailure) {
-    const left = await sendDayFixes(failure.programId, failure.savedOffsetOf, failure.fixes);
-    if (left === null) {
+    const outcome = await runListPlan(client, failure.programId, failure.plan);
+    if (alive()) setProposed((prev) => outcome.update(prev));
+    if (outcome.left === null) {
       if (alive()) setListFailure(null);
       failure.finish();
       return;
     }
-    if (alive()) setListFailure({ ...failure, fixes: left.fixes });
-    settled(`The program is saved. ${left.message}`);
+    if (alive()) setListFailure({ ...failure, plan: outcome.left.plan });
+    settled(`The program is saved. ${outcome.left.message}`);
+  }
+
+  // ---- Proposed additions (#3327): promote an entry into a day, move a lift out ------------------
+  const openProgramId = existing?.id ?? null;
+  const rowIds = new Set(days.flatMap((d) => d.instances.map((i) => i.id)));
+  // A promote whose row was removed since leaves its entry as it was.
+  const livePromotes = new Map([...promotes].filter(([, p]) => rowIds.has(p.instId)));
+  // The list holds at most MAX_ENTRIES, counting the moves waiting for a save, as on web.
+  const listFull = Array.isArray(proposed) && proposed.length + moves.length >= PROPOSED_ADDITION_LIMITS.MAX_ENTRIES;
+  // An entry names a day by the offset it was saved at, plus one; each loaded day keeps that offset.
+  const dayIndexOfEntry = (day: number) => days.findIndex((d) => d.offset === day - 1);
+  // A day with no lifts isn't saved, so saving removes it; the list says so before the lifter saves.
+  const dayLabelAt = (idx: number, warn = false): string => {
+    if (idx < 0) return 'a removed day';
+    const emptied = warn && days[idx]?.instances.length === 0;
+    return `Day ${idx + 1}${emptied ? ' (no lifts left, so saving removes this day)' : ''}`;
+  };
+  const dayLabelById = (dayId: string, warn = false) => dayLabelAt(days.findIndex((d) => d.id === dayId), warn);
+  const placeOf = (entry: ProposedAdditionResponse): string => {
+    if (entry.programId === null) return 'No program';
+    if (entry.programId === openProgramId) {
+      return entry.day === null ? 'This program' : `This program, ${dayLabelAt(dayIndexOfEntry(entry.day), true)}`;
+    }
+    const name = programNames === null ? 'Another program' : (programNames.get(entry.programId) ?? 'A deleted program');
+    return entry.day === null ? name : `${name}, Day ${entry.day}`;
+  };
+
+  function promote(entry: ProposedAdditionResponse, dayId: string) {
+    const day = days.find((d) => d.id === dayId);
+    setPromoting(null);
+    if (!day || day.instances.length >= MAX_INSTANCES_PER_DAY) return;
+    const instId = uid();
+    editDay(dayId, (d) => ({
+      ...d,
+      instances: [...d.instances, { id: instId, lift: entry.lift, weeks: defaultWeeks(increment), modifications: [] }],
+    }));
+    setPromotes((prev) => new Map(prev).set(entry.id, { dayId, instId }));
+    setSaid(`${entry.liftName} added to ${dayLabelById(dayId)}. It leaves the list when you save the program.`);
+  }
+
+  function undoPromote(entryId: string) {
+    const staged = promotes.get(entryId);
+    if (staged) editDay(staged.dayId, (d) => ({ ...d, instances: d.instances.filter((i) => i.id !== staged.instId) }));
+    setPromotes((prev) => {
+      const next = new Map(prev);
+      next.delete(entryId);
+      return next;
+    });
+    const entry = proposed?.find((e) => e.id === entryId);
+    if (entry) setSaid(`Undone: ${entry.liftName} stays on the list and out of the program.`);
+  }
+
+  // Out of every week now, onto the list after the save. A row a promote added goes back to being
+  // the entry it came from.
+  function moveToProposed(dayId: string, instId: string) {
+    const fromPromote = [...livePromotes].find(([, p]) => p.instId === instId);
+    if (fromPromote) {
+      undoPromote(fromPromote[0]);
+      return;
+    }
+    const day = days.find((d) => d.id === dayId);
+    const index = day?.instances.findIndex((i) => i.id === instId) ?? -1;
+    const inst = day?.instances[index];
+    if (!inst || listFull) return;
+    setMoves((prev) => [...prev, { dayId, index, inst }]);
+    editDay(dayId, (d) => ({ ...d, instances: d.instances.filter((i) => i.id !== instId) }));
+    setSaid(`${liftLabel(inst.lift)} is out of every week and moves to proposed additions when you save the program.`);
+  }
+
+  function undoMove(move: StagedMove) {
+    // A move whose day was removed since has nowhere to go back to, so it stays.
+    if (!days.some((d) => d.id === move.dayId)) return;
+    editDay(move.dayId, (d) => {
+      const instances = [...d.instances];
+      instances.splice(Math.min(move.index, instances.length), 0, move.inst);
+      return { ...d, instances };
+    });
+    setMoves((prev) => prev.filter((m) => m !== move));
+    setSaid(`Undone: ${liftLabel(move.inst.lift)} is back in ${dayLabelById(move.dayId)}.`);
   }
 
   function retryListChanges() {
@@ -465,20 +554,29 @@ function ProgramEditor() {
         // The save stands; the dates are put right by the next schedule save.
       }
     }
-    // The days the save moved or dropped, read before `existing` becomes the saved program.
-    const savedOffsetOf = savedDayOffsets(existing?.specs ?? [], days);
+    // What the save does to the proposed additions, worked out before `existing` becomes the saved
+    // program. The staged promotes and moves are now part of it, so they leave the staging.
+    const plan = planListChanges({
+      loadedSpecs: existing?.specs ?? [],
+      days,
+      promotes,
+      moves,
+      entries: Array.isArray(proposed) ? proposed : null,
+    });
     // From here on the program exists, so a second save updates it rather than making another.
     savedForm.current = sentForm;
     if (alive()) {
       setExisting(saved);
       setDays(withSavedOffsets);
+      setPromotes(new Map());
+      setMoves([]);
     }
     const finish = andSwitch ? () => void switchTo(saved) : leave;
-    if (!daysMoved(savedOffsetOf)) {
+    if (listPlanEmpty(plan)) {
       finish();
       return;
     }
-    await afterSave({ programId: saved.id, savedOffsetOf, fixes: null, finish });
+    await afterSave({ programId: saved.id, plan, finish });
   }
 
   if (load.status === 'loading') {
@@ -537,6 +635,35 @@ function ProgramEditor() {
               }}
               failureMessage={() => ''}
             />
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+      {/* Promote asks which day, one button per day, as the web's day select beside the entry. */}
+      <Modal visible={promoting !== null} animationType="slide" onRequestClose={() => setPromoting(null)}>
+        <SafeAreaView style={styles.sheet}>
+          <ScrollView testID="promote-sheet" contentContainerStyle={[styles.page, styles.sheetContent]}>
+            <Text accessibilityRole="header" style={styles.heading}>
+              Add {promoting?.liftName} to which day?
+            </Text>
+            <Text style={styles.muted}>
+              It’s added to every week with the usual sets and reps, and leaves your proposed additions when you save the
+              program.
+            </Text>
+            {days.map((d, idx) => {
+              const own = promoting !== null && promoting.programId === openProgramId && promoting.day !== null
+                && dayIndexOfEntry(promoting.day) === idx;
+              const full = d.instances.length >= MAX_INSTANCES_PER_DAY;
+              return (
+                <Button
+                  key={d.id}
+                  label={`Day ${idx + 1}${own ? ' (its day)' : ''}${full ? ' (full)' : ''}`}
+                  variant={own ? 'primary' : 'secondary'}
+                  disabled={full}
+                  onPress={() => promoting !== null && promote(promoting, d.id)}
+                />
+              );
+            })}
+            <Button label="Cancel" variant="secondary" onPress={() => setPromoting(null)} />
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -689,6 +816,18 @@ function ProgramEditor() {
                       value={p.holdsMax === true}
                       onChange={(v) => setWeekField(day.id, inst.id, 'holdsMax', v)}
                     />
+                    <Button
+                      label="Move to proposed additions"
+                      accessibilityLabel={`Move ${label} from Day ${n} to proposed additions`}
+                      variant="secondary"
+                      // A promoted row goes back to its entry, which a full list still takes.
+                      disabled={
+                        busy ||
+                        listFailure !== null ||
+                        (listFull && ![...livePromotes.values()].some((p) => p.instId === inst.id))
+                      }
+                      onPress={() => moveToProposed(day.id, inst.id)}
+                    />
                   </View>
                 );
               })}
@@ -708,6 +847,92 @@ function ProgramEditor() {
           onPress={() => setDays((prev) => (prev.length >= MAX_DAYS ? prev : [...prev, { id: uid(), instances: [] }]))}
         />
 
+        <Text accessibilityRole="header" style={styles.heading}>
+          Proposed additions
+        </Text>
+        <Text style={styles.muted}>
+          Lifts you might add to a program later. Promote brings one into a day; Move to proposed additions on a lift
+          takes it out of every week. Both take effect when you save the program. Add, change or remove entries in More
+          → Proposed additions.
+        </Text>
+        <Text accessibilityLiveRegion="polite" style={styles.said}>
+          {said}
+        </Text>
+        {moves.map((m) => {
+          const name = liftLabel(m.inst.lift);
+          return (
+            <View key={m.inst.id} style={styles.entry} testID={`moving-${m.inst.id}`}>
+              <Text style={styles.text}>
+                <Text style={styles.entryName}>{name}</Text>, {dayLabelById(m.dayId, true)}: moves to proposed additions
+                when you save the program.
+              </Text>
+              {/* A day removed since has nowhere to put the row back. */}
+              {days.some((d) => d.id === m.dayId) ? (
+                <Button
+                  label="Undo"
+                  accessibilityLabel={`Undo moving ${name} to proposed additions`}
+                  variant="secondary"
+                  disabled={busy || listFailure !== null}
+                  onPress={() => undoMove(m)}
+                />
+              ) : null}
+            </View>
+          );
+        })}
+        {listFull ? (
+          <Text style={styles.text}>
+            Your list holds {PROPOSED_ADDITION_LIMITS.MAX_ENTRIES} proposed additions, the most it can, so Move to proposed
+            additions is off until you remove one.
+          </Text>
+        ) : null}
+        {proposed === undefined ? (
+          <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading your proposed additions" />
+        ) : proposed === null ? (
+          <View style={styles.note}>
+            <Text accessibilityRole="alert" style={styles.error}>
+              Couldn’t load your proposed additions. Check your connection and try again.
+            </Text>
+            <Button label="Try again" variant="secondary" onPress={() => setProposedAttempt((n) => n + 1)} />
+          </View>
+        ) : proposed.length === 0 ? (
+          <Text style={styles.muted}>None yet.</Text>
+        ) : (
+          orderProposedAdditions(proposed, openProgramId).map((entry) => {
+            const promoted = livePromotes.get(entry.id);
+            return (
+              <View key={entry.id} style={styles.entry} testID={`proposed-${entry.id}`}>
+                <Text style={styles.entryName}>{entry.liftName}</Text>
+                <Text style={styles.muted}>{placeOf(entry)}</Text>
+                {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
+                {promoted ? (
+                  <>
+                    <Text style={styles.text}>
+                      Added to {dayLabelById(promoted.dayId)}; leaves this list when you save the program.
+                    </Text>
+                    <Button
+                      label="Undo"
+                      accessibilityLabel={`Undo promoting ${entry.liftName}`}
+                      variant="secondary"
+                      disabled={busy || listFailure !== null}
+                      onPress={() => undoPromote(entry.id)}
+                    />
+                  </>
+                ) : (
+                  <Button
+                    label="Promote"
+                    accessibilityLabel={`Promote ${entry.liftName} into a day`}
+                    variant="secondary"
+                    disabled={
+                      busy || listFailure !== null || days.every((d) => d.instances.length >= MAX_INSTANCES_PER_DAY)
+                    }
+                    onPress={() => setPromoting(entry)}
+                  />
+                )}
+              </View>
+            );
+          })
+        )}
+
         {error !== null ? (
           <Text accessibilityRole="alert" style={styles.error}>
             {error}
@@ -721,8 +946,9 @@ function ProgramEditor() {
           // The save stands; the lifter tries the list again or goes on without it, as on web (#2854).
           <View style={styles.note}>
             <Text style={styles.text}>
-              Going on without trying again leaves your proposed additions as they are: one naming a day this save
-              moved or removed keeps the old day. Changes made in the editor now aren’t saved.
+              Going on without trying again leaves your proposed additions as they are: a lift you moved out of the
+              program isn’t kept there, a promoted one stays on the list, and one naming a day this save moved or
+              removed keeps the old day. Changes made in the editor now aren’t saved.
             </Text>
             <Button label={busy ? 'Trying…' : 'Try again'} disabled={busy} onPress={retryListChanges} />
             <Button
@@ -947,6 +1173,10 @@ function makeStyles(theme: Theme) {
     lift: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: theme.colorBorder },
     liftName: { flex: 1, fontSize: 16, fontWeight: '600', color: theme.colorTextHeading },
     fields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    entry: { gap: 6, paddingTop: 12, borderTopWidth: 1, borderColor: theme.colorBorder },
+    entryName: { fontSize: 16, fontWeight: '600', color: theme.colorTextHeading },
+    // Shown as well as read out, so a sighted lifter sees what the last tap did.
+    said: { fontSize: 14, color: theme.colorTextMuted },
     sheet: { flex: 1, backgroundColor: theme.colorBg },
     sheetContent: { padding: 16 },
   });

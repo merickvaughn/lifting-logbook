@@ -63,7 +63,15 @@ const ADVANCED = {
 } as unknown as CustomProgramResponse;
 
 /** The lifter's proposed additions, and how many of the next PATCHes to them fail. */
-let proposed: { id: string; lift: string; liftName: string; programId: string | null; day: number | null }[];
+let proposed: {
+  id: string;
+  lift: string;
+  liftName: string;
+  programId: string | null;
+  day: number | null;
+  note?: string | null;
+  createdAt?: string;
+}[];
 let failPatches: number;
 /** Requests, as "METHOD /path", whose next call fails with a 500. */
 let failNext: Set<string>;
@@ -93,7 +101,12 @@ beforeEach(() => {
     if (path.endsWith('/lifts/custom')) return json([{ id: 'cl-1', name: 'Sled Push', archivedAt: null }]);
     if (path.endsWith('/lifts/complexes')) return json([{ id: 'cx-1', name: 'Bear Complex' }]);
     if (path.endsWith('/proposed-additions') && method === 'GET') return json(proposed);
+    if (path.endsWith('/proposed-additions') && method === 'POST') {
+      const body = JSON.parse(String(init?.body)) as { lift: string };
+      return json({ id: 'pa-new', liftName: body.lift, note: null, createdAt: '2026-12-29T00:00:00.000Z', ...body }, 201);
+    }
     const entry = /\/proposed-additions\/([^/]+)$/.exec(path)?.[1];
+    if (entry && method === 'DELETE') return new Response(null, { status: 204 });
     if (entry && method === 'PATCH') {
       if (failPatches > 0) {
         failPatches--;
@@ -650,7 +663,8 @@ describe('the program editor (#3251)', () => {
     await screen.findByDisplayValue('My Squat Plan');
     fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
     await screen.findByRole('header', { name: 'Add a lift to Day 1' });
-    act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
+    // The lift picker is the first of the editor's sheets; the second is Promote's day sheet.
+    act(() => screen.UNSAFE_getAllByType(Modal)[0]?.props.onRequestClose());
     await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' })).toBeNull());
     expect(screen.queryByTestId('day-1-lift-2')).toBeNull();
   });
@@ -741,5 +755,129 @@ describe('the program editor (#3251)', () => {
     answer('Delete');
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByTestId('my-program-custom-1')).toBeTruthy();
+  });
+});
+
+// spec: requirement-311
+describe('promoting a proposed addition and moving a lift out (#3327)', () => {
+  const ROW = { id: 'pa-1', lift: 'Row', liftName: 'Row', programId: 'custom-3', day: 3, note: null, createdAt: '2026-12-01T00:00:00.000Z' };
+  const listWrites = () => writes.filter((w) => w.path.startsWith('/proposed-additions'));
+  const savedLifts = () => {
+    const put = saves().find((w) => w.method === 'PUT')?.body as { specs: { lift: string; offset: number; week: number }[] };
+    return put.specs.filter((s) => s.week === 1).map((s) => `${s.offset} ${s.lift}`);
+  };
+
+  it('promotes an entry into its own day, and the save adds the lift and takes it off the list', async () => {
+    proposed = [ROW];
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    // Day 3 as stored is the day saved at offset 2: the editor's Day 2.
+    expect(await screen.findByText('This program, Day 2')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Promote Row into a day' }));
+    expect(await screen.findByRole('header', { name: 'Add Row to which day?' })).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Day 2 (its day)' }));
+    expect(await screen.findByText('Added to Day 2; leaves this list when you save the program.')).toBeTruthy();
+    expect(screen.getByTestId('day-2-lift-2')).toBeTruthy();
+    expect(listWrites()).toEqual([]);
+
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(listWrites()).toHaveLength(1));
+    expect(listWrites()[0]).toMatchObject({ method: 'DELETE', path: '/proposed-additions/pa-1' });
+    expect(savedLifts()).toEqual(['0 Back Squat', '0 Front Squat', '2 Bench Press', '2 Row']);
+  });
+
+  it('moves a lift out of every week, and the save lists it without a day when its day goes', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Move Bench Press from Day 2 to proposed additions' }));
+    expect(
+      await screen.findByText(/Day 2 \(no lifts left, so saving removes this day\): moves to proposed additions/),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('day-2-lift-1')).toBeNull();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(listWrites()).toHaveLength(1));
+    expect(listWrites()[0]).toEqual({
+      method: 'POST',
+      path: '/proposed-additions',
+      body: { lift: 'Bench Press', day: null, programId: 'custom-3' },
+    });
+    expect(savedLifts()).toEqual(['0 Back Squat', '0 Front Squat']);
+  });
+
+  it('names the day a moved lift was on when that day is saved', async () => {
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-1' });
+    await screen.findByDisplayValue('My Squat Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
+    fireEvent.changeText(await screen.findByLabelText(/Search/), 'bench');
+    fireEvent.press(await screen.findByText('Bench Press'));
+    await screen.findByTestId('day-1-lift-2');
+    // The first lift, the stored Squat.
+    const [moveFirst] = await screen.findAllByRole('button', { name: /^Move .* from Day 1 to proposed additions$/ });
+    if (!moveFirst) throw new Error('expected a Move button');
+    fireEvent.press(moveFirst);
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(listWrites()).toHaveLength(1));
+    expect(listWrites()[0]?.body).toEqual({ lift: 'Squat', day: 1, programId: 'custom-1' });
+  });
+
+  it('undoes a promote and a move, leaving the program and the list as they were', async () => {
+    proposed = [ROW];
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(await screen.findByRole('button', { name: 'Promote Row into a day' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Day 1' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo promoting Row' }));
+    expect(screen.queryByTestId('day-1-lift-3')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Move Front Squat from Day 1 to proposed additions' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo moving Front Squat to proposed additions' }));
+    // Back where it was: second on Day 1.
+    expect(within(screen.getByTestId('day-1-lift-2')).getByText('2. Front Squat')).toBeTruthy();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    await waitFor(() => expect(saves().filter((w) => w.method === 'PUT')).toHaveLength(1));
+    await act(async () => {});
+    expect(savedLifts()).toEqual(['0 Back Squat', '0 Front Squat', '2 Bench Press']);
+    expect(listWrites()).toEqual([]);
+  });
+
+  it('turns Move to proposed additions off when the list is full', async () => {
+    proposed = Array.from({ length: 100 }, (_, i) => ({
+      id: `pa-${i}`,
+      lift: 'Row',
+      liftName: 'Row',
+      programId: null,
+      day: null,
+      note: null,
+      createdAt: `2026-12-01T00:00:${String(i % 60).padStart(2, '0')}.000Z`,
+    }));
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    expect(await screen.findByText(/the most it can, so Move to proposed additions is off/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Move Bench Press from Day 2 to proposed additions' })).toBeDisabled();
+  });
+
+  it('offers Try again when the list update fails, and sends only what failed', async () => {
+    failNext.add('POST /proposed-additions');
+    const router = renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    fireEvent.press(screen.getByRole('button', { name: 'Move Bench Press from Day 2 to proposed additions' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
+    expect(await screen.findByText(/^The program is saved\. Couldn’t add a moved lift to the list\./)).toBeTruthy();
+    expect(router.getPathname()).toBe('/program-editor');
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(listWrites().filter((w) => w.method === 'POST')).toHaveLength(2));
+    expect(saves().filter((w) => w.method === 'PUT')).toHaveLength(1);
+    await waitFor(() => expect(router.getPathname()).not.toBe('/program-editor'));
+  });
+
+  it('offers to read the list again when it couldn’t be read', async () => {
+    failNext.add('GET /proposed-additions');
+    proposed = [ROW];
+    renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
+    await screen.findByDisplayValue('Two Day Plan');
+    expect(await screen.findByText(/Couldn’t load your proposed additions/)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Promote Row into a day' })).toBeTruthy();
   });
 });

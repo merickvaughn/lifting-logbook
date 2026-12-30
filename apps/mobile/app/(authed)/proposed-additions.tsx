@@ -11,6 +11,7 @@ import {
   savedProgramDays,
   type ProposedLiftChoice,
 } from '@lifting-logbook/view-models/proposedAdditions';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, StyleSheet, Text, View } from 'react-native';
@@ -19,11 +20,9 @@ import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
 import { ProposedAdditionForm, type ProgramDays, type ProposedDraft } from '../../components/ProposedAdditionForm';
 import { Screen } from '../../components/Screen';
-import { useOpenWeb } from '../../open-web';
+import { onProgramsChanged } from '../../lib/programsChanged';
 import { useTheme, type Theme } from '../../theme';
 
-/** Where the web app's program editor is reached (My Programs → Edit Custom). */
-const PROGRAMS_PATH = '/programs';
 const CATALOG_NAMES: readonly string[] = LIFT_CATALOG.map((l) => l.name as string);
 
 type Loaded = {
@@ -51,8 +50,8 @@ const draftOf = (e: ProposedAdditionResponse): ProposedDraft => ({
  * The lifter's proposed additions on the phone (#2881): each under the custom program it names, as
  * the web lists them under My Programs → Edit Custom (#2854), then those naming no program. Adding,
  * editing and removing an entry is kept at once, as on web. Bringing one into a program, or moving
- * a lift out of one, changes the program, so it waits for a program editor here (#3127) and is done
- * on the web meanwhile; coming back to the app reads the list again.
+ * a lift out of one, changes the program, so it's done in the program editor (#3327), reached
+ * through My Programs; coming back to this screen, or to the app, reads the list again.
  */
 export default function ProposedAdditionsScreen() {
   const { theme, scheme } = useTheme();
@@ -101,6 +100,15 @@ export default function ProposedAdditionsScreen() {
     );
   }, [client]);
 
+  // Coming back to the list from the web, or a save in the app's program editor (#3327), reads it again.
+  const comeBack = useRef(() => {});
+  comeBack.current = () => {
+    if (holdReload.current || confirming.current) {
+      reloadPending.current = true;
+      rereadDays.current();
+    } else load();
+  };
+
   useEffect(() => {
     load();
     // `inactive` (iOS's app switcher, a permission prompt) isn't leaving the app.
@@ -109,10 +117,7 @@ export default function ProposedAdditionsScreen() {
       if (next === 'background') left = true;
       if (next === 'active' && left) {
         left = false;
-        if (holdReload.current || confirming.current) {
-          reloadPending.current = true;
-          rereadDays.current();
-        } else load();
+        comeBack.current();
       }
     });
     return () => {
@@ -120,6 +125,9 @@ export default function ProposedAdditionsScreen() {
       request.current++;
     };
   }, [load]);
+
+  // A program saved in the app's editor may have promoted an entry or moved a lift onto the list.
+  useEffect(() => onProgramsChanged(() => comeBack.current()), []);
 
   const readDays = useCallback(
     (programId: string) => {
@@ -244,9 +252,6 @@ export default function ProposedAdditionsScreen() {
     );
   }
 
-  // Signed in as the app's user (#2997), as every web page the app opens.
-  const openWeb = useOpenWeb();
-
   const form = (name: string, initial: ProposedDraft, submitLabel: string, onSubmit: (d: ProposedDraft) => void) =>
     state.status === 'loaded' ? (
       <>
@@ -282,7 +287,8 @@ export default function ProposedAdditionsScreen() {
     <Screen testID="proposed-additions-screen" align="start">
       <View style={styles.page}>
         <Text style={styles.text}>
-          Lifts you might add to a program later. Bringing one into a program is done in the program editor on the web.
+          Lifts you might add to a program later. To bring one into a program, edit the program from My Programs and
+          use Promote; Move to proposed additions there takes a lift out.
         </Text>
         <Text accessibilityLiveRegion="polite" style={styles.said}>
           {said}
@@ -340,7 +346,7 @@ export default function ProposedAdditionsScreen() {
                     <View key={entry.id} style={styles.entry}>
                       <Text style={styles.lift}>{proposedAdditionText(entry)}</Text>
                       {entry.note ? <Text style={styles.note}>{entry.note}</Text> : null}
-                      {/* An entry's actions, in one place: promote and move-out join them with a program editor (#3127). */}
+                      {/* An entry's own actions; promoting it changes a program, so that's in the program editor (#3327). */}
                       <View style={styles.actions}>
                         <View style={styles.action}>
                           <Button
@@ -372,7 +378,7 @@ export default function ProposedAdditionsScreen() {
             ))}
           </>
         )}
-        <Button label="Program editor on the web" variant="secondary" opensBrowser onPress={() => openWeb(PROGRAMS_PATH)} />
+        <Button label="My Programs" variant="secondary" onPress={() => router.push('/programs')} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>

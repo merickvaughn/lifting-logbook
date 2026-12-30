@@ -310,12 +310,24 @@ Custom) lists, read-only, the proposed additions that name it.
 
 ### requirement-282
 
-**Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
+**Status:** superseded by [requirement-311](#requirement-311) · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
 
 The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
 additions under the custom program each names, then those naming no program, and adds, edits and
 removes entries, each kept at once. Promoting an entry and moving a row out of a program are done
 on the web until the phone's program editor gains them, piece 4 of [#3150][i-3150] ([#3127][i-3127]).
+
+### requirement-311
+
+**Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"; owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3327][i-3327]
+
+The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
+additions under the custom program each names, then those naming no program, and adds, edits and
+removes entries, each kept at once. The phone's program editor lists them too, the open program's
+first: Promote adds an entry's lift to a day the lifter picks, and Move to proposed additions takes a
+lift out of every week. Both wait for the program's save, then the entry leaves the list or the
+moved lift joins it naming its day, with the web editor's rules; each can be undone before the save,
+and a list update that fails after the save is offered again while the save stands.
 
 ### requirement-241
 
@@ -2498,6 +2510,7 @@ rest of that proposal does.
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
 [i-3150]: https://github.com/merickvaughn/lifting-logbook/issues/3150
+[i-3327]: https://github.com/merickvaughn/lifting-logbook/issues/3327
 [i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
