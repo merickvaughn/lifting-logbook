@@ -28,6 +28,7 @@ export function ImportWizard({
   ...props
 }: ImportWizardProps & { customLifts: CustomLiftResponse[]; scrollRef: RefObject<ScrollView | null> }) {
   const { theme } = useTheme();
+  const openWeb = useOpenWeb();
   const navigation = useNavigation();
   const w = useImportWizard(props, customLifts);
   const { state, model } = w;
@@ -65,6 +66,15 @@ export function ImportWizard({
           <ActivityIndicator color={theme.colorAccent} />
           <Hint>Analyzing your file…</Hint>
         </View>
+      ) : null}
+      {/* Said as soon as it's known, so the lifter doesn't map and fix a file only to be sent on (#3292). */}
+      {model.assignActive && (step === ImportStep.CLASSIFY || step === ImportStep.MAP_COLUMNS || step === ImportStep.REVIEW) ? (
+        <Note tone="warn" testID="import-needs-web">
+          <NoteText tone="warn">
+            This file’s sets will need grouping into macrocycles, which is on the web for now, so it can’t be imported from the phone yet.
+          </NoteText>
+          <Button label="Import on the web" variant="secondary" opensBrowser onPress={() => openWeb('/import')} />
+        </Note>
       ) : null}
       {step === ImportStep.CLASSIFY && preview ? <ClassifyStep w={w} preview={preview} /> : null}
       {step === ImportStep.MAP_COLUMNS && preview && destination ? <MapColumnsStep w={w} preview={preview} destination={destination} /> : null}

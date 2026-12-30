@@ -226,7 +226,7 @@ function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; nam
           {remember ? <RememberToggle w={w} spelling={spelling} /> : null}
           {spelling !== undefined && typed !== '' && !known ? (
             <View style={{ gap: 8 }}>
-              <Hint>{`No match. Create “${typed}” as a new lift:`}</Hint>
+              <Hint>{`No lift is named “${typed}”. Pick a suggestion above, or create it as a new lift:`}</Hint>
               <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {LIFT_CLASSIFICATIONS.map((c) => (
                   <Chip

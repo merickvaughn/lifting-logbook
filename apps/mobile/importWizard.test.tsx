@@ -313,21 +313,32 @@ describe('Mobile import wizard (#3281)', () => {
     preview = { ...LIFTS_PREVIEW, preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] }, assignEnabled: true };
     jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     await openImport();
-    await toReview();
+    await chooseFileAndAnalyze();
+    // Said from the start, before the lifter maps columns and fixes rows (#3292 usability run).
+    expect(screen.getByTestId('import-needs-web')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Map columns')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Review')).toBeTruthy();
+    expect(screen.getByTestId('import-needs-web')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByTestId('import-assign-on-web')).toBeTruthy();
+    expect(screen.queryByTestId('import-needs-web')).toBeNull();
     expect(imports().some((r) => r.includes('mode=assign'))).toBe(false);
     fireEvent.press(screen.getByRole('link', { name: 'Import on the web' }));
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(/\/import$/)));
   });
 
-  it('says an import can be undone in History → Macrocycles, and opens it (#3276)', async () => {
+  it('says where an import can be undone later, and opens each place (#3276)', async () => {
     const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     await openImport();
     expect(screen.getByTestId('import-undo-note')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Open Macrocycles' }));
     expect(push).toHaveBeenCalledWith({ pathname: '/history', params: { tab: 'macrocycles' } });
+    // Training maxes are undone on their own page, not in History (#3292 usability run).
+    fireEvent.press(screen.getByRole('button', { name: 'Open Training Maxes' }));
+    expect(push).toHaveBeenCalledWith('/settings/training-maxes');
   });
 
   it('shows the file’s problems at Review and holds Next', async () => {

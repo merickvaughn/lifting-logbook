@@ -78,12 +78,15 @@ export function SourceStep({ w }: { w: MobileImportWizard }) {
       </View>
       {/* Where an import is taken back, so a lifter who imported by mistake finds it (#3276). */}
       <Note testID="import-undo-note">
-        <NoteText>Imported something by mistake? Every import can be undone in the app, from History → Macrocycles.</NoteText>
+        <NoteText>
+          Imported something by mistake? The import’s last step offers Undo. Later, undo lift history from History → Macrocycles, and training maxes from Settings → Training Maxes.
+        </NoteText>
         <Button
           label="Open Macrocycles"
           variant="secondary"
           onPress={() => router.push({ pathname: '/history', params: { tab: 'macrocycles' } })}
         />
+        <Button label="Open Training Maxes" variant="secondary" onPress={() => router.push('/settings/training-maxes')} />
       </Note>
       <Note>
         <NoteText>Importing from a Google Sheet is on the web for now.</NoteText>
