@@ -1,5 +1,5 @@
 import { withMacrocycleLength } from '@lifting-logbook/core';
-import type { LiftingProgramSpecResponse, MacrocycleDashboardResponse } from '@lifting-logbook/types';
+import type { LiftingProgramSpecResponse, MacrocycleDashboardResponse, WorkoutResponse } from '@lifting-logbook/types';
 import { buildWorkoutDays, workoutDateResolver } from './workoutPlan';
 import { pickUpNext, workoutStatus, type WorkoutStatus } from './workoutStatus';
 
@@ -69,4 +69,12 @@ export function currentWorkoutCandidates(
   const lastLogged = [...workouts].reverse().find((w) => w.status === 'completed');
   const upNext = pickUpNext(workouts);
   return { ...(lastLogged && { lastLogged }), ...(upNext && { upNext }) };
+}
+
+/**
+ * Whether `lastLogged`'s workout, as read, is under way: not ended (#2850) and not skipped. The
+ * Workout tab then carries on with it, and the Today tab's Up next card offers it (#3195).
+ */
+export function isUnderWay(workout: Pick<WorkoutResponse, 'ended' | 'skipped'> | null | undefined): boolean {
+  return workout?.ended === false && !workout.skipped;
 }
