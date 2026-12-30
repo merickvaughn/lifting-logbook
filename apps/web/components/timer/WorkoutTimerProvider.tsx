@@ -57,6 +57,12 @@ export interface TimerRowState {
   startSession: () => void;
   /** A set was logged (#2709): if the timer is on it, goes on to its rest. */
   finishSet: (setIndex: number) => void;
+  /**
+   * The set whose own time just ran out, or that End set ended, so its reps are due (#3392): the
+   * row focuses its reps field. `seq` grows at each such moment, so the same set's second time is
+   * a new one. `null` before any.
+   */
+  repsDue: { setIndex: number; seq: number } | null;
   /** Opens the timer sheet over the page (#3067), on its countdown or its settings. */
   openTimer: (tab?: TimerSheetTab) => void;
   /** "4 sets · 12:20 including rest", or `null` when nothing is timed. */
@@ -246,6 +252,36 @@ export default function WorkoutTimerProvider({
     return map;
   }, [effectiveLifts, settings.behavior.skipWarmups]);
 
+  // A set's reps are due when the timer leaves its own time for what follows (#3392): its time ran
+  // out, or End set ended it. Not when the lifter's Log moved it on (the set is logged), not on a
+  // run read back on load, not going back, and not behind the open sheet.
+  const [repsDue, setRepsDue] = useState<TimerRowState['repsDue']>(null);
+  const loggedSet = useRef<number | null>(null);
+  const finishLoggedSet = useCallback(
+    (setIndex: number) => {
+      loggedSet.current = setIndex;
+      finishSet(setIndex);
+    },
+    [finishSet],
+  );
+  // Read only at the moment a set is left: opening or closing the sheet doesn't make reps due.
+  const sheetOpenRef = useRef(false);
+  useEffect(() => {
+    sheetOpenRef.current = sheet !== null;
+  }, [sheet]);
+  const onSet = useRef<{ idx: number; setIndex: number } | null>(null);
+  const runIdx = run?.idx ?? null;
+  useEffect(() => {
+    const was = onSet.current;
+    onSet.current = runIdx !== null && phase?.kind === 'set' ? { idx: runIdx, setIndex: phase.setIndex } : null;
+    if (was === null) return;
+    const movedOn = runIdx === null ? finished : runIdx > was.idx;
+    const logged = loggedSet.current === was.setIndex;
+    loggedSet.current = null;
+    if (!movedOn || logged || sheetOpenRef.current) return;
+    setRepsDue((due) => ({ setIndex: was.setIndex, seq: (due?.seq ?? 0) + 1 }));
+  }, [phase, runIdx, finished]);
+
   const rowState = useMemo<TimerRowState>(
     () => ({
       running,
@@ -267,7 +303,8 @@ export default function WorkoutTimerProvider({
         if (!running && hydrated) playStartChime(settings);
         startAt(0);
       },
-      finishSet,
+      finishSet: finishLoggedSet,
+      repsDue,
       openTimer,
       planSummary:
         summary.sets > 0 ?
@@ -275,7 +312,7 @@ export default function WorkoutTimerProvider({
         : null,
       setIndexOf: (liftIndex, setLabel) => setIndexes.get(setKey(liftIndex, setLabel)) ?? null,
     }),
-    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishSet, openTimer, settings, summary, setIndexes],
+    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishLoggedSet, repsDue, openTimer, settings, summary, setIndexes],
   );
 
   return (

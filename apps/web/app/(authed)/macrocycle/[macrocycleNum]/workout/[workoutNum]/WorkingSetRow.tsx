@@ -114,7 +114,16 @@ export default function WorkingSetRow({
    * the timer is on, a ▶ that starts the timer here, and what a Log of it tells the timer. Absent
    * when the timer doesn't queue it.
    */
-  timer?: { current: boolean; onASet: boolean; onStart: () => void; onLogged: () => void } | undefined;
+  timer?:
+    | {
+        current: boolean;
+        onASet: boolean;
+        onStart: () => void;
+        onLogged: () => void;
+        /** Grows each time this set's own time runs out (#3392): its reps field takes the focus. */
+        repsDue?: number | null;
+      }
+    | undefined;
   lift: string;
   /**
    * No program plans the set (#1745, a non-cycle workout): it logs no `plannedWeight`, and its
@@ -284,6 +293,24 @@ export default function WorkingSetRow({
     }
     was.current = { isTimerSet, timerOnASet };
   }, [isTimerSet, timerOnASet, focus.row]);
+
+  // The set's own time ran out (#3392): its reps are due, so the reps field takes the focus, its
+  // text selected to type over. Not while the lifter is typing in another field, and not on a set
+  // already logged, which shows no field.
+  const repsDue = timer?.repsDue ?? null;
+  useEffect(() => {
+    if (repsDue === null) return;
+    const field = repsInput.current;
+    if (!field || field.disabled) return;
+    const active = document.activeElement;
+    const typing =
+      active instanceof HTMLElement &&
+      active !== field &&
+      (active.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName));
+    if (typing) return;
+    field.focus();
+    field.select();
+  }, [repsDue]);
 
   function handleEditStart() {
     edited.current = false;

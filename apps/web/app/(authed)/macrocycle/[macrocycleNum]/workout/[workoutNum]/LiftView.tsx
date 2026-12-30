@@ -132,6 +132,7 @@ export function WorkingSetItem({
               onASet: timer.activeSetIndex !== null,
               onStart: () => timer.startAtSet(setIndex),
               onLogged: () => timer.finishSet(setIndex),
+              repsDue: timer.repsDue?.setIndex === setIndex ? timer.repsDue.seq : null,
             }
       }
       lift={lift.lift}
