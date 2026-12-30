@@ -166,7 +166,8 @@ sign-in factor, which is safe only because the route takes no user id (it signs 
 already holds a session) and only the app may call it: a session token carrying an authorized party
 (`azp`), which is a browser's, is refused, so a leaked browser token, which lives about a minute,
 can't be turned into a new week-long web session.
-A browser already signed in goes straight on and keeps its account, even when it differs from the
+*(Superseded for a signed-in browser by the #3321 amendment below, which asks which account to
+use.)* A browser already signed in goes straight on and keeps its account, even when it differs from the
 app's. That is deliberate: it means no link can switch a signed-in browser to another account (login
 cross-site request forgery). Its cost is that a lifter whose browser is signed in to a second
 account lands in that one. A browser that is signed out can still be signed in to whichever account
@@ -178,6 +179,27 @@ asked for it, or a "Continue as" confirmation).
 **Rejected:** native screens for each destination, which would rebuild a 1,268-line measurement
 tab, a 494-line settings form and about 2,000 lines of focus setup, and leave every later web link
 with the same problem; and an in-app web view, which has no session either.
+
+**Amendment (#3321, 2026-12-30): a signed-in browser asks which account.** The cost accepted above
+showed up in use: a tester signed in to the app as a new account tapped Import on the web, and the
+phone's browser, still signed in to another account, opened that account's dashboard, where an
+import would have gone into the wrong account. The owner chose to ask the lifter rather than keep
+the browser's account silently. The app now adds its user's Clerk user id to the fragment as an
+account hint (`#ticket=<token>&user=<id>`), which, like the token, never reaches a server and leaves
+the address bar with it. When a signed-in browser receives a ticket, the page compares its own
+user with the hint. If they match, it goes straight on as before. If they differ, or there is no
+hint, it asks "Continue as <the browser's email address>" or "Switch to the account signed in to
+the app". Continuing never redeems the ticket. Switching signs the browser out without leaving the
+page (Clerk's `signOut` with a callback instead of a redirect), redeems the ticket and goes on; if
+the redeem fails, it opens the sign-in page, never the old account. A link still can't switch a
+signed-in browser without the lifter choosing to, so the protection against login cross-site
+request forgery stands. The hint is not authenticated, but a forged one can only skip the question
+when it names the browser's own account, which keeps that account. A lifter with one account never
+sees the question.
+**Rejected:** switching silently, which lets anyone who sends a signed-in lifter a fresh link switch
+that browser to the sender's account; a banner naming the account the page opened in, which leaves
+the wrong-account action one tap away; and binding the token to the phone that asked for it, which
+needs device registration.
 
 **Amendment (#3117, 2026-12-27): `liftinglogbook.com/physique` opens the app.** The owner asked
 that site links open the app when it is installed. A production build declares a verified Android

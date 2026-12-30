@@ -30,7 +30,7 @@ import {
 import { parseCsvText } from '@lifting-logbook/core/csv';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { ImportWizard } from './ImportWizard';
-import { RANGE_COUNT_DELAY_MS } from './AssignStep';
+import { RANGE_COUNT_DELAY_MS } from '@lifting-logbook/view-models/import';
 import {
   assignImport,
   commitImport,

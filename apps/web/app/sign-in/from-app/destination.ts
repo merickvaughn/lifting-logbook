@@ -21,3 +21,11 @@ export function appDestination(to: string | string[] | undefined): string {
 export function ticketFromHash(hash: string): string | null {
   return new URLSearchParams(hash.replace(/^#/, '')).get('ticket') || null;
 }
+
+/**
+ * The app's user id, from the fragment (#3321): a hint, not proof. A signed-in browser whose user
+ * it names goes straight on; any other value, or none, makes the page ask which account to use.
+ */
+export function accountHintFromHash(hash: string): string | null {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('user') || null;
+}

@@ -1,0 +1,44 @@
+/* The question a signed-in browser asks when the app may be signed in to another account (#3321). */
+.card {
+  max-width: 32rem;
+  margin: 0 var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+/* Focus moves here for screen readers; it isn't a control, and a ring made it look like a field. */
+.heading:focus {
+  outline: none; /* focus shown by: nothing; the heading isn't a control and Tab never reaches it */
+}
+
+.text {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Equal weight: neither account is pushed, since a forged link would want the switch. */
+.choice {
+  padding: var(--space-2) var(--space-4);
+  min-height: 44px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
