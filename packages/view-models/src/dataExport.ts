@@ -166,7 +166,7 @@ export function setsFindFailure(err: unknown): string {
 // Clear training data and its backups (#1309, #1310, #2742), shared by web and mobile (#3234).
 
 /** What each count is, in the order the lifter reads them: [one, many]. */
-export const TRAINING_DATA_COUNT_LABELS: Record<keyof TrainingDataCounts, readonly [one: string, many: string]> = {
+const TRAINING_DATA_COUNT_LABELS: Record<keyof TrainingDataCounts, readonly [one: string, many: string]> = {
   liftRecords: ['logged set', 'logged sets'],
   macrocycles: ['macrocycle', 'macrocycles'],
   macrocycleDashboards: ['program dashboard', 'program dashboards'],
@@ -190,7 +190,7 @@ export function trainingDataTotal(counts: TrainingDataCounts): number {
 }
 
 /** "1,203 rows", "1 row". */
-export function rowsLabel(n: number): string {
+function rowsLabel(n: number): string {
   return `${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}`;
 }
 
@@ -204,7 +204,7 @@ export function trainingDataCountLines(counts: TrainingDataCounts): string[] {
 }
 
 /** A backup's day, in the reader's locale: "November 1, 2026". */
-export function backupDay(iso: string): string {
+function backupDay(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
@@ -232,7 +232,7 @@ export function backupHolds(counts: TrainingDataCounts): string {
   const rest = trainingDataTotal(counts) - NAMED_KEYS.reduce((n, key) => n + counts[key], 0);
   if (rest > 0) parts.push(parts.length > 0 ? `${rest.toLocaleString()} other ${rest === 1 ? 'row' : 'rows'}` : rowsLabel(rest));
   if (parts.length === 0) return rowsLabel(0);
-  const last = parts.slice(-1).join('');
+  const [last = ''] = parts.slice(-1);
   return parts.length === 1 ? last : `${parts.slice(0, -1).join(', ')} and ${last}`;
 }
 
@@ -261,7 +261,7 @@ export const TRAINING_DATA_TEXT = {
     'Removes your logged sets, macrocycles, training maxes, the record of the workouts you finished or ended, and workout changes, so you can start again or import a clean history. Your setup stays: custom programs and lifts, lift settings and modifications, body weight, strength goals, focus blocks and settings.',
   nothingToClear: 'There’s nothing to clear: no sets, macrocycles or training maxes are stored.',
   backupKept:
-    'A backup is saved first and kept for 30 days. Until then you can restore it or download its sets under Backups below. After 30 days it’s deleted for good.',
+    'A backup is saved first and kept for 30 days. Until then you can restore it or download its sets under Backups below. After 30 days it\'s deleted for good.',
   noBackups: 'No backups. Clearing your training data saves one here for 30 days.',
   // What the API's restoreSnapshot does: insertMissing only, so nothing logged since is replaced (#2742).
   restoreAdds: 'Restoring a backup adds its training back alongside anything you’ve logged since, and replaces none of it.',
@@ -286,11 +286,15 @@ export function clearedMessage(snapshot: Pick<DataSnapshotSummary, 'counts' | 'e
 }
 
 /**
- * What a restore says, up to where the training went back to; the caller ends it with History
- * (a link on the web). A backup leaves the list once restored, so it says why (#2409).
+ * What a restore says, in three pieces so the web can make `place` a link to History. A backup
+ * leaves the list once restored, so it says why (#2409).
  */
-export function restoredMessage(restored: TrainingDataCounts): string {
-  return `Restored ${backupHolds(restored)}. A backup can be restored once, so it’s no longer listed below. Your training is back in `;
+export function restoredMessage(restored: TrainingDataCounts): { before: string; place: string; after: string } {
+  return {
+    before: `Restored ${backupHolds(restored)}. A backup can be restored once, so it’s no longer listed below. Your training is back in `,
+    place: 'History',
+    after: '.',
+  };
 }
 
 /**
@@ -313,7 +317,14 @@ export function trainingDataWriteFailure(err: unknown, fallback: string): string
  */
 export function countsChangedCounts(err: unknown): TrainingDataCounts | undefined {
   if (typeof err !== 'object' || err === null) return undefined;
-  const { code, body } = err as { code?: unknown; body?: Record<string, unknown> | null };
+  const { code, body } = err as { code?: unknown; body?: { counts?: unknown } | null };
   if (code !== 'counts-changed') return undefined;
-  return (body?.['counts'] as TrainingDataCounts | undefined) ?? undefined;
+  const counts = body?.counts;
+  return isTrainingDataCounts(counts) ? counts : undefined;
+}
+
+/** Whether a value has every count as a number, so a malformed body never shows "Clear NaN rows". */
+function isTrainingDataCounts(value: unknown): value is TrainingDataCounts {
+  if (typeof value !== 'object' || value === null) return false;
+  return COUNT_KEYS.every((key) => typeof (value as Record<string, unknown>)[key] === 'number');
 }

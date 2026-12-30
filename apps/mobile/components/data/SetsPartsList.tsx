@@ -24,13 +24,15 @@ type Props = {
   fileNamePrefix?: string;
   /** Names the download in a failure log. */
   op?: string;
+  /** Told when a part starts and stops downloading, so the caller can hold its own buttons. */
+  onBusyChange?: (busy: boolean) => void;
 };
 
 /**
  * One download per part of a sets download, oldest first, each handed to the share sheet (#3233),
  * as the web's PartsList. A caller keys it by listing, so listing again starts a fresh one.
  */
-export function SetsPartsList({ listing, download, fileNamePrefix = '', op = 'downloadLiftRecordExport' }: Props) {
+export function SetsPartsList({ listing, download, fileNamePrefix = '', op = 'downloadLiftRecordExport', onBusyChange }: Props) {
   const [downloading, setDownloading] = useState<number | null>(null);
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
   const { parts } = listing;
@@ -38,6 +40,7 @@ export function SetsPartsList({ listing, download, fileNamePrefix = '', op = 'do
   async function handleDownload(part: number) {
     setMessage(null);
     setDownloading(part);
+    onBusyChange?.(true);
     const fileName = setsPartFileName(localToday(), part, parts.length, fileNamePrefix);
     try {
       await shareFile(await download(part), fileName, SETS_EXPORT_MIME_TYPE, 'Save or send your sets');
@@ -47,6 +50,7 @@ export function SetsPartsList({ listing, download, fileNamePrefix = '', op = 'do
       setMessage({ alert: true, text: shareFailure(err, setsPartFailure) });
     } finally {
       setDownloading(null);
+      onBusyChange?.(false);
     }
   }
 

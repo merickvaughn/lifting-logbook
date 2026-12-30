@@ -315,6 +315,29 @@ describe('Settings > Data: Clear training data (#3234)', () => {
     expect(screen.getByRole('button', { name: 'Clear 1,205 rows' })).toBeTruthy();
     expect(screen.getByText('• 1,201 logged sets')).toBeTruthy();
   });
+
+  it('says there’s nothing to clear when everything went before the clear ran, with no Clear 0 rows', async () => {
+    clearAnswers = [json({ code: 'counts-changed', message: 'Your data has changed since you confirmed what to clear.', counts: NONE }, 409)];
+    await openData();
+    fireEvent.press(await screen.findByRole('button', { name: 'Clear training data…' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Clear 1,204 rows' }));
+    expect(await screen.findByText(TRAINING_DATA_TEXT.nothingToClear)).toBeTruthy();
+    expect(screen.queryByTestId('clear-confirm')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Clear 0 rows/ })).toBeNull();
+  });
+
+  it('sends one clear for a double tap', async () => {
+    await openData();
+    fireEvent.press(await screen.findByRole('button', { name: 'Clear training data…' }));
+    const clear = await screen.findByRole('button', { name: 'Clear 1,204 rows' });
+    // Both taps land before React re-renders the button as disabled.
+    await act(async () => {
+      fireEvent.press(clear);
+      fireEvent.press(clear);
+    });
+    expect(await screen.findByText(/^Cleared 1,204 rows\./)).toBeTruthy();
+    expect(fetched().filter((u) => u.endsWith('/training-data/clear'))).toHaveLength(1);
+  });
 });
 
 // spec: requirement-302

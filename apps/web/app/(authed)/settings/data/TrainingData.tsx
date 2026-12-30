@@ -188,13 +188,15 @@ export default function TrainingData() {
       try {
         const { restored } = await restoreSnapshot(snapshot.id);
         // The backup leaves the list once restored, so say why and where the training went (#2409).
+        const said = restoredMessage(restored);
         setBackupMessage({
           id: snapshot.id,
           alert: false,
           text: (
             <>
-              {restoredMessage(restored)}
-              <Link href="/history">History</Link>.
+              {said.before}
+              <Link href="/history">{said.place}</Link>
+              {said.after}
             </>
           ),
         });

@@ -145,9 +145,12 @@ describe('clear training data and backups (#3234)', () => {
 
   it('says what was cleared and restored', () => {
     expect(clearedMessage(backup)).toBe('Cleared 1,204 rows. The backup is kept until December 1, 2026.');
-    expect(restoredMessage(counts)).toBe(
-      'Restored 1,200 logged sets, 1 macrocycle and 3 other rows. A backup can be restored once, so it’s no longer listed below. Your training is back in ',
-    );
+    expect(restoredMessage(counts)).toEqual({
+      before:
+        'Restored 1,200 logged sets, 1 macrocycle and 3 other rows. A backup can be restored once, so it’s no longer listed below. Your training is back in ',
+      place: 'History',
+      after: '.',
+    });
   });
 
   it('reads the current counts from a counts-changed refusal, and nothing from any other error', () => {
@@ -155,6 +158,9 @@ describe('clear training data and backups (#3234)', () => {
     expect(countsChangedCounts({ code: 'not-found', body: { counts } })).toBeUndefined();
     expect(countsChangedCounts(new Error('x'))).toBeUndefined();
     expect(countsChangedCounts(null)).toBeUndefined();
+    // A body missing a count would total NaN, so it isn't taken.
+    expect(countsChangedCounts({ code: 'counts-changed', body: { counts: { liftRecords: 3 } } })).toBeUndefined();
+    expect(countsChangedCounts({ code: 'counts-changed', body: null })).toBeUndefined();
   });
 
   it('tells the lifter to check the backups when a write timed out', () => {

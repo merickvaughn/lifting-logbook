@@ -71,16 +71,32 @@ export function TrainingDataCards() {
     void loadStored();
   }, [loadSnapshots, loadStored]);
 
+  // Read synchronously, so a double tap can't start a write twice before the buttons disable.
+  const running = useRef(false);
+  // A backup's part being shared: Restore and Delete wait for it, so a backup can't go mid-download.
+  const [partBusy, setPartBusy] = useState(false);
+
   async function run(action: string, fn: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
     setClearMessage(null);
     setBackupMessage(null);
     setBusy(action);
     try {
       await fn();
     } finally {
+      running.current = false;
       setBusy(null);
     }
   }
+
+  /** Forgets a backup's listed parts once it has left the list. */
+  const forgetParts = (id: string) =>
+    setDownloads((d) => {
+      const rest = { ...d };
+      delete rest[id];
+      return rest;
+    });
 
   const openClear = () =>
     run('counts', async () => {
@@ -106,7 +122,11 @@ export function TrainingDataCards() {
         console.warn('[data] clearTrainingData failed', err);
         // Something was stored or removed since the counts were read: show the current ones.
         const current = countsChangedCounts(err);
-        if (current) setConfirming(current);
+        if (current) {
+          setStored(current);
+          // Everything went meanwhile: the card says there's nothing to clear, as the web does.
+          setConfirming(trainingDataTotal(current) > 0 ? current : null);
+        }
         setClearMessage({ alert: true, text: trainingDataWriteFailure(err, TRAINING_DATA_TEXT.clearFailed) });
         // A clear the phone gave up on may still have saved a backup.
         await loadSnapshots();
@@ -117,7 +137,9 @@ export function TrainingDataCards() {
     run(`restore:${snapshot.id}`, async () => {
       try {
         const { restored } = await client.restoreSnapshot(snapshot.id);
-        setBackupMessage({ id: snapshot.id, alert: false, restored: true, text: `${restoredMessage(restored)}History.` });
+        const { before, place, after } = restoredMessage(restored);
+        setBackupMessage({ id: snapshot.id, alert: false, restored: true, text: `${before}${place}${after}` });
+        forgetParts(snapshot.id);
       } catch (err) {
         console.warn('[data] restoreSnapshot failed', err);
         setBackupMessage({ id: snapshot.id, alert: true, text: trainingDataWriteFailure(err, TRAINING_DATA_TEXT.restoreFailed) });
@@ -130,6 +152,7 @@ export function TrainingDataCards() {
       try {
         await client.deleteSnapshot(snapshot.id);
         setBackupMessage({ id: snapshot.id, alert: false, text: TRAINING_DATA_TEXT.backupDeleted });
+        forgetParts(snapshot.id);
       } catch (err) {
         console.warn('[data] deleteSnapshot failed', err);
         setBackupMessage({ id: snapshot.id, alert: true, text: trainingDataWriteFailure(err, TRAINING_DATA_TEXT.deleteFailed) });
@@ -223,7 +246,7 @@ export function TrainingDataCards() {
                   accessibilityLabel={`Restore, ${name}`}
                   variant="secondary"
                   onPress={() => void restore(s)}
-                  disabled={busy !== null}
+                  disabled={busy !== null || partBusy}
                 />
               ) : null}
               <Button
@@ -231,14 +254,14 @@ export function TrainingDataCards() {
                 accessibilityLabel={`Download sets, ${name}`}
                 variant="secondary"
                 onPress={() => void listParts(s)}
-                disabled={busy !== null}
+                disabled={busy !== null || partBusy}
               />
               <Button
                 label={busy === `delete:${s.id}` ? 'Deleting…' : 'Delete'}
                 accessibilityLabel={`Delete, ${name}`}
                 variant="secondary"
                 onPress={() => confirmDelete(s)}
-                disabled={busy !== null}
+                disabled={busy !== null || partBusy}
               />
               {download ? (
                 <SetsPartsList
@@ -247,6 +270,7 @@ export function TrainingDataCards() {
                   download={(part) => client.downloadSnapshotLiftRecords(s.id, part, download.listing.split)}
                   fileNamePrefix="backup-"
                   op="downloadSnapshotLiftRecords"
+                  onBusyChange={setPartBusy}
                 />
               ) : null}
               {backupMessage?.id === s.id ? message(backupMessage) : null}
