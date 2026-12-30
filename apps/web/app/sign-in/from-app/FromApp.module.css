@@ -16,6 +16,11 @@
   font-size: var(--font-size-lg);
 }
 
+/* Focus moves here for screen readers; it isn't a control, and a ring made it look like a field. */
+.heading:focus {
+  outline: none; /* focus shown by: nothing; the heading isn't a control and Tab never reaches it */
+}
+
 .text {
   margin: 0;
 }

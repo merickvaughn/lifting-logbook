@@ -92,6 +92,8 @@ describe('FromApp: the mobile app’s sign-in hand-off (#2997)', () => {
       render(<FromApp to="/settings/physique" />);
       expect(screen.getByRole('heading', { name: 'Which account?' })).toBeTruthy();
       expect(screen.getByText('a@example.com')).toBeTruthy();
+      // Says what Switch costs the browser's account (#3321 usability test).
+      expect(screen.getByText(/Switching signs this browser out of a@example\.com\./)).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Continue as a@example.com' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Switch to the account signed in to the app' })).toBeTruthy();
       expect(go).not.toHaveBeenCalled();

@@ -116,7 +116,8 @@ export function FromApp({ to }: { to: string }) {
           This browser is signed in as <strong>{account}</strong>.{' '}
           {hintRef.current === null
             ? 'The app may be signed in to a different account.'
-            : 'The app is signed in to a different account.'}
+            : 'The app is signed in to a different account.'}{' '}
+          Switching signs this browser out of {account}.
         </p>
         <div className={styles.actions}>
           <button type="button" className={styles.choice} onClick={switchAccount}>
