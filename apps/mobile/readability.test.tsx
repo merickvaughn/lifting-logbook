@@ -126,7 +126,7 @@ describe.each([
       'Couldn’t log this set. Check your connection and try again.',
       '5 × 120 lbs',
       'Warm-up',
-      'Part of a superset or circuit. Log it on the web for now.',
+      'In a group with a time cap, whose clock the web runs. Log it on the web for now.',
       // The lift each set row names (#3121).
       ' · Squat',
     ]) {

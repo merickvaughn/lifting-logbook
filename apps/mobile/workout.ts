@@ -1,6 +1,13 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
 import { complexIdOf, convertWeight, currentMaxLookup, localToday } from '@lifting-logbook/core';
-import type { LiftModificationsByLiftResponse, WeightUnit, WorkoutLiftResponse, WorkoutResponse } from '@lifting-logbook/types';
+import type {
+  BarbellComplexResponse,
+  GroupTiming,
+  LiftModificationsByLiftResponse,
+  WeightUnit,
+  WorkoutLiftResponse,
+  WorkoutResponse,
+} from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
   bodyweightLift,
@@ -11,12 +18,14 @@ import {
   liftsToPlan,
   needsProgressionSettings,
   NO_DAY_EDITS,
+  planComplex,
   planLoggerLift,
   programDayNumber,
   progressionPlans,
   sessionDateOf,
   setKey,
   toCustomLiftName,
+  type ComplexSlot,
   type DayState,
   type LiftData,
   type LoggedSet,
@@ -34,11 +43,11 @@ export const DEFAULT_PROGRAM = '5-3-1';
 
 /**
  * Why the phone can't log a lift yet (#3054, "core sets first"): its card links to the workout on
- * the web instead. Complexes and groups are #3107. `extra` is a lift with no row in the day's
- * program that wasn't added for the day: focus work, whose sets the web holds (#2232), or a lift
- * logged off the plan.
+ * the web instead. `capped` is a lift in a group with a time cap, whose clock and extra rounds the
+ * web runs (#2066). `extra` is a lift with no row in the day's program that wasn't added for the
+ * day: focus work, whose sets the web holds (#2232), or a lift logged off the plan.
  */
-export type WebOnlyReason = 'complex' | 'group' | 'body-weight' | 'extra';
+export type WebOnlyReason = 'capped' | 'body-weight' | 'extra';
 
 /** A lift the phone logs: its sets, planned and logged, as the web logger plans them. */
 export interface LoggableLift {
@@ -71,6 +80,20 @@ export interface LoggableLift {
   startOn?: string[];
   /** The row's weight increment, which a drop added on the phone starts under the stage before by (#1741). */
   increment: number;
+  /** The group the workout plans it in, by letter (#1739, #1743): a superset or circuit (#3107). */
+  group?: string;
+  /** How the program's rows time that group (#2066). */
+  groupTiming?: GroupTiming;
+  /** The program-day group `group` comes from (#1743). */
+  dayGroupId?: string;
+}
+
+/** A complex slot (#1496), logged on a card of its own as the web logs it (#3107). */
+export interface ComplexLift {
+  kind: 'complex';
+  lift: string;
+  name: string;
+  slot: ComplexSlot;
 }
 
 /** A lift only the web logs for now. */
@@ -81,7 +104,7 @@ export interface WebOnlyLift {
   reason: WebOnlyReason;
 }
 
-export type WorkoutLift = LoggableLift | WebOnlyLift;
+export type WorkoutLift = LoggableLift | ComplexLift | WebOnlyLift;
 
 /** The current workout as the screen shows and logs it. */
 export interface CurrentWorkoutView {
@@ -115,14 +138,45 @@ export type CurrentWorkoutResult =
   | { kind: 'none'; reason: 'all-done'; macrocycleNum: number };
 
 /**
- * Why a lift is web-only before it is planned: what the phone never plans (a complex, a group, a
- * lift with no row that wasn't added), or none.
+ * Why a lift is web-only before it is planned: what the phone never plans (a lift in a group with a
+ * time cap, a lift with no row that wasn't added), or none.
  */
 function unplannedReason(wl: WorkoutLiftResponse, hasRow: boolean): WebOnlyReason | undefined {
-  if (complexIdOf(wl.lift) !== undefined) return 'complex';
-  if (wl.group !== undefined || wl.groupTiming !== undefined) return 'group';
+  if (wl.groupTiming?.kind === 'cap') return 'capped';
   if (!hasRow && wl.added !== true) return 'extra';
   return undefined;
+}
+
+/**
+ * The lifter's complexes, read only when a slot names one, so a workout with none costs no
+ * request. A failed read leaves each complex slot unplanned, named as unknown, as on the web.
+ */
+function readComplexes(client: ApiClient, lifts: readonly WorkoutLiftResponse[]): Promise<BarbellComplexResponse[]> {
+  if (!lifts.some((l) => complexIdOf(l.lift) !== undefined)) return Promise.resolve([]);
+  return client.fetchBarbellComplexes().catch(() => []);
+}
+
+/**
+ * A complex slot as the web's workout page builds it (#1496): planned by the weakest-link rule
+ * (`planComplex`), its logged sets read off the slot's sets, each with its lift and round. Stored
+ * at the API's `complexSlot`, else its place among the day's complexes (#1790). The web's Finish
+ * workout complex-max reset (#1594) isn't offered on the phone, so no reset basis is built.
+ */
+function complexSlot(
+  wl: WorkoutLiftResponse,
+  planned: NonNullable<ReturnType<typeof planComplex>>,
+  place: number,
+): ComplexSlot {
+  return {
+    complex: planned.complex,
+    tm: planned.tm,
+    workWeights: planned.plannedSets.filter((s) => s.type === 'work').map((s) => s.weight),
+    ordinal: wl.complexSlot ?? place,
+    logged: wl.sets.flatMap(({ id, setNum, weight, reps, lift, complexRound, holdsMax }) =>
+      lift !== undefined && complexRound !== undefined ? [{ id, setNum, weight, reps, lift, complexRound, ...(holdsMax && { holdsMax }) }] : [],
+    ),
+    timerAvailable: false,
+  };
 }
 
 /**
@@ -179,7 +233,7 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
   const date = sessionDateOf(workout);
   // One read for every lift the phone may log (#1242); a complex has no toggles.
   const modificationLifts = [...new Set(workout.lifts.map((l) => l.lift).filter((l) => complexIdOf(l) === undefined))];
-  const [progressionSettings, bodyWeight, modifications, ownMaxes] = await Promise.all([
+  const [progressionSettings, bodyWeight, modifications, ownMaxes, complexes] = await Promise.all([
     needsProgressionSettings(toPlan, liftSpecs)
       ? client.fetchAllLiftMetadata().then(
           (liftMetadata) => ({ user: settings, customLifts, liftMetadata }),
@@ -190,6 +244,7 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
     // A failed read hides the toggles, and sets log without modifications, as on the web.
     modificationLifts.length > 0 ? client.fetchLiftModificationsByLift(modificationLifts).catch(() => null) : {},
     ownMaxesRead,
+    readComplexes(client, workout.lifts),
   ]);
   const progressions = progressionPlans(workout, liftSpecs, maxes, toPlan, progressionSettings);
   const maxFor = currentMaxLookup(maxes);
@@ -198,9 +253,15 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
     customLifts.map(toCustomLiftName),
   );
 
+  let complexCount = 0;
   const lifts = workout.lifts.map((wl, i): WorkoutLift => {
     const spec = liftSpecs[i];
     const bodyweight = bodyweightLifts[i];
+    const complex = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexes, unit);
+    if (complex) {
+      const slot = complexSlot(wl, complex, complexCount++);
+      return { kind: 'complex', lift: wl.lift, name: complex.complex.name, slot };
+    }
     const named = { lift: wl.lift, name: name(wl.lift) };
     const unplanned = unplannedReason(wl, spec !== undefined);
     if (unplanned) return { kind: 'web', ...named, reason: unplanned };
@@ -234,6 +295,9 @@ export async function loadCurrentWorkout(client: ApiClient): Promise<CurrentWork
       // A modification belongs to one lift, so a swap's replacement doesn't take the slot's (#1155).
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
       increment: spec?.increment ?? progression?.rule.increment ?? DEFAULT_WEIGHT_INCREMENT,
+      ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
+      ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
     };
   });
 
@@ -288,6 +352,9 @@ export function liftDataOf(l: LoggableLift, workingSets: WorkingSetData[] = l.wo
     ...(l.added && { added: true as const }),
     ...(l.plan && { plan: l.plan }),
     ...(l.startOn && { startOn: l.startOn }),
+    ...(l.group !== undefined && { group: l.group }),
+    ...(l.groupTiming !== undefined && { groupTiming: l.groupTiming }),
+    ...(l.dayGroupId !== undefined && { dayGroupId: l.dayGroupId }),
   };
 }
 

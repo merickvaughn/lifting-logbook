@@ -2231,6 +2231,19 @@ The mobile app's Glossary, opened from More, shows in the app every section and 
 glossary page, with each term's other names, meaning, kinds and meanings elsewhere. A link that
 names a term opens the Glossary at that term, marked, with a screen reader's focus on it.
 
+### requirement-319
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
+
+On the mobile Workout tab a superset or circuit is one card, as on the web: a group the program's
+rows or a program day plan, or lifts paired for the workout on the web by the group their logged
+sets carry. The card names the group and where it comes from, says an interval or work/rest
+group's timing, shows each lift's modifications and warm-ups, then the sets round by round, and a
+set logged on it carries the group. A complex is a card of its own: its lifts and reps, its
+planned rounds and the max they come from, one weight in lbs, rounds added with each lift's reps
+to change, saved as one set per lift per round, and a logged round removed after a confirm. A
+group with a time cap is still logged on the web, and the card says so.
+
 ## Operations
 
 ### requirement-204

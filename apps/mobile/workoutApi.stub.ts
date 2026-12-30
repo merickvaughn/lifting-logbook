@@ -1,5 +1,11 @@
 import { localToday } from '@lifting-logbook/core';
-import type { LiftingProgramSpecResponse, LiftModificationResponse, WorkoutLiftResponse, WorkoutResponse } from '@lifting-logbook/types';
+import type {
+  BarbellComplexResponse,
+  LiftingProgramSpecResponse,
+  LiftModificationResponse,
+  WorkoutLiftResponse,
+  WorkoutResponse,
+} from '@lifting-logbook/types';
 
 // A stubbed API for the workout screen's tests (#3054): `install()` replaces `global.fetch` with a
 // router over the reads the screen makes and the Log it sends, as physique.test.tsx stubs its own.
@@ -25,7 +31,7 @@ export const row = (lift: string, offset: number, extra: Partial<LiftingProgramS
 
 /**
  * Day 1 (today): Squat at 300, three sets of 5 with the last AMRAP, after warm-ups at 120 and 150,
- * and a Pull-up in a superset, which the phone sends to the web. Day 2 two days later.
+ * and a Pull-up in a group with a time cap, which the phone sends to the web. Day 2 two days later.
  */
 export const SPECS: LiftingProgramSpecResponse[] = [
   row('Squat', 0, { amrap: true }),
@@ -62,7 +68,7 @@ export interface WorkoutApi {
   specs: LiftingProgramSpecResponse[];
   /** More lifts on workout 1, after Squat and Pull-up. */
   extraLifts: WorkoutLiftResponse[];
-  /** Whether workout 1 plans the grouped Pull-up the phone sends to the web; true by default. */
+  /** Whether workout 1 plans the Pull-up in a capped group the phone sends to the web; true by default. */
   pullUp: boolean;
   /** Workout 2's lifts; a Deadlift by default. */
   nextLifts: WorkoutLiftResponse[];
@@ -100,6 +106,10 @@ export interface WorkoutApi {
   ownMaxes: { modificationId: string; weight: number }[];
   /** Each modification added (`POST /lifts/modifications`), its parsed body. */
   created: Record<string, unknown>[];
+  /** The lifter's complexes (#1496), as `/lifts/complexes` returns them. */
+  complexes: BarbellComplexResponse[];
+  /** Makes the complexes read fail, which leaves each complex slot unknown. */
+  complexesFail: boolean;
 }
 
 /** A modification of `lift`, with no amount and no max of its own unless given. */
@@ -149,6 +159,8 @@ export function install(): WorkoutApi {
     modificationsLeftOut: [],
     ownMaxes: [],
     created: [],
+    complexes: [],
+    complexesFail: false,
   };
   const today = localToday();
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
@@ -171,7 +183,7 @@ export function install(): WorkoutApi {
       return api.specFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.specs);
     }
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
-      return json(['Squat', 'Pull-up', 'Deadlift'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+      return json(['Squat', 'Pull-up', 'Deadlift', 'Bench Press'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
     }
     if (url.includes(`/programs/${PROGRAM}/macrocycles/1/workouts/`) && url.endsWith('/end') && init?.method === 'PUT') {
       const workoutNum = Number(url.split('/').slice(-2)[0]);
@@ -187,6 +199,10 @@ export function install(): WorkoutApi {
       const id = decodeURIComponent(url.split('/').pop() ?? '');
       if (init.method === 'PATCH') api.edits.push({ id, body: JSON.parse(String(init.body)) as Record<string, unknown> });
       else api.deletes.push(id);
+      // A complex's sets are kept on its slot, so the read after a removal shows it gone.
+      if (init.method === 'DELETE' && api.changeAnswer === 'ok') {
+        api.extraLifts = api.extraLifts.map((l) => ({ ...l, sets: l.sets.filter((s) => s.id !== id || s.complexRound === undefined) }));
+      }
       if (api.changeGate) {
         const method = init.method;
         return api.changeGate.then(() => changeResponse(api, id, method));
@@ -210,7 +226,7 @@ export function install(): WorkoutApi {
           workoutNum === 1
             ? [
                 { lift: 'Squat', sets: api.squatSets, planned: api.squatSets.length === 0 },
-                ...(api.pullUp ? [{ lift: 'Pull-up', sets: [], planned: true, group: 'A' }] : []),
+                ...(api.pullUp ? [{ lift: 'Pull-up', sets: [], planned: true, group: 'A', groupTiming: { kind: 'cap' as const, seconds: 600 } }] : []),
                 ...api.extraLifts,
               ]
             : api.nextLifts,
@@ -230,6 +246,7 @@ export function install(): WorkoutApi {
       return json(made, 201);
     }
     if (url.endsWith(`/programs/${PROGRAM}/modification-maxes`)) return json(api.ownMaxes.map((m) => ({ ...m, unit: 'lbs', dateUpdated: '2026-12-01' })));
+    if (url.endsWith('/lifts/complexes')) return api.complexesFail ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.complexes);
     if (url.includes('/lifts/custom')) return json([]);
     if (url.endsWith('/lifts/metadata')) return api.metadataFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.metadata);
     if (url.includes('/body-weight?')) {
@@ -240,6 +257,11 @@ export function install(): WorkoutApi {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       const headers = new Headers(init.headers);
       api.logs.push({ body, key: headers.get('Idempotency-Key'), macrocycleId: headers.get('X-Macrocycle-Id') });
+      // A complex's set is kept on its slot (#1496), so the read after a save shows the round.
+      if (typeof body.complex === 'string' && api.logAnswer === 'ok') {
+        const set = { id: `rec-${api.logs.length}`, amrap: false, notes: '', ...(body as { setNum: number; weight: number; reps: number }) };
+        api.extraLifts = api.extraLifts.map((l) => (l.lift.startsWith('complex:') ? { ...l, sets: [...l.sets, set] } : l));
+      }
       const answer = api.logAnswer;
       const stored = withRefs(api, body);
       if (api.logGate) return api.logGate.then(() => logResponse(answer, stored, api.logs.length));

@@ -119,7 +119,7 @@ describe('the workout screen (#3054)', () => {
   it('sends a lift the phone can’t log yet to the workout on the web', async () => {
     await show();
     expect(screen.getByRole('header', { name: 'Pull-up' })).toBeTruthy();
-    expect(screen.getByText('Part of a superset or circuit. Log it on the web for now.')).toBeTruthy();
+    expect(screen.getByText('In a group with a time cap, whose clock the web runs. Log it on the web for now.')).toBeTruthy();
     fireEvent.press(screen.getByRole('link', { name: 'Log Pull-up on the web' }));
     expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/macrocycle/1/workout/1`);
   });
@@ -403,7 +403,6 @@ describe('the workout screen (#3054)', () => {
 
   describe('a lift the phone sends to the web, in the card’s words', () => {
     it.each([
-      ['a complex', () => (api.extraLifts = [{ lift: 'complex:c1', sets: [], planned: true }]), 'A complex. Log it on the web for now.'],
       [
         'a lift not in the day’s program, such as focus work',
         () => (api.extraLifts = [{ lift: 'Barbell Curl', planned: false, sets: [{ id: 'r8', setNum: 1, weight: 60, reps: 10, amrap: false, notes: '' }] }]),
