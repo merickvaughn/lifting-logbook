@@ -310,6 +310,21 @@ describe('the Programs screen (#3151)', () => {
     expect(screen.getByRole('togglebutton', { name: 'Show coming soon' }).props.accessibilityState).toEqual({ checked: false });
   });
 
+  it('opens on My Programs when a link asks for it (#3327)', async () => {
+    renderRouter(
+      {
+        _layout: RootLayout,
+        '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+        '(authed)/(tabs)/_layout': TabsLayout,
+        '(authed)/(tabs)/index': HomeScreen,
+        '(authed)/programs': ProgramsScreen,
+      },
+      { initialUrl: '/programs?view=mine' },
+    );
+    expect(await screen.findByRole('button', { name: 'New program' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'My Programs' }).props.accessibilityState).toEqual({ selected: true });
+  });
+
   it('opens focus work on the web, signed in, and builds programs in the app', async () => {
     await show();
     // The program editor is in the app now (#3251).
