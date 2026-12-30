@@ -1,11 +1,21 @@
-import { formatWeight, liftClassificationFor, liftOccurrenceKey } from '@lifting-logbook/core';
-import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
-import type { ComplexInterval, GroupTiming, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
-import { describePrescription, setSpec, workoutOrder } from './focusWorkout';
+import { formatWeight, isBodyweightLift, liftClassificationFor, liftOccurrenceKey } from '@lifting-logbook/core';
+import type { BodyweightFlaggedLift, ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
+import type {
+  BarbellComplexResponse,
+  ComplexInterval,
+  GroupTiming,
+  FocusDayPlanResponse,
+  LiftingProgramSpecResponse,
+  TrainingMaxResponse,
+  WeightUnit,
+  WorkoutLiftResponse,
+  WorkoutResponse,
+} from '@lifting-logbook/types';
+import { describePrescription, isLoggedFocusLift, setSpec, workoutOrder } from './focusWorkout';
 import { dayGroupLetters } from './workoutLogger';
 import type { GroupingLift, WorkoutDayEdits } from './workoutLogger';
-import { formatPlannedWeight, slotName } from './workoutPlan';
-import type { PlannedSet, WorkoutLiftDetail } from './workoutPlan';
+import { buildLiftDetails, formatPlannedWeight, slotName } from './workoutPlan';
+import type { PlannedSet, ProgressionPlan, WorkoutLiftDetail } from './workoutPlan';
 import { plannedLiftName } from './liftNames';
 
 /**
@@ -262,4 +272,60 @@ export function withDayGroups(
     const letter = letterAt.get(index);
     return letter === undefined ? rest : { ...rest, group: letter };
   });
+}
+
+/**
+ * `planned` with each bodyweight lift given the day's weigh-in, in lbs, so its sets show the load
+ * added to the lifter's own weight. `null` is a day with no weigh-in.
+ */
+export function withBodyweights(
+  planned: readonly WorkoutLiftDetail[],
+  customLifts: readonly BodyweightFlaggedLift[],
+  bodyWeight: number | null,
+): WorkoutLiftDetail[] {
+  return planned.map((d) => (isBodyweightLift(d.lift, customLifts) ? { ...d, bodyweight: { bodyWeight } } : d));
+}
+
+/** What {@link timerPlanForWorkout} plans a workout's timer from: the reads the logger makes. */
+export interface TimerWorkoutReads {
+  workout: Pick<WorkoutResponse, 'week' | 'offset' | 'lifts'>;
+  specs: readonly LiftingProgramSpecResponse[];
+  maxes: readonly Pick<TrainingMaxResponse, 'lift' | 'weight' | 'dateUpdated'>[];
+  /** Index-aligned with `workout.lifts`, as `progressionPlans` gives them. */
+  progressions: readonly (ProgressionPlan | undefined)[];
+  complexes: readonly BarbellComplexResponse[];
+  unit: WeightUnit;
+  customLifts: readonly (ClassifiableLift & BodyweightFlaggedLift)[];
+  /** The day's weigh-in in lbs, or null. */
+  bodyWeight: number | null;
+  focus: FocusDayPlanResponse | null;
+}
+
+/** A workout's timer: its lifts in order, and each lift's place there by `liftOccurrenceKey`. */
+export interface TimerWorkoutPlan {
+  lifts: TimerLiftPlan[];
+  positions: Record<string, number>;
+  /** How the plan's lifts are grouped, for the web's timer provider. */
+  grouping: TimerGrouping;
+}
+
+/**
+ * The timer's plan for a workout, as the web logger builds it (#3110): the planned lifts' details
+ * with the day's weigh-in on bodyweight lifts, and the day's focus work in its place. A logged focus
+ * lift comes back as an extra lift, which would take its focus entry's place; it is folded back out,
+ * so the plan stays the same through a Log and a run anchored on it carries on.
+ */
+export function timerPlanForWorkout(reads: TimerWorkoutReads): TimerWorkoutPlan {
+  const { workout, focus } = reads;
+  // Index-aligned, so a lift folded out takes its progression with it.
+  const kept = workout.lifts.map((lift) => !focus || !isLoggedFocusLift(lift, focus, workout.lifts));
+  const lifts = workout.lifts.filter((_, i) => kept[i]);
+  const progressions = reads.progressions.filter((_, i) => kept[i]);
+  const details = buildLiftDetails({ ...workout, lifts }, reads.specs, reads.maxes, progressions, reads.complexes, reads.unit);
+  const grouping = timerGrouping(lifts, focus);
+  return {
+    lifts: toTimerLiftPlans(withBodyweights(details, reads.customLifts, reads.bodyWeight), reads.unit, reads.customLifts, focus),
+    positions: timerPositions(lifts, focus, grouping),
+    grouping,
+  };
 }
