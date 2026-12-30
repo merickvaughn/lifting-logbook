@@ -22,7 +22,7 @@ export default function SupplementFormScreen() {
   const params = useLocalSearchParams<{ kind?: string; preset?: string; itemId?: string; dayType?: string; from?: string }>();
   const kind = one(params.kind);
   const itemId = one(params.itemId) ?? '';
-  const state = useSupplements();
+  const state = useSupplements({ listen: false });
   const item = state.status === 'loaded' ? state.stack.items.find((i) => i.id === itemId) : undefined;
   const preset = PRESETS.find((p) => p === one(params.preset)) ?? 'daily';
   const mode: FormMode | undefined =

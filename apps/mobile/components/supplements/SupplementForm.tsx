@@ -38,7 +38,8 @@ import { AccessibilityInfo, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { openInBrowser } from '../../open-in-browser';
-import { logSupplementError } from '../../lib/supplementsChanged';
+import { logSupplementError } from '../../lib/logSupplementError';
+import { supplementsChanged } from '../../lib/supplementsChanged';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
@@ -250,7 +251,10 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
     setValues((v) => ({ ...v, links: v.links.map((l, n) => (n === i ? { ...l, ...patch, auto: false } : l)) }));
   };
   const setName = (next: string) => {
-    if (next.trim() !== '') setNameMissing(false);
+    if (next.trim() !== '') {
+      setNameMissing(false);
+      setError((e) => (e === 'Name is required.' ? undefined : e));
+    }
     // A name away from the one the AI answered for takes back what the AI filled.
     setForm((f) => {
       const g = f.ai && next.trim() !== f.ai.name ? withoutAiFill(f) : f;
@@ -289,6 +293,8 @@ export function SupplementForm({ stack, mode, dayTypeId, fromDetails = false, on
       onDone(replacedText(values.name.trim(), ids.length, choice));
     } catch (err) {
       logSupplementError('replaceItems', err, { items: ids.length, how: choice });
+      // The add went through, so the screens underneath read the stack again, as the web re-reads.
+      supplementsChanged();
       setAdded({ ids, how: choice });
       setBusy(false);
     }

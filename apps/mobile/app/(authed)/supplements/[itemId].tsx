@@ -26,7 +26,8 @@ import { Screen } from '../../../components/Screen';
 import { Pill } from '../../../components/supplements/SupplementRow';
 import { useApiClient } from '../../../api';
 import { openInBrowser } from '../../../open-in-browser';
-import { logSupplementError, supplementsChanged } from '../../../lib/supplementsChanged';
+import { logSupplementError } from '../../../lib/logSupplementError';
+import { supplementsChanged } from '../../../lib/supplementsChanged';
 import { useSupplements } from '../../../lib/useSupplements';
 import { useTheme } from '../../../theme';
 
@@ -130,7 +131,7 @@ function Detail({ stack, item, dayTypeId }: { stack: SupplementStack; item: Supp
     try {
       await client.splitSupplementMix(item.id, localToday());
       supplementsChanged(`Split ${item.name} into ${count} items.`);
-      router.back();
+      router.dismissTo('/supplements');
     } catch (err) {
       logSupplementError('splitMix', err, { itemId: item.id });
       // A lost response can hide a split that went through, so show the stack as it is now.

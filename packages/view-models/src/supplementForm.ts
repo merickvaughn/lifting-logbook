@@ -421,7 +421,7 @@ export function withAiFill(f: FormState, typed: ReadonlySet<string>, name: strin
   };
 }
 
-export const TIER_NAME = { catalog: 'the shared catalog', label: 'a product label', ai: 'an AI suggestion' } as const;
+const TIER_NAME = { catalog: 'the shared catalog', label: 'a product label', ai: 'an AI suggestion' } as const;
 
 /** What an AI answer other than a suggestion says. */
 export function aiAnswerMessage(res: Exclude<SupplementAiSuggestionResponse, { status: 'ready' }>): string {

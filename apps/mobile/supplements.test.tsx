@@ -124,7 +124,7 @@ describe('Supplements (#3305)', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     renderRouter(ROUTES, { initialUrl: '/supplements' });
     expect(await screen.findByText('Couldn’t load your supplements. Try again in a moment.')).toBeTruthy();
-    expect(warn).toHaveBeenCalledWith('[supplements] stack read failed', expect.anything());
+    expect(warn).toHaveBeenCalledWith('[supplements] stackRead failed', {}, expect.anything());
     fail = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Nutricost Pre-X')).toBeTruthy();

@@ -11,6 +11,7 @@ import SupplementsScreen from './app/(authed)/supplements';
 import SupplementDetailScreen from './app/(authed)/supplements/[itemId]';
 import SupplementFormScreen from './app/(authed)/supplements/form';
 import RootLayout from './app/_layout';
+import { supplementsChanged, takeSupplementsDone, UNSEEN_FOR_MS } from './lib/supplementsChanged';
 import { dose, item, REFERENCE, STACK } from '../../packages/view-models/src/supplementsTestStack.test-support';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -138,15 +139,19 @@ describe('adding a supplement on the phone (#3306)', () => {
     ).toBeTruthy();
     expect(screen.getByLabelText('Key compound · suggested').props.value).toBe('Creatine');
     expect(screen.getByLabelText('Amount · suggested').props.value).toBe('5 g');
+    const before = reads();
+    // What the server holds after the add, which only a read after it can show.
+    stack = { ...STACK, items: [...STACK.items, item('new', 'Creatine monohydrate', { doses: [dose('am', '5 g')] })] };
     fireEvent.press(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByText('Added Creatine monohydrate.')).toBeTruthy();
     const [add] = writes();
     expect(add?.method).toBe('POST');
     expect(add?.path).toMatch(/\/supplements\/items\?today=\d{4}-\d{2}-\d{2}$/);
     expect(add?.body).toMatchObject({ name: 'Creatine monohydrate', catalogKey: 'creatine-monohydrate', keyCompound: 'Creatine' });
-    // Back on the list, which read the stack again.
+    // Back on the list, which read the stack again, once: the closing form doesn't read.
     expect(screen.getByTestId('supplements-screen')).toBeTruthy();
-    expect(reads()).toBeGreaterThanOrEqual(3);
+    expect((await screen.findAllByText('Creatine monohydrate')).length).toBeGreaterThan(0);
+    expect(reads()).toBe(before + 1);
   });
 
   it('checks the form before sending, with the web’s messages', async () => {
@@ -154,6 +159,9 @@ describe('adding a supplement on the phone (#3306)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByText('Name is required.')).toBeTruthy();
     typeName('Beta-alanine');
+    // Typing the name clears the message, rather than raising it as an alert at the foot.
+    expect(screen.queryByText('Name is required.')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     // A workout dose with no day type.
     fireEvent.press(screen.getByRole('togglebutton', { name: 'Lift day' }));
     fireEvent.press(screen.getByRole('button', { name: 'Add' }));
@@ -239,9 +247,12 @@ describe('editing, replacing and removing from an item’s details (#3306)', () 
     failing.add('POST /supplements/items/remove');
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     typeName('New pre');
+    const before = reads();
     fireEvent.press(screen.getByRole('button', { name: 'Add' }));
     // The add went through; the removal didn't, so the form offers it again rather than another add.
     expect(await screen.findByText('Added New pre, but couldn’t remove the items it replaces. None of them changed; you can try again.')).toBeTruthy();
+    // The details underneath read the stack again, so leaving by Back shows the added item.
+    await waitFor(() => expect(reads()).toBe(before + 1));
     failing.clear();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Added New pre; removed 1 item.')).toBeTruthy();
@@ -326,5 +337,23 @@ describe('Confirm, Keep and Split on an item’s details (#3306)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Split into 2 items' }));
     expect(await screen.findByText('Split Morning mix into 2 items.')).toBeTruthy();
     expect(router.getPathname()).toBe('/supplements');
+  });
+
+  it('goes to the list after a split even when the details were opened directly', async () => {
+    stack = { ...STACK, items: [...STACK.items, item('mix', 'Morning mix', { parts: [{ itemId: 'a', name: 'Glycine', ingredients: [] }, { itemId: 'b', name: 'Taurine', ingredients: [] }], doses: [dose('am', '1 scoop')] })] };
+    const router = renderRouter(ROUTES, { initialUrl: '/supplements/mix?dayType=lift' });
+    fireEvent.press(await screen.findByRole('button', { name: 'Split into 2 items' }));
+    expect(await screen.findByText('Split Morning mix into 2 items.')).toBeTruthy();
+    expect(router.getPathname()).toBe('/supplements');
+  });
+});
+
+describe('what a write did, kept for the list (#3306)', () => {
+  it('is taken once, and dropped once it is old', () => {
+    supplementsChanged('Added Zinc.');
+    expect(takeSupplementsDone()).toBe('Added Zinc.');
+    expect(takeSupplementsDone()).toBeUndefined();
+    supplementsChanged('Added Iron.');
+    expect(takeSupplementsDone(Date.now() + UNSEEN_FOR_MS + 1)).toBeUndefined();
   });
 });

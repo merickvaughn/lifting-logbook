@@ -16,28 +16,21 @@ export function onSupplementsChanged(listener: (done?: string) => void): () => v
   };
 }
 
-/**
- * The phone's client error log for Supplements: a write or lookup that failed, as one greppable
- * `[supplements] <operation> failed` line in the device log with ids and counts only, never what
- * the lifter typed. The screen shows its own message beside it.
- */
-export function logSupplementError(operation: string, error: unknown, context?: Record<string, string | number>): void {
-  const summary = error instanceof Error ? { name: error.name, message: error.message } : String(error);
-  console.warn(`[supplements] ${operation} failed`, context ?? {}, summary);
-}
+/** How long a write's message waits for a list that mounts after it; later, it's out of context. */
+export const UNSEEN_FOR_MS = 10_000;
 
-/** What the last write did, kept for a list that mounts after it, as one opened from a link does. */
-let unseen: string | undefined;
+/** What the last write did and when, kept for a list that mounts just after it. */
+let unseen: { done: string; at: number } | undefined;
 
-/** Takes what the last write did, once: the list shows it when it mounts after the write. */
-export function takeSupplementsDone(): string | undefined {
-  const done = unseen;
+/** Takes what the last write did, once, if it was in the last few seconds. */
+export function takeSupplementsDone(now: number = Date.now()): string | undefined {
+  const kept = unseen;
   unseen = undefined;
-  return done;
+  return kept && now - kept.at <= UNSEEN_FOR_MS ? kept.done : undefined;
 }
 
 /** Tells every listener the stack changed, and what changed it. */
 export function supplementsChanged(done?: string): void {
-  if (done !== undefined) unseen = done;
+  if (done !== undefined) unseen = { done, at: Date.now() };
   for (const listener of [...listeners]) listener(done);
 }
