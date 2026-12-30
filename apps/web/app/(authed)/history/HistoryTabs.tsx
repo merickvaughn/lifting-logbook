@@ -37,7 +37,7 @@ import { localToday } from '@/lib/calendarDay';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { logClientError } from '@/lib/log-client-error';
-import { formatDay, supplementsOnHref } from '@/lib/supplementHistory';
+import { formatDay, supplementsOnHref } from '@lifting-logbook/view-models/supplements';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import { complexTag } from '@/lib/complexTag';
 import { groupPartners, setStructureTags } from '@/lib/setStructureTags';

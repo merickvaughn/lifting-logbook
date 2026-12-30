@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { STACK } from '@/lib/__tests__/supplementsTestStack';
+import { STACK } from '@lifting-logbook/view-models/test-support/supplementsTestStack';
 
 jest.mock('@/lib/api', () => ({ fetchSupplements: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));

@@ -6,7 +6,7 @@ import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import { localToday } from '@/lib/calendarDay';
 import { updateSupplementSettings } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import type { Stack } from '@/lib/supplementsView';
+import type { Stack } from '@lifting-logbook/view-models/supplements';
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';
 

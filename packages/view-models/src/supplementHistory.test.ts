@@ -1,6 +1,6 @@
 import type { SupplementChange, SupplementStackResponse } from '@lifting-logbook/types';
 import { describeChanges, dosesText, formatDay, isIsoDay, REMOVED_DAY_TYPE, restorableSeqs, shortDay, supplementsOnHref } from './supplementHistory';
-import { dose, item } from './__tests__/supplementsTestStack';
+import { dose, item } from './supplementsTestStack.test-support';
 
 const stack = (...items: ReturnType<typeof item>[]): SupplementStackResponse => ({ items, dayTypes: [], caffeineCutoff: '15:00' });
 
