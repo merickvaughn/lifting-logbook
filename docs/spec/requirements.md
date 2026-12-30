@@ -2227,6 +2227,14 @@ weight above 0 in the lifter's unit and saves nothing when it is unchanged, and 
 first. A refused save shows the API's reason. When the weigh-ins can't be read, Measurements says so
 and offers Retry.
 
+### requirement-295
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
+
+The mobile app's Glossary, opened from More, shows in the app every section and term of the web's
+glossary page, with each term's other names, meaning, kinds and meanings elsewhere. A link that
+names a term opens the Glossary at that term, marked, with a screen reader's focus on it.
+
 ## Operations
 
 ### requirement-204
@@ -2502,6 +2510,7 @@ rest of that proposal does.
 [i-3121]: https://github.com/merickvaughn/lifting-logbook/issues/3121
 [i-3107]: https://github.com/merickvaughn/lifting-logbook/issues/3107
 [i-3151]: https://github.com/merickvaughn/lifting-logbook/issues/3151
+[i-3201]: https://github.com/merickvaughn/lifting-logbook/issues/3201
 [i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
