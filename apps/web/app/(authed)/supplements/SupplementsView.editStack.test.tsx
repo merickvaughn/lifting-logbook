@@ -302,7 +302,8 @@ describe('the selection bar keeps its place, and the page keeps the lifter’s (
     await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
     await user.click(within(bar()).getByRole('button', { name: 'Tap again to remove 1 item' }));
     await announced('Removed 1 item.');
-    expect(checkbox('L-Citrulline malate')).toHaveFocus();
+    // Focus moves in an effect after the render that shows the announcement, so wait for it (#3357).
+    await waitFor(() => expect(checkbox('L-Citrulline malate')).toHaveFocus());
   });
 
   it('focus goes to Done when no other item has a row', async () => {
@@ -310,7 +311,7 @@ describe('the selection bar keeps its place, and the page keeps the lifter’s (
     await tick('Fish oil');
     await user.click(within(bar()).getByRole('button', { name: 'Mark pending' }));
     await announced('Marked 1 item pending.');
-    expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
   });
 
   it('a ticked row is followed by Go to actions, which takes focus to the bar’s first button', async () => {
