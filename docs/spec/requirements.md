@@ -2189,6 +2189,17 @@ as CSV parts, with the web's file names, filters and failure messages, and hands
 phone's share sheet so the lifter saves it or sends it. When the phone can't share, it says so.
 What the screen doesn't have yet is one tap away on the web page, signed in.
 
+### requirement-302
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3234][i-3234]
+
+The mobile app's Settings > Data clears training data and lists its backups as the web page does,
+in the web's words: Clear reads the counts first and shows what it would clear before asking, an
+empty logbook says there's nothing to clear, and a refusal because the counts changed shows the
+current ones to confirm again. Each backup says when it was made, what it holds and until when it
+is kept, with Restore (not for an import's overwrite backup), Download sets (each part handed to
+the share sheet under the web's `backup-` file name) and Delete, asked first.
+
 ### requirement-308
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
@@ -2293,6 +2304,16 @@ Preview, and Done, which shows what was written and has Undo, asked first. The f
 import's lift history can be undone later from History → Macrocycles and its training maxes from
 Settings → Training Maxes, and links to both. A file that needs macrocycles
 assigned, and a Google Sheet, are finished on the web page for now.
+
+### requirement-318
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Units, Weight Rounding and Appearance in the app, with the web's
+rules: the weight and length units save together, the length unit following the weight unit until
+the lifter picks one; the mid-thigh distance is entered in the length unit, within the web's range;
+the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
+once and is kept on that phone only.
 
 ### requirement-319
 
@@ -2620,6 +2641,7 @@ rest of that proposal does.
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
 [i-3150]: https://github.com/merickvaughn/lifting-logbook/issues/3150
 [i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
+[i-3234]: https://github.com/merickvaughn/lifting-logbook/issues/3234
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108

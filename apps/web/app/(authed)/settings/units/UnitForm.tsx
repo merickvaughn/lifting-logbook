@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { LENGTH_UNIT_OPTIONS, WEIGHT_UNIT_OPTIONS, DEFAULT_WEIGHT_UNIT, resolveLengthUnit } from '@lifting-logbook/types/values';
+import { LENGTH_UNIT_OPTIONS, WEIGHT_UNIT_OPTIONS, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import type { LengthUnit, WeightUnit } from '@lifting-logbook/types';
+import { lengthUnitAfterWeightChange, unitsUpdate } from '@lifting-logbook/view-models/unitSettings';
 import buttons from '@/components/button.module.css';
 import { logClientError } from '@/lib/log-client-error';
 import { saveUnit } from './actions';
@@ -33,8 +34,8 @@ export default function UnitForm({
     try {
       // The length unit is sent only when it or the weight unit changed, so one the lifter never
       // chose keeps following the weight unit until they change either; both go in one write.
-      const sendLength = lengthUnit !== savedLengthUnit || unit !== savedUnit;
-      const result = await saveUnit(unit, sendLength ? lengthUnit : undefined);
+      const update = unitsUpdate(unit, lengthUnit, { unit: savedUnit, lengthUnit: savedLengthUnit });
+      const result = await saveUnit(update.unit, update.lengthUnit);
       setUnit(result.unit ?? DEFAULT_WEIGHT_UNIT);
       setSavedUnit(result.unit ?? DEFAULT_WEIGHT_UNIT);
       setLengthUnit(result.lengthUnit);
@@ -67,7 +68,7 @@ export default function UnitForm({
         onChange={(e) => {
           const next = e.target.value as WeightUnit;
           setUnit(next);
-          if (!lengthTouched) setLengthUnit(next === savedUnit ? savedLengthUnit : resolveLengthUnit(null, next));
+          setLengthUnit(lengthUnitAfterWeightChange(next, lengthUnit, { unit: savedUnit, lengthUnit: savedLengthUnit }, lengthTouched));
           setSavedAt(null);
         }}
       >

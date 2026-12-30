@@ -1,8 +1,12 @@
-import { createContext, useCallback, useContext, useRef, type ReactNode, type Ref, type RefObject } from 'react';
+import { NavigationContext } from '@react-navigation/native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   ScrollView,
+  StatusBar,
   StyleSheet,
+  TextInput,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type View,
@@ -11,6 +15,12 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { offsetToShow, SHOW_MARGIN } from '../lib/showInScroll';
 import { useTheme } from '../theme';
+
+/** Room (dp) kept between a focused field and the keyboard: a 48 dp button and the gap above it. */
+const FIELD_ROOM_BELOW = 72;
+const CONTENT_PADDING = 24;
+/** How long after the keyboard opens the room under the content has been laid out. */
+const SETTLE_MS = 150;
 
 type Props = {
   children: ReactNode;
@@ -47,6 +57,13 @@ export const useShowView = () => useContext(ShowViewContext);
  * inside the themed frame; `height` shrank the frame instead and, on the emulator, left a strip of
  * the window's own color under it after the keyboard closed. `keyboardShouldPersistTaps="handled"`
  * lets the first tap on a button press it rather than only close the keyboard.
+ *
+ * Drawn edge to edge, that padding is less than the keyboard's height on Android, so a field low
+ * on the page stayed under the keyboard (#3179). So the content also gets the keyboard's height as
+ * room at its end, and the field being typed in is scrolled into view. Where the frame's padding
+ * already covers the keyboard (iOS), that room is only blank space past the end of the content:
+ * nothing scrolls to it unless a field needs it. Only the screen in front does this: the screens
+ * under it (other tabs, the stack below) stay mounted and would otherwise scroll too.
  *
  * A view inside can ask, through {@link useShowView}, to be scrolled into sight (#2528).
  */
@@ -94,11 +111,51 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
     [bottomInset],
   );
 
-  // Where the content has come to rest; read only when a view asks to be shown, so the screen
-  // doesn't take a scroll event on every frame.
+  // How far the content is scrolled; kept in a ref, read only when a view asks to be shown or the
+  // keyboard opens, so a scroll doesn't re-render the screen.
   const atRest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     offset.current = e.nativeEvent.contentOffset.y;
   };
+
+  // While the keyboard is open the content gets the keyboard's height as room at its end, and the
+  // field being typed in is scrolled into view, with room under it for the button that usually
+  // follows (#3179). It scrolls again once that room is laid out, as a scroll before is clamped.
+  const keyboardTop = useRef<number | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // A screen outside a navigator (none in the app today) counts as in front.
+  const navigation = useContext(NavigationContext);
+  const reveal = useCallback(() => {
+    const input = TextInput.State.currentlyFocusedInput();
+    const top = keyboardTop.current;
+    if (!input || top === null) return;
+    input.measureInWindow((_x, y, _w, height) => {
+      // On Android the window's coordinates start under the status bar and the keyboard's at the
+      // top of the screen; `currentHeight` is undefined on iOS, where both start at the top.
+      const overlap = y + height + FIELD_ROOM_BELOW - (top - (StatusBar.currentHeight ?? 0));
+      // Not animated: a second call mid-animation would measure against a stale offset.
+      if (overlap > 0) scroll.current?.scrollTo({ y: offset.current + overlap, animated: false });
+    });
+  }, []);
+  useEffect(() => {
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const shown = Keyboard.addListener('keyboardDidShow', (e) => {
+      if (navigation && !navigation.isFocused()) return;
+      keyboardTop.current = e.endCoordinates.screenY;
+      setKeyboardHeight(e.endCoordinates.height);
+      reveal();
+      // The room is laid out natively after React's own layout callbacks, so once more after that.
+      settle = setTimeout(reveal, SETTLE_MS);
+    });
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardTop.current = null;
+      setKeyboardHeight(0);
+    });
+    return () => {
+      clearTimeout(settle);
+      shown.remove();
+      hidden.remove();
+    };
+  }, [reveal, navigation]);
 
   return (
     <KeyboardAvoidingView
@@ -111,7 +168,18 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
         ref={setScroll}
         // React Native types this ref as never null, though it is null until the content mounts.
         innerViewRef={content as RefObject<View>}
-        contentContainerStyle={[styles.content, align === 'start' && styles.start]}
+        // The screen scrolls itself for the keyboard, which ends no drag, and its first scroll comes
+        // before the keyboard's room is drawn, so the offset follows every scroll, at most every
+        // 64 ms. Following only while the keyboard was open missed that first scroll on the
+        // emulator and left the field under the keyboard (#3179).
+        onScroll={atRest}
+        scrollEventThrottle={64}
+        onContentSizeChange={reveal}
+        contentContainerStyle={[
+          styles.content,
+          align === 'start' && styles.start,
+          keyboardHeight > 0 && { paddingBottom: CONTENT_PADDING + keyboardHeight },
+        ]}
         keyboardShouldPersistTaps="handled"
         onLayout={(e) => {
           viewport.current = e.nativeEvent.layout.height;
@@ -127,6 +195,6 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  content: { flexGrow: 1, justifyContent: 'center', padding: CONTENT_PADDING },
   start: { justifyContent: 'flex-start' },
 });

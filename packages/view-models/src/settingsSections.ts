@@ -84,6 +84,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     href: '/settings/data',
     label: 'Data',
-    description: 'Download a copy of everything in your logbook.',
+    description: 'Download a copy of everything in your logbook, clear your training data or restore a backup.',
   },
 ];
