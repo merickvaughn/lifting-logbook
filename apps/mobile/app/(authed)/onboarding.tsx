@@ -25,7 +25,7 @@ import {
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
@@ -82,6 +82,13 @@ export default function OnboardingScreen() {
   const [startError, setStartError] = useState<string | null>(null);
   // The switch went through but the maxes didn't save: the lifter can try again or carry on.
   const [maxesUnsaved, setMaxesUnsaved] = useState(false);
+  // Each step opens at its top, its step line and heading, not where the last step was scrolled to.
+  const scroll = useRef<ScrollView>(null);
+  useEffect(() => {
+    // A frame later, once Android has laid out the new step: scrolled before, it keeps the old offset.
+    const frame = requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
 
   const program = settings.status === 'loaded' ? (settings.settings.activeProgram ?? DEFAULT_PROGRAM) : null;
 
@@ -216,7 +223,7 @@ export default function OnboardingScreen() {
   }
 
   return (
-    <Screen testID="onboarding-screen" align="start">
+    <Screen testID="onboarding-screen" align="start" scrollRef={scroll}>
       <View style={styles.page}>
         <Text accessibilityLiveRegion="polite" style={styles.progress}>
           Step {step + 1} of {STEPS.length}: {STEPS[step]}

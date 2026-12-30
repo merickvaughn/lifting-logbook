@@ -1,7 +1,7 @@
 import type { TrainingMaxResponse } from '@lifting-logbook/types';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, ScrollView } from 'react-native';
 
 import OnboardingScreen from './app/(authed)/onboarding';
 import { ThemeProvider } from './theme';
@@ -159,6 +159,17 @@ describe('Get Started on the phone (#3280)', () => {
     press('Next');
     expect(screen.getByText("Training maxes (TM) as entered — we'll use these as-is.")).toBeTruthy();
     expect(screen.getAllByText('TM 95 lb').length).toBe(5);
+  });
+
+  it('opens each step at its top, not where the last step was scrolled to', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    show();
+    await screen.findByText('Step 1 of 4: Choose Method');
+    scrollTo.mockClear();
+    press('Next');
+    expect(screen.getByText('Step 2 of 4: Choose Program')).toBeTruthy();
+    // A frame later, once the new step is laid out.
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false }));
   });
 
   it('adds a lift from the catalog and removes one', async () => {
