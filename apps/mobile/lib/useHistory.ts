@@ -1,6 +1,7 @@
 import type {
   CustomProgramSummaryResponse,
   ImportBatchSummary,
+  LengthUnit,
   LiftRecordResponse,
   MacrocycleSummaryResponse,
   PhaseStretchResponse,
@@ -18,6 +19,8 @@ import { useLatestRequest } from './useLatestRequest';
 
 export type HistoryData = {
   unit: WeightUnit;
+  /** The unit body measurements show in (#3353). */
+  lengthUnit: LengthUnit;
   activeProgram: string | null;
   /** The lifter's programs, active first, as the web's History offers them (#1300, #1454). */
   programs: UserProgram[];
@@ -101,6 +104,7 @@ export function useHistory(): HistoryState & { choose: (program: string) => void
         const liftNames = customLifts.map(({ id, name }) => ({ id, name }));
         return {
           unit: settings.unit ?? DEFAULT_WEIGHT_UNIT,
+          lengthUnit: settings.lengthUnit,
           activeProgram,
           programs,
           program,

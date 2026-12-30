@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BODY_FAT_KIND, BODY_FAT_SOURCE_KINDS, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
-import { BODY_FAT_FORMULAS, BODY_FAT_METHODS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
+import { BODY_FAT_KIND, isCalculatedBodyFatMethod } from '@lifting-logbook/core';
+import { BODY_FAT_FORMULAS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import type {
   BodyFatFormula,
   BodyFatMethod,
@@ -11,7 +11,6 @@ import type {
   BodyFatReadingResponse,
   BodyMeasurementResponse,
   BodyMeasurementSide,
-  BodyMeasurementUnit,
   BodyMeasurementValue,
   LengthUnit,
 } from '@lifting-logbook/types';
@@ -19,13 +18,16 @@ import {
   aroundToFlat,
   BODY_FAT_FORMULA_LABELS as FORMULA_LABEL,
   BODY_FAT_FORMULA_NOTE,
-  BODY_FAT_METHOD_LABELS,
   bodyFatCalculatedFrom as calculatedFrom,
   bodyFatMethodChoiceLabel,
   bodyFatMethodOf,
   bodyWeightError,
   CALCULATED_BODY_FAT_METHODS as CALCULATED_METHODS,
+  chartBodyFatMethodLabel,
+  chartBodyFatMethods,
+  chartMeasurementKinds,
   collectMeasurements,
+  bodyFatSourcesKey,
   convertMeasurement,
   displayUnitFor,
   flatToAround,
@@ -34,13 +36,18 @@ import {
   MEASUREMENT_SIDE_LABELS as SIDE_LABEL,
   measurementFieldName as fieldName,
   measurementFormSections,
+  measurementChartLabel,
+  measurementChartName,
   measurementHint,
+  measurementReadout,
   measurementRowName as rowName,
   measurementSeries,
+  MIN_MEASUREMENT_SPAN,
   pickedIndex,
   measurementsSavedText,
   RECORDABLE_MEASUREMENT_KINDS,
-  recordedBodyFatMethods,
+  seriesChart,
+  shownBodyFatMethod,
   SKINFOLD_BODY_FAT_METHOD as SKINFOLD_METHOD,
   withoutValueIndex,
   type LatestMeasurement,
@@ -103,13 +110,6 @@ function withCalculated(recorded: readonly LatestMeasurement[], calculated: read
   return [...recorded, ...rows].sort((a, b) => place(a) - place(b));
 }
 
-/** The values a calculated body-fat reading is worked out from, as one string that changes when they do. */
-function bodyFatSourcesKey(measurements: readonly BodyMeasurementResponse[]): string {
-  return measurements
-    .filter((e) => BODY_FAT_SOURCE_KINDS.includes(e.kind))
-    .map((e) => `${e.date}|${e.kind}|${e.side}|${e.method ?? ''}|${e.value}|${e.unit}`)
-    .join(',');
-}
 /**
  * The body-fat formula setting as the page knows it (#2072): a formula, null when the lifter has
  * set none, or not known yet ('unread') or at all ('failed'). Only null asks for it, so a slow or
@@ -152,7 +152,6 @@ export default function MeasurementsTab({
   // An unset distance defaults by length unit, so a unit change here takes the API's new value.
   const [midThighDistanceCm, setMidThighDistanceCm] = useState(initialMidThighCm);
   const latest = useMemo(() => latestMeasurements(measurements), [measurements]);
-  const chartKinds = useMemo(() => latest.map((r) => r.kind), [latest]);
   // Deleting a value (#1999, #2167): it asks to confirm first, as a weigh-in does.
   const [confirming, setConfirming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -459,7 +458,6 @@ export default function MeasurementsTab({
             </div>
             <MeasurementChart
               measurements={measurements}
-              kinds={chartKinds}
               lengthUnit={lengthUnit}
               calculated={calculated}
               newestMethod={apiMethods[0]}
@@ -869,16 +867,8 @@ function FormulaPrompt({
 
 // padY leaves room under the lowest point for the 13 px date labels (#2863).
 // padLeft holds a value with its unit, "100.5 cm" (#2864).
+// The axis rule, the methods offered and the words are shared with the app (#3353).
 const CHART = { width: 600, height: 200, padLeft: 72, padX: 40, padY: 24 };
-const DAY_MS = 86_400_000;
-/**
- * The least the value axis spans, by the unit shown, so a small change looks small, as on the
- * weight chart (#2864): 2 in is about 5% of a 40 in chest, the share 10 lbs is of a 180 lb
- * lifter; 10 mm keeps a calliper's 1-2 mm noise small (#2965).
- */
-const MIN_SPAN: Record<BodyMeasurementUnit, number> = { lbs: 10, kg: 5, in: 2, cm: 5, '%': 5, mm: 10 };
-/** The least gap between the highest and lowest labels, so they don't overlap (#2864). */
-const LABEL_GAP = 16;
 
 /**
  * One kind over time, picked from the kinds the lifter has recorded, one line per side, each side
@@ -886,7 +876,6 @@ const LABEL_GAP = 16;
  */
 function MeasurementChart({
   measurements,
-  kinds,
   lengthUnit,
   calculated,
   newestMethod,
@@ -898,8 +887,6 @@ function MeasurementChart({
   deleteError,
 }: {
   measurements: BodyMeasurementResponse[];
-  /** The kinds with a value, in catalog order; a limb's sides repeat its kind. */
-  kinds: MeasurementKindDef[];
   lengthUnit: LengthUnit;
   /** The calculated body-fat methods the API has readings for (#2072). */
   calculated: readonly BodyFatMethod[];
@@ -917,9 +904,7 @@ function MeasurementChart({
   deleteError: ReactNode;
 }) {
   // Body fat is offered once the API calculates it, even with no recorded reading (#2072).
-  const fatKind = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === BODY_FAT_KIND);
-  const withFat = calculated.length > 0 && fatKind && !kinds.some((k) => k.id === BODY_FAT_KIND) ? [...kinds, fatKind] : kinds;
-  const options = RECORDABLE_MEASUREMENT_KINDS.filter((k) => withFat.some((o) => o.id === k.id));
+  const options = chartMeasurementKinds(measurements, calculated);
   const [picked, setPicked] = useState(options[0]?.id ?? '');
   // The chart's viewBox is as wide as it renders, so its labels aren't scaled down on a phone (#2863).
   const [chartRef, chartWidth] = useChartWidth(CHART.width);
@@ -928,25 +913,9 @@ function MeasurementChart({
   const kind = options.find((k) => k.id === picked) ?? options[0];
   // Body fat shows one method at a time (#2072): the recorded ones and the calculated ones the API
   // lists, starting on the newest reading's method.
-  const recorded = recordedBodyFatMethods(measurements);
-  const methods = BODY_FAT_METHODS.filter((m) => recorded.includes(m) || calculated.includes(m));
-  // Without the API's answer, the newest recorded reading's; a tie on date goes by list order.
-  const newestRecorded = measurements
-    .filter((e) => e.kind === BODY_FAT_KIND)
-    .map((e) => ({ date: e.date, method: bodyFatMethodOf(e) ?? 'not_recorded' }))
-    .reduce<{ date: string; method: BodyFatMethod } | undefined>(
-      (a, e) =>
-        a === undefined ||
-        e.date > a.date ||
-        (e.date === a.date && BODY_FAT_METHODS.indexOf(e.method) < BODY_FAT_METHODS.indexOf(a.method))
-          ? e
-          : a,
-      undefined,
-    )?.method;
+  const methods = chartBodyFatMethods(measurements, calculated);
   const [pickedMethod, setPickedMethod] = useState<BodyFatMethod | null>(null);
-  const method = [pickedMethod, newestMethod, newestRecorded, methods[0]].find(
-    (m): m is BodyFatMethod => m != null && methods.includes(m),
-  );
+  const method = shownBodyFatMethod(methods, pickedMethod, newestMethod, measurements);
   const isFat = kind?.id === BODY_FAT_KIND;
   const fetchMethod = isFat && method !== undefined && isCalculatedBodyFatMethod(method) ? method : null;
   const [fetched, setFetched] = useState<{ method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null>(null);
@@ -972,7 +941,7 @@ function MeasurementChart({
   if (!kind) return null;
   const unit = displayUnitFor(kind, lengthUnit);
   /** The chart's and its table's name: the kind, and for body fat its method. */
-  const chartName = isFat && method !== undefined ? `${kind.label}, ${BODY_FAT_METHOD_LABELS[method]}` : kind.label;
+  const chartName = measurementChartName(kind, method);
   const methodPicker = isFat && methods.length > 1 && (
     <label className={styles.measureUnit}>
       Body-fat method{' '}
@@ -986,7 +955,7 @@ function MeasurementChart({
       >
         {methods.map((m) => (
           <option key={m} value={m}>
-            {isCalculatedBodyFatMethod(m) ? `${BODY_FAT_METHOD_LABELS[m]} (calculated)` : BODY_FAT_METHOD_LABELS[m]}
+            {chartBodyFatMethodLabel(m)}
           </option>
         ))}
       </select>
@@ -1036,23 +1005,15 @@ function MeasurementChart({
   } else {
     series = measurementSeries(measurements, kind.id, unit, isFat ? method : undefined);
   }
-  const all = series.flatMap((s) => s.points.map((p) => ({ day: Date.parse(`${p.date}T00:00:00Z`) / DAY_MS, value: p.value })));
-  const days = all.map((p) => p.day);
-  const values = all.map((p) => p.value);
-  const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
-  const [min, max] = [Math.min(...values), Math.max(...values)];
-  const { height, padLeft, padX, padY } = CHART;
+  const { height, padLeft, padX } = CHART;
   const width = chartWidth;
-  const x = (day: number) =>
-    maxDay === minDay ? width / 2 : padLeft + ((day - minDay) / (maxDay - minDay)) * (width - padLeft - padX);
-  // The axis spans at least MIN_SPAN for the unit, centred on the readings (#2965).
-  const span = Math.max(max - min, MIN_SPAN[unit]);
-  const top = (max + min) / 2 + span / 2;
-  const y = (v: number) => padY + ((top - v) / span) * (height - 2 * padY);
-  // The highest and lowest labels sit level with their points, held LABEL_GAP apart (#2965).
-  const middle = (y(max) + y(min)) / 2;
-  const [highY, lowY] = [Math.min(y(max), middle - LABEL_GAP / 2), Math.max(y(min), middle + LABEL_GAP / 2)];
-  const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
+  // The axis spans at least the unit's least span, centred on the readings, and the highest and
+  // lowest labels sit level with their points, held apart (#2965).
+  const { dates, dateXs: xs, lines, min, max, flat, highY, lowY, first: firstDate, last: lastDate } = seriesChart(
+    series,
+    { ...CHART, width },
+    MIN_MEASUREMENT_SPAN[unit],
+  );
   // The stored values in the table's order, each date's sides together. A calculated one isn't stored.
   const stored: StoredValue[] =
     fetchMethod !== null
@@ -1062,29 +1023,15 @@ function MeasurementChart({
             .filter((s) => s.points.some((p) => p.date === date))
             .map((s) => ({ date, kind, side: s.side, ...(isFat && method !== undefined && { method }) })),
         );
-  const firstDate = dates[0];
-  const lastDate = dates[dates.length - 1];
-  const sideNames = series.map((s) => (s.side === 'none' ? 'one value' : SIDE_LABEL[s.side].toLowerCase()));
-  // Name the lines only when some are a side: "one value" alone read as one reading (#2862).
-  const sideClause = series.some((s) => s.side !== 'none') ? `${sideNames.join(' and ')}, ` : '';
   // Every reading at one value: a flat line, labelled once beside it, as the weight chart (#2862).
-  const flat = max === min;
-  const range = flat ? `steady at ${min}` : `between ${min} and ${max}`;
-  const label = `${isFat ? `${chartName},` : chartName} over time, ${sideClause}${range} ${unit}`;
+  const label = measurementChartLabel(kind, method, series, { min, max, flat }, unit);
   // Readings on one date are dots in an empty strip, and the table below lists them (#2862).
   const charted = dates.length > 1;
-  const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
-  const xs = dates.map((d) => x(dayOf(d)));
   const pickedAt = pickedIndex(dates, pickedDate);
   const pick = dates[pickedAt];
-  // Each side's value on the picked date, its side named when there are sides (#2991).
-  const pickValues = series.flatMap((s) => {
-    const point = s.points.find((p) => p.date === pick);
-    return point ? [{ side: s.side, value: point.value }] : [];
-  });
-  const readout = `${pick}: ${pickValues
-    .map((v) => (v.side === 'none' ? `${v.value} ${unit}` : `${SIDE_LABEL[v.side]} ${v.value} ${unit}`))
-    .join(', ')}`;
+  // Each side's point on the picked date, and its value read out, its side named when there are sides (#2991).
+  const pickPoints = lines.flatMap((l) => l.points.filter((p) => p.date === pick).map((p) => ({ side: l.side, x: p.x, y: p.y })));
+  const readout = measurementReadout(series, pick ?? '', unit);
 
   return (
     <div className={styles.measureChart}>
@@ -1119,22 +1066,18 @@ function MeasurementChart({
           <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
             {lastDate}
           </text>
-          {pick && <ChartGuide x={x(dayOf(pick))} height={height} />}
-          {series.map((s) => (
-            <g key={s.side} data-side={s.side}>
-              <polyline
-                points={s.points.map((p) => `${x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)},${y(p.value)}`).join(' ')}
-                className={SIDE_LINE[s.side].className}
-              />
-              {s.points.map((p) => (
-                <SidePoint key={p.date} side={s.side} cx={x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)} cy={y(p.value)} />
+          {pick && <ChartGuide x={xs[pickedAt] ?? 0} height={height} />}
+          {lines.map((l) => (
+            <g key={l.side} data-side={l.side}>
+              <polyline points={l.points.map((p) => `${p.x},${p.y}`).join(' ')} className={SIDE_LINE[l.side].className} />
+              {l.points.map((p) => (
+                <SidePoint key={p.date} side={l.side} cx={p.x} cy={p.y} />
               ))}
             </g>
           ))}
-          {pick &&
-            pickValues.map((v) => (
-              <PickedRing key={v.side} cx={x(dayOf(pick))} cy={y(v.value)} square={v.side === 'right'} />
-            ))}
+          {pickPoints.map((p) => (
+            <PickedRing key={p.side} cx={p.x} cy={p.y} square={p.side === 'right'} />
+          ))}
         </svg>
       ) : (
         <p className={styles.bodyWeightHint}>The chart starts once readings are on two dates.</p>
