@@ -36,12 +36,14 @@ import {
   RESET_ANNOUNCEMENT,
   RESUMED_ANNOUNCEMENT,
   WORKOUT_FINISHED_LABEL,
+  runningPhaseChange,
+  type RunningPhaseChange,
 } from '@lifting-logbook/view-models/timer';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Vibration } from 'react-native';
 
-import { syncTimerSettings, timerStorage } from './timerStorage';
+import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerStorage';
 
 /** How often the dial re-renders. Every value is recomputed from `Date.now()`, so this is smoothness only. */
 const TICK_MS = 200;
@@ -60,6 +62,13 @@ export interface WorkoutTimer {
   overrun: boolean;
   setOrdinal: { current: number; total: number };
   settings: TimerSettings;
+  /**
+   * The plan's lifts with a live run's pinned classifications applied (#966): what the settings'
+   * override rows read, so they agree with the dial.
+   */
+  effectiveLifts: readonly TimerLiftPlan[];
+  /** Saves the settings; returns what that did to the phase running now, if anything (#2633). */
+  updateSettings: (next: TimerSettings) => RunningPhaseChange | undefined;
   /** False until the saved run and settings are read. */
   hydrated: boolean;
   /** True once the run went past its last phase, until the next start. */
@@ -114,6 +123,8 @@ export function useWorkoutTimer(
   const runCommitsRef = useRef(0);
   // Set once the server's settings are applied, so a local read resolving later doesn't undo them.
   const serverSettingsRef = useRef(false);
+  // Set once the lifter changes settings, so a read resolving afterwards doesn't put the old ones back.
+  const settingsTouchedRef = useRef(false);
   // Last whole second an alert fired for, so a 200 ms tick alerts once a second.
   const alertedAtRef = useRef(-1);
 
@@ -140,7 +151,7 @@ export function useWorkoutTimer(
     const commits = runCommitsRef.current;
     void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(([loaded, stored]) => {
       if (cancelled) return;
-      if (!serverSettingsRef.current) setSettings(loaded);
+      if (!settingsTouchedRef.current && !serverSettingsRef.current) setSettings(loaded);
       if (runCommitsRef.current === commits) {
         runRef.current = stored;
         setRun(stored);
@@ -152,12 +163,12 @@ export function useWorkoutTimer(
     };
   }, [workout]);
 
-  // The settings saved on another device (#962), which win over the phone's. Changing them on the
-  // phone comes with the timer's settings screen; until then they're changed on the web.
+  // The settings saved on another device (#962), which win over the phone's unless the lifter has
+  // changed them here meanwhile.
   useEffect(() => {
     let cancelled = false;
     void syncTimerSettings(client).then((synced) => {
-      if (cancelled || !synced) return;
+      if (cancelled || !synced || settingsTouchedRef.current) return;
       serverSettingsRef.current = true;
       setSettings(synced);
       void timerStorage.saveSettings(synced);
@@ -298,6 +309,20 @@ export function useWorkoutTimer(
     return () => clearInterval(id);
   }, [active]);
 
+  // A change from the timer's settings (#3374): saved on the phone, then to the server, and applied
+  // to the run at once, with what it did to the phase running now.
+  const updateSettings = useCallback(
+    (next: TimerSettings) => {
+      settingsTouchedRef.current = true;
+      const change = runningPhaseChange(effectiveLifts, settingsRef.current, next, runRef.current, Date.now());
+      settingsRef.current = next;
+      setSettings(next);
+      void saveTimerSettings(client, next);
+      return change;
+    },
+    [client, effectiveLifts],
+  );
+
   // The screen stays on while a run is going, as the web's wake lock does, unless the lifter turned
   // that off in the timer's settings.
   const wantsAwake = run !== null && settings.behavior.awake;
@@ -334,6 +359,8 @@ export function useWorkoutTimer(
     overrun: remaining < 0,
     setOrdinal: setProgress(queue, activeIndex),
     settings,
+    effectiveLifts,
+    updateSettings,
     hydrated,
     finished,
     setIndexOf,

@@ -1,0 +1,454 @@
+import {
+  LIFT_CHANGE_NAME,
+  MAX_TIMER_DURATION_SECONDS,
+  TIMER_FIELD_COPY,
+  formatDuration,
+  parseDuration,
+} from '@lifting-logbook/core';
+import type { TimerAlertMode, TimerDurationField, TimerSettings } from '@lifting-logbook/core';
+import {
+  REST_END_COUNT,
+  REST_END_LABEL,
+  REST_END_NEXT,
+  TIMER_ALERT_MODES,
+  TIMER_CONTEXT_FIELDS,
+  TIMER_SETTINGS_COPY as COPY,
+  changedSetting,
+  groupedOverrideNote,
+  restEndHint,
+  savedSettingMessage,
+  timerContextValue,
+  timerOverrideRows,
+  withBehavior,
+  withContextField,
+  withContextOn,
+  withOverrides,
+  withoutOverrides,
+  withPreset,
+  withPresetField,
+} from '@lifting-logbook/view-models/timer';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+
+import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
+import { useTheme, type Theme } from '../../theme';
+import { Button } from '../Button';
+import { Card } from '../Card';
+import { Chip } from '../Chip';
+import { SegmentedControl } from '../SegmentedControl';
+
+/** What Alert says on the phone, which vibrates but has no sounds yet (#3068). */
+export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate; its sounds come with a later update, so Beep is silent here.`;
+
+/** Where the settings the phone doesn't have yet are. */
+export const SOUNDS_ON_THE_WEB = 'Sounds, the spoken phase and the phone notification are set on the web for now.';
+export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds and voice on the web';
+
+const REST_END_SEGMENTS = [
+  { value: 'next', label: REST_END_NEXT },
+  { value: 'count', label: REST_END_COUNT },
+] as const;
+
+const ALERT_SEGMENTS = TIMER_ALERT_MODES.map((mode) => ({ value: mode, label: mode }));
+
+type Props = {
+  timer: Pick<WorkoutTimer, 'settings' | 'effectiveLifts' | 'updateSettings'>;
+  onBack: () => void;
+  onOpenWebSettings: () => void;
+};
+
+/**
+ * The timer's settings on the phone (#3374): the web's Timer settings tab, with its sections, words
+ * and rules (view-models' `timerSettingsForm`), less the sounds, voice and notification, which need
+ * native audio and the notification work first. Each change saves at once and says so; a change to
+ * the phase running now applies to it, and says what is left of it.
+ */
+export function TimerSettingsView({ timer, onBack, onOpenWebSettings }: Props) {
+  const { styles } = useStyles();
+  const { settings, effectiveLifts } = timer;
+  const [saved, setSaved] = useState('');
+  const [openLift, setOpenLift] = useState<string | null>(null);
+
+  function save(next: TimerSettings, what: string) {
+    setSaved(savedSettingMessage(what, timer.updateSettings(next)));
+  }
+
+  const preset = settings.presets[settings.preset];
+  const overrideRows = useMemo(() => timerOverrideRows(settings, effectiveLifts), [settings, effectiveLifts]);
+
+  function presetRow(field: TimerDurationField) {
+    const copy = TIMER_FIELD_COPY[field];
+    return (
+      <DurationField
+        key={field}
+        label={copy.label}
+        hint={copy.hint}
+        step={copy.step}
+        value={preset?.[field] ?? 0}
+        onChange={(value, what) => save(withPresetField(settings, field, value), what)}
+      />
+    );
+  }
+
+  function contextCard(context: 'deload' | 'accessory') {
+    const deload = context === 'deload';
+    const on = deload ? settings.context.deloadOn : settings.context.accessoryOn;
+    const label = deload ? COPY.deloadLabel : COPY.accessoryLabel;
+    const name = deload ? 'Deload' : 'Accessory';
+    return (
+      <Card>
+        <SwitchRow
+          label={label}
+          hint={deload ? COPY.deloadHint : COPY.accessoryHint}
+          value={on}
+          onChange={(value) => save(withContextOn(settings, context, value), changedSetting(label, value ? 'on' : 'off'))}
+        />
+        {TIMER_CONTEXT_FIELDS.map((field) => (
+          <DurationField
+            key={field}
+            label={TIMER_FIELD_COPY[field].label}
+            hint={name}
+            context={name}
+            step={TIMER_FIELD_COPY[field].step}
+            value={timerContextValue(settings, context, field)}
+            onChange={(value, what) => save(withContextField(settings, context, field, value), what)}
+          />
+        ))}
+      </Card>
+    );
+  }
+
+  function behaviorSwitch(key: 'liftChangeWaits' | 'awake' | 'skipWarmups', label: string, hint: string) {
+    return (
+      <SwitchRow
+        label={label}
+        hint={hint}
+        value={settings.behavior[key]}
+        onChange={(value) => save(withBehavior(settings, { [key]: value }), changedSetting(label, value ? 'on' : 'off'))}
+      />
+    );
+  }
+
+  return (
+    <View style={styles.view} testID="timer-settings">
+      <Button label="Back to the timer" variant="secondary" onPress={onBack} />
+      <Text accessibilityRole="header" style={styles.title}>
+        Timer settings
+      </Text>
+      <Text style={styles.note}>
+        Durations below apply to every lift in every workout. To change one lift, use Per-lift overrides further down. Changes
+        save as you make them.
+      </Text>
+      {saved ? (
+        <Text accessibilityLiveRegion="polite" testID="timer-settings-saved" style={styles.saved}>
+          {saved}
+        </Text>
+      ) : null}
+
+      <Section title="Preset">
+        <View accessibilityRole="radiogroup" accessibilityLabel="Duration preset" style={styles.chips}>
+          {Object.keys(settings.presets).map((name) => (
+            <Chip
+              key={name}
+              role="radio"
+              label={name}
+              on={settings.preset === name}
+              onPress={() => save(withPreset(settings, name), changedSetting('Preset', name))}
+            />
+          ))}
+        </View>
+      </Section>
+
+      <Section title="Set durations">
+        <Card>
+          {presetRow('warmupSet')}
+          {presetRow('workSet')}
+        </Card>
+      </Section>
+
+      <Section title="Rest" note={COPY.restNote}>
+        <Card>
+          {presetRow('restWarmup')}
+          {presetRow('restWork')}
+          <View style={styles.field}>
+            <Text style={styles.label}>{REST_END_LABEL}</Text>
+            {/* The phone has no Auto next set of its own yet, so each workout follows the saved choice. */}
+            <Text style={styles.hint}>{restEndHint(settings, !settings.behavior.countUp)}</Text>
+            <SegmentedControl
+              label={REST_END_LABEL}
+              options={REST_END_SEGMENTS}
+              value={settings.behavior.countUp ? 'count' : 'next'}
+              onChange={(value) =>
+                save(
+                  withBehavior(settings, { countUp: value === 'count' }),
+                  changedSetting(REST_END_LABEL, value === 'count' ? REST_END_COUNT : REST_END_NEXT),
+                )
+              }
+            />
+          </View>
+        </Card>
+      </Section>
+
+      <Section title="Supersets and circuits" note={COPY.betweenLiftsNote}>
+        <Card>
+          <DurationField
+            label="Between lifts"
+            hint={COPY.betweenLiftsHint}
+            step={5}
+            value={settings.behavior.groupGap}
+            onChange={(value, what) => save(withBehavior(settings, { groupGap: value }), what)}
+          />
+        </Card>
+      </Section>
+
+      <Section title="Before every set">
+        <Card>{presetRow('prep')}</Card>
+      </Section>
+
+      <Section title="Activation" note={COPY.activationNote}>
+        <Card>{presetRow('activation')}</Card>
+      </Section>
+
+      <Section title={LIFT_CHANGE_NAME} note={COPY.liftChangeNote}>
+        <Card>
+          {presetRow('liftChange')}
+          {behaviorSwitch('liftChangeWaits', COPY.liftChangeWaitsLabel, COPY.liftChangeWaitsHint)}
+        </Card>
+      </Section>
+
+      <Section title="Per-lift overrides" note={COPY.overridesNote}>
+        {overrideRows.length === 0 ? <Text style={styles.hint}>No lifts in this workout to override.</Text> : null}
+        {overrideRows.map(({ name, stored, overrides, count, state, fields, grouped }) => {
+          const open = openLift === name;
+          return (
+            <Card key={name}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${name}, ${state}`}
+                accessibilityState={{ expanded: open }}
+                onPress={() => setOpenLift(open ? null : name)}
+                style={styles.overrideHead}
+              >
+                <Text style={styles.chevron} importantForAccessibility="no">
+                  {open ? '⌄' : '›'}
+                </Text>
+                <View style={styles.overrideText}>
+                  <Text style={styles.label}>{name}</Text>
+                  <Text style={count > 0 ? styles.overrideSet : styles.hint}>{state}</Text>
+                </View>
+              </Pressable>
+              {open ? (
+                <>
+                  {fields.map(({ field, label, hint, step, value }) => (
+                    <DurationField
+                      key={field}
+                      label={label}
+                      hint={hint}
+                      context={name}
+                      step={step}
+                      value={value}
+                      onChange={(next, what) => save(withOverrides(settings, stored, { ...overrides, [field]: next }), what)}
+                    />
+                  ))}
+                  {grouped ? <Text style={styles.hint}>{groupedOverrideNote(name)}</Text> : null}
+                  {count > 0 ? (
+                    <Button
+                      label={`Clear overrides for ${name}`}
+                      variant="secondary"
+                      onPress={() => save(withoutOverrides(settings, stored), changedSetting(`Overrides for ${name}`, 'cleared'))}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+            </Card>
+          );
+        })}
+      </Section>
+
+      <Section title="Deload defaults">{contextCard('deload')}</Section>
+      <Section title="Accessory lifts">{contextCard('accessory')}</Section>
+
+      <Section title="Alerts and behavior">
+        <Card>
+          <View style={styles.field}>
+            <Text style={styles.label}>Alert</Text>
+            <Text style={styles.hint}>{PHONE_ALERT_HINT}</Text>
+            <SegmentedControl<TimerAlertMode>
+              label="Alert"
+              options={ALERT_SEGMENTS}
+              value={settings.behavior.alert}
+              onChange={(alert) => save(withBehavior(settings, { alert }), changedSetting('Alert', alert))}
+            />
+          </View>
+          {behaviorSwitch('awake', COPY.awakeLabel, COPY.awakeHint)}
+          {behaviorSwitch('skipWarmups', COPY.skipWarmupsLabel, COPY.skipWarmupsHint)}
+        </Card>
+      </Section>
+
+      <Section title="Sounds and voice">
+        <Text style={styles.hint}>{SOUNDS_ON_THE_WEB}</Text>
+        <Button label={SOUNDS_ON_THE_WEB_BUTTON} variant="secondary" opensBrowser onPress={onOpenWebSettings} />
+      </Section>
+    </View>
+  );
+}
+
+function useStyles() {
+  const { theme } = useTheme();
+  return { theme, styles: useMemo(() => makeStyles(theme), [theme]) };
+}
+
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  const { styles } = useStyles();
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      {children}
+      {note ? <Text style={styles.hint}>{note}</Text> : null}
+    </View>
+  );
+}
+
+function SwitchRow({ label, hint, value, onChange }: { label: string; hint: string; value: boolean; onChange: (next: boolean) => void }) {
+  const { theme, styles } = useStyles();
+  // The whole row is the switch, label included: the native switch alone is under 48 dp.
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: value }}
+      onPress={() => onChange(!value)}
+      style={styles.switchRow}
+    >
+      <View style={styles.overrideText}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.hint}>{hint}</Text>
+      </View>
+      <Switch
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ true: theme.colorAccent, false: theme.colorBorderStrong }}
+      />
+    </Pressable>
+  );
+}
+
+/**
+ * A duration as m:ss, with − and + steps. Typing is kept as a draft and saved on leaving the field
+ * or pressing Done, so a half-typed "1:" isn't read as a time; text that isn't a time keeps the
+ * value it had. Values are clamped to zero and an hour, as on the web.
+ */
+function DurationField({
+  label,
+  hint,
+  context,
+  value,
+  step,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  /** Folded into the names a screen reader hears, where the same label repeats ("Working set (Deload)"). */
+  context?: string;
+  value: number;
+  step: number;
+  /** `what` names the change for the Saved message. */
+  onChange: (next: number, what: string) => void;
+}) {
+  const { styles } = useStyles();
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = context ? `${label} (${context})` : label;
+  const set = (next: number) => {
+    const clamped = Math.min(MAX_TIMER_DURATION_SECONDS, Math.max(0, next));
+    onChange(clamped, changedSetting(name, formatDuration(clamped)));
+  };
+  function commit() {
+    if (draft === null) return;
+    const parsed = parseDuration(draft);
+    setDraft(null);
+    if (parsed !== null && parsed !== value) set(parsed);
+  }
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.hint}>{`${hint.replace(/\.$/, '')}. Minutes and seconds, as m:ss`}</Text>
+      <View style={styles.stepper}>
+        <StepButton label="−" accessibilityLabel={`Decrease ${name}`} onPress={() => set(value - step)} />
+        <TextInput
+          accessibilityLabel={name}
+          accessibilityHint="Minutes and seconds, as m:ss"
+          value={draft ?? formatDuration(value)}
+          onChangeText={setDraft}
+          onBlur={commit}
+          onSubmitEditing={commit}
+          selectTextOnFocus
+          keyboardType="numbers-and-punctuation"
+          returnKeyType="done"
+          style={styles.duration}
+        />
+        <StepButton label="+" accessibilityLabel={`Increase ${name}`} onPress={() => set(value + step)} />
+      </View>
+    </View>
+  );
+}
+
+function StepButton({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
+  const { theme } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 48,
+        height: 48,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colorBorderStrong,
+        backgroundColor: pressed ? theme.colorSurfaceAlt : theme.colorSurface,
+        alignItems: 'center',
+        justifyContent: 'center',
+      })}
+    >
+      <Text style={{ fontSize: 22, fontWeight: '600', color: theme.colorText }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function makeStyles(theme: Theme) {
+  return StyleSheet.create({
+    view: { gap: 16 },
+    title: { fontSize: 22, fontWeight: '700', color: theme.colorTextHeading },
+    note: { fontSize: 14, color: theme.colorText },
+    saved: { fontSize: 14, fontWeight: '600', color: theme.colorText },
+    section: { gap: 8 },
+    sectionTitle: { fontSize: 18, fontWeight: '600', color: theme.colorTextHeading },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    field: { gap: 6 },
+    label: { fontSize: 16, fontWeight: '600', color: theme.colorText },
+    hint: { fontSize: 14, color: theme.colorTextMuted },
+    stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    duration: {
+      minWidth: 96,
+      minHeight: 48,
+      borderWidth: 1,
+      borderRadius: 8,
+      borderColor: theme.colorBorderField,
+      color: theme.colorText,
+      backgroundColor: theme.colorBg,
+      fontSize: 18,
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+    overrideHead: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+    overrideText: { flex: 1, gap: 2 },
+    overrideSet: { fontSize: 14, fontWeight: '600', color: theme.colorText },
+    chevron: { fontSize: 22, width: 20, color: theme.colorTextMuted },
+  });
+}

@@ -5,4 +5,5 @@
 export * from './timerControls';
 export * from './timerNotification';
 export * from './timerPlan';
+export * from './timerSettingsForm';
 export * from './timerSettingsSync';
