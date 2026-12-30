@@ -3,13 +3,28 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { useRouter } from 'next/navigation';
-import { isWorkoutSlot } from '@lifting-logbook/core';
-import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
+import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type { SupplementSlot } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
 import { addToSupplementMix, createSupplementMix, moveSupplementDoses } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { SLOT_OPTION_LABEL, type RowModel, type Stack } from '@lifting-logbook/view-models/supplements';
+import {
+  anchorFirst,
+  combinedText,
+  combineFailedText,
+  combineHeading,
+  combinePlan,
+  listNames,
+  MOVE_FAILED,
+  moveRequest,
+  moveSlots,
+  moveTitle,
+  rowSlots as slotsOfRows,
+  SLOT_OPTION_LABEL,
+  slotTimes,
+  type RowModel,
+  type Stack,
+} from '@lifting-logbook/view-models/supplements';
 import { wrapTab } from '@/lib/useFocusTrap';
 import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
@@ -85,12 +100,6 @@ export function BulkDialog({
   );
 }
 
-const itemsOf = (rows: RowModel[]) => [...new Map(rows.map((r) => [r.item.id, r.item])).values()];
-
-/** When an item is taken, for the Combine choice: "Morning, Pre-workout", or "no set time". */
-const timesOf = (item: { doses: { slot: SupplementSlot }[] }) =>
-  [...new Set(item.doses.map((d) => SLOT_OPTION_LABEL[d.slot]))].join(', ') || 'no set time';
-
 /**
  * `Move to…`: each selected row is one time an item is taken (a dose, after FHIR Dosage), so only
  * those doses move, named by position in one `doses/move`. An item can have two doses in one slot
@@ -100,17 +109,10 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
   const router = useRouter();
   const hasDayTypes = stack.dayTypes.length > 0;
   // A workout dose needs a day type to show on, so a stack with none has only the daily slots.
-  const slots = hasDayTypes ? SUPPLEMENT_SLOTS : SUPPLEMENT_SLOTS.filter((s) => !isWorkoutSlot(s));
+  const slots = moveSlots(stack);
   // Slot starts where the rows are, so the lifter needn't find it first; rows from several slots
   // start at the first row's, and the dialog says so (#2667).
-  const rowSlots = [
-    ...new Set(
-      rows.flatMap((r) => {
-        const own = slots.find((s) => s === r.slot);
-        return own === undefined ? [] : [own];
-      }),
-    ),
-  ];
+  const rowSlots = slotsOfRows(rows, slots);
   const [slot, setSlot] = useState<SupplementSlot>(rowSlots[0] ?? 'pm');
   const [dayTypes, setDayTypes] = useState<string[]>([]);
   const [error, setError] = useState<string | undefined>();
@@ -119,20 +121,17 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (isWorkoutSlot(slot) && dayTypes.length === 0) return setError(`Pick at least one day type for ${SLOT_OPTION_LABEL[slot]}.`);
-    const doses = rows.flatMap((r) =>
-      r.slot !== undefined && r.doseIndex !== undefined ? [{ itemId: r.item.id, index: r.doseIndex, slot: r.slot }] : [],
-    );
-    if (doses.length === 0) return setError('None of the selected items has a time to move.');
+    const request = moveRequest(rows, slot, dayTypes);
+    if ('error' in request) return setError(request.error);
     setBusy(true);
     setError(undefined);
     try {
-      await moveSupplementDoses({ itemIds: [...new Set(doses.map((d) => d.itemId))], doses, to: slot, dayTypes }, localToday());
+      await moveSupplementDoses(request.body, localToday());
       router.refresh();
       onDone();
     } catch (err) {
       logClientError('supplements.bulkMove', err, { rows: rows.length, to: slot });
-      setError('Couldn’t move them. Nothing was changed; your choices are still here, so try again.');
+      setError(MOVE_FAILED);
       setBusy(false);
     }
   }
@@ -140,7 +139,7 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
   return (
     <BulkDialog
       id="supp-move-title"
-      title={`Move ${rows.length} row${rows.length === 1 ? '' : 's'}`}
+      title={moveTitle(rows.length)}
       subtitle="Each selected row is one time an item is taken; only those times move."
       busy={busy}
       onCancel={onCancel}
@@ -199,10 +198,6 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
   );
 }
 
-/** "A", "A and B", "A, B and C". */
-const listNames = (names: string[]) =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-
 /**
  * `Combine into mix…`: a Composite, after the pattern — the API makes one new item holding the
  * selected ones as parts, so totals and overlaps still count each part. Takes the name, and which
@@ -213,25 +208,12 @@ const listNames = (names: string[]) =>
  */
 export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'onDone'> & { onDone: (message: string) => void }) {
   const router = useRouter();
-  const items = itemsOf(rows);
-  // One plain item ticked: offer the page's mixes to add it to (#2314, the owner's choice).
-  const lone = items.length === 1 && items[0]?.parts === undefined ? items[0] : undefined;
-  const mixes = lone ? stack.items.filter((i) => i.parts !== undefined) : [];
   // With several mixes the lifter picks one: none is chosen for them, so a quick submit can't add to the
   // wrong mix (#2322 usability round 3). One mix needs no pick. Read each render: the page can refresh
   // in a mix made just before the dialog opened.
   const [pickedId, setPickedId] = useState<string | undefined>();
-  const target = mixes.length > 1 ? mixes.find((m) => m.id === pickedId) : (mixes[0] ?? items.find((i) => i.parts !== undefined));
-  const joining = items.filter((i) => i !== target);
-  const merged = joining.filter((i) => i.parts !== undefined);
-  /**
-   * What the dialog does, worked out once:
-   * - `pick`: one item, several mixes, none chosen yet;
-   * - `add`: a mix to add the rest to;
-   * - `create`: two or more items and no mix among them;
-   * - `needSecond`: nothing to combine (one item and no mix on the page, or a mix ticked alone).
-   */
-  const mode = mixes.length > 1 && !target ? 'pick' : target && joining.length > 0 ? 'add' : !target && items.length > 1 ? 'create' : 'needSecond';
+  const plan = combinePlan(stack, rows, pickedId);
+  const { mode, items, lone, mixes, target, joining, merged } = plan;
   const [name, setName] = useState('');
   // A new mix takes the doses and place of the item chosen here, the first in page order until the
   // lifter picks another (#2345). The API takes them from the first id it's given.
@@ -254,33 +236,23 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
       if (mode === 'add' && target) {
         await addToSupplementMix(target.id, joining.map((i) => i.id), localToday());
         router.refresh();
-        onDone(`Added ${joining.length === 1 ? listNames(joining.map((i) => i.name)) : `${joining.length} items`} to ${target.name}.`);
+        onDone(combinedText(plan));
       } else {
         // The chosen item first: the mix takes its doses and place.
-        await createSupplementMix(name.trim(), [...items].sort((a, b) => Number(b === anchor) - Number(a === anchor)).map((i) => i.id), localToday());
+        await createSupplementMix(name.trim(), anchorFirst(items, anchor).map((i) => i.id), localToday());
         router.refresh();
-        onDone(`Combined ${items.length} items into a mix.`);
+        onDone(combinedText(plan));
       }
     } catch (err) {
       logClientError('supplements.combine', err, { items: items.length, toMix: mode === 'add' });
       // A lost response can hide a write that went through, so show the page as it is now.
       router.refresh();
-      setError(
-        mode === 'add' && target
-          ? `Couldn’t add them to ${target.name}. Check the page, then try again.`
-          : 'Couldn’t combine them. The name is still here; check the page, then try again.',
-      );
+      setError(combineFailedText(plan));
       setBusy(false);
     }
   }
 
-  const title = { pick: 'Add to a mix', add: `Add to ${target?.name}`, create: 'Combine into a mix', needSecond: 'Combine into a mix' }[mode];
-  const subtitle = {
-    pick: `Pick the mix ${lone?.name} joins; totals and overlaps still count each one.`,
-    add: `${listNames(joining.map((i) => i.name))} ${joining.length === 1 ? 'joins' : 'join'} ${target?.name}; totals and overlaps still count each one.`,
-    create: `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`,
-    needSecond: `${items[0]?.name} needs something to combine with.`,
-  }[mode];
+  const { title, subtitle } = combineHeading(plan);
 
   return (
     <BulkDialog id="supp-combine-title" title={title} subtitle={subtitle} busy={busy} onCancel={onCancel} initialFocus={initialFocus}>
@@ -335,7 +307,7 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               {items.map((i) => (
                 <label key={i.id} className={styles.check}>
                   <input type="radio" name="supp-combine-anchor" checked={i === anchor} onChange={() => setAnchorId(i.id)} /> {i.name} —{' '}
-                  {timesOf(i)}
+                  {slotTimes(i)}
                 </label>
               ))}
             </fieldset>
