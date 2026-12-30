@@ -1,7 +1,9 @@
 import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
 import {
   COMPLEX_TIMING_FIELDS,
+  groupLiftOptions,
   newComplexComponent,
+  storedLiftLabel,
   type ComplexDraft,
   type ComplexField,
   type CustomLiftName,
@@ -38,6 +40,7 @@ type Props = {
 export function ComplexForm({ title, initial, customLifts, busy, error, onEdit, onSubmit, onCancel }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const liftOptions = useMemo(() => groupLiftOptions(customLifts), [customLifts]);
   const [draft, setDraft] = useState<ComplexDraft>(initial);
   // Each lift row keeps its key when an earlier row is removed, so a half-typed search stays with its lift.
   const nextKey = useRef(initial.components.length);
@@ -73,9 +76,9 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onEdit, 
         <View key={keys[i]} ref={refFor(`lift-${i}`, `reps-${i}`)} style={styles.component}>
           <LiftSearch
             label={`Lift ${i + 1}`}
+            options={liftOptions}
             value={c.lift}
-            storedName={c.name}
-            customLifts={customLifts}
+            fallbackName={storedLiftLabel(c.lift, c.name, customLifts)}
             disabled={busy}
             onChange={(lift, name) => setComponent(i, { lift, name })}
             error={at(`lift-${i}`)}

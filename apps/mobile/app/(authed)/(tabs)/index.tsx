@@ -116,6 +116,20 @@ export default function HomeScreen() {
   const dashboardPath =
     dashboard.status === 'loaded' && dashboard.result.kind === 'dashboard' ? `/macrocycle/${dashboard.result.macrocycleNum}` : '';
 
+  // The unit too, since Settings → Units can change it (#3179). The hook reads it on mount, so
+  // only a return reads it again: being shown after having been hidden, which includes a first
+  // showing when Today mounted under another screen (a link straight to Settings → Units).
+  const { reload: reloadSettings } = settings;
+  const wasHidden = useRef(false);
+  useEffect(() => {
+    if (!shown) {
+      wasHidden.current = true;
+      return;
+    }
+    if (wasHidden.current) reloadSettings();
+    wasHidden.current = false;
+  }, [shown, reloadSettings]);
+
   return (
     <Screen testID="home-screen" align="start">
       {dashboard.status === 'loaded' && dashboard.stale && (

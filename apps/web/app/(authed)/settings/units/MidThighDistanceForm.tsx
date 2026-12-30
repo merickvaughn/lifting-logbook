@@ -1,17 +1,11 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { MID_THIGH_DISTANCE_LIMITS } from '@lifting-logbook/types/values';
 import type { LengthUnit } from '@lifting-logbook/types';
-import { convertMeasurement } from '@lifting-logbook/view-models/measurements';
+import { midThighBounds, midThighShown as toShown, parseMidThighDistance } from '@lifting-logbook/view-models/unitSettings';
 import buttons from '@/components/button.module.css';
 import { logClientError } from '@/lib/log-client-error';
 import { saveMidThighDistance } from './actions';
-
-/** cm to the length unit, to a tenth, as the Measurements tab shows lengths. */
-const toShown = (cm: number, unit: LengthUnit) => Math.round(convertMeasurement(cm, 'cm', unit) * 10) / 10;
-/** Unrounded, so the saved distance is the one the lifter typed; the API stores it as given. */
-const toCm = (shown: number, unit: LengthUnit) => (unit === 'cm' ? shown : shown * 2.54);
 
 /**
  * Where the Mid-thigh measurement is taken (#2272): a distance above the top of the kneecap, set
@@ -36,22 +30,19 @@ export default function MidThighDistanceForm({
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const errorId = useId();
-  // Rounded inward to a tenth, so any value between them converts to cm within the API's limits.
-  const min = Math.ceil(convertMeasurement(MID_THIGH_DISTANCE_LIMITS.MIN_CM, 'cm', lengthUnit) * 10) / 10;
-  const max = Math.floor(convertMeasurement(MID_THIGH_DISTANCE_LIMITS.MAX_CM, 'cm', lengthUnit) * 10) / 10;
+  const { min, max } = midThighBounds(lengthUnit);
 
   async function handleSave() {
     setError(null);
     setSavedAt(null);
-    const shown = Number(value);
-    if (value.trim() === '' || !Number.isFinite(shown) || shown < min || shown > max) {
-      setError(`Enter a distance from ${min} to ${max} ${lengthUnit}.`);
+    const parsed = parseMidThighDistance(value, lengthUnit);
+    if ('error' in parsed) {
+      setError(parsed.error);
       return;
     }
     setSaving(true);
     try {
-      const cm = Math.round(toCm(shown, lengthUnit) * 100) / 100;
-      const result = await saveMidThighDistance(cm);
+      const result = await saveMidThighDistance(parsed.cm);
       setValue(String(toShown(result.midThighDistanceCm, lengthUnit)));
       setSavedAt(new Date().toLocaleTimeString());
     } catch (err) {

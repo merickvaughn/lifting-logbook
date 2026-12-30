@@ -20,13 +20,19 @@ import { shareFailure } from './shareFailure';
 type Props = {
   listing: LiftRecordExportPartsResponse;
   download: (part: number) => Promise<Blob>;
+  /** Starts each file's name: `backup-` for a backup's sets (#3234). */
+  fileNamePrefix?: string;
+  /** Names the download in a failure log. */
+  op?: string;
+  /** Told when a part starts and stops downloading, so the caller can hold its own buttons. */
+  onBusyChange?: (busy: boolean) => void;
 };
 
 /**
  * One download per part of a sets download, oldest first, each handed to the share sheet (#3233),
  * as the web's PartsList. A caller keys it by listing, so listing again starts a fresh one.
  */
-export function SetsPartsList({ listing, download }: Props) {
+export function SetsPartsList({ listing, download, fileNamePrefix = '', op = 'downloadLiftRecordExport', onBusyChange }: Props) {
   const [downloading, setDownloading] = useState<number | null>(null);
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
   const { parts } = listing;
@@ -34,15 +40,17 @@ export function SetsPartsList({ listing, download }: Props) {
   async function handleDownload(part: number) {
     setMessage(null);
     setDownloading(part);
-    const fileName = setsPartFileName(localToday(), part, parts.length);
+    onBusyChange?.(true);
+    const fileName = setsPartFileName(localToday(), part, parts.length, fileNamePrefix);
     try {
       await shareFile(await download(part), fileName, SETS_EXPORT_MIME_TYPE, 'Save or send your sets');
       setMessage({ alert: false, text: `Opened ${fileName} in the share panel. If you closed it without saving the file, download it again.` });
     } catch (err) {
-      console.warn('[data] downloadLiftRecordExport failed', { part }, err);
+      console.warn(`[data] ${op} failed`, { part }, err);
       setMessage({ alert: true, text: shareFailure(err, setsPartFailure) });
     } finally {
       setDownloading(null);
+      onBusyChange?.(false);
     }
   }
 

@@ -1,10 +1,12 @@
 import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
-import { matchingLifts, type ProposedLiftChoice } from '@lifting-logbook/view-models/proposedAdditions';
+import { type ProposedLiftChoice } from '@lifting-logbook/view-models/proposedAdditions';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
+import { LiftSearch } from './LiftSearch';
+import { TextField } from './TextField';
 
 /** What the form edits: the lift as stored, its name, the program's id or null, the day or null. */
 export type ProposedDraft = {
@@ -34,9 +36,6 @@ type Props = {
   onCancel: () => void;
 };
 
-/** How many matches the lift search lists at once. */
-const MATCHES = 8;
-
 /**
  * Adding or editing a proposed addition on the phone (#2881): a lift found by searching, a
  * program or none, one of that program's saved days or any day, and a note. A select of every
@@ -57,8 +56,6 @@ export function ProposedAdditionForm({
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [draft, setDraft] = useState<ProposedDraft>(initial);
-  const [query, setQuery] = useState('');
-  const matches = useMemo(() => matchingLifts(liftChoices, query, MATCHES), [liftChoices, query]);
   // An entry listed under "A deleted program" names a program that's gone: its days can't be read,
   // and the form asks for another program or none.
   const deleted = draft.programId !== null && !programs.some((p) => p.id === draft.programId);
@@ -93,42 +90,17 @@ export function ProposedAdditionForm({
 
   return (
     <View style={styles.form} accessibilityLabel={`${name} proposed addition`}>
-      <Text style={styles.label}>Lift</Text>
-      {draft.lift !== '' ? (
-        <View style={styles.chosen}>
-          <Text style={styles.value}>{draft.liftName}</Text>
-          <Button
-            label="Change lift"
-            variant="secondary"
-            disabled={busy}
-            onPress={() => setDraft({ ...draft, lift: '', liftName: '' })}
-          />
-        </View>
-      ) : (
-        <>
-          <TextInput
-            accessibilityLabel={`${name} lift, search by name`}
-            autoCorrect={false}
-            onChangeText={setQuery}
-            placeholder="Type part of its name"
-            placeholderTextColor={theme.colorTextMuted}
-            style={styles.input}
-            value={query}
-          />
-          {query.trim() !== '' && matches.length === 0 ? <Text style={styles.text}>No lift matches.</Text> : null}
-          {matches.map((c) => (
-            <Option
-              key={c.value}
-              label={c.label}
-              onPress={() => {
-                setDraft({ ...draft, lift: c.value, liftName: c.label });
-                setQuery('');
-              }}
-              styles={styles}
-            />
-          ))}
-        </>
-      )}
+      <View style={styles.section}>
+        <LiftSearch
+          label="Lift"
+          accessibilityLabel={`${name} lift`}
+          options={liftChoices}
+          value={draft.lift}
+          fallbackName={draft.liftName}
+          disabled={busy}
+          onChange={(lift, liftName) => setDraft({ ...draft, lift, liftName })}
+        />
+      </View>
 
       <Text style={styles.label}>Program</Text>
       {programs.length === 0 ? (
@@ -176,17 +148,17 @@ export function ProposedAdditionForm({
         </>
       ) : null}
 
-      <Text style={styles.label}>Note</Text>
-      <TextInput
-        accessibilityLabel={`${name} note`}
-        maxLength={PROPOSED_ADDITION_LIMITS.MAX_NOTE_LENGTH}
-        multiline
-        onChangeText={(note) => setDraft({ ...draft, note })}
-        placeholder="Optional"
-        placeholderTextColor={theme.colorTextMuted}
-        style={styles.input}
-        value={draft.note}
-      />
+      <View style={styles.section}>
+        <TextField
+          label="Note"
+          accessibilityLabel={`${name} note`}
+          maxLength={PROPOSED_ADDITION_LIMITS.MAX_NOTE_LENGTH}
+          multiline
+          onChangeText={(note) => setDraft({ ...draft, note })}
+          placeholder="Optional"
+          value={draft.note}
+        />
+      </View>
 
       <Button label={submitLabel} disabled={busy || draft.lift === ''} onPress={() => onSubmit(draft)} />
       <Button label="Cancel" variant="secondary" disabled={busy} onPress={onCancel} />
@@ -196,7 +168,7 @@ export function ProposedAdditionForm({
 
 type Styles = ReturnType<typeof makeStyles>;
 
-/** A choice at least 48 dp tall: a search match (no `checked`) or a radio button, ticked in words and a mark. */
+/** A radio button at least 48 dp tall, ticked in words and a mark. */
 function Option({
   label,
   checked,
@@ -204,21 +176,20 @@ function Option({
   styles,
 }: {
   label: string;
-  checked?: boolean;
+  checked: boolean;
   onPress: () => void;
   styles: Styles;
 }) {
-  const radio = checked !== undefined;
   return (
     <Pressable
-      accessibilityRole={radio ? 'radio' : 'button'}
+      accessibilityRole="radio"
       accessibilityLabel={label}
-      accessibilityState={radio ? { checked } : undefined}
+      accessibilityState={{ checked }}
       onPress={onPress}
       style={[styles.option, checked ? styles.optionChecked : null]}
     >
       <Text style={styles.optionText}>
-        {radio ? (checked ? '● ' : '○ ') : ''}
+        {checked ? '● ' : '○ '}
         {label}
       </Text>
     </Pressable>
@@ -228,20 +199,11 @@ function Option({
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
     form: { gap: 8 },
-    label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted, marginTop: 8 },
+    // As the shared lift search and note field draw their labels.
+    label: { fontSize: 14, fontWeight: '600', color: theme.colorText, marginTop: 8 },
     text: { fontSize: 14, color: theme.colorText },
-    value: { fontSize: 16, fontWeight: '600', color: theme.colorText },
-    chosen: { gap: 8 },
+    section: { marginTop: 8 },
     group: { gap: 6 },
-    input: {
-      minHeight: 48,
-      borderWidth: 1,
-      borderColor: theme.colorBorderField,
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      fontSize: 16,
-      color: theme.colorText,
-    },
     option: {
       minHeight: 48,
       justifyContent: 'center',

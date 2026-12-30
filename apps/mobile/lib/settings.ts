@@ -6,6 +6,9 @@ import { SETTINGS_SECTIONS, type SettingsSection } from '@lifting-logbook/view-m
  * signed in. A stream that builds a section adds its path here with the screen.
  */
 export const IN_APP_SETTINGS: ReadonlySet<SettingsSection['href']> = new Set<string>([
+  '/settings/weight-rounding',
+  '/settings/units',
+  '/settings/appearance',
   '/settings/training-maxes',
   '/settings/strength-goals',
   '/settings/data',

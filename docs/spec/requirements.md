@@ -40,6 +40,7 @@ An entry here says what the app does and, where a rule decides the detail, says 
 | 26 | [Operations](#operations) |
 | 27 | [Scope limits](#scope-limits) |
 | 28 | [Navigation](#navigation) |
+| 29 | [Program compliance](#program-compliance) |
 
 ---
 
@@ -310,12 +311,24 @@ Custom) lists, read-only, the proposed additions that name it.
 
 ### requirement-282
 
-**Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
+**Status:** superseded by [requirement-311](#requirement-311) · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"
 
 The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
 additions under the custom program each names, then those naming no program, and adds, edits and
 removes entries, each kept at once. Promoting an entry and moving a row out of a program are done
 on the web until the phone's program editor gains them, piece 4 of [#3150][i-3150] ([#3127][i-3127]).
+
+### requirement-311
+
+**Status:** accepted · **Authority:** owner decision, [#2881][i-2881] (2026-12-27): "Add, edit, remove too"; owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3327][i-3327]
+
+The mobile app has a Proposed additions screen, opened from the More tab, that lists the lifter's proposed
+additions under the custom program each names, then those naming no program, and adds, edits and
+removes entries, each kept at once. The phone's program editor lists them too, the open program's
+first: Promote adds an entry's lift to a day the lifter picks, and Move to proposed additions takes a
+lift out of every week. Both wait for the program's save, then the entry leaves the list or the
+moved lift joins it naming its day, with the web editor's rules; each can be undone before the save,
+and a list update that fails after the save is offered again while the save stands.
 
 ### requirement-241
 
@@ -2199,6 +2212,17 @@ as CSV parts, with the web's file names, filters and failure messages, and hands
 phone's share sheet so the lifter saves it or sends it. When the phone can't share, it says so.
 What the screen doesn't have yet is one tap away on the web page, signed in.
 
+### requirement-302
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3234][i-3234]
+
+The mobile app's Settings > Data clears training data and lists its backups as the web page does,
+in the web's words: Clear reads the counts first and shows what it would clear before asking, an
+empty logbook says there's nothing to clear, and a refusal because the counts changed shows the
+current ones to confirm again. Each backup says when it was made, what it holds and until when it
+is kept, with Restore (not for an import's overwrite backup), Download sets (each part handed to
+the share sheet under the web's `backup-` file name) and Delete, asked first.
+
 ### requirement-308
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3241][i-3241]
@@ -2303,6 +2327,16 @@ Preview, and Done, which shows what was written and has Undo, asked first. The f
 import's lift history can be undone later from History → Macrocycles and its training maxes from
 Settings → Training Maxes, and links to both. A file that needs macrocycles
 assigned, and a Google Sheet, are finished on the web page for now.
+
+### requirement-318
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Units, Weight Rounding and Appearance in the app, with the web's
+rules: the weight and length units save together, the length unit following the weight unit until
+the lifter picks one; the mid-thigh distance is entered in the length unit, within the web's range;
+the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
+once and is kept on that phone only.
 
 ## Operations
 
@@ -2413,6 +2447,47 @@ At phone width, where the section links are hidden behind the menu, the closed h
 section the lifter is in, without making the header taller, and the menu control's accessible name
 includes it.
 
+## Program compliance
+
+### requirement-320
+
+**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+
+Skipping a workout, on web and mobile, asks for a reason from a fixed list: Injury, Excessive
+fatigue, Illness, Travel, Schedule conflict or Other, with the optional note kept. A skip saved
+before the list has no reason, and its text reads as the note.
+
+### requirement-321
+
+**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+
+Settings, on web and mobile, has one compliance goal per lifter: a whole percent from 1 to 100,
+90% until the lifter changes it.
+
+### requirement-322
+
+**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+
+The web dashboard and the mobile Today tab show one line of compliance ([rule-331](rules.md#rule-331)): the
+percentage, the goal, and whether it meets the goal. With nothing due in the window, the line is
+not shown.
+
+### requirement-323
+
+**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+
+History, on web and mobile, shows compliance against the goal, the number of missed workouts and
+how many of them were legitimate ([rule-332](rules.md#rule-332)), and the count of each skip reason across
+all the lifter's programs.
+
+### requirement-324
+
+**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+
+History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-333)) with a note: Excessive
+fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
+programming's intensity and volume.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -2458,6 +2533,7 @@ rest of that proposal does.
 [p-missing-tm]: ../proposals/2026-11-12-missing-training-max-setup.md
 [p-supplements]: ../proposals/2026-11-18-supplements-module.md
 [p-complexes]: ../proposals/2026-11-27-barbell-complexes.md
+[p-compliance]: ../proposals/2026-12-30-program-compliance-tracking.md
 [p-body-weight]: ../proposals/2026-12-03-body-weight-history.md
 [p-grouped]: ../proposals/2026-12-06-grouped-and-staged-sets.md
 [p-measurements]: ../proposals/2026-12-08-body-measurement-tracking.md
@@ -2572,7 +2648,9 @@ rest of that proposal does.
 [i-2881]: https://github.com/merickvaughn/lifting-logbook/issues/2881
 [i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127
 [i-3150]: https://github.com/merickvaughn/lifting-logbook/issues/3150
+[i-3327]: https://github.com/merickvaughn/lifting-logbook/issues/3327
 [i-3233]: https://github.com/merickvaughn/lifting-logbook/issues/3233
+[i-3234]: https://github.com/merickvaughn/lifting-logbook/issues/3234
 [i-3163]: https://github.com/merickvaughn/lifting-logbook/issues/3163
 [i-3165]: https://github.com/merickvaughn/lifting-logbook/issues/3165
 [i-3108]: https://github.com/merickvaughn/lifting-logbook/issues/3108
@@ -2596,3 +2674,4 @@ rest of that proposal does.
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
 [i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
+[i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339

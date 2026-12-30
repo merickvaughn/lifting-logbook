@@ -1,6 +1,7 @@
+import { NavigationContext, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createRef } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, type View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, type View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
@@ -36,6 +37,35 @@ describe('Screen', () => {
     const scroll = screen.UNSAFE_getByType(ScrollView);
     expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
     expect(screen.getByText('Form')).toBeTruthy();
+  });
+
+  // The screens under the one in front stay mounted; only the one in front makes room (#3179 review).
+  it('makes room for the keyboard only on the screen in front', () => {
+    const shows: ((e: unknown) => void)[] = [];
+    const addListener = Keyboard.addListener.bind(Keyboard);
+    jest.spyOn(Keyboard, 'addListener').mockImplementation((event, handler) => {
+      if (event === 'keyboardDidShow') shows.push(handler as (e: unknown) => void);
+      return addListener(event, handler);
+    });
+    const behind = { isFocused: () => false } as unknown as NavigationProp<ParamListBase>;
+    render(
+      <ThemeProvider>
+        <NavigationContext.Provider value={behind}>
+          <Screen testID="behind">
+            <Text>Behind</Text>
+          </Screen>
+        </NavigationContext.Provider>
+        <Screen testID="front">
+          <Text>Front</Text>
+        </Screen>
+      </ThemeProvider>,
+    );
+    act(() => shows.forEach((show) => show({ endCoordinates: { screenY: 500, height: 300 } })));
+    const room = (testID: string) =>
+      StyleSheet.flatten(screen.getByTestId(testID).findByType(ScrollView).props.contentContainerStyle).paddingBottom;
+    expect(room('front')).toBe(324);
+    // No room added: only the frame's own 24 dp `padding`.
+    expect(room('behind')).toBeUndefined();
   });
 
   // The sign-in screen isn't framed: Clerk's native view (#3104) fills it and lays out its own
