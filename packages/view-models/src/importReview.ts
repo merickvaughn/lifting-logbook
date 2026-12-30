@@ -137,10 +137,13 @@ export function reviewCounts(
   excludedKeys: ReadonlySet<string>,
   textOf: (d: ImportDelta) => string,
   resolve: Resolve,
-): { needsLiftKeys: Set<string>; incomplete: number } {
-  const counts = { needsLiftKeys: new Set<string>(), incomplete: 0 };
+): { needsLiftKeys: Set<string>; incomplete: number; excluded: number } {
+  const counts = { needsLiftKeys: new Set<string>(), incomplete: 0, excluded: 0 };
   for (const d of deltas) {
-    if (excludedKeys.has(d.key)) continue;
+    if (excludedKeys.has(d.key)) {
+      counts.excluded += 1;
+      continue;
+    }
     if (d.status === 'incomplete') {
       counts.incomplete += 1;
     } else if (d.status === 'ambiguous' && !(d.rowIndex !== undefined && resolve(textOf(d)))) {
@@ -299,4 +302,55 @@ export function writtenGoalRows(
     })
     .sort((a, b) => a.rowIndex - b.rowIndex)
     .map(({ row }) => row);
+}
+
+/** A spelling-collision row as the warning names it (#1135, #1169). */
+export interface CollisionRow {
+  spelling: string;
+  /** The stored `lift` this row writes to. Two rows can share one, and the first stores. */
+  lift: string;
+  /** What the row sets, as the warning shows it: `300 lbs`. */
+  value: string;
+  date?: string;
+}
+
+const list = (names: readonly string[]) =>
+  `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** Which file's rows collide: a training-max file's or a strength-goal file's. */
+export type CollisionKind = 'max' | 'goal';
+
+// Maxes and goals differ in which row wins a shared lift, and in who reads them.
+const COPY: Record<CollisionKind, { stored: string; separate: string }> = {
+  max: {
+    stored: 'most recent max',
+    separate:
+      'Their maxes are stored separately, but a program uses one of them for this lift, and not always the most recent.',
+  },
+  goal: {
+    stored: 'first goal',
+    // The goals page lists every goal, but a lift's card tracks progress toward one (#1179).
+    separate: 'Their goals are stored separately, but the goals page may show progress toward only one of them.',
+  },
+};
+
+// What the warning says depends on where the rows store: under one stored lift only one row is
+// written, while under two both are written, and which one is read depends on the name asked
+// for. Each stored lift's first row in `rows` is the one written.
+export function collisionMessage(kind: CollisionKind, label: string, rows: readonly CollisionRow[]): string {
+  const copy = COPY[kind];
+  const byLift = new Map<string, CollisionRow[]>();
+  for (const row of rows) byLift.set(row.lift, [...(byLift.get(row.lift) ?? []), row]);
+  const onlyOne = (shared: readonly CollisionRow[]) => {
+    const [written] = shared;
+    return `only the ${copy.stored} in this file is stored (${written?.spelling}, ${written?.value})`;
+  };
+  const named = `${list(rows.map((row) => row.spelling))} are both ${label}`;
+  if (byLift.size === 1) {
+    return `${named}, so ${onlyOne(rows)}. To keep another ${kind}, keep its row as a custom lift.`;
+  }
+  const shared = [...byLift.values()]
+    .filter((group) => group.length > 1)
+    .map((group) => `Of ${list(group.map((row) => row.spelling))}, ${onlyOne(group)}.`);
+  return [`${named}. ${copy.separate}`, ...shared, 'To keep them apart, keep a row as a custom lift.'].join(' ');
 }

@@ -12,6 +12,8 @@ type Props = {
   opensBrowser?: boolean;
   /** What a screen reader hears, when the label alone doesn't say which item it acts on. */
   accessibilityLabel?: string;
+  /** For a button that opens and closes a part of the screen below it: whether that part is open. */
+  expanded?: boolean;
 };
 
 /**
@@ -29,6 +31,7 @@ export function Button({
   disabled = false,
   opensBrowser = false,
   accessibilityLabel = label,
+  expanded,
 }: Props) {
   const { theme } = useTheme();
   const primary = variant === 'primary';
@@ -37,7 +40,7 @@ export function Button({
       accessibilityRole={opensBrowser ? 'link' : 'button'}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={opensBrowser ? 'Opens in your browser' : undefined}
-      accessibilityState={{ disabled }}
+      accessibilityState={expanded === undefined ? { disabled } : { disabled, expanded }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [

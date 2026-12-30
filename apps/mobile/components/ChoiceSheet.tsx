@@ -42,7 +42,7 @@ export function ChoiceSheet({ label, options, value, onChange }: Props) {
           backgroundColor: pressed ? theme.colorSurfaceAlt : theme.colorSurface,
         })}
       >
-        <Text style={{ flex: 1, fontSize: 16, color: theme.colorText }} numberOfLines={1}>
+        <Text style={{ flex: 1, fontSize: 16, color: theme.colorText }} numberOfLines={2}>
           <Text style={{ fontWeight: '600' }}>{label}: </Text>
           {chosen}
         </Text>

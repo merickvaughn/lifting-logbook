@@ -75,9 +75,15 @@ beforeEach(() => {
       latest = { date: String(input).split('/').pop(), ...JSON.parse(String(init?.body)) };
       return Promise.resolve(new Response(null, { status: 204 }));
     }
+    // The measurement form's list of what the lifter has recorded, and its save (#3210).
+    if (String(input).includes('/measurements?')) return Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    if (String(input).includes('/measurements/')) return Promise.resolve(new Response(null, { status: 204 }));
     const isSettings = String(input).endsWith('/users/me/settings');
     const status = failing === (isSettings ? 'settings' : 'physique') ? 500 : 200;
-    const body = status === 500 ? { code: 'internal-error', message: 'x' } : isSettings ? { unit: 'lbs', lengthUnit: 'in' } : res;
+    const body =
+      status === 500 ? { code: 'internal-error', message: 'x' }
+      : isSettings ? { unit: 'lbs', lengthUnit: 'in', bodyFatFormula: null, midThighDistanceCm: 15 }
+      : res;
     return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
   }) as typeof fetch;
   jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
@@ -135,7 +141,7 @@ describe('the Physique screen (#2277)', () => {
     // The pointed-to section is the last one.
     expect(screen.getAllByRole('header').at(-1)?.props.children).toBe('What’s missing');
     // Each link to the web app says so in words, not only by its arrow.
-    for (const name of ['Record measurements on the web', 'Physique settings on the web']) {
+    for (const name of ['Physique settings on the web']) {
       expect(within(screen.getByRole('link', { name })).getByText(`${name} ↗`)).toBeTruthy();
     }
   });
@@ -350,12 +356,24 @@ describe('the Physique screen (#2277)', () => {
   });
 
   // spec: requirement-279
-  it('opens the measurement form and the settings signed in, and a source’s own page as it is', async () => {
+  it('records measurements in the app, and reads the findings again after a save (#3210)', async () => {
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Record measurements on the web' }));
-    await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/history?tab=measurements#measurements-heading')),
-    );
+    // The form is the app's own now: nothing opens the web form.
+    expect(screen.queryByRole('link', { name: /^Record measurements/ })).toBeNull();
+    const record = screen.getByRole('button', { name: 'Record measurements' });
+    expect(record.props.accessibilityState).toMatchObject({ expanded: false });
+    fireEvent.press(record);
+    expect(screen.getByRole('button', { name: 'Record measurements' }).props.accessibilityState).toMatchObject({ expanded: true });
+    fireEvent.press(await screen.findByRole('button', { name: /^Around the body, / }));
+    fireEvent.changeText(screen.getByLabelText('Neck (collar) (in)'), '15.5');
+    const reads = physiqueReads().length;
+    fireEvent.press(screen.getByRole('button', { name: 'Save measurements' }));
+    expect(await screen.findByText(`Saved 1 measurement for ${localToday()}: Neck (collar) 15.5 in.`)).toBeTruthy();
+    await waitFor(() => expect(physiqueReads().length).toBe(reads + 1));
+  });
+
+  it('opens the settings signed in, and a source’s own page as it is', async () => {
+    await show();
     fireEvent.press(screen.getByRole('link', { name: 'Physique settings on the web' }));
     await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/settings/physique')));
     fireEvent.press(screen.getAllByText('https://example.org/tape')[0]);
