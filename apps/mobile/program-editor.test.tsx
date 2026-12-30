@@ -789,11 +789,15 @@ describe('promoting a proposed addition and moving a lift out (#3327)', () => {
   it('moves a lift out of every week, and the save lists it without a day when its day goes', async () => {
     renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
     await screen.findByDisplayValue('Two Day Plan');
+    expect(await screen.findByText('None yet.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Move Bench Press from Day 2 to proposed additions' }));
     expect(
       await screen.findByText(/Day 2 \(no lifts left, so saving removes this day\): moves to proposed additions/),
     ).toBeTruthy();
     expect(screen.queryByTestId('day-2-lift-1')).toBeNull();
+    // Said in the day it left too, and the empty list no longer reads "None yet." beside the move.
+    expect(screen.getByRole('button', { name: 'Undo moving Bench Press out of Day 2' })).toBeTruthy();
+    expect(screen.queryByText('None yet.')).toBeNull();
 
     fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
     await waitFor(() => expect(listWrites()).toHaveLength(1));
@@ -833,6 +837,11 @@ describe('promoting a proposed addition and moving a lift out (#3327)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Undo moving Front Squat to proposed additions' }));
     // Back where it was: second on Day 1.
     expect(within(screen.getByTestId('day-1-lift-2')).getByText('2. Front Squat')).toBeTruthy();
+    // The Undo in the day it left does the same.
+    fireEvent.press(screen.getByRole('button', { name: 'Move Front Squat from Day 1 to proposed additions' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo moving Front Squat out of Day 1' }));
+    expect(within(screen.getByTestId('day-1-lift-2')).getByText('2. Front Squat')).toBeTruthy();
+    expect(screen.queryByTestId(/^moved-out-/)).toBeNull();
 
     fireEvent.press(screen.getByRole('button', { name: 'Save program' }));
     await waitFor(() => expect(saves().filter((w) => w.method === 'PUT')).toHaveLength(1));

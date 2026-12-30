@@ -296,6 +296,17 @@ describe('ProgramEditor — promote and move (#2854)', () => {
     expect(screen.getByLabelText('Back Squat #1 Day 2 Week 1 sets')).toBeInTheDocument();
   });
 
+  it('drops "None yet." from an empty list while a move waits for the save (#3327)', async () => {
+    jest.mocked(fetchProposedAdditions).mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderEditor();
+    expect(await screen.findByText('None yet.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
+    expect(screen.queryByText('None yet.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo moving Back Squat to proposed additions' }));
+    expect(screen.getByText('None yet.')).toBeInTheDocument();
+  });
+
   it('keeps the save when the list update fails, says so, logs it and retries', async () => {
     const user = userEvent.setup();
     const onSaved = renderEditor();

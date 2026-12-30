@@ -306,7 +306,8 @@ export default function ProposedAdditionsSection({
           </button>
         </p>
       ) : entries.length === 0 ? (
-        <p className={styles.infoText}>None yet.</p>
+        // A move waiting for the save is listed above, so "None yet." would read as if it failed (#3327).
+        staged.moves.length === 0 && <p className={styles.infoText}>None yet.</p>
       ) : (
         <ul className={styles.proposedList} aria-label="Proposed additions">
           {entries.map((entry) => {

@@ -378,7 +378,7 @@ export default function ProposedAdditionsScreen() {
             ))}
           </>
         )}
-        <Button label="My Programs" variant="secondary" onPress={() => router.push('/programs')} />
+        <Button label="My Programs" variant="secondary" onPress={() => router.push({ pathname: '/programs', params: { view: 'mine' } })} />
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>

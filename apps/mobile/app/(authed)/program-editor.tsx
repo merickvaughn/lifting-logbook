@@ -831,6 +831,27 @@ function ProgramEditor() {
                   </View>
                 );
               })}
+              {/* Said where the lift was, as well as in the list below, which can be screens away (#3327). */}
+              {moves
+                .filter((m) => m.dayId === day.id)
+                .map((m) => {
+                  const name = liftLabel(m.inst.lift);
+                  return (
+                    <View key={m.inst.id} style={styles.entry} testID={`moved-out-${m.inst.id}`}>
+                      <Text style={styles.text}>
+                        <Text style={styles.entryName}>{name}</Text> is out of this day and moves to proposed additions
+                        when you save the program.
+                      </Text>
+                      <Button
+                        label="Undo"
+                        accessibilityLabel={`Undo moving ${name} out of Day ${n}`}
+                        variant="secondary"
+                        disabled={busy || listFailure !== null}
+                        onPress={() => undoMove(m)}
+                      />
+                    </View>
+                  );
+                })}
               <Button
                 label="Add lift"
                 accessibilityLabel={`Add a lift to Day ${n}`}
@@ -895,7 +916,8 @@ function ProgramEditor() {
             <Button label="Try again" variant="secondary" onPress={() => setProposedAttempt((n) => n + 1)} />
           </View>
         ) : proposed.length === 0 ? (
-          <Text style={styles.muted}>None yet.</Text>
+          // A move waiting for the save is listed above, so "None yet." would read as if it failed.
+          moves.length === 0 ? <Text style={styles.muted}>None yet.</Text> : null
         ) : (
           orderProposedAdditions(proposed, openProgramId).map((entry) => {
             const promoted = livePromotes.get(entry.id);

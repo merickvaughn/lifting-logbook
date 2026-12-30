@@ -20,7 +20,7 @@ import {
   type VolumeResolverInputs,
   type VolumeSpecRow,
 } from '@lifting-logbook/view-models/volume';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
@@ -66,7 +66,12 @@ export default function ProgramsScreen() {
   const settings = useUserSettings();
   const openWeb = useOpenWeb();
   // The built-in programs or the lifter's own, as the web's Browse Programs and My Programs tabs.
-  const [view, setView] = useState<'browse' | 'mine'>('browse');
+  // `?view=mine` opens on the lifter's own, for a link that says My Programs (#3327).
+  const params = useLocalSearchParams<{ view?: string }>();
+  const [view, setView] = useState<'browse' | 'mine'>(params.view === 'mine' ? 'mine' : 'browse');
+  useEffect(() => {
+    if (params.view === 'mine') setView('mine');
+  }, [params.view]);
   const [experience, setExperience] = useState<Experience | 'all'>('all');
   const [goal, setGoal] = useState<Goal | 'all'>('all');
   const [showUnavailable, setShowUnavailable] = useState(false);

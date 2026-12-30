@@ -234,7 +234,7 @@ describe('the Proposed additions screen (#2881)', () => {
     await show();
     expect(screen.queryByText(/on the web/)).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'My Programs' }));
-    expect(push).toHaveBeenCalledWith('/programs');
+    expect(push).toHaveBeenCalledWith({ pathname: '/programs', params: { view: 'mine' } });
   });
 
   it('reads the list again on coming back to the app, and when a program is saved in the app', async () => {
