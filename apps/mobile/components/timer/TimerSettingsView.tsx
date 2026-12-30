@@ -29,7 +29,7 @@ import {
   withPresetField,
 } from '@lifting-logbook/view-models/timer';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
 import { useTheme, type Theme } from '../../theme';
@@ -44,6 +44,9 @@ export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both
 /** Where the settings the phone doesn't have yet are. */
 export const SOUNDS_ON_THE_WEB = 'Sounds, the spoken phase and the phone notification are set on the web for now.';
 export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds and voice on the web';
+
+/** A preset is edited in place: changing a duration below changes the chosen preset. */
+const PRESET_NOTE = 'The durations below belong to the chosen preset; changing one changes that preset.';
 
 const REST_END_SEGMENTS = REST_END_OPTIONS.map(([value, label]) => ({ value, label }));
 
@@ -79,17 +82,36 @@ export const TimerSettingsView = memo(function TimerSettingsView({
     setSaved(savedSettingMessage(what, updateSettings(next)));
   }
 
-  if (!settingsReady) {
+  // The Saved line and Back stay in view below the scrolling settings, wherever the lifter is in
+  // them, and the settings above don't move when the line first appears.
+  function screen(content: ReactNode) {
     return (
-      <View style={styles.view} testID="timer-settings">
-        <Button label="Back to the timer" variant="secondary" onPress={onBack} />
-        <Text accessibilityRole="header" style={styles.title}>
-          Timer settings
-        </Text>
-        <Text accessibilityLiveRegion="polite" style={styles.note}>
-          Loading your saved settings…
-        </Text>
+      <View style={styles.screen} testID="timer-settings">
+        {/* Keyed apart from the dial's, so each opens at its top. A tap with the keyboard up only
+            closes it, which saves the field being typed in before anything else acts. */}
+        <ScrollView key="settings" style={styles.scroll} contentContainerStyle={styles.view} testID="timer-settings-sheet">
+          <Text accessibilityRole="header" style={styles.title}>
+            Timer settings
+          </Text>
+          {content}
+        </ScrollView>
+        <View style={styles.footer}>
+          {saved ? (
+            <Text accessibilityLiveRegion="polite" testID="timer-settings-saved" style={styles.saved}>
+              {saved}
+            </Text>
+          ) : null}
+          <Button label="Back to the timer" variant="secondary" onPress={onBack} />
+        </View>
       </View>
+    );
+  }
+
+  if (!settingsReady) {
+    return screen(
+      <Text accessibilityLiveRegion="polite" style={styles.note}>
+        Loading your saved settings…
+      </Text>,
     );
   }
 
@@ -149,23 +171,14 @@ export const TimerSettingsView = memo(function TimerSettingsView({
     );
   }
 
-  return (
-    <View style={styles.view} testID="timer-settings">
-      <Button label="Back to the timer" variant="secondary" onPress={onBack} />
-      <Text accessibilityRole="header" style={styles.title}>
-        Timer settings
-      </Text>
+  return screen(
+    <>
       <Text style={styles.note}>
-        Durations below apply to every lift in every workout. To change one lift, use Per-lift overrides further down. Changes
-        save as you make them.
+        Durations below apply to every lift in every workout, except in a deload week and for accessory lifts, which have
+        their own further down. To change one lift, use Per-lift overrides further down. Changes save as you make them.
       </Text>
-      {saved ? (
-        <Text accessibilityLiveRegion="polite" testID="timer-settings-saved" style={styles.saved}>
-          {saved}
-        </Text>
-      ) : null}
 
-      <Section title="Preset">
+      <Section title="Preset" note={PRESET_NOTE}>
         <View accessibilityRole="radiogroup" accessibilityLabel="Duration preset" style={styles.chips}>
           {Object.keys(settings.presets).map((name) => (
             <Chip
@@ -309,7 +322,7 @@ export const TimerSettingsView = memo(function TimerSettingsView({
         <Text style={styles.hint}>{SOUNDS_ON_THE_WEB}</Text>
         <Button label={SOUNDS_ON_THE_WEB_BUTTON} variant="secondary" opensBrowser onPress={onOpenWebSettings} />
       </Section>
-    </View>
+    </>,
   );
 });
 
@@ -456,7 +469,16 @@ function StepButton({ label, accessibilityLabel, onPress }: { label: string; acc
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    view: { gap: 16 },
+    screen: { flex: 1 },
+    scroll: { flex: 1 },
+    view: { padding: 16, gap: 16, paddingBottom: 32 },
+    footer: {
+      gap: 8,
+      padding: 16,
+      borderTopWidth: 1,
+      borderTopColor: theme.colorBorder,
+      backgroundColor: theme.colorBg,
+    },
     title: { fontSize: 22, fontWeight: '700', color: theme.colorTextHeading },
     note: { fontSize: 14, color: theme.colorText },
     saved: { fontSize: 14, fontWeight: '600', color: theme.colorText },

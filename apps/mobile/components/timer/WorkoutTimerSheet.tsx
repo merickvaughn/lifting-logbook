@@ -98,18 +98,14 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
       // as their own Back does.
       <Modal visible={visible} animationType="slide" onRequestClose={() => setSettingsOpen(false)} statusBarTranslucent>
         <SafeAreaView style={styles.sheet}>
-          {/* Keyed apart from the dial's, so each opens at its top. A tap with the keyboard up only
-              closes it, which saves the field being typed in before anything else acts. */}
-          <ScrollView key="settings" style={styles.sheet} contentContainerStyle={styles.content} testID="timer-settings-sheet">
-            <TimerSettingsView
-              settings={timer.settings}
-              effectiveLifts={timer.effectiveLifts}
-              updateSettings={timer.updateSettings}
-              settingsReady={timer.settingsReady}
-              onBack={() => setSettingsOpen(false)}
-              onOpenWebSettings={onOpenSettings}
-            />
-          </ScrollView>
+          <TimerSettingsView
+            settings={timer.settings}
+            effectiveLifts={timer.effectiveLifts}
+            updateSettings={timer.updateSettings}
+            settingsReady={timer.settingsReady}
+            onBack={() => setSettingsOpen(false)}
+            onOpenWebSettings={onOpenSettings}
+          />
         </SafeAreaView>
       </Modal>
     );

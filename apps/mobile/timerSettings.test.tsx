@@ -1,7 +1,7 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
 import { TIMER_FIELD_COPY, TIMER_STORAGE_KEY, defaultTimerSettings, type TimerLiftPlan, type TimerPhaseKind, type TimerWorkoutKey } from '@lifting-logbook/core';
 import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { SOUNDS_ON_THE_WEB_BUTTON } from './components/timer/TimerSettingsView';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
@@ -122,6 +122,10 @@ describe('the timer’s settings on the phone (#3374)', () => {
     const restWork = preset.restWork + TIMER_FIELD_COPY.restWork.step;
     expect(current?.settings.presets[current.settings.preset]?.restWork).toBe(restWork);
     expect(saved()).toMatch(/^Between working sets: \d+:\d\d, saved$/);
+    // The Saved line and Back stay in view below the scrolling settings.
+    const scrolling = within(screen.getByTestId('timer-settings-sheet'));
+    expect(scrolling.queryByTestId('timer-settings-saved')).toBeNull();
+    expect(scrolling.queryByRole('button', { name: 'Back to the timer' })).toBeNull();
     await waitFor(() => expect(savedOnPhone().presets[savedOnPhone().preset]?.restWork).toBe(restWork));
     await waitFor(() => expect(putTimerSettings).toHaveBeenCalled());
     const body = putTimerSettings.mock.calls.at(-1)?.[0];
