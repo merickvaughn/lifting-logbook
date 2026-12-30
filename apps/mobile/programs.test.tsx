@@ -337,7 +337,7 @@ describe('the Programs screen (#3151)', () => {
     expect(headers()).not.toContain('Browse programs');
     fireEvent.press(screen.getByRole('link', { name: 'Focus work' }));
     await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms%2Ffocus#ticket=ticket-1`),
+      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms%2Ffocus#ticket=ticket-1&user=user_test`),
     );
   });
 });

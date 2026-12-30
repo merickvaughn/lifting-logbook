@@ -26,6 +26,7 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => <>{child
 export const useAuth = () => ({
   isLoaded: clerk.isLoaded,
   isSignedIn: clerk.isSignedIn,
+  userId: clerk.isSignedIn ? 'user_test' : null,
   getToken: getToken,
   signOut: clerk.signOut,
 });
