@@ -13,6 +13,8 @@ type Props = {
   options: readonly Option[];
   value: string;
   onChange: (value: string) => void;
+  /** The sheet can't be opened, such as while a save is running; announced as disabled and dimmed. */
+  disabled?: boolean;
 };
 
 /**
@@ -20,7 +22,7 @@ type Props = {
  * that names the choice ("Lift: Squat") and opens the options in a sheet, each a radio button at
  * least 48 dp tall. Choosing one, or Cancel, closes the sheet; Android's Back closes it too.
  */
-export function ChoiceSheet({ label, options, value, onChange }: Props) {
+export function ChoiceSheet({ label, options, value, onChange, disabled = false }: Props) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const chosen = options.find((o) => o.value === value)?.label ?? value;
@@ -30,8 +32,11 @@ export function ChoiceSheet({ label, options, value, onChange }: Props) {
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${chosen}`}
         accessibilityHint="Opens the list to choose from"
+        accessibilityState={disabled ? { disabled } : undefined}
         onPress={() => setOpen(true)}
+        disabled={disabled || undefined}
         style={({ pressed }) => ({
+          opacity: disabled ? 0.6 : 1,
           minHeight: 48,
           flexDirection: 'row',
           alignItems: 'center',

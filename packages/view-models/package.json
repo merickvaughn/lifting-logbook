@@ -109,6 +109,10 @@
       "types": "./dist/unitSettings.d.ts",
       "default": "./dist/unitSettings.js"
     },
+    "./scheduleSettings": {
+      "types": "./dist/scheduleSettings.d.ts",
+      "default": "./dist/scheduleSettings.js"
+    },
     "./volume": {
       "types": "./dist/volume.d.ts",
       "default": "./dist/volume.js"
@@ -204,6 +208,9 @@
       ],
       "unitSettings": [
         "dist/unitSettings.d.ts"
+      ],
+      "scheduleSettings": [
+        "dist/scheduleSettings.d.ts"
       ],
       "volume": [
         "dist/volume.d.ts"

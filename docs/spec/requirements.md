@@ -2409,6 +2409,18 @@ the lifter picks one; the mid-thigh distance is entered in the length unit, with
 the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
 once and is kept on that phone only.
 
+### requirement-327
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Schedule, Progression and Equipment in the app, with the web's
+rules: the schedule is none, fixed days or up to eight rotating weeks, each with at least one day,
+and saving can re-date the workouts left in the current macrocycle from the lifter's local day; the
+default progression is checked as the web checks it, and clearing it leaves each lift's catalog
+default; and the equipment is "I have everything" (no saved list) or the ticked items in the
+checklist's order, after which the app says how many lifts in the current program the list can't
+do.
+
 ## Operations
 
 ### requirement-204
