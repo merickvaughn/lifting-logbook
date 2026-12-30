@@ -67,6 +67,8 @@ function ScheduleForm({ initial, activeProgram }: { initial: UserWorkoutSchedule
   const [redate, setRedate] = useState(true);
   const [state, setState] = useState({ saving: false, saved: false, error: null as string | null, note: null as string | null });
 
+  // Every control is locked while saving: the save answers with the stored schedule, which would
+  // overwrite an edit made meanwhile and still say "Saved."
   function change(next: ScheduleDraft) {
     setDraft(next);
     setState((s) => ({ ...s, saved: false, error: null, note: null }));
@@ -127,6 +129,7 @@ function ScheduleForm({ initial, activeProgram }: { initial: UserWorkoutSchedule
           accessibilityLabel={`${group}, ${label}`}
           on={chosen.includes(day)}
           onPress={() => onToggle(day)}
+          disabled={state.saving}
         />
       ))}
     </View>
@@ -144,7 +147,7 @@ function ScheduleForm({ initial, activeProgram }: { initial: UserWorkoutSchedule
       onSave={save}
     >
       <FieldLabel>Mode</FieldLabel>
-      <SegmentedControl label="Mode" options={MODES} value={draft.mode} onChange={switchMode} />
+      <SegmentedControl label="Mode" options={MODES} value={draft.mode} onChange={switchMode} disabled={state.saving} />
       {draft.mode === 'none' ? (
         <Text style={{ fontSize: 14, color: theme.colorTextMuted }}>A workout’s date is set when you log it.</Text>
       ) : null}
@@ -176,6 +179,7 @@ function ScheduleForm({ initial, activeProgram }: { initial: UserWorkoutSchedule
                   accessibilityLabel={`Remove week ${i + 1}`}
                   variant="secondary"
                   onPress={() => change({ ...draft, rotatingWeeks: draft.rotatingWeeks.filter((_, j) => j !== i) })}
+                  disabled={state.saving}
                 />
               ) : null}
             </View>
@@ -185,6 +189,7 @@ function ScheduleForm({ initial, activeProgram }: { initial: UserWorkoutSchedule
               label="Add week"
               variant="secondary"
               onPress={() => change({ ...draft, rotatingWeeks: [...draft.rotatingWeeks, []] })}
+              disabled={state.saving}
             />
           ) : null}
         </>
@@ -195,6 +200,7 @@ function ScheduleForm({ initial, activeProgram }: { initial: UserWorkoutSchedule
           label="Also re-date the workouts left in my current macrocycle"
           checked={redate}
           onPress={() => setRedate((r) => !r)}
+          disabled={state.saving}
         >
           <Text style={{ fontSize: 16, color: theme.colorText }}>
             Also re-date the workouts left in my current macrocycle. Logged, skipped and rescheduled workouts keep their

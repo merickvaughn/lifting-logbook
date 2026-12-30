@@ -15,21 +15,25 @@ type Props = {
   role?: 'radio' | 'togglebutton' | 'button';
   /** What a screen reader hears, when the label alone doesn't say which group it's in ("Week 2, Mon"). */
   accessibilityLabel?: string;
+  /** Can't be pressed, such as while a save is running; announced as disabled and dimmed. */
+  disabled?: boolean;
 };
 
 /**
  * A rounded chip for a filter, the web's filter chip: at least 48 dp tall, outlined when off and
  * filled with the accent when on, so the state doesn't rest on color alone. A row of them wraps.
  */
-export function Chip({ label, on, onPress, role = 'togglebutton', accessibilityLabel = label }: Props) {
+export function Chip({ label, on, onPress, role = 'togglebutton', accessibilityLabel = label, disabled = false }: Props) {
   const { theme } = useTheme();
   return (
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={role === 'button' ? {} : { checked: on }}
+      accessibilityState={{ ...(role === 'button' ? {} : { checked: on }), ...(disabled ? { disabled } : {}) }}
       onPress={onPress}
+      disabled={disabled || undefined}
       style={({ pressed }) => ({
+        opacity: disabled ? 0.6 : 1,
         minHeight: 48,
         paddingHorizontal: 14,
         justifyContent: 'center',

@@ -18,9 +18,7 @@ import { DEFAULT_PROGRAM } from '../../../workout';
 /** The current program's web page and the lifts it plans, for the count after a save (#2534). */
 type ProgramLifts = { path: string; lifts: string[] };
 
-type Loaded =
-  | { status: 'loading' | 'error' }
-  | { status: 'loaded'; equipment: EquipmentItem[] | null; program: ProgramLifts | null };
+type Loaded = { status: 'loading' | 'error' } | { status: 'loaded'; equipment: EquipmentItem[] | null };
 
 /**
  * Settings → Equipment on a phone (#3375), the web's `/settings/equipment`: "I have everything" or
@@ -31,20 +29,19 @@ export default function EquipmentScreen() {
   const client = useApiClient();
   const requests = useLatestRequest();
   const [state, setState] = useState<Loaded>({ status: 'loading' });
+  const [program, setProgram] = useState<ProgramLifts | null>(null);
 
   const load = useCallback(() => {
     const id = requests.begin();
     setState({ status: 'loading' });
-    // The program read is only for the count: when it fails, the form saves without it.
-    const program = (async (): Promise<ProgramLifts | null> => {
+    setProgram(null);
+    // The form shows as soon as the list arrives; the program read is only for the count after a
+    // save, so it arrives when it can, and when it fails the form saves without it.
+    (async (): Promise<ProgramLifts | null> => {
       try {
-        const settings = await client.fetchUserSettings();
+        const [settings, customLifts] = await Promise.all([client.fetchUserSettings(), client.fetchCustomLifts()]);
         const name = settings.activeProgram ?? DEFAULT_PROGRAM;
-        const [dashboard, specs, customLifts] = await Promise.all([
-          client.fetchMacrocycleDashboard(name),
-          client.fetchProgramSpec(name),
-          client.fetchCustomLifts(),
-        ]);
+        const [dashboard, specs] = await Promise.all([client.fetchMacrocycleDashboard(name), client.fetchProgramSpec(name)]);
         if (!dashboard) return null;
         // The program page never marks a custom lift, even one named like a built-in, so neither does the count.
         const custom = new Set(customLifts.flatMap(({ id: liftId, name: liftName }) => [liftId, liftName]));
@@ -54,9 +51,9 @@ export default function EquipmentScreen() {
         console.warn('[settings] equipment program read failed, no count after a save', e);
         return null;
       }
-    })();
-    Promise.all([client.fetchEquipment(), program]).then(
-      ([stored, lifts]) => requests.isLatest(id) && setState({ status: 'loaded', equipment: stored.equipment, program: lifts }),
+    })().then((lifts) => requests.isLatest(id) && setProgram(lifts));
+    client.fetchEquipment().then(
+      (stored) => requests.isLatest(id) && setState({ status: 'loaded', equipment: stored.equipment }),
       // No form: showing "I have everything" would invite saving over a list that exists.
       () => requests.isLatest(id) && setState({ status: 'error' }),
     );
@@ -70,7 +67,7 @@ export default function EquipmentScreen() {
     <Screen testID="settings-equipment" align="start">
       <Stack.Screen options={{ title: 'Equipment' }} />
       {state.status === 'loaded' ? (
-        <EquipmentForm initial={state.equipment} program={state.program} />
+        <EquipmentForm initial={state.equipment} program={program} />
       ) : (
         <LoadState
           status={state.status}

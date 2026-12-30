@@ -1,12 +1,12 @@
-import type { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
-
-/** A day as `Nov 18, 2026`, for the mobile re-date message. */
-export { formatDay } from './days';
-
 /**
  * Settings → Schedule's rules, shared by web's `ScheduleForm` and the mobile Schedule screen
  * (#3375). Days are numbered from Monday, 0 to 6.
  */
+
+import type { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+
+/** A day as `Nov 18, 2026`, for the mobile re-date message (`./days` is in no entry point). */
+export { formatDay } from './days';
 
 export const SCHEDULE_DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 

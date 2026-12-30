@@ -46,6 +46,12 @@ let sent: { key: string; body: unknown }[];
 let equipment: unknown;
 let failRedate: boolean;
 let failEquipmentRead: boolean;
+let failEquipmentSave: boolean;
+/** Fails the program read the Equipment count needs. */
+let failProgramRead: boolean;
+/** When set, any settings save is answered only once `releasePatch` is called. */
+let holdPatch: boolean;
+let releasePatch: () => void;
 
 const realFetch = global.fetch;
 beforeEach(() => {
@@ -54,6 +60,9 @@ beforeEach(() => {
   equipment = null;
   failRedate = false;
   failEquipmentRead = false;
+  failEquipmentSave = false;
+  failProgramRead = false;
+  holdPatch = false;
   settings = { unit: 'lbs', lengthUnit: 'in', defaultWeightIncrement: 5 } as UserSettingsResponse;
   chosenCm = 15.24;
   patches = [];
@@ -74,6 +83,11 @@ beforeEach(() => {
             releaseDistance = () => resolve(json({ ...settings, midThighDistanceCm: chosenCm }));
           });
         }
+        if (holdPatch) {
+          return new Promise<Response>((resolve) => {
+            releasePatch = () => resolve(json({ ...settings, midThighDistanceCm: chosenCm }));
+          });
+        }
       }
       return json({ ...settings, midThighDistanceCm: resolveMidThighDistanceCm(chosenCm, settings.lengthUnit) });
     }
@@ -87,6 +101,7 @@ beforeEach(() => {
     }
     if (path.endsWith('/equipment')) {
       if (init?.method === 'PUT') {
+        if (failEquipmentSave) return json({ message: 'Server error' }, 503);
         equipment = (JSON.parse(String(init.body)) as { equipment: unknown }).equipment;
       } else if (failEquipmentRead) {
         return json({ message: 'Server error' }, 503);
@@ -94,6 +109,7 @@ beforeEach(() => {
       return json({ equipment });
     }
     if (path.endsWith('/macrocycles/current')) return json({ macrocycleNum: 4 });
+    if (path.endsWith('/spec') && failProgramRead) return json({ message: 'Server error' }, 503);
     if (path.endsWith('/spec')) return json([{ lift: 'Squat' }, { lift: 'Deadlift' }, { lift: 'Squat' }, { lift: 'My Carry' }]);
     if (path.endsWith('/lifts/custom')) return json([{ id: 'c1', name: 'My Carry' }]);
     return json({});
@@ -314,7 +330,25 @@ describe('Settings → Schedule (#3375)', () => {
     fireEvent.press(screen.getByRole('togglebutton', { name: 'Training days, Wed' }));
     fireEvent.press(screen.getByRole('button', { name: 'Save schedule' }));
     expect(await screen.findByText('Couldn’t save. Check your connection and try again.')).toBeTruthy();
-    expect(screen.getByRole('togglebutton', { name: 'Training days, Wed' }).props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByRole('togglebutton', { name: 'Training days, Wed' }).props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it('locks every control while the save runs, so an edit can’t be overwritten and called saved', async () => {
+    holdPatch = true;
+    settings = { ...settings, activeProgram: '5-3-1' } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    fireEvent.press(await screen.findByRole('tab', { name: 'Fixed days' }));
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Training days, Wed' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save schedule' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(screen.getByRole('tab', { name: 'Rotating weeks' }).props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByRole('togglebutton', { name: 'Training days, Fri' }).props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByRole('checkbox', { name: 'Also re-date the workouts left in my current macrocycle' }).props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    releasePatch();
+    await screen.findByText(/^Saved\./);
+    expect(screen.getByRole('togglebutton', { name: 'Training days, Fri' }).props.accessibilityState.disabled).toBeFalsy();
   });
 });
 
@@ -362,6 +396,31 @@ describe('Settings → Progression (#3375)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Couldn’t save. Check your connection and try again.')).toBeTruthy();
     expect(screen.getByLabelText('Increment').props.value).toBe('10');
+  });
+
+  it('locks the progression type while the save runs, as the web does', async () => {
+    holdPatch = true;
+    settings = { ...settings, defaultProgression: { type: 'linear', increment: 5, repsLow: null, repsHigh: null } } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/progression' });
+    fireEvent.changeText(await screen.findByLabelText('Increment'), '10');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    const picker = screen.getByRole('button', { name: /^Default progression: Linear/ });
+    expect(picker.props.accessibilityState).toMatchObject({ disabled: true });
+    fireEvent.press(picker);
+    expect(screen.queryByRole('radio', { name: 'Each lift’s catalog default' })).toBeNull();
+    releasePatch();
+    await screen.findByText('Saved.');
+  });
+
+  it('clears a refusal once the entry changes', async () => {
+    settings = { ...settings, defaultProgression: { type: 'linear', increment: 5, repsLow: null, repsHigh: null } } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/progression' });
+    fireEvent.changeText(await screen.findByLabelText('Increment'), 'abc');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Increment must be a number above 0.');
+    fireEvent.changeText(screen.getByLabelText('Increment'), '2.5');
+    expect(screen.queryByText('Increment must be a number above 0.')).toBeNull();
   });
 });
 
@@ -411,5 +470,29 @@ describe('Settings → Equipment (#3375)', () => {
     renderRouter(ROUTES, { initialUrl: '/settings/equipment' });
     expect(await screen.findByText('Couldn’t load your equipment. Check your connection and try again.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save equipment' })).toBeNull();
+  });
+
+  it('keeps the ticks and says so when the save fails', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    failEquipmentSave = true;
+    equipment = ['barbell'];
+    renderRouter(ROUTES, { initialUrl: '/settings/equipment' });
+    fireEvent.press(await screen.findByRole('checkbox', { name: 'Dumbbells' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save equipment' }));
+    expect(await screen.findByText('Couldn’t save. Check your connection and try again.')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Dumbbells' }).props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByRole('checkbox', { name: 'Barbell and plates' }).props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it('still saves, with no count, when the program can’t be read', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    failProgramRead = true;
+    equipment = [];
+    renderRouter(ROUTES, { initialUrl: '/settings/equipment' });
+    fireEvent.press(await screen.findByRole('checkbox', { name: 'Kettlebells' }));
+    await waitFor(() => expect(console.warn).toHaveBeenCalledWith('[settings] equipment program read failed, no count after a save', expect.anything()));
+    fireEvent.press(screen.getByRole('button', { name: 'Save equipment' }));
+    expect(await screen.findByText('Saved: 1 item.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'See them marked, with swaps' })).toBeNull();
   });
 });

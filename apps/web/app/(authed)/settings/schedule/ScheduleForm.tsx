@@ -6,11 +6,11 @@ import {
   MAX_ROTATING_WEEKS,
   SCHEDULE_DAY_LABELS,
   redateMessage as sharedRedateMessage,
-  scheduleDraft as initialState,
-  scheduleError as validate,
+  scheduleDraft,
+  scheduleError,
   schedulePayload,
-  toggleScheduleDay as toggleDay,
-  type ScheduleMode as Mode,
+  toggleScheduleDay,
+  type ScheduleMode,
 } from '@lifting-logbook/view-models/scheduleSettings';
 import { localToday } from '@/lib/calendarDay';
 import { formatDay } from '@/lib/formatSchedule';
@@ -18,8 +18,6 @@ import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
 import { redateMacrocycle, saveSchedule } from './actions';
 import styles from './ScheduleForm.module.css';
-
-const DAY_LABELS = SCHEDULE_DAY_LABELS;
 
 /** What re-dating the current macrocycle did (#1032), in the lifter's words. */
 export function redateMessage(result: RedateMacrocycleResponse): string {
@@ -40,8 +38,8 @@ export default function ScheduleForm({
   /** Told the schedule as stored, after each save. */
   onSaved?: (schedule: UserWorkoutSchedule | null) => void;
 }) {
-  const init = initialState(initialSchedule);
-  const [mode, setMode] = useState<Mode>(init.mode);
+  const init = scheduleDraft(initialSchedule);
+  const [mode, setMode] = useState<ScheduleMode>(init.mode);
   const [fixedDays, setFixedDays] = useState<number[]>(init.fixedDays);
   const [rotatingWeeks, setRotatingWeeks] = useState<number[][]>(init.rotatingWeeks);
   const [redate, setRedate] = useState(true);
@@ -50,11 +48,11 @@ export default function ScheduleForm({
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [redateNote, setRedateNote] = useState<string | null>(null);
 
-  // Switching modes resets the other mode's draft state so buildPayload never silently
+  // Switching modes resets the other mode's draft state so the payload never silently
   // carries selections the user no longer sees. Without this, fixed → rotating → fixed
   // would restore previously-picked days, which surprises users (and risks a future
   // auto-save sending stale data).
-  function switchMode(next: Mode) {
+  function switchMode(next: ScheduleMode) {
     setMode(next);
     if (next !== 'fixed') setFixedDays([]);
     if (next !== 'rotating') setRotatingWeeks([[]]);
@@ -63,16 +61,12 @@ export default function ScheduleForm({
     setRedateNote(null);
   }
 
-  function buildPayload(): UserWorkoutSchedule | null {
-    return schedulePayload({ mode, fixedDays, rotatingWeeks });
-  }
-
   async function handleSave() {
     setError(null);
     setSavedAt(null);
     setRedateNote(null);
-    const payload = buildPayload();
-    const validationError = validate(payload);
+    const payload = schedulePayload({ mode, fixedDays, rotatingWeeks });
+    const validationError = scheduleError(payload);
     if (validationError) {
       setError(validationError);
       return;
@@ -85,7 +79,7 @@ export default function ScheduleForm({
         // state if the server normalized the payload (e.g., re-sorted days, dropped dupes)
         // or if a future code path returns a stored value different from what we sent.
         const result = await saveSchedule({ workoutSchedule: payload });
-        const next = initialState(result.workoutSchedule);
+        const next = scheduleDraft(result.workoutSchedule);
         setMode(next.mode);
         setFixedDays(next.fixedDays);
         setRotatingWeeks(next.rotatingWeeks);
@@ -155,13 +149,13 @@ export default function ScheduleForm({
       {mode === 'fixed' && (
         <fieldset className={`${styles.fieldset} ${styles.days}`}>
           <legend className={styles.legend}>Training days</legend>
-          {DAY_LABELS.map((label, idx) => (
+          {SCHEDULE_DAY_LABELS.map((label, idx) => (
             <label key={idx} className={styles.option}>
               <input
                 type="checkbox"
                 checked={fixedDays.includes(idx)}
                 onChange={() => {
-                  setFixedDays((d) => toggleDay(d, idx));
+                  setFixedDays((d) => toggleScheduleDay(d, idx));
                   setError(null);
                 }}
               />
@@ -176,14 +170,14 @@ export default function ScheduleForm({
           {rotatingWeeks.map((week, weekIdx) => (
             <fieldset key={weekIdx} className={`${styles.fieldset} ${styles.days}`}>
               <legend className={styles.legend}>Week {weekIdx + 1}</legend>
-              {DAY_LABELS.map((label, dayIdx) => (
+              {SCHEDULE_DAY_LABELS.map((label, dayIdx) => (
                 <label key={dayIdx} className={styles.option}>
                   <input
                     type="checkbox"
                     checked={week.includes(dayIdx)}
                     onChange={() => {
                       setRotatingWeeks((weeks) =>
-                        weeks.map((w, i) => (i === weekIdx ? toggleDay(w, dayIdx) : w)),
+                        weeks.map((w, i) => (i === weekIdx ? toggleScheduleDay(w, dayIdx) : w)),
                       );
                       setError(null);
                     }}

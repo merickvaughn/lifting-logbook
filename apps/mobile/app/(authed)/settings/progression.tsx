@@ -65,7 +65,7 @@ function ProgressionForm({ initial }: { initial: DefaultProgressionSetting | nul
 
   function change(next: ProgressionDraft) {
     setDraft(next);
-    setState((s) => ({ ...s, saved: false }));
+    setState((s) => ({ ...s, saved: false, error: null }));
   }
 
   async function save() {
@@ -116,6 +116,7 @@ function ProgressionForm({ initial }: { initial: DefaultProgressionSetting | nul
         options={TYPE_OPTIONS}
         value={draft.type}
         onChange={(type) => change({ ...draft, type: type as LiftProgressionType | '' })}
+        disabled={state.saving}
       />
       {field('increment', 'Increment', true)}
       {field('repsLow', 'Rep range bottom', false)}

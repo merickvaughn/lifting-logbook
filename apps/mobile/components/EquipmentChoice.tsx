@@ -1,6 +1,6 @@
 import type { EquipmentItem } from '@lifting-logbook/types';
 import { EQUIPMENT_IMPLIES, EQUIPMENT_ITEMS } from '@lifting-logbook/types/values';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useTheme } from '../theme';
@@ -31,17 +31,17 @@ export function EquipmentChoice({
   disabled: boolean;
 }) {
   const { theme } = useTheme();
-  const [ticked, setTicked] = useState<readonly EquipmentItem[]>(value ?? []);
-
-  function change(next: EquipmentItem[]) {
-    setTicked(next);
-    onChange(next);
-  }
+  // `value` is the one list; this only remembers the last one behind "I have everything", so choosing
+  // "Only what I tick" again brings it back. It follows every list the parent sets, saves included.
+  const [remembered, setRemembered] = useState<readonly EquipmentItem[]>(value ?? []);
+  useEffect(() => {
+    if (value) setRemembered(value);
+  }, [value]);
 
   function toggle(item: EquipmentItem) {
-    const on = !(value ?? []).includes(item);
+    const ticked = value ?? [];
     // Built from the checklist, so the list keeps its order whatever order it was ticked in.
-    change(EQUIPMENT_ITEMS.map((i) => i.id).filter((i) => (i === item ? on : ticked.includes(i))));
+    onChange(EQUIPMENT_ITEMS.map((i) => i.id).filter((i) => (i === item ? !ticked.includes(item) : ticked.includes(i))));
   }
 
   const mode = (everything: boolean, label: string, hint: string) => {
@@ -53,7 +53,7 @@ export function EquipmentChoice({
         accessibilityHint={hint}
         accessibilityState={{ checked, disabled }}
         disabled={disabled}
-        onPress={() => onChange(everything ? null : [...ticked])}
+        onPress={() => onChange(everything ? null : [...remembered])}
         style={({ pressed }) => ({
           minHeight: 48,
           flexDirection: 'row',
@@ -100,7 +100,7 @@ export function EquipmentChoice({
             label="Select all equipment"
             checked={value.length === EQUIPMENT_ITEMS.length}
             disabled={disabled}
-            onPress={() => change(value.length === EQUIPMENT_ITEMS.length ? [] : EQUIPMENT_ITEMS.map((i) => i.id))}
+            onPress={() => onChange(value.length === EQUIPMENT_ITEMS.length ? [] : EQUIPMENT_ITEMS.map((i) => i.id))}
           >
             <Text style={{ fontSize: 16, fontWeight: '600', color: theme.colorText }}>Select all</Text>
           </CheckRow>
