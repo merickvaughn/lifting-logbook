@@ -2231,6 +2231,18 @@ The mobile app's Glossary, opened from More, shows in the app every section and 
 glossary page, with each term's other names, meaning, kinds and meanings elsewhere. A link that
 names a term opens the Glossary at that term, marked, with a screen reader's focus on it.
 
+### requirement-296
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3305][i-3305]
+
+The mobile app has More → Supplements, at `/supplements`, showing what the web page shows for the
+chosen day type, in its words and order: the counts line, the day-type switcher, Supplemental
+protein, Workout by slot, Every day by time of day, Not scheduled, Pending (collapsed, with its
+count) and "Not medical advice." Tapping an item opens its details at `/supplements/<id>` for that
+day type, with the web panel's read-only content; a store link opens only when it has a web host,
+and any other link is shown as text. What the screens don't change yet is one tap away on the web
+page, signed in.
+
 ## Operations
 
 ### requirement-204
@@ -2514,3 +2526,4 @@ rest of that proposal does.
 [i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
+[i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
