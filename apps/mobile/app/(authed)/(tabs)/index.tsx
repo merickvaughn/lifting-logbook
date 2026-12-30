@@ -172,8 +172,17 @@ export default function HomeScreen() {
         />
       ) : dashboard.result.kind === 'none' ? (
         <Card testID="no-macrocycle">
-          <Text style={styles.body}>No macrocycle is under way. Choose a program to start one.</Text>
-          <Button label="Choose a program" onPress={() => router.push('/programs')} />
+          {dashboard.result.hasTrainingMaxes ? (
+            <>
+              <Text style={styles.body}>No macrocycle is under way. Choose a program to start one.</Text>
+              <Button label="Choose a program" onPress={() => router.push('/programs')} />
+            </>
+          ) : (
+            <>
+              <Text style={styles.body}>You haven’t set up a program yet. Get started to choose one and enter your lifts.</Text>
+              <Button label="Get started" onPress={() => router.push('/onboarding')} />
+            </>
+          )}
         </Card>
       ) : (
         <>
