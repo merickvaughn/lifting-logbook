@@ -636,6 +636,8 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
     expect(outcome.update([entry('promoted', 'Row', null), entry('x', 'Dip', null)])?.map((e) => e.id)).toEqual(['x', 'new']);
     expect(outcome.update(null)).toBeNull();
     expect(outcome.update(undefined)).toBeUndefined();
+    // A list read while the calls were out may already hold the created entry: it isn't added twice.
+    expect(outcome.update([entry('x', 'Dip', null), entry('new', 'Curl', 1)])?.map((e) => e.id)).toEqual(['x', 'new']);
   });
 
   it('reports a failed call, says what failed, and leaves only the failed part to retry', async () => {

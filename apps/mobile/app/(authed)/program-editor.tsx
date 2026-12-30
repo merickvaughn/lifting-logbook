@@ -386,6 +386,9 @@ function ProgramEditor() {
    */
   async function afterSave(failure: ListFailure) {
     // The phone has no client error sink, so failed calls are only shown to the lifter.
+    // Counted as the writes start and again as they land, so a read overlapping them either way is
+    // read again.
+    listUpdates.current += 1;
     const outcome = await runListPlan(client, failure.programId, failure.plan, () => {});
     listUpdates.current += 1;
     if (alive()) setProposed((prev) => outcome.update(prev));

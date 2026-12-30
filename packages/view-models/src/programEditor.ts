@@ -598,7 +598,9 @@ export async function runListPlan(
   // the screen couldn't read, which is otherwise left as it is.
   const update: ListPlanOutcome['update'] = (prev) => {
     if (read === null && !prev) return prev;
-    const base = read ?? [...(prev ?? []).filter((e) => !gone.has(e.id)), ...added];
+    // A list the screen read while the calls were out may already hold what they created.
+    const held = (prev ?? []).filter((e) => !gone.has(e.id));
+    const base = read ?? [...held, ...added.filter((a) => held.every((e) => e.id !== a.id))];
     return base.filter((e) => !removed.has(e.id)).map((e) => updated.get(e.id) ?? e);
   };
 
