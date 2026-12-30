@@ -121,6 +121,10 @@
       "types": "./dist/dashboard.d.ts",
       "default": "./dist/dashboard.js"
     },
+    "./weighInNotes": {
+      "types": "./dist/weighInNotes.d.ts",
+      "default": "./dist/weighInNotes.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -205,6 +209,9 @@
       ],
       "dashboard": [
         "dist/dashboard.d.ts"
+      ],
+      "weighInNotes": [
+        "dist/weighInNotes.d.ts"
       ]
     }
   },

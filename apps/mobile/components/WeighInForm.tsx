@@ -15,6 +15,11 @@ type Props = {
   onSaved: () => void;
   /** Whether the form's tab is shown; each time it becomes shown, today's weigh-in is read again. */
   active: boolean;
+  /**
+   * Bumped when a weigh-in is saved elsewhere on the same screen (Physique's Find weigh-ins in my
+   * notes, #3211), so the form reads again what a save would replace. Today has no such sibling.
+   */
+  readAgain?: number;
 };
 
 const show = (w: Pick<BodyWeightResponse, 'weight' | 'unit'>) => `${w.weight} ${w.unit}`;
@@ -28,7 +33,7 @@ const daysBefore = (iso: string, days: number) => toIsoDate(addDaysUTC(parseIsoD
  * lifter steps back to an earlier day, one day at a time (#3001); a native date picker would be a
  * new native dependency for what is usually yesterday.
  */
-export function WeighInForm({ unit, onSaved, active }: Props) {
+export function WeighInForm({ unit, onSaved, active, readAgain }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
@@ -72,7 +77,7 @@ export function WeighInForm({ unit, onSaved, active }: Props) {
     return () => {
       current = false;
     };
-  }, [client, date, active]);
+  }, [client, date, active, readAgain]);
 
   function step(days: number) {
     setBack((b) => Math.max(0, b + days));

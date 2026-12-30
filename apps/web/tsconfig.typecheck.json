@@ -50,7 +50,8 @@
       "@lifting-logbook/view-models/settingsSections": ["../../packages/view-models/src/settingsSections.ts"],
       "@lifting-logbook/view-models/unitSettings": ["../../packages/view-models/src/unitSettings.ts"],
       "@lifting-logbook/view-models/dataExport": ["../../packages/view-models/src/dataExport.ts"],
-      "@lifting-logbook/view-models/supplements": ["../../packages/view-models/src/supplements.ts"]
+      "@lifting-logbook/view-models/supplements": ["../../packages/view-models/src/supplements.ts"],
+      "@lifting-logbook/view-models/weighInNotes": ["../../packages/view-models/src/weighInNotes.ts"]
     }
   },
   "exclude": ["node_modules", "e2e"]

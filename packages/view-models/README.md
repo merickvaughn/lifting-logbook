@@ -70,6 +70,8 @@ the calendar, History and the macrocycle form ([#3202](https://github.com/merick
 `@lifting-logbook/view-models/dashboard` is row 46 on its own, for the macrocycle dashboard on web
 and the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)), and re-exports the week rows and
 macrocycle progress from row 1 that its callers need.
+`@lifting-logbook/view-models/weighInNotes` is row 52 on its own, for Find weigh-ins in my notes on
+web History and the mobile Physique tab ([#3211](https://github.com/merickvaughn/lifting-logbook/issues/3211)).
 
 | # | Module | What it holds |
 |---|---|---|
@@ -124,6 +126,7 @@ macrocycle progress from row 1 that its callers need.
 | 49 | [`timeChart.ts`](src/timeChart.ts) | A chart of values over time, moved from web's body-weight chart for the phone ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): x by date and y by value, the value axis at least a minimum span centred on the readings (#2864), the highest and lowest labels held apart, the flat line and the first and last dates; and the picked date (`timeChart`, `TimeChart`, `TimeChartBox`, `TimePoint`, `LABEL_GAP`, `nearestIndex`, `pickedIndex`) |
 | 50 | [`weighIns.ts`](src/weighIns.ts) | Weigh-in rules web and mobile History share ([#3284](https://github.com/merickvaughn/lifting-logbook/issues/3284)): a typed weight checked as invalid, unchanged or to save, the saved message, the weight chart's minimum span, and the API's own reason for a refused write (`weighInSave`, `weighInSavedMessage`, `MIN_WEIGHT_SPAN`, `bodyWeightError`) |
 | 51 | [`unitSettings.ts`](src/unitSettings.ts) | The Units form's rules, shared by web's `/settings/units` and the mobile Units screen ([#3179](https://github.com/merickvaughn/lifting-logbook/issues/3179)): the length unit following the weight unit until the lifter picks one, the update a save sends, and the mid-thigh distance shown, bounded and parsed in the length unit (`lengthUnitAfterWeightChange`, `unitsUpdate`, `midThighShown`, `midThighBounds`, `parseMidThighDistance`) |
+| 52 | [`weighInNotes.ts`](src/weighInNotes.ts) | Find weigh-ins in my notes ([#1630](https://github.com/merickvaughn/lifting-logbook/issues/1630)), moved from web's `WeighInNoteScan.tsx` for the phone ([#3211](https://github.com/merickvaughn/lifting-logbook/issues/3211)): which found weigh-ins start ticked, one weight per date, what Save sends, and the scan's words (`noteCandidateKey`, `initialNoteTicks`, `toggleNoteTick`, `tickedWeighIns`, `noteCandidateStatus`, `noteCandidateSources`, `noteCandidateTickLabel`, `noteScanFoundText`, `noteScanSaveLabel`, `noteScanSavedText`, and the `NOTE_SCAN_BUTTON`, `NOTE_SCAN_READING`, `NOTE_SCAN_NONE`, `NOTE_SCAN_READ_FAILED` and `NOTE_SCAN_SAVE_FAILED` words) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File`, and the mobile app with React Native's
