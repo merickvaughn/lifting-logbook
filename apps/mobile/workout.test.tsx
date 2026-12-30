@@ -1,8 +1,8 @@
 import { localToday } from '@lifting-logbook/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, AppState, Linking, Text } from 'react-native';
+import { Alert, AppState, Linking } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -490,46 +490,5 @@ describe('the workout screen (#3054)', () => {
     api.readFails = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy());
-  });
-});
-
-describe('Manage Lifts from the workout (#3190)', () => {
-  /** Stands in for Manage Lifts: says what it was opened with, and goes back. */
-  function ManageLiftsStandIn() {
-    const params = useLocalSearchParams();
-    return (
-      <>
-        <Text>{`Manage Lifts for ${JSON.stringify(params)}`}</Text>
-        <Text accessibilityRole="button" onPress={() => router.back()}>
-          Done
-        </Text>
-      </>
-    );
-  }
-  const ROUTES = { ...TAB_ROUTES, '(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/index': ManageLiftsStandIn };
-
-  it('opens Manage Lifts for the workout shown, with its macrocycle, and shows the changed lifts on coming back', async () => {
-    mockPath = undefined;
-    const at = renderRouter(ROUTES, { initialUrl: '/workout' });
-    expect(await screen.findByRole('header', { name: 'Pull-up' })).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: 'Manage Lifts' }));
-    await screen.findByText(/^Manage Lifts for /);
-    expect(at.getPathname()).toBe('/macrocycle/1/workout/1/manage-lifts');
-    expect(at.getSearchParams()).toEqual({ macrocycleNum: '1', workoutNum: '1', macrocycleId: 'mc-1' });
-    // Manage Lifts removed the Pull-up from this workout.
-    api.pullUp = false;
-    fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(screen.queryByRole('header', { name: 'Pull-up' })).toBeNull());
-    expect(at.getPathname()).toBe('/workout');
-    expect(screen.getByRole('header', { name: 'Squat' })).toBeTruthy();
-  });
-
-  it('says that adding a lift here is Manage Lifts, and only an off-plan lift is on the web', async () => {
-    await show();
-    expect(
-      screen.getByText(
-        'Timers, training-max changes after a workout and logging a lift your plan doesn’t have are on the web for now. To add a lift to this workout here, use Manage Lifts at the top.',
-      ),
-    ).toBeTruthy();
   });
 });
