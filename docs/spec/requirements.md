@@ -1708,6 +1708,18 @@ today. For the day shown it says what is already recorded, which a save replaces
 earlier day, that nothing is. A weight typed but not saved is cleared when the day changes, so it is
 never saved to another day.
 
+### requirement-294
+
+**Status:** accepted · **Authority:** [#3195][i-3195] (2026-12-28)
+
+The mobile app's Today tab opens with the dashboard's Up next card ([requirement-276](#requirement-276)),
+whose Start Logging opens the Workout tab. The card names the workout the Workout tab opens: the one
+under way, partly logged and not ended, when there is one, else the dashboard's next workout. Below
+the weigh-in, the tab lists the current macrocycle's weeks as the web dashboard does, from the same
+rules: its progress, its mesocycles, and each week's workouts with their day, date, status and
+planned sets, the current or first missed week open. With no macrocycle under way it offers to
+choose a program, and with every workout logged or skipped it says so.
+
 ### requirement-279
 
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
@@ -2451,6 +2463,7 @@ rest of that proposal does.
 [i-2997]: https://github.com/merickvaughn/lifting-logbook/issues/2997
 [i-2998]: https://github.com/merickvaughn/lifting-logbook/issues/2998
 [i-3001]: https://github.com/merickvaughn/lifting-logbook/issues/3001
+[i-3195]: https://github.com/merickvaughn/lifting-logbook/issues/3195
 [i-3128]: https://github.com/merickvaughn/lifting-logbook/issues/3128
 [i-3117]: https://github.com/merickvaughn/lifting-logbook/issues/3117
 [i-3148]: https://github.com/merickvaughn/lifting-logbook/issues/3148

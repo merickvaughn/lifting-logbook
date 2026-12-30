@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { WeekRow, WorkoutCell } from '@lifting-logbook/view-models';
-import MacrocycleDashboardGrid, { groupWeeksIntoBlocks } from './MacrocycleDashboardGrid';
+import MacrocycleDashboardGrid from './MacrocycleDashboardGrid';
 
 const weeksOf = (n: number): WeekRow[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -10,26 +10,6 @@ const weeksOf = (n: number): WeekRow[] =>
       { workoutNum: i + 1, date: '2099-01-01', status: 'upcoming' as const, lifts: [] },
     ],
   }));
-
-describe('groupWeeksIntoBlocks', () => {
-  it('groups 5/3/1 into four 3-week blocks', () => {
-    const blocks = groupWeeksIntoBlocks(weeksOf(12), 3);
-    expect(blocks?.map((b) => [b.block, b.firstWeek, b.lastWeek])).toEqual([
-      [1, 1, 3],
-      [2, 4, 6],
-      [3, 7, 9],
-      [4, 10, 12],
-    ]);
-  });
-
-  it('does not group one-week blocks (Leangains, RPT)', () => {
-    expect(groupWeeksIntoBlocks(weeksOf(12), 1)).toBeNull();
-  });
-
-  it('does not group a program that is a single block', () => {
-    expect(groupWeeksIntoBlocks(weeksOf(3), 3)).toBeNull();
-  });
-});
 
 describe('MacrocycleDashboardGrid', () => {
   // #2935: a bodyweight set with nothing added is the lifter's body weight, not "0 lbs".
