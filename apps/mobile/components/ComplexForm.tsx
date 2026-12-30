@@ -7,7 +7,7 @@ import {
   type CustomLiftName,
 } from '@lifting-logbook/view-models/groupsEditor';
 import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
@@ -123,16 +123,26 @@ export function ComplexForm({ title, initial, customLifts, busy, error, onEdit, 
         Left empty, the complex is planned from the lowest training max among its lifts. A program row’s percentages
         apply to whichever it uses.
       </Text>
-      <View style={styles.switchRow}>
+      {/* The whole row is the switch, label included, as the program editor's switches are: the
+          native switch alone is 46 by 27 dp, under the 48 dp a touch target needs. */}
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel="Time each round, with rest between"
+        accessibilityState={{ checked: draft.timed, disabled: busy }}
+        disabled={busy}
+        onPress={() => edit((d) => ({ ...d, timed: !d.timed }))}
+        style={styles.switchRow}
+      >
         <Text style={styles.switchLabel}>Time each round, with rest between</Text>
         <Switch
-          accessibilityLabel="Time each round, with rest between"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
           value={draft.timed}
           disabled={busy}
           onValueChange={(timed) => edit((d) => ({ ...d, timed }))}
           trackColor={{ true: theme.colorAccent, false: theme.colorBorderStrong }}
         />
-      </View>
+      </Pressable>
       {draft.timed
         ? COMPLEX_TIMING_FIELDS.map(({ field, label }) => (
             <View key={field} ref={refFor(field)}>

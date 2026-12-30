@@ -217,7 +217,9 @@ describe('Settings → Complexes & Groups on the phone (#3161)', () => {
     expect(screen.getByRole('header', { name: 'Edit Bear' })).toBeTruthy();
     expect(screen.getByLabelText('Rounds, at most').props.value).toBe('5');
     fireEvent.changeText(screen.getByLabelText('Training max (lbs), optional'), '');
-    fireEvent(screen.getByLabelText('Time each round, with rest between'), 'valueChange', false);
+    const timed = screen.getByRole('switch', { name: 'Time each round, with rest between' });
+    expect(timed.props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
+    fireEvent.press(timed);
     fireEvent.press(screen.getByRole('button', { name: 'Save complex' }));
     await screen.findByText('Saved Bear.');
     expect(writes()).toEqual([
