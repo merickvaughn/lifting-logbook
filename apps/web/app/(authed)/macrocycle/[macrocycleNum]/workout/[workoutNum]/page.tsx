@@ -30,8 +30,8 @@ import { lifterDemoUrlFor } from '@/lib/lifterDemoUrl';
 import { workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { loadComplexes, loadFocusPlan, loadLiftModifications, withBodyweights, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
-import { timerGrouping, timerPositions, toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
+import { loadComplexes, loadFocusPlan, loadLiftModifications, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
+import { timerPlanForWorkout } from '@lifting-logbook/view-models/timer';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { TIMER_PARAM, timerAskOf, withTimerAsk } from '@/lib/timerParam';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
@@ -41,7 +41,6 @@ import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
 import FinishedNotice from '@/components/FinishedNotice';
 import {
   bodyweightLift,
-  buildLiftDetails,
   effectiveDateOf,
   liftSpecsForWorkout,
   planComplex,
@@ -49,7 +48,7 @@ import {
   programDayNumber,
   sessionDateOf,
 } from '@lifting-logbook/view-models';
-import { hasLoggedFocusWork, isLoggedFocusLift, withFocusLifts } from './focusLifts';
+import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import styles from './WorkoutLogger.module.css';
 import type { ComplexSlot, LiftData, WorkoutLoggerProps } from './types';
@@ -192,17 +191,27 @@ export default async function WorkoutLoggingPage({
   // none, so logging a set never changes whether the timer is here, which would remount the logger
   // and lose its place.
   const timerAvailable = !workout.skipped;
-  // A logged focus lift comes back as an extra lift, which would take its focus entry's place in
-  // the timer's plan; folded back out, as the logger's list does, the plan stays as it was through
-  // a Log. A run is anchored on its lift's place in the plan, and one whose plan reorders ends
-  // (`reanchorIndex`). (`planned` won't do: it is false for any lift with a set logged.)
-  const plan = focus.plan;
-  const timerWorkout = plan
-    ? { ...workout, lifts: workout.lifts.filter((lift) => !isLoggedFocusLift(lift, plan, workout.lifts)) }
-    : workout;
-  const grouping = timerGrouping(timerWorkout.lifts, focus.plan);
+  // The timer's plan folds a logged focus lift, which comes back as an extra lift, back out of the
+  // plan as the logger's list does, so the plan stays as it was through a Log (`timerPlanForWorkout`).
+  // The timer runs here as on the details page (#2709), so a lifter logs each set's reps beside
+  // its countdown. Its plan is built as `loadWorkoutPlan` builds it, from this page's reads, and
+  // the run is stored per workout, so one started on either page carries over to the other. A run
+  // keeps going after the last set is logged, until the lifter ends it.
+  const timerPlan = timerAvailable
+    ? timerPlanForWorkout({
+        workout,
+        specs,
+        maxes,
+        progressions,
+        complexes: complexList,
+        unit,
+        customLifts,
+        bodyWeight: initialBodyWeight,
+        focus: focus.plan,
+      })
+    : null;
   // Each lift's place in the timer's plan.
-  const positions = timerAvailable ? timerPositions(timerWorkout.lifts, focus.plan, grouping) : undefined;
+  const positions = timerPlan?.positions;
   workout.lifts.forEach((wl, liftIndex) => {
     const spec = liftSpecs[liftIndex];
     const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList, unit);
@@ -382,19 +391,6 @@ export default async function WorkoutLoggingPage({
     ...(movedIn !== undefined && { askMaxesOnOpen: true }),
   };
 
-  // The timer runs here as on the details page (#2709), so a lifter logs each set's reps beside
-  // its countdown. Its plan is built as `loadWorkoutPlan` builds it, from this page's reads, and
-  // the run is stored per workout, so one started on either page carries over to the other. A run
-  // keeps going after the last set is logged, until the lifter ends it.
-  const timerLifts =
-    timerAvailable
-      ? toTimerLiftPlans(
-          withBodyweights(buildLiftDetails(timerWorkout, specs, maxes, progressions, complexList, unit), customLifts, initialBodyWeight),
-          unit,
-          customLifts,
-          focus.plan,
-        )
-      : null;
   if (positions) props.timerPositions = positions;
   const logger = <WorkoutLogger {...props} />;
 
@@ -406,10 +402,10 @@ export default async function WorkoutLoggingPage({
         <FinishedNotice flag={SAVED_LIFT_PARAM} message={savedMessage} />
         <FinishedNotice flag={MOVED_WORKOUT_PARAM} message={movedIn !== undefined ? movedWorkoutMessage(macrocycleNum, workoutNum) : null} />
       </div>
-      {timerLifts ? (
+      {timerPlan ? (
         <WorkoutTimerProvider
-          lifts={timerLifts}
-          grouping={grouping}
+          lifts={timerPlan.lifts}
+          grouping={timerPlan.grouping}
           program={program}
           macrocycleNum={macrocycleNum}
           macrocycleId={workout.macrocycleId}

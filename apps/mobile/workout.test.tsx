@@ -12,7 +12,7 @@ import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { pressWhenReady } from './pressWhenReady';
 import { ThemeProvider } from './theme';
-import { install, MACROCYCLE_CHANGES, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
+import { install, MACROCYCLE_CHANGES, modification, PROGRAM, row, SPECS, type WorkoutApi } from './workoutApi.stub';
 
 /** Day 1 with a Dip, a bodyweight lift, after the stub's own lifts. */
 const DIP_DAY = [...SPECS, row('Dip', 0, { order: 3 })];
@@ -26,6 +26,23 @@ jest.mock('expo-router', () => {
   const actual = jest.requireActual('expo-router');
   return { ...actual, usePathname: () => mockPath ?? actual.usePathname() };
 });
+// The timer has its own tests (timer.test.tsx); here only what the screen hands it is checked.
+let mockTimerSets: unknown;
+type MockSetRef = { lift: string; setNum: number };
+type MockTimerProps = {
+  loggedSets?: unknown;
+  onLogSet?: (set: MockSetRef) => void;
+  logStateOf?: (set: MockSetRef) => unknown;
+  stagedOf?: (set: MockSetRef) => boolean;
+};
+let mockTimerProps: MockTimerProps = {};
+jest.mock('./components/timer/WorkoutTimerEntry', () => ({
+  WorkoutTimerEntry: (props: MockTimerProps) => {
+    mockTimerSets = props.loggedSets;
+    mockTimerProps = props;
+    return null;
+  },
+}));
 // jest-expo's mock of the native module makes no keys; Node's own random UUID stands in.
 jest.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
@@ -194,6 +211,53 @@ describe('the workout screen (#3054)', () => {
     await show();
     expect(squatSet(1).getByText('✓ Logged 7 × 295 lbs')).toBeTruthy();
     expect(squatSet(1).queryByRole('button', { name: 'Log Squat set 1' })).toBeNull();
+  });
+
+  it('hands the timer the sets logged before, so its Start begins after them (#3110)', async () => {
+    api.squatSets = [{ id: 'r1', setNum: 1, weight: 295, reps: 7, amrap: false, notes: '' }];
+    await show();
+    expect(mockTimerSets).toEqual([{ lift: 'Squat', setNum: 1 }]);
+  });
+
+  it('logs a set from the timer as its own Log does, with the values its fields show (#3110)', async () => {
+    await show();
+    fireEvent.changeText(squatSet(2).getByLabelText('Squat set 2 reps'), '6');
+    act(() => mockTimerProps.onLogSet?.({ lift: 'Squat', setNum: 2 }));
+    expect(await squatSet(2).findByText('✓ Logged 6 × 300 lbs')).toBeTruthy();
+    expect(api.logs).toHaveLength(1);
+    expect(api.logs[0]?.body).toEqual({
+      program: PROGRAM,
+      macrocycleNum: 1,
+      workoutNum: 1,
+      date: localToday(),
+      lift: 'Squat',
+      setNum: 2,
+      weight: 300,
+      reps: 6,
+      plannedWeight: 300,
+    });
+    expect(api.logs[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(mockTimerSets).toEqual([{ lift: 'Squat', setNum: 2 }]);
+    expect(mockTimerProps.logStateOf?.({ lift: 'Squat', setNum: 2 })).toEqual({ status: 'idle' });
+  });
+
+  it('logs a set from the timer with the lift’s modifications, as its own Log does (#3110, #3107)', async () => {
+    api.specs = [row('Squat', 0, { amrap: true, modifications: ['m1'] }), ...SPECS.slice(1)];
+    api.modifications = { Squat: [modification('m1', 'Paused', 'Squat')] };
+    await show();
+    await squatSet(1).findByRole('button', { name: 'Log Squat set 1' });
+    act(() => mockTimerProps.onLogSet?.({ lift: 'Squat', setNum: 1 }));
+    expect(await squatSet(1).findByText('✓ Logged 5 × 300 lbs · Paused')).toBeTruthy();
+    expect(api.logs.at(-1)?.body).toMatchObject({ lift: 'Squat', setNum: 1, modifications: ['m1'] });
+  });
+
+  it('tells the timer which sets log with drop or rest-pause stages, so their Log stays on the row (#3110)', async () => {
+    const DROP = { style: 'drop' as const, stages: 1, reps: null, dropPct: 20, rule: 'first' as const };
+    api.specs = [row('Squat', 0, { amrap: true, lastSet: DROP }), ...SPECS.slice(1)];
+    await show();
+    await squatSet(3).findByLabelText('Squat set 3 drop 1 weight in lbs');
+    expect(mockTimerProps.stagedOf?.({ lift: 'Squat', setNum: 3 })).toBe(true);
+    expect(mockTimerProps.stagedOf?.({ lift: 'Squat', setNum: 1 })).toBe(false);
   });
 
   it('keeps the workout on screen when it reads again, with its logged and typed sets', async () => {
