@@ -209,6 +209,8 @@ describe('complexes (#1496)', () => {
     // added isn't left unsaved below the fold (usability test on #3332).
     expect(card.getByText('Round 1 isn’t saved yet. Check each lift’s reps, then save it.')).toBeTruthy();
     const buttons = card.getAllByRole('button').map((b) => b.props.accessibilityLabel);
+    expect(buttons).toContain('Save Bear round');
+    expect(buttons).toContain('Add a round of Bear');
     expect(buttons.indexOf('Save Bear round')).toBeLessThan(buttons.indexOf('Add a round of Bear'));
     // Each lift's reps open at the definition's, and can be changed before saving.
     expect(card.getByLabelText('Bear round 1 Squat reps').props.value).toBe('3');
