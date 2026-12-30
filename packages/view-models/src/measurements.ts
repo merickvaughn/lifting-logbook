@@ -21,6 +21,8 @@ import type {
 } from '@lifting-logbook/types';
 import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
 
+import { timeChart, type TimeChartBox } from './timeChart';
+
 const CM_PER_IN = 2.54;
 
 /** The kinds the Measurements form, table and chart show, in catalog order: every kind but weight. */
@@ -333,6 +335,153 @@ export function measurementsSavedText(
 /** The API names a rejected entry (`values[2]: …`, `values[2].kind …`); the form names the field. */
 export function withoutValueIndex(message: string): string {
   return message.replace(/^values\[\d+\](?:: |\.)/, '');
+}
+
+// The chart of one body measurement over time, shared by the web's History → Measurements and the
+// app's (#3353). Each app draws it with its own primitives; this decides what it shows and where.
+
+/**
+ * The least the value axis spans, by the unit shown, so a small change looks small, as on the
+ * weight chart (#2864): 2 in is about 5% of a 40 in chest, the share 10 lbs is of a 180 lb
+ * lifter; 10 mm keeps a calliper's 1-2 mm noise small (#2965).
+ */
+export const MIN_MEASUREMENT_SPAN: Readonly<Record<BodyMeasurementUnit, number>> = {
+  lbs: 10,
+  kg: 5,
+  in: 2,
+  cm: 5,
+  '%': 5,
+  mm: 10,
+};
+
+/**
+ * The kinds the chart offers, in catalog order: those with a value, and body fat once the API
+ * calculates it, even with no recorded reading (#2072).
+ */
+export function chartMeasurementKinds(
+  entries: readonly BodyMeasurementResponse[],
+  calculated: readonly BodyFatMethod[],
+): MeasurementKindDef[] {
+  const held = new Set(latestMeasurements(entries).map((r) => r.kind.id));
+  if (calculated.length > 0) held.add(BODY_FAT_KIND);
+  return RECORDABLE_MEASUREMENT_KINDS.filter((k) => held.has(k.id));
+}
+
+/** The body-fat methods the chart offers, in method-list order: the recorded ones and the calculated ones the API lists. */
+export function chartBodyFatMethods(
+  entries: readonly BodyMeasurementResponse[],
+  calculated: readonly BodyFatMethod[],
+): BodyFatMethod[] {
+  const recorded = recordedBodyFatMethods(entries);
+  return BODY_FAT_METHODS.filter((m) => recorded.includes(m) || calculated.includes(m));
+}
+
+/** The method of the newest recorded body-fat reading; a tie on date goes by method-list order. */
+function newestRecordedBodyFatMethod(entries: readonly BodyMeasurementResponse[]): BodyFatMethod | undefined {
+  let newest: { date: string; method: BodyFatMethod } | undefined;
+  for (const e of entries) {
+    const method = bodyFatMethodOf(e);
+    if (method === undefined) continue;
+    if (
+      newest === undefined ||
+      e.date > newest.date ||
+      (e.date === newest.date && BODY_FAT_METHODS.indexOf(method) < BODY_FAT_METHODS.indexOf(newest.method))
+    )
+      newest = { date: e.date, method };
+  }
+  return newest?.method;
+}
+
+/**
+ * The body-fat method the chart shows (#2072): the one picked, else the API's newest reading's,
+ * else the newest recorded reading's, else the first offered; each only when it is offered.
+ */
+export function shownBodyFatMethod(
+  methods: readonly BodyFatMethod[],
+  picked: BodyFatMethod | null,
+  newestFromApi: BodyFatMethod | undefined,
+  entries: readonly BodyMeasurementResponse[],
+): BodyFatMethod | undefined {
+  return [picked, newestFromApi, newestRecordedBodyFatMethod(entries), methods[0]].find(
+    (m): m is BodyFatMethod => m != null && methods.includes(m),
+  );
+}
+
+/** A body-fat method as the chart's method choice lists it: a calculated one says so. */
+export function chartBodyFatMethodLabel(method: BodyFatMethod): string {
+  return isCalculatedBodyFatMethod(method) ? `${BODY_FAT_METHOD_LABELS[method]} (calculated)` : BODY_FAT_METHOD_LABELS[method];
+}
+
+/** The chart's and its table's name: the kind, and for body fat its method. */
+export function measurementChartName(kind: MeasurementKindDef, method: BodyFatMethod | undefined): string {
+  return kind.id === BODY_FAT_KIND && method !== undefined ? `${kind.label}, ${BODY_FAT_METHOD_LABELS[method]}` : kind.label;
+}
+
+/** A point drawn on the chart: its reading and where it sits. */
+export type ChartPoint = { date: string; value: number; x: number; y: number };
+
+export type SeriesChart = {
+  /** Every date with a reading, oldest first, and each one's x. */
+  dates: string[];
+  dateXs: number[];
+  /** Each series in the order given, its points placed. */
+  lines: { side: BodyMeasurementSide; points: ChartPoint[] }[];
+  min: number;
+  max: number;
+  /** Every reading at one value: the line is labelled once, in its middle (#2862). */
+  flat: boolean;
+  highY: number;
+  lowY: number;
+  first: string;
+  last: string;
+};
+
+/**
+ * Where a chart of several series over shared axes draws them, by `timeChart`'s rule: the value
+ * axis spans at least `minSpan`, centred on the readings (#2864). `series` holds at least one point.
+ */
+export function seriesChart(series: readonly MeasurementSeries[], box: TimeChartBox, minSpan: number): SeriesChart {
+  const all = series
+    .flatMap((s, line) => s.points.map((p, at) => ({ ...p, line, at })))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const chart = timeChart(all, box, minSpan);
+  const lines = series.map((s) => ({ side: s.side, points: s.points.map((p) => ({ ...p, x: 0, y: 0 })) }));
+  all.forEach((p, i) => {
+    const point = lines[p.line]?.points[p.at];
+    if (point) Object.assign(point, { x: chart.xs[i], y: chart.ys[i] });
+  });
+  const dates = [...new Set(all.map((p) => p.date))];
+  const dateXs = dates.map((d) => chart.xs[all.findIndex((p) => p.date === d)] ?? 0);
+  const { min, max, flat, highY, lowY, first, last } = chart;
+  return { dates, dateXs, lines, min, max, flat, highY, lowY, first, last };
+}
+
+/**
+ * What a screen reader hears for the chart: its name, the sides when some are a side, and the
+ * range with its unit. "One value" alone read as one reading, so a single line isn't named (#2862).
+ */
+export function measurementChartLabel(
+  name: string,
+  isBodyFat: boolean,
+  series: readonly MeasurementSeries[],
+  chart: Pick<SeriesChart, 'min' | 'max' | 'flat'>,
+  unit: BodyMeasurementUnit,
+): string {
+  const sides = series.some((s) => s.side !== 'none')
+    ? `${series.map((s) => (s.side === 'none' ? 'one value' : MEASUREMENT_SIDE_LABELS[s.side].toLowerCase())).join(' and ')}, `
+    : '';
+  const range = chart.flat ? `steady at ${chart.min}` : `between ${chart.min} and ${chart.max}`;
+  return `${isBodyFat ? `${name},` : name} over time, ${sides}${range} ${unit}`;
+}
+
+/** The line under the chart (#2991): one date's value on each side, each side named when there are sides. */
+export function measurementReadout(series: readonly MeasurementSeries[], date: string, unit: BodyMeasurementUnit): string {
+  const values = series.flatMap((s) => {
+    const point = s.points.find((p) => p.date === date);
+    if (!point) return [];
+    return [s.side === 'none' ? `${point.value} ${unit}` : `${MEASUREMENT_SIDE_LABELS[s.side]} ${point.value} ${unit}`];
+  });
+  return `${date}: ${values.join(', ')}`;
 }
 
 // Weigh-ins and the time-chart layout their chart uses (#3284).
