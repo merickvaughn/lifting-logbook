@@ -1,20 +1,24 @@
 import { localToday } from '@lifting-logbook/core';
 import { themes } from '@lifting-logbook/design-tokens';
+import { PHYSIQUE_INTRO, PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, physiqueView } from '@lifting-logbook/view-models/physique';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet, Text, useColorScheme } from 'react-native';
+import { StyleSheet, Text, useColorScheme, type StyleProp, type ViewStyle } from 'react-native';
 
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import MoreScreen from './app/(authed)/(tabs)/more';
+import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import { clerkTheme } from './clerk-theme';
 import { Button } from './components/Button';
+import { installPhysiqueApi, physique } from './physique.stub';
 import { ThemeProvider } from './theme';
 import { install as installWorkoutApi } from './workoutApi.stub';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
-// The workout tab reads only while it is the tab shown.
-jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/workout' }));
+// A tab reads only while it is the tab shown: the workout tab, or Physique in its own tests.
+let mockPath = '/workout';
+jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => mockPath }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
@@ -136,6 +140,60 @@ describe.each([
     expect(field.borderWidth).toBeGreaterThanOrEqual(1);
     expect(contrast(field.borderColor, field.backgroundColor)).toBeGreaterThanOrEqual(3);
     expect(contrast(field.borderColor, theme.colorSurface)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// #3111: the Physique screen's text sits on the screen, on its finding cards and on an opened
+// body-map area; its weigh-in field and area buttons are found by their edges (SC 1.4.3, 1.4.11).
+describe.each([
+  ['light', 'navy'],
+  ['dark', 'navy-dark'],
+] as const)('the physique screen on the %s theme', (scheme, themeName) => {
+  const realFetch = global.fetch;
+  beforeEach(() => {
+    mockPath = '/physique';
+  });
+  afterEach(() => {
+    global.fetch = realFetch;
+    mockPath = '/workout';
+  });
+
+  it('keeps its text readable on the screen, its cards and an open area, and its edges at 3:1', async () => {
+    jest.mocked(useColorScheme).mockReturnValue(scheme);
+    installPhysiqueApi();
+    const theme = themes[themeName];
+    render(
+      <ThemeProvider>
+        <PhysiqueScreen />
+      </ThemeProvider>,
+    );
+    await screen.findByRole('header', { name: 'Findings' });
+    const view = physiqueView(physique(), 'in');
+    const finding = view.findings[0];
+    const forearm = view.regions.find((r) => r.id === 'forearm_left');
+    if (finding === undefined || forearm === undefined) throw new Error('the fixture has no finding');
+    fireEvent.press(screen.getByRole('button', { name: forearm.text }));
+
+    const color = (text: string | RegExp) => StyleSheet.flatten(screen.getAllByText(text)[0]?.props.style).color;
+    const readable = (text: string | RegExp, background: string) => [String(text), contrast(color(text), background) >= 4.5];
+    // On the screen.
+    for (const text of [PHYSIQUE_INTRO, 'Findings', PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, 'Newest: 14.7 in, 2026-12-01', 'No measurements yet', /^Choose an area, here or on the figures/]) {
+      expect(readable(text, theme.colorBg)).toEqual([String(text), true]);
+    }
+    // On a finding's card.
+    for (const text of [`1. ${finding.title}`, finding.summary, finding.checkLabel]) {
+      expect(readable(text, theme.colorSurface)).toEqual([text, true]);
+    }
+    // On an opened area, which is shaded.
+    const answer = `${finding.title}, ${finding.checkLabel}: ${finding.summary}`;
+    expect(readable(answer, theme.colorBg)).toEqual([answer, true]);
+    expect(readable(forearm.text, theme.colorSurfaceAlt)).toEqual([forearm.text, true]);
+    // The edges that show where a field and an area's button are.
+    const edge = (style: StyleProp<ViewStyle>) => StyleSheet.flatten(style) as { borderColor: string };
+    const field = edge(screen.getByLabelText(new RegExp(`^Weight today, `)).props.style);
+    expect(contrast(field.borderColor, theme.colorBg)).toBeGreaterThanOrEqual(3);
+    const button = edge(screen.getByRole('button', { name: 'Back: no findings' }).props.style);
+    expect(contrast(button.borderColor, theme.colorBg)).toBeGreaterThanOrEqual(3);
   });
 });
 

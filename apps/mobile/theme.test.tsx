@@ -4,7 +4,9 @@ import type { ComponentType } from 'react';
 import { StyleSheet, useColorScheme } from 'react-native';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
+import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
+import { installPhysiqueApi } from './physique.stub';
 import { ThemeProvider } from './theme';
 
 // expo-status-bar renders nothing under Jest; record its props instead.
@@ -12,19 +14,28 @@ jest.mock('expo-status-bar', () => ({ StatusBar: jest.fn(() => null) }));
 
 const StatusBar: jest.Mock = jest.requireMock('expo-status-bar').StatusBar;
 
+// Each screen sees its own route: Home, Workout and Physique each act only while they are shown.
+let mockPath = '/';
+jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), usePathname: () => mockPath }));
+const realFetch = global.fetch;
+
 // What the device can report, as React Native types it.
 type DeviceScheme = ReturnType<typeof useColorScheme>;
 
 // React Native's own Jest setup (react-native/jest/setup.js) replaces useColorScheme with a
 // jest.fn that returns 'light'; setting its return value is what the app sees as the device's
 // setting. The screen is wrapped in the theme as app/_layout.tsx wraps it.
-function renderUnder(scheme: DeviceScheme, Screen: ComponentType, testID: string) {
+async function renderUnder(scheme: DeviceScheme, row: Row) {
+  const { Screen, testID, path, setup, loaded } = row;
   jest.mocked(useColorScheme).mockReturnValue(scheme);
+  mockPath = path;
+  setup?.();
   render(
     <ThemeProvider>
       <Screen />
     </ThemeProvider>,
   );
+  await loaded?.();
   return {
     background: StyleSheet.flatten(screen.getByTestId(testID).props.style).backgroundColor,
     statusBarStyle: StatusBar.mock.lastCall?.[0].style,
@@ -32,29 +43,50 @@ function renderUnder(scheme: DeviceScheme, Screen: ComponentType, testID: string
 }
 
 afterEach(() => {
+  global.fetch = realFetch;
   jest.mocked(useColorScheme).mockReset();
   StatusBar.mockClear();
 });
 
+type Row = {
+  Screen: ComponentType;
+  testID: string;
+  path: string;
+  /** Stubs what the screen fetches. */
+  setup?: () => void;
+  /** Waits for the screen to finish loading, so nothing lands after the test. */
+  loaded?: () => Promise<unknown>;
+};
+
 // Each signed-in screen by hand: there is no registry of screens to loop over.
-describe.each([
-  ['home', HomeScreen, 'home-screen'],
-  ['workout', WorkoutScreen, 'workout-screen'],
-] as const)('the %s screen follows the device color scheme', (_name, Screen, testID) => {
-  it('uses navy-dark and light status-bar content when the device is dark', () => {
-    const { background, statusBarStyle } = renderUnder('dark', Screen, testID);
+describe.each<[string, Row]>([
+  ['home', { Screen: HomeScreen, testID: 'home-screen', path: '/' }],
+  ['workout', { Screen: WorkoutScreen, testID: 'workout-screen', path: '/workout' }],
+  [
+    'physique',
+    {
+      Screen: PhysiqueScreen,
+      testID: 'physique-screen',
+      path: '/physique',
+      setup: installPhysiqueApi,
+      loaded: () => screen.findByRole('header', { name: 'Findings' }),
+    },
+  ],
+])('the %s screen follows the device color scheme', (_name, row) => {
+  it('uses navy-dark and light status-bar content when the device is dark', async () => {
+    const { background, statusBarStyle } = await renderUnder('dark', row);
     expect(background).toBe(themes['navy-dark'].colorBg);
     expect(statusBarStyle).toBe('light');
   });
 
-  it('uses navy and dark status-bar content when the device is light', () => {
-    const { background, statusBarStyle } = renderUnder('light', Screen, testID);
+  it('uses navy and dark status-bar content when the device is light', async () => {
+    const { background, statusBarStyle } = await renderUnder('light', row);
     expect(background).toBe(themes.navy.colorBg);
     expect(statusBarStyle).toBe('dark');
   });
 
-  it('falls back to light when the device reports no scheme', () => {
-    const { background, statusBarStyle } = renderUnder('unspecified', Screen, testID);
+  it('falls back to light when the device reports no scheme', async () => {
+    const { background, statusBarStyle } = await renderUnder('unspecified', row);
     expect(background).toBe(themes.navy.colorBg);
     expect(statusBarStyle).toBe('dark');
   });
