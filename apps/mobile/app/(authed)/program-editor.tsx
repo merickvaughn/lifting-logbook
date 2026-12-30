@@ -37,7 +37,6 @@ import {
   daysFromSpecs,
   defaultWeeks,
   editorSave,
-  listPlanEmpty,
   loneGroupError,
   percentOf,
   planListChanges,
@@ -194,8 +193,9 @@ function ProgramEditor() {
   const [complexes, setComplexes] = useState<readonly BarbellComplexResponse[] | null | undefined>(undefined);
   // The lifter's proposed additions: undefined while they load, null when they couldn't be read.
   const [proposed, setProposed] = useState<ProposedAdditionResponse[] | null | undefined>(undefined);
-  // The lifter's custom programs by id, for an entry's place; null when they couldn't be read.
-  const [programNames, setProgramNames] = useState<ReadonlyMap<string, string> | null>(new Map());
+  // The lifter's custom programs by id, for an entry's place: undefined while they load, null when
+  // they couldn't be read.
+  const [programNames, setProgramNames] = useState<ReadonlyMap<string, string> | null | undefined>(undefined);
   // A promoted entry's id, and the row it added; and the rows moved out. Both wait for a save.
   const [promotes, setPromotes] = useState<ReadonlyMap<string, StagedPromote>>(new Map());
   const [moves, setMoves] = useState<readonly StagedMove[]>([]);
@@ -204,6 +204,13 @@ function ProgramEditor() {
   // The last promote, move or undo, read out by a screen reader.
   const [said, setSaid] = useState('');
   const [proposedAttempt, setProposedAttempt] = useState(0);
+  // Counts the list updates saves have made: a read started before one would put back the list as
+  // it was, so it's dropped and read again (#3347).
+  const listUpdates = useRef(0);
+  // The promotes as of the last tap, ahead of the next render: a second tap on the same entry before
+  // then mustn't add a second row.
+  const promotesNow = useRef<ReadonlyMap<string, StagedPromote>>(new Map());
+  promotesNow.current = promotes;
   // A save in flight: a second tap before the next render mustn't send another create.
   const saving = useRef(false);
   // Leaving the screen mid-save lets the writes finish, but nothing then sets state or navigates.
@@ -289,10 +296,13 @@ function ProgramEditor() {
   // The proposed additions, and the programs they name. Read once the editor opens, and again on Try again.
   useEffect(() => {
     let current = true;
+    const startedAt = listUpdates.current;
+    // A save's list update landed while this read was out: read again rather than undo it.
+    const outdated = () => listUpdates.current !== startedAt && (setProposedAttempt((n) => n + 1), true);
     setProposed(undefined);
     client.fetchProposedAdditions().then(
-      (entries) => current && setProposed(entries),
-      () => current && setProposed(null),
+      (entries) => current && !outdated() && setProposed(entries),
+      () => current && !outdated() && setProposed(null),
     );
     client.fetchCustomPrograms().then(
       (found) => current && setProgramNames(new Map(found.map((p) => [p.id, p.name]))),
@@ -375,7 +385,9 @@ function ProgramEditor() {
    * lifts join, entries follow a day the save moved), then `finish`, or offer a retry.
    */
   async function afterSave(failure: ListFailure) {
-    const outcome = await runListPlan(client, failure.programId, failure.plan);
+    // The phone has no client error sink, so failed calls are only shown to the lifter.
+    const outcome = await runListPlan(client, failure.programId, failure.plan, () => {});
+    listUpdates.current += 1;
     if (alive()) setProposed((prev) => outcome.update(prev));
     if (outcome.left === null) {
       if (alive()) setListFailure(null);
@@ -407,15 +419,17 @@ function ProgramEditor() {
     if (entry.programId === openProgramId) {
       return entry.day === null ? 'This program' : `This program, ${dayLabelAt(dayIndexOfEntry(entry.day), true)}`;
     }
-    const name = programNames === null ? 'Another program' : (programNames.get(entry.programId) ?? 'A deleted program');
+    // Until the names are read, an unknown id isn't yet a deleted program.
+    const name = !programNames ? 'Another program' : (programNames.get(entry.programId) ?? 'A deleted program');
     return entry.day === null ? name : `${name}, Day ${entry.day}`;
   };
 
   function promote(entry: ProposedAdditionResponse, dayId: string) {
     const day = days.find((d) => d.id === dayId);
     setPromoting(null);
-    if (!day || day.instances.length >= MAX_INSTANCES_PER_DAY) return;
+    if (!day || day.instances.length >= MAX_INSTANCES_PER_DAY || promotesNow.current.has(entry.id)) return;
     const instId = uid();
+    promotesNow.current = new Map(promotesNow.current).set(entry.id, { dayId, instId });
     editDay(dayId, (d) => ({
       ...d,
       instances: [...d.instances, { id: instId, lift: entry.lift, weeks: defaultWeeks(increment), modifications: [] }],
@@ -448,7 +462,8 @@ function ProgramEditor() {
     const index = day?.instances.findIndex((i) => i.id === instId) ?? -1;
     const inst = day?.instances[index];
     if (!inst || listFull) return;
-    setMoves((prev) => [...prev, { dayId, index, inst }]);
+    // A second tap before the next render finds the row still in `days`: it stages nothing more.
+    setMoves((prev) => (prev.some((m) => m.inst.id === inst.id) ? prev : [...prev, { dayId, index, inst }]));
     editDay(dayId, (d) => ({ ...d, instances: d.instances.filter((i) => i.id !== instId) }));
     setSaid(`${liftLabel(inst.lift)} is out of every week and moves to proposed additions when you save the program.`);
   }
@@ -572,10 +587,6 @@ function ProgramEditor() {
       setMoves([]);
     }
     const finish = andSwitch ? () => void switchTo(saved) : leave;
-    if (listPlanEmpty(plan)) {
-      finish();
-      return;
-    }
     await afterSave({ programId: saved.id, plan, finish });
   }
 
@@ -606,7 +617,12 @@ function ProgramEditor() {
     <Screen testID="program-editor" align="start">
       <Stack.Screen options={{ title }} />
       {/* The picker opens over the days, at its own top, and closing it leaves the days where they were. */}
-      <Modal visible={picking !== null && pickingDay >= 0} animationType="slide" onRequestClose={() => setPicking(null)}>
+      <Modal
+        testID="lift-picker-modal"
+        visible={picking !== null && pickingDay >= 0}
+        animationType="slide"
+        onRequestClose={() => setPicking(null)}
+      >
         <SafeAreaView style={styles.sheet}>
           <ScrollView
             testID="lift-picker-sheet"
@@ -639,7 +655,7 @@ function ProgramEditor() {
         </SafeAreaView>
       </Modal>
       {/* Promote asks which day, one button per day, as the web's day select beside the entry. */}
-      <Modal visible={promoting !== null} animationType="slide" onRequestClose={() => setPromoting(null)}>
+      <Modal testID="promote-day-modal" visible={promoting !== null} animationType="slide" onRequestClose={() => setPromoting(null)}>
         <SafeAreaView style={styles.sheet}>
           <ScrollView testID="promote-sheet" contentContainerStyle={[styles.page, styles.sheetContent]}>
             <Text accessibilityRole="header" style={styles.heading}>
@@ -820,10 +836,12 @@ function ProgramEditor() {
                       label="Move to proposed additions"
                       accessibilityLabel={`Move ${label} from Day ${n} to proposed additions`}
                       variant="secondary"
-                      // A promoted row goes back to its entry, which a full list still takes.
+                      // A promoted row goes back to its entry, which a full list still takes. Until
+                      // the list is read, whether it's full isn't known.
                       disabled={
                         busy ||
                         listFailure !== null ||
+                        proposed === undefined ||
                         (listFull && ![...livePromotes.values()].some((p) => p.instId === inst.id))
                       }
                       onPress={() => moveToProposed(day.id, inst.id)}
@@ -913,7 +931,8 @@ function ProgramEditor() {
             <Text accessibilityRole="alert" style={styles.error}>
               Couldn’t load your proposed additions. Check your connection and try again.
             </Text>
-            <Button label="Try again" variant="secondary" onPress={() => setProposedAttempt((n) => n + 1)} />
+            {/* A read during a save would race the save's own list update, as on web. */}
+            <Button label="Try again" variant="secondary" disabled={busy} onPress={() => setProposedAttempt((n) => n + 1)} />
           </View>
         ) : proposed.length === 0 ? (
           // A move waiting for the save is listed above, so "None yet." would read as if it failed.

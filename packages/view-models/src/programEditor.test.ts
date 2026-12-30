@@ -5,7 +5,6 @@ import {
   defaultWeeks,
   editorSave,
   lastSetDraftProblem,
-  listPlanEmpty,
   planListChanges,
   runListPlan,
   savedDayOffsets,
@@ -529,13 +528,16 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
     createdAt: '2026-12-01T00:00:00.000Z',
   });
 
-  function fakeApi(fail: Partial<Record<keyof ProposedAdditionsApi, unknown>> = {}) {
+  function fakeApi(
+    fail: Partial<Record<keyof ProposedAdditionsApi, unknown>> = {},
+    listed: ProposedAdditionResponse[] = [entry('kept', 'Row', 3)],
+  ) {
     const calls: string[] = [];
     const api: ProposedAdditionsApi = {
       fetchProposedAdditions: async () => {
         calls.push('fetch');
         if (fail.fetchProposedAdditions) throw fail.fetchProposedAdditions;
-        return [entry('kept', 'Row', 3)];
+        return listed;
       },
       createProposedAddition: async (body) => {
         calls.push(`create ${body.lift} ${body.programId} ${body.day}`);
@@ -575,7 +577,7 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
     expect(plan.creates).toEqual([{ lift: 'Curl', day: 3 }]);
     // No loaded day moved, so no entry's day needs fixing.
     expect(plan.fixes).toEqual([]);
-    expect(listPlanEmpty(plan)).toBe(false);
+    expect(plan.made).toEqual([]);
   });
 
   it('names no day for a row moved off a day the save drops', () => {
@@ -594,9 +596,13 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
     expect(plan.fixes).toBeNull();
   });
 
-  it('has nothing to send when nothing was staged and no day moved', () => {
+  it('has nothing to send when nothing was staged and no day moved, and makes no call', async () => {
     const days = daysFromSpecs(loaded);
-    expect(listPlanEmpty(planListChanges({ loadedSpecs: loaded, days, promotes: new Map(), moves: [], entries: [] }))).toBe(true);
+    const plan = planListChanges({ loadedSpecs: loaded, days, promotes: new Map(), moves: [], entries: [] });
+    expect([plan.deletes, plan.creates, plan.fixes]).toEqual([[], [], []]);
+    const { api, calls } = fakeApi();
+    expect((await runListPlan(api, 'p1', plan, () => {})).left).toBeNull();
+    expect(calls).toEqual([]);
   });
 
   it('carries out a plan, reading the list for the day fixes, and gives the list after it', async () => {
@@ -608,7 +614,8 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
       entries: null,
       // Day 3 (offset 2) moved to day 2.
       savedOffsetOf: new Map([[2, 1]]),
-    });
+      made: [],
+    }, () => {});
     expect(calls).toEqual(['delete promoted', 'create Curl p1 null', 'fetch', 'update kept 2']);
     expect(outcome.left).toBeNull();
     // The list read stands in for the one held, with the fix applied, even for a list never read.
@@ -624,7 +631,8 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
       fixes: [],
       entries: [],
       savedOffsetOf: new Map(),
-    });
+      made: [],
+    }, () => {});
     expect(outcome.update([entry('promoted', 'Row', null), entry('x', 'Dip', null)])?.map((e) => e.id)).toEqual(['x', 'new']);
     expect(outcome.update(null)).toBeNull();
     expect(outcome.update(undefined)).toBeUndefined();
@@ -637,7 +645,7 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
     const outcome = await runListPlan(
       api,
       'p1',
-      { deletes: ['promoted'], creates: [{ lift: 'Curl', day: 1 }], fixes: [], entries: [], savedOffsetOf: new Map() },
+      { deletes: ['promoted'], creates: [{ lift: 'Curl', day: 1 }], fixes: [], entries: [], savedOffsetOf: new Map(), made: [] },
       report,
     );
     expect(report).toHaveBeenCalledWith('createProposedAddition', down, {});
@@ -656,8 +664,67 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
       fixes: [{ id: 'kept', day: 2 }],
       entries: null,
       savedOffsetOf: new Map(),
-    });
+      made: [],
+    }, () => {});
     expect(outcome.left).toBeNull();
     expect(outcome.update([entry('kept', 'Row', 3)])).toEqual([]);
+  });
+
+  it('counts a delete of an entry removed on another device as done', async () => {
+    const gone = Object.assign(new Error('Not found'), { status: 404 });
+    const { api } = fakeApi({ deleteProposedAddition: gone });
+    const report = jest.fn();
+    const outcome = await runListPlan(
+      api,
+      'p1',
+      { deletes: ['promoted'], creates: [], fixes: [], entries: [], savedOffsetOf: new Map(), made: [] },
+      report,
+    );
+    expect(outcome.left).toBeNull();
+    expect(report).not.toHaveBeenCalled();
+    expect(outcome.update([entry('promoted', 'Row', null)])).toEqual([]);
+  });
+
+  it('leaves an entry it created alone when it reads the list for the day fixes (#3347)', async () => {
+    // The created entry names day 2, the saved offset of a new day, which no loaded day had.
+    const created = entry('new', 'Curl', 2);
+    const { api, calls } = fakeApi({}, [entry('kept', 'Row', 3), created]);
+    const outcome = await runListPlan(api, 'p1', {
+      deletes: [],
+      creates: [{ lift: 'Curl', day: 2 }],
+      fixes: null,
+      entries: null,
+      // Loaded day 3 (offset 2) was dropped; the new day took offset 1.
+      savedOffsetOf: new Map([[0, 0], [2, null]]),
+      made: [],
+    }, () => {});
+    expect(calls).toEqual(['create Curl p1 2', 'fetch', 'update kept null']);
+    expect(outcome.update(undefined)?.map((e) => [e.id, e.day])).toEqual([['kept', null], ['new', 2]]);
+  });
+
+  it('keeps the fixes for a retry when the list read fails, and carries what it created', async () => {
+    const down = Object.assign(new Error('offline'), { status: 503 });
+    const { api, calls } = fakeApi({ fetchProposedAdditions: down });
+    const outcome = await runListPlan(api, 'p1', {
+      deletes: ['promoted'],
+      creates: [{ lift: 'Curl', day: null }],
+      fixes: null,
+      entries: null,
+      savedOffsetOf: new Map([[2, null]]),
+      made: [],
+    }, () => {});
+    expect(calls).toEqual(['delete promoted', 'create Curl p1 null', 'fetch']);
+    expect(outcome.left?.message).toBe(proposedAdditionError(down, 'check the lifts naming a day this save changed'));
+    expect(outcome.left?.plan).toMatchObject({ deletes: [], creates: [], fixes: null, made: ['new'] });
+    // The list held is kept, with the delete and the create applied.
+    expect(outcome.update([entry('promoted', 'Row', null), entry('x', 'Dip', 3)])?.map((e) => e.id)).toEqual(['x', 'new']);
+
+    // The retry reads the list, which now holds the entry made above, and leaves it alone: as if it
+    // named day 2, a day no loaded day maps to, which a fix would otherwise clear.
+    const retry = fakeApi({}, [entry('x', 'Dip', 3), entry('new', 'Curl', 2)]);
+    const left = outcome.left?.plan;
+    if (!left) throw new Error('expected a plan left');
+    await runListPlan(retry.api, 'p1', left, () => {});
+    expect(retry.calls).toEqual(['fetch', 'update x null']);
   });
 });

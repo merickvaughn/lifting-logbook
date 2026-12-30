@@ -469,6 +469,11 @@ export type ListPlan = {
   entries: readonly ProposedAdditionResponse[] | null;
   /** Each loaded day's offset, and the offset the save gave it (null: not saved). */
   savedOffsetOf: ReadonlyMap<number, number | null>;
+  /**
+   * Entries this plan has already created. Each already names its saved day, so a day fix, which
+   * reads days as loaded, must leave it alone (#3347).
+   */
+  made: readonly string[];
 };
 
 /**
@@ -498,12 +503,9 @@ export function planListChanges(input: {
     fixes: daysMoved(savedOffsetOf) ? null : [],
     entries: input.entries,
     savedOffsetOf,
+    made: [],
   };
 }
-
-/** Whether a list plan has nothing left to send. */
-export const listPlanEmpty = (plan: ListPlan): boolean =>
-  plan.deletes.length === 0 && plan.creates.length === 0 && plan.fixes !== null && plan.fixes.length === 0;
 
 /** The list calls a plan makes: the web's client-api functions and the phone's API client both fit. */
 export type ProposedAdditionsApi = {
@@ -528,24 +530,27 @@ export type ListPlanOutcome = {
  * Carries out a list plan for the saved program `programId` (#2854): deletes the promoted entries,
  * creates the moved ones, then fixes the days of entries naming a day the save moved or dropped,
  * reading the list first if the plan doesn't hold it. A delete or a day fix for an entry removed on
- * another device (404) counts as done. `report` hears each failed call, for the app's error log.
+ * another device (404) counts as done. `report` hears each failed call, for the app's error log;
+ * a caller with no log passes a no-op, so dropping the reports is a choice it states.
  */
 export async function runListPlan(
   api: ProposedAdditionsApi,
   programId: string,
   plan: ListPlan,
-  report: (op: string, err: unknown, context: Record<string, string>) => void = () => {},
+  report: (op: string, err: unknown, context: Record<string, string>) => void,
 ): Promise<ListPlanOutcome> {
   let failure: string | null = null;
   const fail = (op: string, err: unknown, action: string, context: Record<string, string> = {}) => {
     report(op, err, context);
     failure ??= proposedAdditionError(err, action);
   };
+  // A call for an entry removed on another device (404) has nothing left to do.
+  const missing = (r: PromiseSettledResult<unknown> | undefined) => r?.status === 'rejected' && proposedAdditionGone(r.reason);
 
   const deleted = await Promise.allSettled(plan.deletes.map((id) => api.deleteProposedAddition(id)));
-  const gone = new Set(plan.deletes.filter((_, i) => deleted[i]?.status === 'fulfilled'));
+  const gone = new Set(plan.deletes.filter((_, i) => deleted[i]?.status === 'fulfilled' || missing(deleted[i])));
   deleted.forEach((r, i) => {
-    if (r.status === 'rejected') fail('deleteProposedAddition', r.reason, 'remove a promoted lift from the list', { entry: plan.deletes[i] ?? '' });
+    if (r.status === 'rejected' && !missing(r)) fail('deleteProposedAddition', r.reason, 'remove a promoted lift from the list', { entry: plan.deletes[i] ?? '' });
   });
 
   const created = await Promise.allSettled(plan.creates.map((c) => api.createProposedAddition({ ...c, programId })));
@@ -553,6 +558,8 @@ export async function runListPlan(
   created.forEach((r) => {
     if (r.status === 'rejected') fail('createProposedAddition', r.reason, 'add a moved lift to the list');
   });
+  // Created now or by an earlier attempt: these name their saved day already.
+  const made = [...plan.made, ...added.map((e) => e.id)];
 
   // An entry naming a day the save moved follows it; one naming a day the save dropped keeps the
   // program and loses the day, as when a program is deleted.
@@ -568,7 +575,7 @@ export async function runListPlan(
         fail('fetchProposedAdditions', err, 'check the lifts naming a day this save changed');
       }
     }
-    if (entries !== null) fixes = dayFixes(entries, programId, plan.savedOffsetOf, gone);
+    if (entries !== null) fixes = dayFixes(entries, programId, plan.savedOffsetOf, new Set([...gone, ...made]));
   }
   const updated = new Map<string, ProposedAdditionResponse>();
   const removed = new Set<string>();
@@ -576,9 +583,8 @@ export async function runListPlan(
   if (fixes !== null) {
     const list = fixes;
     const fixed = await Promise.allSettled(list.map((f) => api.updateProposedAddition(f.id, { day: f.day })));
-    // A fix for an entry removed on another device (404) is dropped, with the entry, so a retry
-    // doesn't repeat it.
-    const missing = (r: PromiseSettledResult<unknown> | undefined) => r?.status === 'rejected' && proposedAdditionGone(r.reason);
+    // A fix for an entry removed on another device is dropped, with the entry, so a retry doesn't
+    // repeat it.
     fixed.forEach((r, i) => {
       const id = list[i]?.id ?? '';
       if (r.status === 'fulfilled') updated.set(r.value.id, r.value);
@@ -606,6 +612,7 @@ export async function runListPlan(
         fixes: fixesLeft,
         entries: null,
         savedOffsetOf: plan.savedOffsetOf,
+        made,
       },
     },
     update,

@@ -77,7 +77,7 @@ import {
   memberTiming,
   percentOf,
   planListChanges,
-  runListPlan as runProposedListPlan,
+  runListPlan,
   slotActivation,
   slotGroup,
   uid,
@@ -789,10 +789,21 @@ export default function ProgramEditor({
   }
 
   /**
-   * What the save just made does to the list, worked out from the editor as it was saved. The
-   * staged promotes and moves are now part of the saved program, so they leave the staging.
+   * Carries out a list plan for the saved program (shared with the phone, #3327). Returns what the
+   * lifter is told when part of it failed, and the part left for a retry, or null when all of it landed.
    */
-  function planListChangesNow(): ListPlan {
+  async function applyListPlan(programId: string, plan: ListPlan): Promise<{ message: string; plan: ListPlan } | null> {
+    const outcome = await runListPlan(PROPOSED_API, programId, plan, (op, err, ctx) =>
+      logClientError(op, err, { program: programId, ...ctx }),
+    );
+    setProposed((prev) => outcome.update(prev));
+    return outcome.left;
+  }
+
+  /** After a save: update the list, then `finish`, or say the list failed and offer a retry. */
+  async function afterSave(programId: string, finish: () => void) {
+    // Worked out from the editor as it was saved. The staged promotes and moves are now part of the
+    // saved program, so they leave the staging.
     const plan = planListChanges({
       loadedSpecs: existing?.specs ?? [],
       days,
@@ -802,24 +813,7 @@ export default function ProgramEditor({
     });
     setPromotes(new Map());
     setMoves([]);
-    return plan;
-  }
-
-  /**
-   * Carries out a list plan for the saved program (shared with the phone, #3327). Returns what the
-   * lifter is told when part of it failed, and the part left for a retry, or null when all of it landed.
-   */
-  async function runListPlan(programId: string, plan: ListPlan): Promise<{ message: string; plan: ListPlan } | null> {
-    const outcome = await runProposedListPlan(PROPOSED_API, programId, plan, (op, err, ctx) =>
-      logClientError(op, err, { program: programId, ...ctx }),
-    );
-    setProposed((prev) => outcome.update(prev));
-    return outcome.left;
-  }
-
-  /** After a save: update the list, then `finish`, or say the list failed and offer a retry. */
-  async function afterSave(programId: string, finish: () => void) {
-    const left = await runListPlan(programId, planListChangesNow());
+    const left = await applyListPlan(programId, plan);
     if (left === null) finish();
     else setListFailure({ ...left, programId, finish });
   }
@@ -828,7 +822,7 @@ export default function ProgramEditor({
     if (!listFailure) return;
     const { programId, plan, finish } = listFailure;
     startTransition(async () => {
-      const left = await runListPlan(programId, plan);
+      const left = await applyListPlan(programId, plan);
       if (left === null) {
         setListFailure(null);
         finish();
