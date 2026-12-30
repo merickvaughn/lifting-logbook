@@ -519,8 +519,7 @@ describe('body measurement charts in Measurements (#3353)', () => {
   /** The svg's labels aren't host text, so they're read from its Text elements. */
   const chartLabels = () => within(screen.getByTestId('measurement-chart')).UNSAFE_getAllByType(SvgText).map((t) => t.props.children);
   const byDate = () => screen.getAllByTestId(/^measurement-\d/).map((v) => v.props.children as string);
-  /** The measurement chart's readout; the weight chart's comes first. */
-  const readout = () => screen.getAllByTestId('chart-readout').at(-1)?.props.children as string;
+  const readout = () => screen.getByTestId('measurement-readout').props.children as string;
   async function choose(current: string, option: string) {
     fireEvent.press(await screen.findByRole('button', { name: current }));
     fireEvent.press(screen.getByRole('radio', { name: option }));
@@ -606,6 +605,32 @@ describe('body measurement charts in Measurements (#3353)', () => {
     await show('/history?tab=measurements');
     await waitFor(() => expect(readout()).toBe('2026-12-11: 19 %'));
     expect(screen.queryByRole('button', { name: /^Body-fat method/ })).toBeNull();
+  });
+
+  it('keeps a calculated method on a refresh whose methods read fails, as the web does', async () => {
+    measurements = [fat('2026-12-01', 20, 'dexa'), fat('2026-12-11', 19, 'dexa')];
+    bodyFat = {
+      formula: null,
+      methods: ['us_navy', 'dexa'],
+      method: null,
+      byMethod: { us_navy: [{ date: '2026-12-09', method: 'us_navy', percent: 17.5, calculated: true }, { date: '2026-12-02', method: 'us_navy', percent: 18, calculated: true }] },
+    };
+    await show('/history?tab=measurements');
+    await waitFor(() => expect(readout()).toBe('2026-12-09: 17.5 %'));
+    bodyFat = 'fail';
+    await act(async () => screen.UNSAFE_getByType(RefreshControl).props.onRefresh());
+    expect(readout()).toBe('2026-12-09: 17.5 %');
+    expect(screen.getByRole('button', { name: 'Body-fat method: US Navy tape method (calculated)' })).toBeTruthy();
+  });
+
+  it('keeps the picked date on a refresh when only the body-fat methods change', async () => {
+    await show('/history?tab=measurements');
+    await choose('Chart: Chest', 'Upper arm');
+    fireEvent.press(screen.getByRole('button', { name: 'Earlier date' }));
+    expect(readout()).toBe('2026-12-01: Left 14 in');
+    bodyFat = { formula: null, methods: ['us_navy'], method: null, byMethod: {} };
+    await act(async () => screen.UNSAFE_getByType(RefreshControl).props.onRefresh());
+    expect(readout()).toBe('2026-12-01: Left 14 in');
   });
 
   it('says where to record one when there are none', async () => {

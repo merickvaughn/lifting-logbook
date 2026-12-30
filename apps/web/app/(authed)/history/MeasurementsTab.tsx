@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BODY_FAT_KIND, BODY_FAT_SOURCE_KINDS, isCalculatedBodyFatMethod } from '@lifting-logbook/core';
+import { BODY_FAT_KIND, isCalculatedBodyFatMethod } from '@lifting-logbook/core';
 import { BODY_FAT_FORMULAS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import type {
   BodyFatFormula,
@@ -27,6 +27,7 @@ import {
   chartBodyFatMethods,
   chartMeasurementKinds,
   collectMeasurements,
+  bodyFatSourcesKey,
   convertMeasurement,
   displayUnitFor,
   flatToAround,
@@ -109,13 +110,6 @@ function withCalculated(recorded: readonly LatestMeasurement[], calculated: read
   return [...recorded, ...rows].sort((a, b) => place(a) - place(b));
 }
 
-/** The values a calculated body-fat reading is worked out from, as one string that changes when they do. */
-function bodyFatSourcesKey(measurements: readonly BodyMeasurementResponse[]): string {
-  return measurements
-    .filter((e) => BODY_FAT_SOURCE_KINDS.includes(e.kind))
-    .map((e) => `${e.date}|${e.kind}|${e.side}|${e.method ?? ''}|${e.value}|${e.unit}`)
-    .join(',');
-}
 /**
  * The body-fat formula setting as the page knows it (#2072): a formula, null when the lifter has
  * set none, or not known yet ('unread') or at all ('failed'). Only null asks for it, so a slow or
@@ -1030,7 +1024,7 @@ function MeasurementChart({
             .map((s) => ({ date, kind, side: s.side, ...(isFat && method !== undefined && { method }) })),
         );
   // Every reading at one value: a flat line, labelled once beside it, as the weight chart (#2862).
-  const label = measurementChartLabel(chartName, isFat, series, { min, max, flat }, unit);
+  const label = measurementChartLabel(kind, method, series, { min, max, flat }, unit);
   // Readings on one date are dots in an empty strip, and the table below lists them (#2862).
   const charted = dates.length > 1;
   const pickedAt = pickedIndex(dates, pickedDate);

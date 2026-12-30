@@ -90,6 +90,7 @@ export const WeightChart = memo(function WeightChart({
           picked={picked}
           count={dates.length}
           noun="weigh-in"
+          testID="weight-readout"
           onPick={(i) => setPickedDate(dates[i])}
         />
       ) : null}

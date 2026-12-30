@@ -40,20 +40,34 @@ export function useBodyMeasurements(active: boolean) {
     Promise.all([
       client.fetchMeasurements({ excludeKind: 'weight' }),
       client.fetchBodyFatHistory().catch((err: unknown) => {
-        console.warn('[history] fetchBodyFatHistory failed', err);
+        console.warn('[history] fetchBodyFatHistory (methods) failed', err);
         return null;
       }),
     ]).then(
       ([entries, history]) => {
         if (!requests.isLatest(id)) return;
-        const methods = history?.methods ?? [];
-        setState({
-          status: 'loaded',
-          entries,
-          calculated: methods.filter(isCalculatedBodyFatMethod),
-          newestMethod: methods[0],
-          refreshing: false,
-          failed: false,
+        setState((s) => {
+          // A failed methods read keeps the methods read before, as the web does, so a calculated
+          // method the lifter is looking at doesn't drop out on one bad refresh.
+          if (!history) {
+            const before = s.status === 'loaded' ? s : undefined;
+            return {
+              status: 'loaded',
+              entries,
+              calculated: before?.calculated ?? [],
+              newestMethod: before?.newestMethod,
+              refreshing: false,
+              failed: false,
+            };
+          }
+          return {
+            status: 'loaded',
+            entries,
+            calculated: history.methods.filter(isCalculatedBodyFatMethod),
+            newestMethod: history.methods[0],
+            refreshing: false,
+            failed: false,
+          };
         });
       },
       (err: unknown) => {

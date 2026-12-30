@@ -1,13 +1,13 @@
-import { BODY_FAT_KIND, isCalculatedBodyFatMethod } from '@lifting-logbook/core';
+import { BODY_FAT_KIND, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
 import type { BodyFatMethod, BodyMeasurementResponse, BodyMeasurementSide, BodyMeasurementUnit, LengthUnit } from '@lifting-logbook/types';
 import {
+  bodyFatSourcesKey,
   chartBodyFatMethodLabel,
   chartBodyFatMethods,
   chartMeasurementKinds,
   displayUnitFor,
   MEASUREMENT_SIDE_LABELS,
   measurementChartLabel,
-  measurementChartName,
   measurementReadout,
   measurementSeries,
   MIN_MEASUREMENT_SPAN,
@@ -17,7 +17,7 @@ import {
   shownBodyFatMethod,
   type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
@@ -90,6 +90,7 @@ export function MeasurementCharts({
         <Text style={{ fontSize: 16, color: theme.colorText }}>No body measurements yet. Record them on Physique.</Text>
       ) : (
         <MeasurementChart
+          options={kinds}
           entries={state.entries}
           calculated={state.calculated}
           newestMethod={state.newestMethod}
@@ -104,11 +105,13 @@ export function MeasurementCharts({
 type Fetched = { method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null;
 
 function MeasurementChart({
+  options,
   entries,
   calculated,
   newestMethod,
   lengthUnit,
 }: {
+  options: readonly MeasurementKindDef[];
   entries: BodyMeasurementResponse[];
   calculated: readonly BodyFatMethod[];
   newestMethod: BodyFatMethod | undefined;
@@ -116,14 +119,14 @@ function MeasurementChart({
 }) {
   const { theme } = useTheme();
   const client = useApiClient();
-  const options = chartMeasurementKinds(entries, calculated);
   const [picked, setPicked] = useState(options[0]?.id ?? '');
   const kind = options.find((k) => k.id === picked) ?? options[0];
-  const methods = chartBodyFatMethods(entries, calculated);
+  const methods = useMemo(() => chartBodyFatMethods(entries, calculated), [entries, calculated]);
   const [pickedMethod, setPickedMethod] = useState<BodyFatMethod | null>(null);
   const method = shownBodyFatMethod(methods, pickedMethod, newestMethod, entries);
   const isFat = kind?.id === BODY_FAT_KIND;
   const fetchMethod = isFat && method !== undefined && isCalculatedBodyFatMethod(method) ? method : null;
+  const fatSources = useMemo(() => bodyFatSourcesKey(entries), [entries]);
   const [fetched, setFetched] = useState<Fetched>(null);
   useEffect(() => {
     if (fetchMethod === null) return;
@@ -137,15 +140,15 @@ function MeasurementChart({
         setFetched({ method: fetchMethod, series: points.length === 0 ? [] : [{ side: 'none', points }] });
       },
       (err: unknown) => {
-        console.warn('[history] fetchBodyFatHistory failed', { method: fetchMethod }, err);
+        console.warn('[history] fetchBodyFatHistory (one method’s readings) failed', { method: fetchMethod }, err);
         if (live) setFetched('failed');
       },
     );
     return () => {
       live = false;
     };
-    // `entries` changes on a read again, whose sources may change a calculated reading.
-  }, [client, fetchMethod, entries]);
+    // A calculated reading changes only when a reading it is worked out from does, as on the web.
+  }, [client, fetchMethod, fatSources]);
   if (!kind) return null;
 
   const unit = displayUnitFor(kind, lengthUnit);
@@ -195,12 +198,12 @@ function MeasurementChart({
     <View style={{ gap: 12 }}>
       {pickers}
       <SeriesPlot
-        // A new measurement or method starts its readout at its newest date.
-        key={`${kind.id}|${method ?? ''}`}
+        // A new measurement, or for body fat a new method, starts its readout at its newest date.
+        key={isFat ? `${kind.id}|${method ?? ''}` : kind.id}
         series={series}
         unit={unit}
-        name={measurementChartName(kind, method)}
-        isFat={isFat}
+        kind={kind}
+        method={isFat ? method : undefined}
       />
       <ByDate series={series} unit={unit} />
     </View>
@@ -211,13 +214,13 @@ function MeasurementChart({
 function SeriesPlot({
   series,
   unit,
-  name,
-  isFat,
+  kind,
+  method,
 }: {
   series: MeasurementSeries[];
   unit: BodyMeasurementUnit;
-  name: string;
-  isFat: boolean;
+  kind: MeasurementKindDef;
+  method: BodyFatMethod | undefined;
 }) {
   const { theme } = useTheme();
   const [width, setWidth] = useState(START_WIDTH);
@@ -237,7 +240,7 @@ function SeriesPlot({
       <Pressable
         testID="measurement-chart"
         accessibilityRole="image"
-        accessibilityLabel={measurementChartLabel(name, isFat, series, chart, unit)}
+        accessibilityLabel={measurementChartLabel(kind, method, series, chart, unit)}
         onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
         onPress={(e) => setPickedDate(dates[nearestIndex(dateXs, e.nativeEvent.locationX)])}
       >
@@ -308,6 +311,7 @@ function SeriesPlot({
         picked={picked}
         count={dates.length}
         noun="date"
+        testID="measurement-readout"
         onPick={(i) => setPickedDate(dates[i])}
       />
     </View>

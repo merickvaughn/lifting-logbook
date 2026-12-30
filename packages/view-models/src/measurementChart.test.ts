@@ -1,6 +1,7 @@
 import { getMeasurementKind } from '@lifting-logbook/core';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
 import {
+  bodyFatSourcesKey,
   chartBodyFatMethodLabel,
   chartBodyFatMethods,
   chartMeasurementKinds,
@@ -14,6 +15,12 @@ import {
 } from './measurements';
 
 // The measurement chart's shared logic (#3353), drawn by the web's and the app's History → Measurements.
+
+const kind = (id: string) => {
+  const def = getMeasurementKind(id);
+  if (!def) throw new Error(`catalog has no ${id}`);
+  return def;
+};
 
 const m = (
   date: string,
@@ -120,16 +127,18 @@ describe('the chart’s words', () => {
   );
 
   it('names the sides and the range with its unit', () => {
-    expect(measurementChartLabel('Upper arm', false, arms, { min: 14, max: 15, flat: false }, 'in')).toBe(
+    expect(measurementChartLabel(kind('upper_arm'), undefined, arms, { min: 14, max: 15, flat: false }, 'in')).toBe(
       'Upper arm over time, left and right, between 14 and 15 in',
     );
   });
 
   it('doesn’t name a single line, and says a flat one is steady (#2862)', () => {
     const chest = measurementSeries([m('2026-01-01', 'chest', 40), m('2026-02-01', 'chest', 40)], 'chest', 'in');
-    expect(measurementChartLabel('Chest', false, chest, { min: 40, max: 40, flat: true }, 'in')).toBe('Chest over time, steady at 40 in');
-    expect(measurementChartLabel('Body fat, DEXA', true, chest, { min: 40, max: 41, flat: false }, '%')).toBe(
-      'Body fat, DEXA, over time, between 40 and 41 %',
+    expect(measurementChartLabel(kind('chest'), undefined, chest, { min: 40, max: 40, flat: true }, 'in')).toBe(
+      'Chest over time, steady at 40 in',
+    );
+    expect(measurementChartLabel(kind('body_fat'), 'calipers', chest, { min: 40, max: 41, flat: false }, '%')).toBe(
+      'Body fat, Calipers (skinfold), over time, between 40 and 41 %',
     );
   });
 
@@ -138,5 +147,15 @@ describe('the chart’s words', () => {
     expect(measurementReadout(arms, '2026-01-01', 'in')).toBe('2026-01-01: Left 14 in');
     const chest = measurementSeries([m('2026-01-01', 'chest', 40)], 'chest', 'in');
     expect(measurementReadout(chest, '2026-01-01', 'in')).toBe('2026-01-01: 40 in');
+  });
+});
+
+describe('bodyFatSourcesKey', () => {
+  it('changes when a reading a calculation uses changes, and only then', () => {
+    const base = [m('2026-01-01', 'neck', 15), m('2026-01-01', 'chest', 40)];
+    const key = bodyFatSourcesKey(base);
+    expect(bodyFatSourcesKey([...base, m('2026-02-01', 'chest', 41)])).toBe(key);
+    expect(bodyFatSourcesKey([...base, m('2026-02-01', 'neck', 15.5)])).not.toBe(key);
+    expect(bodyFatSourcesKey([m('2026-01-01', 'neck', 15.5), m('2026-01-01', 'chest', 40)])).not.toBe(key);
   });
 });

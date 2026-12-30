@@ -12,6 +12,7 @@ export function ChartReadout({
   picked,
   count,
   noun,
+  testID,
   onPick,
 }: {
   text: string;
@@ -20,13 +21,15 @@ export function ChartReadout({
   count: number;
   /** What a date holds, for the buttons' names: "weigh-in" gives "Earlier weigh-in". */
   noun: string;
+  /** The readout line's test id, one per chart. */
+  testID: string;
   onPick: (index: number) => void;
 }) {
   const { theme } = useTheme();
   return (
     <>
       <View accessibilityLiveRegion="polite">
-        <Text testID="chart-readout" style={{ fontSize: 16, color: theme.colorText }}>
+        <Text testID={testID} style={{ fontSize: 16, color: theme.colorText }}>
           {text}
         </Text>
       </View>

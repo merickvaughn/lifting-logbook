@@ -423,6 +423,7 @@ function HistoryList({
       <WeighInsView
         header={header}
         footer={<MeasurementCharts state={measurements.state} lengthUnit={data.lengthUnit} onRetry={measurements.refresh} />}
+        footerRefreshing={measurements.state.status === 'loaded' && measurements.state.refreshing}
         unit={unit}
         state={weighIns.state}
         onRefresh={() => {

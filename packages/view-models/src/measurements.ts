@@ -4,6 +4,7 @@
 
 import {
   BODY_FAT_KIND,
+  BODY_FAT_SOURCE_KINDS,
   getMeasurementKind,
   isCalculatedBodyFatMethod,
   MEASUREMENT_KINDS,
@@ -450,8 +451,14 @@ export function seriesChart(series: readonly MeasurementSeries[], box: TimeChart
     const point = lines[p.line]?.points[p.at];
     if (point) Object.assign(point, { x: chart.xs[i], y: chart.ys[i] });
   });
-  const dates = [...new Set(all.map((p) => p.date))];
-  const dateXs = dates.map((d) => chart.xs[all.findIndex((p) => p.date === d)] ?? 0);
+  // Each date's x is its first point's; points on one date share it.
+  const dates: string[] = [];
+  const dateXs: number[] = [];
+  all.forEach((p, i) => {
+    if (dates[dates.length - 1] === p.date) return;
+    dates.push(p.date);
+    dateXs.push(chart.xs[i] ?? 0);
+  });
   const { min, max, flat, highY, lowY, first, last } = chart;
   return { dates, dateXs, lines, min, max, flat, highY, lowY, first, last };
 }
@@ -461,8 +468,8 @@ export function seriesChart(series: readonly MeasurementSeries[], box: TimeChart
  * range with its unit. "One value" alone read as one reading, so a single line isn't named (#2862).
  */
 export function measurementChartLabel(
-  name: string,
-  isBodyFat: boolean,
+  kind: MeasurementKindDef,
+  method: BodyFatMethod | undefined,
   series: readonly MeasurementSeries[],
   chart: Pick<SeriesChart, 'min' | 'max' | 'flat'>,
   unit: BodyMeasurementUnit,
@@ -471,7 +478,8 @@ export function measurementChartLabel(
     ? `${series.map((s) => (s.side === 'none' ? 'one value' : MEASUREMENT_SIDE_LABELS[s.side].toLowerCase())).join(' and ')}, `
     : '';
   const range = chart.flat ? `steady at ${chart.min}` : `between ${chart.min} and ${chart.max}`;
-  return `${isBodyFat ? `${name},` : name} over time, ${sides}${range} ${unit}`;
+  const name = measurementChartName(kind, method);
+  return `${kind.id === BODY_FAT_KIND ? `${name},` : name} over time, ${sides}${range} ${unit}`;
 }
 
 /** The line under the chart (#2991): one date's value on each side, each side named when there are sides. */
@@ -482,6 +490,17 @@ export function measurementReadout(series: readonly MeasurementSeries[], date: s
     return [s.side === 'none' ? `${point.value} ${unit}` : `${MEASUREMENT_SIDE_LABELS[s.side]} ${point.value} ${unit}`];
   });
   return `${date}: ${values.join(', ')}`;
+}
+
+/**
+ * The readings a calculated body-fat value is worked out from, as one string that changes only when
+ * they do, so a chart reads a calculated method again only then.
+ */
+export function bodyFatSourcesKey(entries: readonly BodyMeasurementResponse[]): string {
+  return entries
+    .filter((e) => BODY_FAT_SOURCE_KINDS.includes(e.kind))
+    .map((e) => `${e.date}|${e.kind}|${e.side}|${e.method ?? ''}|${e.value}|${e.unit}`)
+    .join(',');
 }
 
 // Weigh-ins and the time-chart layout their chart uses (#3284).
