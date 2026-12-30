@@ -521,7 +521,7 @@ export type ListPlanOutcome = {
    * The list as the calls left it, from the list the screen holds: a list read while carrying out
    * the plan replaces it, and one the screen couldn't read (null) or hasn't yet (undefined) is kept.
    */
-  update: <L extends null | undefined>(prev: readonly ProposedAdditionResponse[] | L) => ProposedAdditionResponse[] | L;
+  update: (prev: readonly ProposedAdditionResponse[] | null | undefined) => ProposedAdditionResponse[] | null | undefined;
 };
 
 /**
@@ -590,7 +590,7 @@ export async function runListPlan(
 
   // A list read here already holds the creates and lacks the deletes; it also stands in for a list
   // the screen couldn't read, which is otherwise left as it is.
-  const update = <L extends null | undefined>(prev: readonly ProposedAdditionResponse[] | L): ProposedAdditionResponse[] | L => {
+  const update: ListPlanOutcome['update'] = (prev) => {
     if (read === null && !prev) return prev;
     const base = read ?? [...(prev ?? []).filter((e) => !gone.has(e.id)), ...added];
     return base.filter((e) => !removed.has(e.id)).map((e) => updated.get(e.id) ?? e);

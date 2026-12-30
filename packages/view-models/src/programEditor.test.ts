@@ -612,7 +612,7 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
     expect(calls).toEqual(['delete promoted', 'create Curl p1 null', 'fetch', 'update kept 2']);
     expect(outcome.left).toBeNull();
     // The list read stands in for the one held, with the fix applied, even for a list never read.
-    expect(outcome.update([entry('promoted', 'Row', null)]).map((e) => [e.id, e.day])).toEqual([['kept', 2]]);
+    expect(outcome.update([entry('promoted', 'Row', null)])?.map((e) => [e.id, e.day])).toEqual([['kept', 2]]);
     expect(outcome.update(null)?.map((e) => e.id)).toEqual(['kept']);
   });
 
@@ -625,7 +625,7 @@ describe('planListChanges and runListPlan (#2854, #3327)', () => {
       entries: [],
       savedOffsetOf: new Map(),
     });
-    expect(outcome.update([entry('promoted', 'Row', null), entry('x', 'Dip', null)]).map((e) => e.id)).toEqual(['x', 'new']);
+    expect(outcome.update([entry('promoted', 'Row', null), entry('x', 'Dip', null)])?.map((e) => e.id)).toEqual(['x', 'new']);
     expect(outcome.update(null)).toBeNull();
     expect(outcome.update(undefined)).toBeUndefined();
   });
