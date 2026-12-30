@@ -1,6 +1,6 @@
 import type { ImportError } from '@lifting-logbook/types';
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useTheme } from '../../theme';
 import { Chip } from '../Chip';
@@ -145,6 +145,59 @@ export function LiftNameField({
           ))}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** A tick box and its label, the web's checkbox: the whole row is the control, at least 48 dp tall. */
+export function CheckRow({ label, checked, onChange, testID }: { label: string; checked: boolean; onChange: (checked: boolean) => void; testID?: string }) {
+  const { theme } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked }}
+      onPress={() => onChange(!checked)}
+      style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.7 : 1 })}
+    >
+      <View
+        importantForAccessibility="no-hide-descendants"
+        style={{
+          width: 24,
+          height: 24,
+          borderRadius: 4,
+          borderWidth: 2,
+          borderColor: checked ? theme.colorAccent : theme.colorBorderStrong,
+          backgroundColor: checked ? theme.colorAccent : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {checked ? <Text style={{ color: theme.colorOnAccent, fontWeight: '700' }}>✓</Text> : null}
+      </View>
+      <Text style={{ flex: 1, fontSize: 16, lineHeight: 22, color: theme.colorText }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** One choice of a group, as a row of radio chips that wraps; the web's radio group. */
+export function RadioRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T | null;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {options.map((o) => (
+        <Chip key={o.value} role="radio" label={o.label} on={o.value === value} onPress={() => onChange(o.value)} />
+      ))}
     </View>
   );
 }
