@@ -378,6 +378,24 @@ export default function WorkoutScreen() {
         {workout.dayNumber !== undefined ? `Day ${workout.dayNumber} · ` : ''}
         {when} · {workout.date}
       </Text>
+      {/* Replace, remove or add a lift for this workout, as the web workout page's Manage Lifts
+          does (#3190). Coming back to /workout reads the workout again (the effect above). */}
+      <View style={styles.goToFinish}>
+        <Button
+          label="Manage Lifts"
+          variant="secondary"
+          onPress={() =>
+            router.push({
+              pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts',
+              params: {
+                macrocycleNum: String(workout.macrocycleNum),
+                workoutNum: String(workout.workoutNum),
+                ...(workout.macrocycleId !== undefined && { macrocycleId: workout.macrocycleId }),
+              },
+            })
+          }
+        />
+      </View>
       {/* Finish and End workout sit below the last lift; this reaches them from the top, as the
           web's "Overview and finish" does (#2176). */}
       {canFinish || canEnd ? (
@@ -608,7 +626,7 @@ export default function WorkoutScreen() {
           </>
         ) : null}
         <Text style={styles.muted}>
-          Timers, training-max changes after a workout and adding an extra lift to this workout are on the web for now.
+          Timers, training-max changes after a workout and logging a lift your plan doesn’t have are on the web for now. To add a lift to this workout here, use Manage Lifts at the top.
         </Text>
         <Button label="Open this workout on the web" variant="secondary" opensBrowser onPress={() => openWeb(workoutWebPath(workout))} />
         <Text style={styles.muted}>Trained outside your program today? Log it as a non-cycle workout.</Text>
