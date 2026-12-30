@@ -340,6 +340,17 @@ class RepoWiring(unittest.TestCase):
     def test_pr_database_and_job_are_wired_in_terraform(self):
         self.assertEqual(problems_in_pr_terraform(read(CLOUD_RUN_TF), read(MAIN_TF)), [])
 
+    def test_pr_job_seeds_the_test_account_last_and_never_fails_on_it(self):
+        # #3215: the seed runs once the reset and migrations are done, and a failure only warns.
+        block = resource_block(read(CLOUD_RUN_TF), name="migrate_pr")
+        seed = "{ SEED_USER_ID=${var.pr_seed_user_id} node dist/seed/seed-pr-database.job.js || echo "
+        self.assertIn(seed, block)
+        self.assertLess(block.index("npx prisma migrate status"), block.index(seed))
+        # nest build compiles src/ (rootDir) to dist/, so this is the file the image runs.
+        job = os.path.join(ROOT, "apps", "api", "src", "seed", "seed-pr-database.job.ts")
+        self.assertTrue(os.path.isfile(job), job)
+        self.assertEqual(resource_block(read(CLOUD_RUN_TF)).count("seed-pr-database"), 0)
+
 
 class CheckerCalibration(unittest.TestCase):
     """The checks above pass on the good wiring and fail on each way of breaking it."""

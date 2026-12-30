@@ -9,6 +9,10 @@ export const IN_APP_SETTINGS: ReadonlySet<SettingsSection['href']> = new Set<str
   '/settings/weight-rounding',
   '/settings/units',
   '/settings/appearance',
+  '/settings/training-maxes',
+  '/settings/strength-goals',
+  '/settings/data',
+  '/settings/phases',
 ]);
 
 export type HubRow = SettingsSection & { inApp: boolean };

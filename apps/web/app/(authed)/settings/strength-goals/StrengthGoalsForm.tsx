@@ -1,7 +1,24 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { convertWeight, evaluateStrengthTier, formatWeight, lookupByStoredId, roundToDisplay, storedIdListing } from '@lifting-logbook/core';
+import { convertWeight, formatWeight, roundToDisplay } from '@lifting-logbook/core';
+import {
+  afterRemoval,
+  computeProgress,
+  findGoal,
+  goalDraftOf,
+  goalHints,
+  goalNames,
+  goalsUnsaved,
+  goalText,
+  goalToSave,
+  bodyWeightToSave,
+  cardsOfGoal,
+  sameGoal,
+  uncardedGoals,
+  withSavedGoal,
+  type GoalDraft,
+} from '@lifting-logbook/view-models/strengthGoals';
 import type {
   BodyWeightResponse,
   CustomLiftResponse,
@@ -47,84 +64,16 @@ interface Props {
   };
 }
 
-interface GoalRowState {
-  goalType: 'absolute' | 'relative';
-  target: string;
-  unit: 'lbs' | 'kg';
-  ratio: string;
+interface GoalRowState extends GoalDraft {
   saving: boolean;
   error: string | null;
   note: string;
 }
 
-// The training max is always stored in lbs (see docs/standards/training-max-precision.md);
-// `bw` and `target` are user-facing values in whatever unit is currently selected for each.
-// Convert the training max into that unit before comparing so progress is correct regardless
-// of which unit the user picked for body weight vs. this specific goal.
-//
-// Passed as a single options object rather than positional args: `tmUnit`, `bwUnit`, and
-// `targetUnit` are all `WeightUnit`, so a positional signature would let two units be
-// transposed silently — reintroducing exactly the cross-unit class of bug this function fixes.
-interface ProgressArgs {
-  tmWeight: number;
-  tmUnit: WeightUnit;
-  bw: number;
-  bwUnit: WeightUnit;
-  goalType: 'absolute' | 'relative';
-  target: string;
-  targetUnit: WeightUnit;
-  ratio: string;
-}
-
-function computeProgress({
-  tmWeight,
-  tmUnit,
-  bw,
-  bwUnit,
-  goalType,
-  target,
-  targetUnit,
-  ratio,
-}: ProgressArgs): number | null {
-  if (goalType === 'relative') {
-    const r = parseFloat(ratio);
-    if (!isNaN(r) && r > 0 && bw > 0) {
-      const tmInBwUnit = convertWeight(tmWeight, tmUnit, bwUnit);
-      return evaluateStrengthTier(tmInBwUnit, bw, r).progressRatio;
-    }
-  } else {
-    const t = parseFloat(target);
-    if (!isNaN(t) && t > 0) {
-      const tmInTargetUnit = convertWeight(tmWeight, tmUnit, targetUnit);
-      return tmInTargetUnit / t;
-    }
-  }
-  return null;
-}
-
-/** "1.75× BW", or the target weight in the lifter's unit. */
-export function goalText(goal: StrengthGoalResponse, preferredUnit: WeightUnit): string {
-  if (goal.goalType === 'relative') return goal.ratio !== undefined ? `${goal.ratio}× BW` : '';
-  return goal.target !== undefined ? formatWeight(goal.target, goal.unit, preferredUnit) : '';
-}
-
 /** A card showing `goal` as stored, or an empty one. */
 function rowOf(goal: StrengthGoalResponse | undefined, preferredUnit: WeightUnit): GoalRowState {
-  return {
-    goalType: goal?.goalType ?? 'relative',
-    target: String(goal?.target ?? ''),
-    unit: goal?.unit ?? preferredUnit,
-    ratio: String(goal?.ratio ?? ''),
-    saving: false,
-    error: null,
-    note: '',
-  };
+  return { ...goalDraftOf(goal, preferredUnit), saving: false, error: null, note: '' };
 }
-
-const findGoal = (goals: readonly StrengthGoalResponse[]) => lookupByStoredId(goals.map((g) => [g.lift, g] as const));
-
-const sameGoal = (a: StrengthGoalResponse | undefined, b: StrengthGoalResponse | undefined) =>
-  a?.goalType === b?.goalType && a?.target === b?.target && a?.ratio === b?.ratio && a?.unit === b?.unit;
 
 export default function StrengthGoalsForm({
   program,
@@ -174,27 +123,13 @@ export default function StrengthGoalsForm({
     setStoredGoals(goalsRef.current);
     embedded?.onGoalsChange(goalsRef.current);
   }
-  const customNames = new Map(customLifts.map((l) => [l.id, l.name]));
-  // A catalog lift stored by its id ("bench-press") shows its catalog name (#1889), unless another
-  // stored spelling already shows that name: each spelling has its own card (#1135), so two cards
-  // must not read the same.
-  const stored = [...new Set([...trainingMaxes.map((m) => m.lift), ...storedGoals.map((g) => g.lift)])];
-  const listing = storedIdListing(stored);
-  const shownAs = (lift: string) => customNames.get(lift) ?? listing(lift);
-  const showing = new Map<string, number>();
-  for (const lift of stored) showing.set(shownAs(lift), (showing.get(shownAs(lift)) ?? 0) + 1);
-  const nameOf = (lift: string) => {
-    const shown = shownAs(lift);
-    return shown !== lift && (showing.get(shown) ?? 0) > 1 ? lift : shown;
-  };
+  const maxLifts = trainingMaxes.map((m) => m.lift);
+  const nameOf = goalNames(maxLifts, storedGoals.map((g) => g.lift), customLifts);
 
   // A goal and its max can spell the lift differently (#1135), so a row finds its goal
   // through this, and saves and deletes under the goal's own name rather than adding a second.
   const goalFor = findGoal(storedGoals);
-  // A goal no card reaches (its lift has no max, or the card reads another spelling's goal)
-  // is listed under the cards, so it can still be seen and removed (#1179).
-  const carded = new Set(trainingMaxes.map((m) => goalFor(m.lift)));
-  const uncarded = storedGoals.filter((g) => !carded.has(g));
+  const uncarded = uncardedGoals(maxLifts, storedGoals);
   const [listed, setListed] = useState<Record<string, { removing: boolean; error: string | null }>>({});
   const [rows, setRows] = useState<Record<string, GoalRowState>>(() =>
     Object.fromEntries(trainingMaxes.map((m) => [m.lift, rowOf(goalFor(m.lift), preferredUnit)])),
@@ -221,15 +156,7 @@ export default function StrengthGoalsForm({
   }, [rereads, goals, trainingMaxes, preferredUnit]);
 
   /** Whether a card's value or unit differs from its stored goal. */
-  const unsaved = trainingMaxes.some(({ lift }) => {
-    const row = rows[lift];
-    const goal = goalFor(lift);
-    const typed = row.goalType === 'relative' ? row.ratio : row.target;
-    const kept = goal?.goalType === row.goalType ? (row.goalType === 'relative' ? goal.ratio : goal.target) : undefined;
-    if (typed === '') return kept !== undefined;
-    // As numbers: "1.50" is saved as 1.5.
-    return parseFloat(typed) !== kept || row.unit !== goal?.unit;
-  });
+  const unsaved = goalsUnsaved(maxLifts, rows, storedGoals);
   const onUnsavedChange = embedded?.onUnsavedChange;
   useEffect(() => {
     onUnsavedChange?.(unsaved);
@@ -244,15 +171,6 @@ export default function StrengthGoalsForm({
     setRows((prev) => ({ ...prev, [lift]: { ...prev[lift], note: '', ...patch } }));
   }
 
-  // Two rows can reach one goal (`Bench Press` and `bench-press`), so a save or delete updates
-  // both. Otherwise the other row keeps old values, and saving it writes them back.
-  function rowsOfGoal(goalLift: string): string[] {
-    const reaches = lookupByStoredId([[goalLift, goalLift] as const]);
-    return trainingMaxes
-      .map((m) => m.lift)
-      .filter((lift) => (goalFor(lift)?.lift ?? reaches(lift)) === goalLift);
-  }
-
   function updateRows(lifts: readonly string[], patchFor: (lift: string) => Partial<GoalRowState>) {
     setRows((prev) => ({
       ...prev,
@@ -261,11 +179,12 @@ export default function StrengthGoalsForm({
   }
 
   async function handleSaveBw() {
-    const w = parseFloat(bwInput);
-    if (isNaN(w) || w <= 0) {
-      setBwError('Enter a positive number');
+    const checked = bodyWeightToSave(bwInput);
+    if ('error' in checked) {
+      setBwError(checked.error);
       return;
     }
+    const w = checked.weight;
     setSavingBw(true);
     setBwError(null);
     try {
@@ -283,28 +202,17 @@ export default function StrengthGoalsForm({
 
   async function handleSave(lift: string) {
     const row = rows[lift];
-    if (row.goalType === 'relative') {
-      const ratio = parseFloat(row.ratio);
-      if (isNaN(ratio) || ratio <= 0) {
-        updateRow(lift, { error: 'Enter a positive ratio (e.g. 1.75)' });
-        return;
-      }
-    } else {
-      const target = parseFloat(row.target);
-      if (isNaN(target) || target <= 0) {
-        updateRow(lift, { error: 'Enter a positive target weight' });
-        return;
-      }
+    const checked = goalToSave(row);
+    if ('error' in checked) {
+      updateRow(lift, { error: checked.error });
+      return;
     }
     const goalLift = goalFor(lift)?.lift ?? lift;
-    const lifts = rowsOfGoal(goalLift);
+    const lifts = cardsOfGoal(goalLift, maxLifts, storedGoals);
     updateRows(lifts, () => ({ saving: true }));
     updateRow(lift, { error: null });
     try {
-      const body =
-        row.goalType === 'relative'
-          ? { goalType: 'relative' as const, ratio: parseFloat(row.ratio), unit: row.unit }
-          : { goalType: 'absolute' as const, target: parseFloat(row.target), unit: row.unit };
+      const { body } = checked;
       await (embedded?.save ?? saveStrengthGoal)(program, goalLift, body);
       updateRows(lifts, () => ({
         goalType: row.goalType,
@@ -313,11 +221,7 @@ export default function StrengthGoalsForm({
         ratio: row.ratio,
       }));
       const saved: StrengthGoalResponse = { ...body, lift: goalLift, updatedAt: new Date().toISOString() };
-      updateGoals((prev) =>
-        prev.some((g) => g.lift === goalLift)
-          ? prev.map((g) => (g.lift === goalLift ? saved : g))
-          : [...prev, saved],
-      );
+      updateGoals((prev) => withSavedGoal(prev, saved));
       updateRow(lift, { note: 'Goal saved.' });
     } catch (err) {
       logClientError('saveStrengthGoal', err, { program, lift: goalLift });
@@ -329,25 +233,14 @@ export default function StrengthGoalsForm({
 
   async function handleDelete(lift: string) {
     const goalLift = goalFor(lift)?.lift ?? lift;
-    const lifts = rowsOfGoal(goalLift);
+    const lifts = cardsOfGoal(goalLift, maxLifts, storedGoals);
     updateRows(lifts, () => ({ saving: true }));
     updateRow(lift, { error: null });
     try {
       await (embedded?.remove ?? removeStrengthGoal)(program, goalLift);
       // A row can then reach another goal for its lift, which is what a reload would show.
       updateGoals((prev) => prev.filter((g) => g.lift !== goalLift));
-      const remaining = lookupByStoredId(goalsRef.current.map((g) => [g.lift, g] as const));
-      updateRows(lifts, (l) => {
-        const next = remaining(l);
-        return next
-          ? {
-              goalType: next.goalType,
-              target: String(next.target ?? ''),
-              unit: next.unit,
-              ratio: String(next.ratio ?? ''),
-            }
-          : { target: '', ratio: '' };
-      });
+      updateRows(lifts, afterRemoval(goalsRef.current));
       updateRow(lift, { note: 'Goal removed.' });
     } catch (err) {
       logClientError('removeStrengthGoal', err, { program, lift: goalLift });
@@ -442,7 +335,6 @@ export default function StrengthGoalsForm({
           const row = rows[m.lift];
           const hasGoal = goalFor(m.lift) !== undefined;
           const name = nameOf(m.lift);
-          const bwInRowUnit = currentBw !== null ? convertWeight(currentBw, currentBwUnit, row.unit) : null;
           const progress = currentBw && m.weight !== null
             ? computeProgress({
                 tmWeight: m.weight,
@@ -456,15 +348,10 @@ export default function StrengthGoalsForm({
               })
             : null;
 
-          const computedTarget =
-            row.goalType === 'relative' && bwInRowUnit && parseFloat(row.ratio) > 0
-              ? Math.round(bwInRowUnit * parseFloat(row.ratio))
-              : null;
-
-          const bwPercent =
-            row.goalType === 'absolute' && bwInRowUnit && parseFloat(row.target) > 0
-              ? Math.round((parseFloat(row.target) / bwInRowUnit) * 100)
-              : null;
+          const { computedTarget, bwPercent } = goalHints(
+            row,
+            currentBw !== null ? { weight: currentBw, unit: currentBwUnit } : null,
+          );
 
           return (
             <div key={m.lift} className={styles.goalCard}>

@@ -176,7 +176,7 @@ describe('recording a weigh-in from the Today tab (#2998)', () => {
   });
 });
 
-// spec: requirement-290
+// spec: requirement-318
 describe('the Today tab after Settings → Units (#3179)', () => {
   it('reads the weight unit again on coming back, so the weigh-in form uses the one just saved', async () => {
     let unit = 'lbs';

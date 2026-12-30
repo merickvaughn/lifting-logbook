@@ -1,6 +1,6 @@
 import type { FocusBlock, PhaseStretchResponse, SettingPhase } from '@lifting-logbook/types';
 import { newFocusBlock } from './focusSetup';
-import { leftoverFocusBlocks, phaseFocusBlock, phaseFocusSuggestions } from './phaseFocus';
+import { focusOfferQuestion, leftoverFocusBlocks, phaseFocusBlock, phaseFocusSuggestions } from './phaseFocus';
 
 const TODAY = '2026-12-16';
 
@@ -175,5 +175,15 @@ describe('phaseFocusSuggestions (#2478)', () => {
     const stretches = [stretch(POWER, '2026-12-28'), stretch(training('strength'), '2026-12-01', '2026-12-27')];
     expect(suggested(stretches)).toEqual(['strength-2026-12-01', 'power-2026-12-28']);
     expect(stretches[0]?.phase).toBe('power');
+  });
+});
+
+// #3166: the offer Settings → Phases makes after a save, on web and mobile.
+describe('focusOfferQuestion', () => {
+  it('says the block starts with the phase when it does, and today otherwise', () => {
+    const later = stretch(training('strength'), '2026-12-20');
+    const offered = phaseFocusBlock(later, [], TODAY);
+    expect(offered && focusOfferQuestion(later, offered)).toBe('Also start a Maximal strength focus block from this phase’s start?');
+    expect(offered && focusOfferQuestion(later, { ...offered, start: TODAY })).toBe('Also start a Maximal strength focus block today?');
   });
 });

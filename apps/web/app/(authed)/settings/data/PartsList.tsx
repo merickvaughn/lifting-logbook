@@ -1,12 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import { liftRecordExportFileName } from '@lifting-logbook/core/csv';
 import type { LiftRecordExportPartsResponse } from '@lifting-logbook/types';
+import {
+  SETS_PARTS_ORDER,
+  setsListingSummary,
+  setsPartButtonLabel,
+  setsPartFailure,
+  setsPartFileName,
+  setsPartRange,
+} from '@lifting-logbook/view-models/dataExport';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import BusyButton from './BusyButton';
-import { failureMessage, saveFile } from './saveFile';
+import { saveFile } from './saveFile';
 
 /**
  * One download per part of a sets download, oldest first (decision 22). `op` names the download
@@ -34,16 +41,10 @@ export default function PartsList({
     setError(null);
     setDownloading(part);
     try {
-      saveFile(await download(part), fileNamePrefix + liftRecordExportFileName(localToday(), part, parts.length));
+      saveFile(await download(part), setsPartFileName(localToday(), part, parts.length, fileNamePrefix));
     } catch (err) {
       logClientError(op, err, { ...context, part: String(part) });
-      setError(
-        failureMessage(
-          err,
-          'This download took too long, so nothing was saved. Please try again in a moment.',
-          'Couldn’t download these sets. Please try again.',
-        ),
-      );
+      setError(setsPartFailure(err));
     } finally {
       setDownloading(null);
     }
@@ -52,27 +53,15 @@ export default function PartsList({
   if (parts.length === 0) return <p>No sets to download.</p>;
   return (
     <div>
-      <p>
-        {listing.rows.toLocaleString()} {listing.rows === 1 ? 'set' : 'sets'}
-        {parts.length > 1 && ` in ${parts.length} parts`}.
-      </p>
-      {parts.length > 1 && (
-        <p>
-          They&apos;re split between macrocycles so each part fits the importer. Upload them on the
-          Import page in this order, oldest first.
-        </p>
-      )}
+      <p>{setsListingSummary(listing)}</p>
+      {parts.length > 1 && <p>{SETS_PARTS_ORDER}</p>}
       <ol>
         {parts.map((p) => (
           <li key={p.part}>
             <BusyButton onClick={() => handleDownload(p.part)} busy={downloading !== null}>
-              {downloading === p.part
-                ? 'Downloading…'
-                : parts.length > 1
-                  ? `Download part ${p.part} of ${parts.length}`
-                  : 'Download sets'}
+              {downloading === p.part ? 'Downloading…' : setsPartButtonLabel(p.part, parts.length)}
             </BusyButton>{' '}
-            {p.from} to {p.to}, {p.rows.toLocaleString()} {p.rows === 1 ? 'set' : 'sets'}
+            {setsPartRange(p)}
           </li>
         ))}
       </ol>

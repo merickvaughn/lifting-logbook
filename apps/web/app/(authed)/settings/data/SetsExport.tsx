@@ -3,16 +3,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type { LiftRecordExportPartsResponse, LiftRecordExportQuery, MacrocycleSummaryResponse } from '@lifting-logbook/types';
+import {
+  macrocycleLabel,
+  programHasMacrocycles,
+  setsExportQuery,
+  setsFindFailure,
+} from '@lifting-logbook/view-models/dataExport';
 import { downloadLiftRecordExport, fetchLiftRecordExportParts, fetchMacrocycles } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import type { UserProgram } from '@/lib/user-programs';
 import BusyButton from './BusyButton';
 import PartsList from './PartsList';
-import { failureMessage } from './saveFile';
-
-function macrocycleLabel(m: MacrocycleSummaryResponse): string {
-  return `Macrocycle ${m.macrocycleNum}, from ${m.startDate}${m.endDate ? ` to ${m.endDate}` : ''}`;
-}
 
 /** A CSV of sets the importer reads back, filtered by program, macrocycle or dates (#1308). */
 export default function SetsExport({ programs }: { programs: UserProgram[] }) {
@@ -29,7 +30,7 @@ export default function SetsExport({ programs }: { programs: UserProgram[] }) {
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const hasMacrocycles = program !== '' && program !== NON_CYCLE_PROGRAM;
+  const hasMacrocycles = programHasMacrocycles(program);
 
   useEffect(() => {
     setMacrocycles([]);
@@ -62,12 +63,7 @@ export default function SetsExport({ programs }: { programs: UserProgram[] }) {
   }
 
   async function handleFind() {
-    const filter: LiftRecordExportQuery = {
-      ...(program && { program }),
-      ...(hasMacrocycles && macrocycle && { macrocycle }),
-      ...(from && { from }),
-      ...(to && { to }),
-    };
+    const filter = setsExportQuery({ program, macrocycle, from, to });
     const find = (latestFind.current += 1);
     setError(null);
     setFinding(true);
@@ -77,13 +73,7 @@ export default function SetsExport({ programs }: { programs: UserProgram[] }) {
     } catch (err) {
       if (find !== latestFind.current) return;
       logClientError('fetchLiftRecordExportParts', err);
-      setError(
-        failureMessage(
-          err,
-          'Finding your sets took too long. Please try again in a moment.',
-          'Couldn’t find your sets. Please try again.',
-        ),
-      );
+      setError(setsFindFailure(err));
     } finally {
       if (find === latestFind.current) setFinding(false);
     }
