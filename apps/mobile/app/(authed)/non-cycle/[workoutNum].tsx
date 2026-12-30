@@ -18,6 +18,7 @@ import {
 import {
   answerMaxReset,
   liftListing,
+  MaxWriteRefused,
   parseSetEntry,
   readWeight,
   SET_ENTRY_RULES,
@@ -89,11 +90,11 @@ type Loaded = {
   /** The workout, or null on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
   /** Add to your macrocycle's offer, or null with no current macrocycle or a failed read. */
-  attachOffer: AttachOffer | null;
 };
 
 /** Finish workout's question, while its sheet is open. */
-type Resets = { program: string; rows: MaxResetRow[] };
+/** The question Finish opens: the active program, the workout its sets are under, and its rows. */
+type Resets = { program: string; macrocycleId: string; rows: MaxResetRow[] };
 
 type Load =
   | { status: "loading" }
@@ -178,9 +179,13 @@ export default function NonCycleWorkoutScreen() {
   // The write in flight, for Finish to wait for: true once it saved, false if a set didn't.
   const inFlight = useRef<Promise<boolean> | null>(null);
   const settle = useRef<(saved: boolean) => void>(() => undefined);
+  // True from Finish's tap until it leaves or stops: no other write starts meanwhile, so the sets it
+  // asks about are the sets the workout has. The ref is read synchronously against a double tap.
+  const finishingRef = useRef(false);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const [resets, setResets] = useState<Resets | null>(null);
+  const [attachOffer, setAttachOffer] = useState<AttachOffer | null>(null);
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   // True while a delete confirmation is open, so a second tap doesn't stack another.
@@ -204,7 +209,7 @@ export default function NonCycleWorkoutScreen() {
     (async (): Promise<Load> => {
       const settings = await client.fetchUserSettings();
       const program = settings.activeProgram ?? DEFAULT_PROGRAM;
-      const [workout, catalog, owned, customLifts, attachOffer] = await Promise.all([
+      const [workout, catalog, owned, customLifts] = await Promise.all([
         readFor === null || !Number.isInteger(readFor) || readFor < 1
           ? null
           : client.fetchNonCycleWorkout(readFor),
@@ -218,8 +223,6 @@ export default function NonCycleWorkoutScreen() {
           (all) => all.map(toCustomLiftName),
           () => [],
         ),
-        // The workout works without it: a failed read offers no Add to your macrocycle, as on the web.
-        readAttachOffer(client, program).catch(() => null),
       ]);
       if (readFor !== null && workout === null) return { status: "missing" };
       return {
@@ -230,7 +233,6 @@ export default function NonCycleWorkoutScreen() {
         owned,
         customLifts,
         workout,
-        attachOffer,
       };
     })().then(
       (next) => {
@@ -291,6 +293,24 @@ export default function NonCycleWorkoutScreen() {
   }, [client, program, lift, unit]);
 
   const workout = load.status === "loaded" ? load.workout : null;
+  // Add to your macrocycle is read once the workout has a set, apart from the workout so it doesn't
+  // hold up the screen. The workout works without it: a failed read offers nothing, as on the web.
+  const attachFor =
+    program !== null && workout !== null && workout.records.length > 0
+      ? program
+      : null;
+  useEffect(() => {
+    setAttachOffer(null);
+    if (attachFor === null) return;
+    let cancelled = false;
+    readAttachOffer(client, attachFor).then(
+      (offer) => !cancelled && setAttachOffer(offer),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [client, attachFor, workout?.workoutNum]);
   const customLifts = load.status === "loaded" ? load.customLifts : null;
   const records = useMemo(() => workout?.records ?? [], [workout]);
   const listing = useMemo(
@@ -342,8 +362,10 @@ export default function NonCycleWorkoutScreen() {
   const dateError = workout ? null : nonCycleDateError(date, localToday());
   const entry = parseSetEntry(weight, reps);
   const wholeReps = entry !== null && Number.isInteger(entry.reps);
+  // Finish holds every write until it leaves or stops, as a write holds the others.
+  const locked = busy || finishing;
   const canSave =
-    !busy && lift !== "" && dateError === null && entry !== null && wholeReps;
+    !locked && lift !== "" && dateError === null && entry !== null && wholeReps;
   const typedWeight = readWeight(weight, SET_ENTRY_RULES);
   // Why Save set is greyed, once there's something typed to say it about.
   const entryHint =
@@ -375,7 +397,7 @@ export default function NonCycleWorkoutScreen() {
 
   /** Takes the write slot, or says no while another write is sending. */
   function beginWrite() {
-    if (writing.current) return false;
+    if (writing.current || finishingRef.current) return false;
     writing.current = true;
     setBusy(true);
     inFlight.current = new Promise<boolean>((resolve) => {
@@ -536,7 +558,7 @@ export default function NonCycleWorkoutScreen() {
     onConfirm: () => void,
     action = "Delete",
   ) {
-    if (confirming.current || writing.current) return;
+    if (confirming.current || writing.current || finishingRef.current) return;
     confirming.current = true;
     const answered = () => {
       confirming.current = false;
@@ -659,51 +681,56 @@ export default function NonCycleWorkoutScreen() {
    * A failed read says so, for Finish to be tried again.
    */
   async function finishWorkout() {
-    if (finishing || confirming.current) return;
+    if (finishingRef.current || confirming.current) return;
+    finishingRef.current = true;
     setFinishing(true);
     setFinishError(null);
+    const stop = (message: string) => {
+      finishingRef.current = false;
+      setFinishing(false);
+      setFinishError(message);
+    };
     try {
       if (inFlight.current && !(await inFlight.current)) {
-        setFinishError(
+        stop(
           "A set didn’t save, so Finish workout stopped. Save it again, then finish.",
         );
         return;
       }
       const reset = await readNonCycleMaxReset(client);
       const now = latest.current;
-      const sets =
-        now.status === "loaded" && now.workout ? now.workout.records : [];
-      const rows = reset
-        ? nonCycleMaxResets(sets, reset.lifts, reset.customLifts)
-        : [];
-      if (reset && rows.length > 0)
-        setResets({ program: reset.program, rows });
+      const current = now.status === "loaded" ? now.workout : null;
+      const rows =
+        reset && current
+          ? nonCycleMaxResets(current.records, reset.lifts, reset.customLifts)
+          : [];
+      if (reset && current && rows.length > 0)
+        setResets({
+          program: reset.program,
+          macrocycleId: current.macrocycleId,
+          rows,
+        });
       else leaveWorkout();
     } catch {
-      setFinishError(
-        "Couldn’t check your training maxes. Please try Finish workout again.",
-      );
-    } finally {
-      setFinishing(false);
+      stop("Couldn’t check your training maxes. Please try Finish workout again.");
     }
   }
 
+  /** Goes to History and frees the screen, which stays behind it for Back. */
   function leaveWorkout() {
     setResets(null);
+    finishingRef.current = false;
+    setFinishing(false);
     router.navigate("/history");
   }
 
   /** One answer's writes: the sets held under non-cycle, the max written in the active program. */
-  function answerReset(row: MaxResetRow, accept: boolean) {
-    const program = resets?.program;
-    const macrocycleId = workout?.macrocycleId;
-    if (program === undefined || macrocycleId === undefined)
-      return Promise.resolve({
-        saved: false as const,
-        failed: "hold" as const,
-        error: null,
-      });
-    return answerMaxReset(row, accept, {
+  async function answerReset(
+    { program, macrocycleId }: Resets,
+    row: MaxResetRow,
+    accept: boolean,
+  ) {
+    const result = await answerMaxReset(row, accept, {
       hold: (recordId, holdsMax) =>
         client.updateLiftRecord(
           NON_CYCLE_PROGRAM,
@@ -712,18 +739,36 @@ export default function NonCycleWorkoutScreen() {
           macrocycleId,
         ),
       writeMax: () =>
-        client.updateTrainingMaxes(program, {
-          maxes: [{ lift: row.lift, weight: row.proposedMax, unit: "lbs" }],
-        }),
+        client
+          .updateTrainingMaxes(program, {
+            maxes: [{ lift: row.lift, weight: row.proposedMax, unit: "lbs" }],
+          })
+          .catch((err: unknown) => {
+            // A refusal stored nothing, so the max needs no read-back.
+            throw isRefusal(err) ? new MaxWriteRefused() : err;
+          }),
       readMax: async () =>
         currentMaxLookup(await client.fetchTrainingMaxes(program))(row.lift)
           ?.weight,
     });
+    // The screen's copy follows the server's, so a second Finish doesn't ask about these sets again.
+    if (result.saved)
+      updateWorkout((w) =>
+        w
+          ? {
+              ...w,
+              records: w.records.map((r) =>
+                row.recordIds.includes(r.id) ? { ...r, holdsMax: true } : r,
+              ),
+            }
+          : w,
+      );
+    return result;
   }
 
   function confirmMove(target: AttachTarget) {
-    if (!workout || load.status !== "loaded" || !load.attachOffer) return;
-    const offer = load.attachOffer;
+    if (!workout || !attachOffer) return;
+    const offer = attachOffer;
     const source = workout;
     const count = source.records.length;
     confirm(
@@ -888,7 +933,7 @@ export default function NonCycleWorkoutScreen() {
                 unit={unit}
                 draft={drafts[record.id]}
                 send={sendOf(record.id)}
-                locked={busy}
+                locked={locked}
                 onEdit={() => {
                   setDrafts((d) => ({
                     ...d,
@@ -950,17 +995,17 @@ export default function NonCycleWorkoutScreen() {
           <Button
             label={deleting ? "Deleting the workout…" : "Delete workout"}
             variant="secondary"
-            disabled={busy}
+            disabled={locked}
             onPress={confirmDeleteWorkout}
           />
         </View>
       ) : null}
 
-      {records.length > 0 && workout && load.attachOffer ? (
+      {records.length > 0 && workout && attachOffer ? (
         <AttachToMacrocycle
-          offer={load.attachOffer}
+          offer={attachOffer}
           date={workout.date}
-          disabled={busy || finishing}
+          disabled={locked}
           moving={moving}
           error={moveError}
           onMove={confirmMove}
@@ -1036,7 +1081,7 @@ export default function NonCycleWorkoutScreen() {
           nameOf={listing}
           unit={unit}
           intro="You lifted past these lifts’ training maxes in your program. Choose whether each one’s max follows what you lifted. Either way, you won’t be asked about these sets again."
-          answer={answerReset}
+          answer={(row, accept) => answerReset(resets, row, accept)}
           onDone={leaveWorkout}
         />
       ) : null}

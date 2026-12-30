@@ -46,7 +46,7 @@ let activeProgram: string | null;
 /** The active program's maxes, which a max write changes. */
 let maxes: TrainingMaxResponse[];
 /** How a max write answers: stored, stored but answered 500, or refused with a 500 and not stored. */
-let maxWrite: 'ok' | 'landed-500' | 'fail';
+let maxWrite: 'ok' | 'landed-500' | 'fail' | 'refused';
 /** A set whose hold (holdsMax: true) fails. */
 let holdFails: string | null;
 /** Holds a new set's POST until released, to press Finish while it's sending. */
@@ -108,6 +108,7 @@ beforeEach(() => {
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
       if (method === 'PATCH') {
         const [sent] = JSON.parse(String(init?.body)).maxes;
+        if (maxWrite === 'refused') return json({ code: 'validation', message: 'Refused' }, 400);
         if (maxWrite !== 'fail') maxes = maxes.map((m) => (m.lift === sent.lift ? { ...m, weight: sent.weight } : m));
         if (maxWrite !== 'ok') return json({ code: 'internal', message: 'Internal server error' }, 500);
       }
@@ -465,6 +466,43 @@ describe('Finish workout’s training-max question on the phone (#3265)', () => 
     expect(screen.getByRole('button', { name: 'Back Squat: yes, set 320 lbs' })).toBeTruthy();
   });
 
+  it('reads no max back after a refused write, and releases the holds', async () => {
+    heavyWorkout();
+    maxWrite = 'refused';
+    await open('/non-cycle/7');
+    const sheet = await finish();
+    const reads = () =>
+      jest
+        .mocked(global.fetch)
+        .mock.calls.filter(([url, init]) => String(url).endsWith('/training-maxes') && (init?.method ?? 'GET') === 'GET').length;
+    const before = reads();
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: yes, set 320 lbs' }));
+    expect(await within(sheet).findByText(/Couldn’t save your answer for Back Squat/)).toBeTruthy();
+    expect(reads()).toBe(before);
+    expect(holds()).toEqual([['r1', true], ['r2', true], ['r1', false], ['r2', false]]);
+  });
+
+  it('doesn’t ask again about sets answered, when Finish is pressed again after Back', async () => {
+    heavyWorkout();
+    await open('/non-cycle/7');
+    const sheet = await finish();
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: no, keep 300 lbs' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    act(() => router.back());
+    fireEvent.press(await screen.findByRole('button', { name: 'Finish workout' }));
+    expect(await screen.findByText('History list')).toBeTruthy();
+    expect(screen.queryByTestId('max-reset-sheet') === null).toBe(true);
+    expect(holds()).toEqual([['r1', true], ['r2', true]]);
+  });
+
+  it('holds other writes while Finish reads the maxes', async () => {
+    heavyWorkout();
+    await open('/non-cycle/7');
+    fireEvent.press(await screen.findByRole('button', { name: 'Finish workout' }));
+    expect(screen.getByRole('button', { name: 'Delete workout' })).toBeDisabled();
+    await screen.findByTestId('max-reset-sheet');
+  });
+
   it('waits for a set being saved, and reads it too', async () => {
     let release = () => undefined as void;
     postGate = new Promise<void>((resolve) => {
@@ -476,16 +514,12 @@ describe('Finish workout’s training-max question on the phone (#3265)', () => 
     fireEvent.changeText(screen.getByLabelText('Reps'), '5');
     fireEvent.press(screen.getByRole('button', { name: 'Save set' }));
     fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    // No max is read until the set has saved.
-    expect(jest.mocked(global.fetch).mock.calls.some(([url]) => String(url).includes('/training-maxes'))).toBe(false);
     act(() => release());
     const sheet = await screen.findByTestId('max-reset-sheet');
     fireEvent.press(within(sheet).getByRole('button', { name: 'Back Squat: no, keep 300 lbs' }));
     expect(await screen.findByText('History list')).toBeTruthy();
-    // The new set (r10) is the one past the max; the lift's earlier set is held with it.
+    // The new set (r10) is the one past the max, so the sheet shows only if Finish waited for it;
+    // the lift's earlier set is held with it.
     expect(holds()).toEqual([['r1', true], ['r10', true]]);
   });
 
@@ -569,6 +603,10 @@ describe('Add to your macrocycle on the phone (#3265)', () => {
   it('offers nothing with no current macrocycle', async () => {
     await open('/non-cycle/7');
     await screen.findByRole('button', { name: 'Finish workout' });
+    // The offer was read, and the 404 is what hid it.
+    await waitFor(() =>
+      expect(jest.mocked(global.fetch).mock.calls.some(([url]) => String(url).endsWith('/macrocycles/current'))).toBe(true),
+    );
     expect(screen.queryByText('Add to your macrocycle')).toBeNull();
   });
 });

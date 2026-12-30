@@ -5,7 +5,13 @@ import type {
   MaxResetRow,
 } from "@lifting-logbook/view-models/logger";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, StyleSheet, Text, View } from "react-native";
+import {
+  AccessibilityInfo,
+  Modal,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme, type Theme } from "../theme";
@@ -42,7 +48,10 @@ export function MaxResetSheet({ rows: proposals, nameOf, unit, intro, answer, on
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const [rows, setRows] = useState(proposals);
-  const [busy, setBusy] = useState<string | null>(null);
+  // The row being saved and the answer pressed, to say "Saving…" on that button.
+  const [busy, setBusy] = useState<{ key: string; accept: boolean } | null>(
+    null,
+  );
   // Read synchronously, so a second tap can't start another answer before the re-render.
   const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,22 +78,27 @@ export function MaxResetSheet({ rows: proposals, nameOf, unit, intro, answer, on
     if (busyRef.current) return;
     const key = keyOf(row);
     busyRef.current = true;
-    setBusy(key);
+    setBusy({ key, accept });
     setError(null);
     try {
       const result = await answer(row, accept);
       if (!result.saved) {
+        // A release that failed leaves sets the end of the macrocycle won't read: say so, since
+        // answering again is what puts that right.
         setError(
-          `Couldn’t save your answer for ${shownName(row)}. Try again, or choose Not now.`,
+          result.stillHeld.length > 0
+            ? `Couldn’t save your answer for ${shownName(row)}, and some of its sets are still marked as answered. Try again to save it.`
+            : `Couldn’t save your answer for ${shownName(row)}. Try again, or choose Not now.`,
         );
         return;
       }
+      const said = accept
+        ? `${shownName(row)}’s training max is now ${weight(row.proposedMax)}.`
+        : `${shownName(row)}’s training max stays ${weight(row.currentMax)}.`;
+      // The last answer closes the sheet at once, before a live region could be read out.
+      if (rows.length === 1) AccessibilityInfo.announceForAccessibility(said);
       setRows((prev) => prev.filter((r) => keyOf(r) !== key));
-      setNotice(
-        accept
-          ? `${shownName(row)}’s training max is now ${weight(row.proposedMax)}.`
-          : `${shownName(row)}’s training max stays ${weight(row.currentMax)}.`,
-      );
+      setNotice(said);
     } finally {
       busyRef.current = false;
       setBusy(null);
@@ -126,7 +140,9 @@ export function MaxResetSheet({ rows: proposals, nameOf, unit, intro, answer, on
             <Text accessibilityLiveRegion="polite" style={styles.success}>
               {notice}
             </Text>
-            {rows.map((row) => (
+            {rows.map((row) => {
+              const saving = busy?.key === keyOf(row) ? busy.accept : null;
+              return (
               <View key={keyOf(row)} style={styles.row}>
                 <Text style={styles.body}>
                   <Text style={styles.strong}>{shownName(row)}</Text>:{" "}
@@ -134,24 +150,37 @@ export function MaxResetSheet({ rows: proposals, nameOf, unit, intro, answer, on
                   <Text style={styles.muted}>{reason(row)}</Text>
                 </Text>
                 <Button
-                  label={`No, keep ${weight(row.currentMax)}`}
-                  accessibilityLabel={`${shownName(row)}: no, keep ${weight(row.currentMax)}`}
+                  label={
+                    saving === false
+                      ? "Saving…"
+                      : `No, keep ${weight(row.currentMax)}`
+                  }
+                  accessibilityLabel={
+                    saving === false
+                      ? `Saving ${shownName(row)}`
+                      : `${shownName(row)}: no, keep ${weight(row.currentMax)}`
+                  }
                   variant="secondary"
                   disabled={busy !== null}
                   onPress={() => void press(row, false)}
                 />
                 <Button
                   label={
-                    busy === keyOf(row)
+                    saving === true
                       ? "Saving…"
                       : `Yes, set ${weight(row.proposedMax)}`
                   }
-                  accessibilityLabel={`${shownName(row)}: yes, set ${weight(row.proposedMax)}`}
+                  accessibilityLabel={
+                    saving === true
+                      ? `Saving ${shownName(row)}`
+                      : `${shownName(row)}: yes, set ${weight(row.proposedMax)}`
+                  }
                   disabled={busy !== null}
                   onPress={() => void press(row, true)}
                 />
               </View>
-            ))}
+              );
+            })}
             {error !== null ? (
               <Text
                 accessibilityRole="alert"

@@ -6,7 +6,7 @@ const row = { recordIds: ['s1', 's2'], proposedMax: 320 };
 
 /** The port, each call a jest mock to assert on. */
 type PortMocks = {
-  [K in keyof Required<MaxResetAnswerPort>]: jest.Mock<ReturnType<Required<MaxResetAnswerPort>[K]>, Parameters<Required<MaxResetAnswerPort>[K]>>;
+  [K in keyof MaxResetAnswerPort]: jest.Mock<ReturnType<MaxResetAnswerPort[K]>, Parameters<MaxResetAnswerPort[K]>>;
 };
 
 function port(over: Partial<PortMocks> = {}): PortMocks {
@@ -14,7 +14,6 @@ function port(over: Partial<PortMocks> = {}): PortMocks {
     hold: jest.fn(async (_id: string, _holdsMax: boolean): Promise<unknown> => undefined),
     writeMax: jest.fn(async (): Promise<unknown> => undefined),
     readMax: jest.fn(async (): Promise<number | undefined> => 300),
-    report: jest.fn(),
     ...over,
   };
 }
@@ -38,10 +37,9 @@ describe('answerMaxReset (#3265)', () => {
   it('releases the holds it made when another hold fails, and writes no max', async () => {
     const error = new Error('offline');
     const p = port({ hold: jest.fn(async (id: string, holdsMax: boolean) => (id === 's2' && holdsMax ? Promise.reject(error) : undefined)) });
-    expect(await answerMaxReset(row, true, p)).toEqual({ saved: false, failed: 'hold', error });
+    expect(await answerMaxReset(row, true, p)).toEqual({ saved: false, failed: 'hold', error, stillHeld: [] });
     expect(p.hold.mock.calls).toEqual([['s1', true], ['s2', true], ['s1', false]]);
     expect(p.writeMax).not.toHaveBeenCalled();
-    expect(p.report).toHaveBeenCalledWith('hold', error);
   });
 
   it('keeps the answer when a failed max write reads back as written', async () => {
@@ -57,24 +55,23 @@ describe('answerMaxReset (#3265)', () => {
   ])('releases the holds when a failed max write %s', async (_name, readMax) => {
     const error = new Error('timeout');
     const p = port({ writeMax: jest.fn(async () => Promise.reject(error)), readMax: jest.fn(readMax) });
-    expect(await answerMaxReset(row, true, p)).toEqual({ saved: false, failed: 'writeMax', error });
+    expect(await answerMaxReset(row, true, p)).toEqual({ saved: false, failed: 'writeMax', error, stillHeld: [] });
     expect(p.hold.mock.calls.slice(2)).toEqual([['s1', false], ['s2', false]]);
   });
 
   it('reads nothing back after a write the API refused, and releases the holds', async () => {
     const error = new MaxWriteRefused('conflict');
     const p = port({ writeMax: jest.fn(async () => Promise.reject(error)) });
-    expect(await answerMaxReset(row, true, p)).toEqual({ saved: false, failed: 'writeMax', error });
+    expect(await answerMaxReset(row, true, p)).toEqual({ saved: false, failed: 'writeMax', error, stillHeld: [] });
     expect(p.readMax).not.toHaveBeenCalled();
     expect(p.hold.mock.calls.slice(2)).toEqual([['s1', false], ['s2', false]]);
   });
 
-  it('reports a release that fails, and still says the answer failed', async () => {
+  it('returns the sets a failed release left held', async () => {
     const p = port({
-      hold: jest.fn(async (_id: string, holdsMax: boolean) => (holdsMax ? undefined : Promise.reject(new Error('gone')))),
+      hold: jest.fn(async (id: string, holdsMax: boolean) => (holdsMax || id === 's1' ? undefined : Promise.reject(new Error('gone')))),
       writeMax: jest.fn(async () => Promise.reject(new Error('timeout'))),
     });
-    expect(await answerMaxReset(row, true, p)).toMatchObject({ saved: false, failed: 'writeMax' });
-    expect(p.report).toHaveBeenCalledWith('release', expect.any(Error));
+    expect(await answerMaxReset(row, true, p)).toMatchObject({ saved: false, failed: 'writeMax', stillHeld: ['s2'] });
   });
 });
