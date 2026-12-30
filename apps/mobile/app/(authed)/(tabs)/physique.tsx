@@ -27,6 +27,7 @@ import { MeasurementsForm } from '../../../components/MeasurementsForm';
 import { PhysiqueBodyMap } from '../../../components/PhysiqueBodyMap';
 import { Screen } from '../../../components/Screen';
 import { WeighInForm } from '../../../components/WeighInForm';
+import { WeighInNoteScan } from '../../../components/WeighInNoteScan';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { openInBrowser } from '../../../open-in-browser';
 import { useOpenWeb } from '../../../open-web';
@@ -158,6 +159,8 @@ function Loaded({
           web app says so in words as well as its arrow (#3074). */}
       <Section title="Record" styles={styles}>
         <WeighInForm unit={settings.unit ?? DEFAULT_WEIGHT_UNIT} onSaved={onSaved} active={onScreen} />
+        {/* Under the weigh-in it adds to, as on web History (#3211). */}
+        <WeighInNoteScan unit={settings.unit ?? DEFAULT_WEIGHT_UNIT} onSaved={onSaved} />
         {/* In the app (#3210), closed until wanted: it is several screens long, and the weigh-in is the everyday entry. */}
         <Button label="Record measurements" variant="secondary" expanded={measuring} onPress={() => setMeasuring((m) => !m)} />
         {measuring ? <MeasurementsForm settings={settings} onSaved={onSaved} /> : null}
