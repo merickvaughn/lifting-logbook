@@ -323,6 +323,78 @@ describe('who Get Started is for (#1550)', () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/programs'));
   });
 
+  it('shows Retry when the app comes back before the first check ends and the second fails', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    // Hold the first check's dashboard read open until the app has been away and back.
+    const mockFetch = global.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
+      if (first && String(input).endsWith('/macrocycles/current')) {
+        first = false;
+        await held;
+      }
+      return mockFetch(input as RequestInfo, init);
+    }) as typeof fetch;
+    show();
+    await waitFor(() => expect(first).toBe(false));
+    // Away and back while the first check is still out: it goes stale, and the second fails.
+    readsFail = true;
+    act(() => tell('background'));
+    act(() => tell('active'));
+    release();
+    expect(
+      await screen.findByText('Couldn’t check whether you’ve started a program. Check your connection and try again.'),
+    ).toBeTruthy();
+  });
+
+  it('keeps Save my maxes on coming back to the app after the program started', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    saveFails = true;
+    show();
+    await toConfirm();
+    press('Start My Program');
+    await screen.findByRole('button', { name: 'Save my maxes' });
+    // The switch made a macrocycle, which the check would send to Today.
+    dashboard = { macrocycleNum: 1 };
+    act(() => tell('background'));
+    act(() => tell('active'));
+    await act(async () => {});
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save my maxes' })).toBeTruthy();
+  });
+
+  it('keeps the lift catalog it holds on coming back to the app', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    show();
+    await screen.findByText('Step 1 of 4: Choose Method');
+    const catalogReads = () => sent().filter((c) => c.call.endsWith('/lifts')).length;
+    const before = catalogReads();
+    act(() => tell('background'));
+    act(() => tell('active'));
+    await waitFor(() => expect(sent().filter((c) => c.call.endsWith('/macrocycles/current')).length).toBeGreaterThan(1));
+    expect(catalogReads()).toBe(before);
+  });
+
+  it('removes the lift whose Remove was pressed, however quickly two are pressed', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('radio', { name: /Enter manually/ }));
+    press('Next');
+    fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
+    press('Next');
+    const removeFirst = screen.getAllByRole('button', { name: /^Remove / })[0];
+    const first = String(removeFirst.props.accessibilityLabel ?? '').replace(/^Remove /, '');
+    const lifts = screen.getAllByRole('button', { name: /^Remove / }).length;
+    // Both presses land before the re-render, on the same row's handler.
+    act(() => {
+      fireEvent.press(removeFirst);
+      fireEvent.press(removeFirst);
+    });
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(lifts - 1);
+    expect(screen.queryByRole('button', { name: `Remove ${first}` })).toBeNull();
+  });
+
   it('shows Retry, never the flow, when the check fails', async () => {
     readsFail = true;
     show();

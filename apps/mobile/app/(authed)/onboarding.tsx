@@ -70,8 +70,6 @@ export default function OnboardingScreen() {
   const [goal, setGoal] = useState<Goal | 'all'>('all');
   const [programId, setProgramId] = useState<string | null>(null);
   const [lifts, setLifts] = useState<LiftRow[]>([]);
-  // A new key gives the picker a fresh search after each pick, since a picker leaves once it picks.
-  const [pickerKey, setPickerKey] = useState(0);
   /** The picker lists the whole catalog, so it stays folded until asked for: Next stays near the lifts. */
   const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -81,6 +79,11 @@ export default function OnboardingScreen() {
   // The program a press of Start switched to, so pressing it again after a failed save of the maxes
   // saves them without switching again.
   const switchedTo = useRef<string | null>(null);
+  // Whether a step is on screen, for the check on coming back to the app.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = gate.status === 'ready';
+  }, [gate.status]);
   const [startError, setStartError] = useState<string | null>(null);
   // The switch went through but the maxes didn't save: the lifter can try again or carry on.
   const [maxesUnsaved, setMaxesUnsaved] = useState(false);
@@ -97,7 +100,8 @@ export default function OnboardingScreen() {
   // With a macrocycle under way the lifter goes to Today; with training maxes but none, to Programs
   // to start the next from them. A failed read shows Retry, never the flow, which would write new
   // maxes over the stored ones (#1550). `fresh` shows the spinner: the first read and Retry. A read
-  // on coming back to the app runs behind the step shown, which a failure leaves as it is.
+  // on coming back to the app runs behind a step already shown: a failure leaves it as it is, and
+  // the catalog the step holds is kept.
   const check = useCallback(
     (fresh: boolean) => {
       if (program === null) return;
@@ -107,16 +111,18 @@ export default function OnboardingScreen() {
       // on the web, so a failed read doesn't stop the flow. It is read alongside the checks, so the
       // first step doesn't wait a further round trip.
       // fallback-covered-by: apps/mobile/onboarding.test.tsx ("offers every catalog lift when the lifter’s own can’t be read")
-      const catalogRead = loadLiftCatalog(client, program).catch((err: unknown): LiftCatalog => {
-        console.warn('[onboarding] loadLiftCatalog failed; the picker offers every catalog lift', err);
-        return { catalog: [...PICKER_LIFT_NAMES], owned: undefined };
-      });
+      const catalogRead = fresh
+        ? loadLiftCatalog(client, program).catch((err: unknown): LiftCatalog => {
+            console.warn('[onboarding] loadLiftCatalog failed; the picker offers every catalog lift', err);
+            return { catalog: [...PICKER_LIFT_NAMES], owned: undefined };
+          })
+        : null;
       Promise.all([client.fetchMacrocycleDashboard(program), client.fetchTrainingMaxes(program), catalogRead]).then(
         ([dashboard, maxes, catalog]) => {
           if (!requests.isLatest(id)) return;
           if (dashboard) return router.replace('/');
           if (maxes.length > 0) return router.replace('/programs');
-          setGate({ status: 'ready', catalog });
+          if (catalog !== null) setGate({ status: 'ready', catalog });
         },
         () => requests.isLatest(id) && fresh && setGate({ status: 'error' }),
       );
@@ -133,7 +139,12 @@ export default function OnboardingScreen() {
       if (next === 'background') left = true;
       if (next === 'active' && left) {
         left = false;
-        check(false);
+        // Once Start has switched the program, its macrocycle would send the screen to Today and
+        // drop a failed save's Save my maxes; the flow is past the check by then.
+        if (switchedTo.current !== null || startingNow.current) return;
+        // Before a step is shown, the read in flight is now stale: read afresh, with its spinner and
+        // Retry, rather than leave the spinner with nothing to end it.
+        check(!shown.current);
       }
     });
     return () => {
@@ -167,8 +178,9 @@ export default function OnboardingScreen() {
     setStep((s) => Math.max(s - 1, 0));
   }
 
-  function updateLift(index: number, field: 'weight' | 'reps', value: string) {
-    setLifts((rows) => rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
+  // By the lift's name, not its index: a remove re-indexes the rows before a quick second tap.
+  function updateLift(lift: string, field: 'weight' | 'reps', value: string) {
+    setLifts((rows) => rows.map((row) => (row.lift === lift ? { ...row, [field]: value } : row)));
   }
 
   async function start() {
@@ -340,7 +352,7 @@ export default function OnboardingScreen() {
               Enter your lifts
             </Text>
             <Text style={styles.muted}>{liftsStepHint(method)}</Text>
-            {lifts.map((row, index) => {
+            {lifts.map((row) => {
               const unit = isDumbbell(row.lift) ? 'lb, one dumbbell' : 'lb';
               return (
                 <Card key={row.lift} testID={`lift-row-${row.lift}`}>
@@ -350,7 +362,7 @@ export default function OnboardingScreen() {
                       <TextField
                         label={`${row.lift} weight (${unit})`}
                         value={row.weight}
-                        onChangeText={(v) => updateLift(index, 'weight', v)}
+                        onChangeText={(v) => updateLift(row.lift, 'weight', v)}
                         keyboardType="decimal-pad"
                       />
                     </View>
@@ -359,7 +371,7 @@ export default function OnboardingScreen() {
                         <TextField
                           label={`${row.lift} reps`}
                           value={row.reps}
-                          onChangeText={(v) => updateLift(index, 'reps', v)}
+                          onChangeText={(v) => updateLift(row.lift, 'reps', v)}
                           keyboardType="number-pad"
                         />
                       </View>
@@ -368,7 +380,7 @@ export default function OnboardingScreen() {
                   <Button
                     label={`Remove ${row.lift}`}
                     variant="secondary"
-                    onPress={() => setLifts((rows) => rows.filter((_, i) => i !== index))}
+                    onPress={() => setLifts((rows) => rows.filter((r) => r.lift !== row.lift))}
                   />
                 </Card>
               );
@@ -379,14 +391,13 @@ export default function OnboardingScreen() {
                   Add a lift
                 </Text>
                 <LiftPicker
-                  key={pickerKey}
                   catalog={pickerCatalog}
                   owned={gate.catalog.owned}
                   onPick={async (lift) => {
                     setLifts((rows) => (rows.some((row) => row.lift === lift) ? rows : [...rows, { lift, weight: '', reps: '' }]));
-                    setPickerKey((k) => k + 1);
                     setAdding(false);
                   }}
+                  // Required by the picker; adding a row here is local and can't fail.
                   failureMessage={() => 'Couldn’t add that lift. Try again.'}
                 />
                 <Button label="Cancel adding a lift" variant="secondary" onPress={() => setAdding(false)} />
