@@ -1,6 +1,6 @@
 import { ImportStep } from '@lifting-logbook/view-models/import';
 import AssignStep from '../AssignStep';
-import { COUNTS_NOTICE, MISMATCH_NOTICE, REGROUP_NOTICES } from '../wizard/importErrors';
+import { COUNTS_NOTICE, MISMATCH_NOTICE, REGROUP_NOTICES } from '@lifting-logbook/view-models/importWizard';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
 

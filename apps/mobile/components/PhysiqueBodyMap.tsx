@@ -5,20 +5,22 @@ import {
   type PhysiqueRegionId,
   type PhysiqueRegionView,
 } from '@lifting-logbook/view-models/physique';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
+import { useShowView } from './Screen';
 
 /** Screen points per unit of the shapes' 120 × 240 box: two figures fit side by side on a 320-point screen. */
 const SCALE = 1.1;
 
 /**
  * The simplified body map (#2277): the web map's front and back figures drawn with plain views. The
- * figures are only a picture with a pointer shortcut, hidden from screen readers; every area with a
- * finding is also a labelled button below them that opens its sizes (#2522) and findings, and the areas without one
- * are named in a line, the unmeasured ones apart. An area with a finding carries its count and a heavier outline as well as a
- * tint, so the state is never color alone.
+ * figures are only a picture with a pointer shortcut, hidden from screen readers; every area they
+ * draw is also a full-width labelled button below them, as on the web, saying its state in words
+ * and opening its sizes (#2522) and findings under it (#2529). Choosing an area, on the figure or by
+ * its button, scrolls the screen just enough to show the answer (#2528). An area with a finding
+ * carries its count and a heavier outline as well as a tint, so the state is never color alone.
  */
 export function PhysiqueBodyMap({
   regions,
@@ -30,12 +32,14 @@ export function PhysiqueBodyMap({
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [selected, setSelected] = useState<PhysiqueRegionId | null>(null);
-  const toggle = (id: PhysiqueRegionId) => setSelected((current) => (current === id ? null : id));
-
-  const withFindings = regions.filter((r) => r.largest !== null);
-  const without = regions.filter((r) => r.largest === null && r.measured);
-  const unmeasured = regions.filter((r) => !r.measured);
-  const chosen = regions.find((r) => r.id === selected);
+  const showView = useShowView();
+  /** The open area, with its answer. */
+  const open = useRef<View>(null);
+  const toggle = (id: PhysiqueRegionId) => setSelected(selected === id ? null : id);
+  // Once a chosen area is laid out open, scroll it into sight with its answer.
+  useLayoutEffect(() => {
+    if (selected !== null && open.current !== null) showView(open.current);
+  }, [selected, showView]);
 
   const figure = (view: 'front' | 'back') => (
     <View style={styles.figureColumn}>
@@ -91,56 +95,48 @@ export function PhysiqueBodyMap({
         {figure('front')}
         {figure('back')}
       </View>
-      {chosen && chosen.largest === null ? (
-        <View accessibilityLiveRegion="polite">
-          <Text style={styles.text}>{chosen.text}</Text>
-          {chosen.sizes.map((size) => (
-            <Text key={size} style={styles.text}>
-              {size}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-      {withFindings.map((region) => {
-        const open = region.id === selected;
+      <Text style={styles.muted}>
+        Choose an area, here or on the figures, to see its sizes and findings. An area with a finding has a heavier
+        outline and says how many it has.
+      </Text>
+      {regions.map((region) => {
+        const isOpen = region.id === selected;
         return (
-          <View key={region.id}>
+          <View
+            key={region.id}
+            testID={`area-${region.id}`}
+            ref={isOpen ? open : undefined}
+          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={region.text}
-              accessibilityState={{ expanded: open }}
+              accessibilityState={{ expanded: isOpen }}
               onPress={() => toggle(region.id)}
-              style={[styles.area, open && styles.areaOpen]}
+              style={[styles.area, region.largest !== null && styles.areaFinding, isOpen && styles.areaOpen]}
             >
               <Text style={[styles.text, styles.areaText]}>{region.text}</Text>
-              <Text style={styles.text}>{open ? '−' : '+'}</Text>
+              <Text style={styles.text}>{isOpen ? '−' : '+'}</Text>
             </Pressable>
-            {open
-              ? (region.sizes.length === 0 ? [PHYSIQUE_NO_SIZE] : region.sizes).map((size) => (
-                  <Text key={size} style={[styles.text, styles.areaFinding]}>
+            {isOpen ? (
+              <View accessibilityLiveRegion="polite">
+                {(region.sizes.length === 0 ? [PHYSIQUE_NO_SIZE] : region.sizes).map((size) => (
+                  <Text key={size} style={[styles.text, styles.answer]}>
                     {size}
                   </Text>
-                ))
-              : null}
-            {open
-              ? region.findingIds.map((id) => {
+                ))}
+                {region.findingIds.map((id) => {
                   const finding = findings.find((f) => f.id === id);
                   return finding === undefined ? null : (
-                    <Text key={id} style={[styles.text, styles.areaFinding]}>
+                    <Text key={id} style={[styles.text, styles.answer]}>
                       {finding.title}, {finding.checkLabel}: {finding.summary}
                     </Text>
                   );
-                })
-              : null}
+                })}
+              </View>
+            ) : null}
           </View>
         );
       })}
-      {without.length > 0 ? (
-        <Text style={styles.muted}>No findings: {without.map((r) => r.label).join('; ')}.</Text>
-      ) : null}
-      {unmeasured.length > 0 ? (
-        <Text style={styles.muted}>Not measured yet: {unmeasured.map((r) => r.label).join('; ')}.</Text>
-      ) : null}
     </View>
   );
 }
@@ -186,9 +182,11 @@ function makeStyles(theme: Theme) {
       borderWidth: 1,
       borderColor: theme.colorBorderField,
     },
+    // A finding's button is outlined as its shape is, so the list reads like the figures.
+    areaFinding: { borderWidth: 2, borderColor: theme.colorAccentMark },
     areaOpen: { backgroundColor: theme.colorSurfaceAlt },
     areaText: { flex: 1 },
-    areaFinding: { paddingHorizontal: 12, paddingTop: 8 },
+    answer: { paddingHorizontal: 12, paddingTop: 8 },
     text: { fontSize: 16, color: theme.colorText },
     muted: { fontSize: 14, color: theme.colorTextMuted },
   });

@@ -1,9 +1,9 @@
-import { buildTrainingMaxesCsv, excludeKeyFor } from '@lifting-logbook/view-models/import';
-import { localToday } from '@/lib/calendarDay';
-import type { ImportRequest, WizardContext } from './types';
+import { excludeKeyFor } from './importReview';
+import type { ImportRequest, ImportWizardContext } from './importWizardPorts';
+import { buildTrainingMaxesCsv } from './trainingMaxCommit';
 
 /** The request a commit would send for the lifter's current Review choices. */
-export function buildCommitRequest({ state, model }: WizardContext, sourceFile: File): ImportRequest {
+export function buildCommitRequest<F>({ state, model, ports }: ImportWizardContext<F>, sourceFile: F): ImportRequest<F> {
   const { destination, previewBody, resolveLiftValue, rowLiftText, columns } = model;
   const { excludedKeys, reviewMaxes } = state;
   const deltas = previewBody?.deltas ?? [];
@@ -12,10 +12,10 @@ export function buildCommitRequest({ state, model }: WizardContext, sourceFile: 
     // authoritative at commit time. The rebuilt file leaves out an excluded row and its lift's
     // older rows, so excludeKeys isn't sent on top. The rows Review doesn't list go back in, so
     // the server counts them as skipped (#1128).
-    const csv = buildTrainingMaxesCsv(reviewMaxes, deltas, excludedKeys, localToday(), model.mappedMaxLifts);
+    const csv = buildTrainingMaxesCsv(reviewMaxes, deltas, excludedKeys, ports.today(), model.mappedMaxLifts);
     // No column overrides: this CSV has canonical headers and rows from a preview that already
     // applied them. Sending them again would rename columns twice.
-    return { file: new File([csv], sourceFile.name, { type: 'text/csv' }) };
+    return { file: ports.csvFile(csv, ports.fileName(sourceFile)) };
   }
   const liftOverridesRecord: Record<number, string> = {};
   // Walks the CURRENT preview's rows, so an override left over from a discarded preview is never
@@ -65,7 +65,7 @@ export function buildCommitRequest({ state, model }: WizardContext, sourceFile: 
  * The request for the lifter's Review choices. The commit is blocked until unresolved rows are
  * fixed, and they'd fail a dry run or the Assign call too, so those count the file around them.
  */
-export function reviewRequest(ctx: WizardContext, sourceFile: File): ImportRequest {
+export function reviewRequest<F>(ctx: ImportWizardContext<F>, sourceFile: F): ImportRequest<F> {
   const request = buildCommitRequest(ctx, sourceFile);
   const unresolved = (ctx.model.previewBody?.deltas ?? []).filter(
     (d) =>

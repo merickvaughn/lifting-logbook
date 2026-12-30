@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { DEFAULT_PHASE_SUGGESTION_DAYS, PHASE_SUGGESTION_DAYS_LIMITS } from '@lifting-logbook/types/values';
 import buttons from '@/components/button.module.css';
 import { logClientError } from '@/lib/log-client-error';
+import { parseSuggestionDays } from '@/lib/phases';
 import { savePhaseSuggestionDays } from './actions';
 import styles from './Phases.module.css';
 
@@ -25,15 +26,14 @@ export default function PhaseSuggestionDaysForm({ initialDays }: { initialDays: 
   async function handleSave() {
     setError(null);
     setSavedAt(null);
-    const empty = value.trim() === '';
-    const days = Number(value);
-    if (!empty && (!Number.isInteger(days) || days < MIN || days > MAX)) {
-      setError(`Enter a whole number of days from ${MIN} to ${MAX}.`);
+    const typed = parseSuggestionDays(value);
+    if ('error' in typed) {
+      setError(typed.error);
       return;
     }
     setSaving(true);
     try {
-      const result = await savePhaseSuggestionDays(empty ? null : days);
+      const result = await savePhaseSuggestionDays(typed.days);
       setValue(String(result.phaseSuggestionDays));
       setSavedAt(new Date().toLocaleTimeString());
     } catch (err) {

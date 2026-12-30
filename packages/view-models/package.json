@@ -37,6 +37,10 @@
       "types": "./dist/phases.d.ts",
       "default": "./dist/phases.js"
     },
+    "./phaseFocus": {
+      "types": "./dist/phaseFocus.d.ts",
+      "default": "./dist/phaseFocus.js"
+    },
     "./physique": {
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"
@@ -80,6 +84,10 @@
     "./importUndo": {
       "types": "./dist/importUndo.d.ts",
       "default": "./dist/importUndo.js"
+    },
+    "./importWizard": {
+      "types": "./dist/importWizard.d.ts",
+      "default": "./dist/importWizard.js"
     },
     "./nonCycle": {
       "types": "./dist/nonCycle.d.ts",
@@ -126,6 +134,9 @@
       "phases": [
         "dist/phases.d.ts"
       ],
+      "phaseFocus": [
+        "dist/phaseFocus.d.ts"
+      ],
       "physique": [
         "dist/physique.d.ts"
       ],
@@ -155,6 +166,9 @@
       ],
       "importUndo": [
         "dist/importUndo.d.ts"
+      ],
+      "importWizard": [
+        "dist/importWizard.d.ts"
       ],
       "nonCycle": [
         "dist/nonCycle.d.ts"

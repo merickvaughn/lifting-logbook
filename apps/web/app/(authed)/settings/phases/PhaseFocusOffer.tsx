@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { CreateFocusBlockRequest, FocusBlockResponse, PhaseStretchResponse } from '@lifting-logbook/types';
+import { focusOfferQuestion } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import { createFocusBlock } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
@@ -50,7 +51,7 @@ export default function PhaseFocusOffer({
     }
   }
 
-  const question = `Also start a ${block.area} focus block ${block.start === stretch.startDate ? 'from this phase’s start' : 'today'}?`;
+  const question = focusOfferQuestion(stretch, block);
   return (
     <section className={own.offer} aria-label={`${block.area} focus block`}>
       <p className={own.question} data-focus="offer" tabIndex={-1}>

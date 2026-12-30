@@ -69,10 +69,20 @@ The API accepts browser calls only from an explicit list of allowed origins.
 
 ### requirement-4
 
-**Status:** accepted · **Authority:** [PRD non-goal: commercial SaaS][non-goals]
+**Status:** superseded by [requirement-316](#requirement-316) · **Authority:**
+[PRD non-goal: commercial SaaS][non-goals]; superseded by owner decision, [#3225][i-3225]
+(2026-12-28)
 
 Accounts exist for a known, small set of users. The app has no self-serve signup, billing or
 subscriptions.
+
+### requirement-316
+
+**Status:** accepted · **Authority:** [PRD non-goal: commercial SaaS][non-goals]; owner decision,
+[#3225][i-3225] (2026-12-28)
+
+Anyone may make an account, on the web app or in the mobile app ([use-case-25](use-cases.md#use-case-25)).
+The app has no billing or subscriptions.
 
 ## Data isolation
 
@@ -2137,6 +2147,17 @@ begins at the first set still to log. A run is kept on the phone, so it carries 
 closes and opens again, and the screen stays on while it runs. Its alerts vibrate; sounds, voice
 cues, the timer's settings and the phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
 
+### requirement-300
+
+**Status:** accepted · **Authority:** [#3166][i-3166] (2026-12-29); [#3127][i-3127]
+
+The mobile app has Settings → Phases, at `/settings/phases`, with what the web page has, read and
+saved the same way and in the same words: the diet phases and the training phases, each newest
+first with Add, Edit and Delete (asked first); a refused overlap naming the phase in the way; the
+note when an add ends an open phase; the focus block a saved training phase suggests, created only
+on Start; the note on focus blocks a change leaves planned; and the focus-block suggestion lead
+time.
+
 ### requirement-301
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3233][i-3233]
@@ -2469,8 +2490,10 @@ rest of that proposal does.
 [i-3068]: https://github.com/merickvaughn/lifting-logbook/issues/3068
 [i-3082]: https://github.com/merickvaughn/lifting-logbook/issues/3082
 [i-3110]: https://github.com/merickvaughn/lifting-logbook/issues/3110
+[i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
 [i-3067]: https://github.com/merickvaughn/lifting-logbook/issues/3067
 [i-3240]: https://github.com/merickvaughn/lifting-logbook/issues/3240
 [i-3251]: https://github.com/merickvaughn/lifting-logbook/issues/3251
 [i-3267]: https://github.com/merickvaughn/lifting-logbook/issues/3267
+[i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
