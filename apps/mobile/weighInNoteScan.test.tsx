@@ -201,3 +201,20 @@ it.each([
   expect(await screen.findByText('2026-12-01: 180 lbs')).toBeTruthy();
   expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/body-weight/note-candidates'))).toHaveLength(2);
 });
+
+it('takes a dropped list’s failed save with it, and keeps a failed read', async () => {
+  saving = 'offline';
+  const onSaved = show();
+  find();
+  await screen.findByText('2026-12-01: 180 lbs');
+  fireEvent.press(screen.getByRole('button', { name: 'Save 1 weigh-in' }));
+  expect(await screen.findByText('Saving the weigh-ins failed. Try again in a moment.')).toBeTruthy();
+  screen.rerender(tree(onSaved, false, 0));
+  expect(screen.queryByText('Saving the weigh-ins failed. Try again in a moment.')).toBeNull();
+  screen.rerender(tree(onSaved, true, 0));
+  reading = 'offline';
+  find();
+  expect(await screen.findByText('Reading your notes failed. Try again in a moment.')).toBeTruthy();
+  screen.rerender(tree(onSaved, false, 0));
+  expect(screen.getByText('Reading your notes failed. Try again in a moment.')).toBeTruthy();
+});

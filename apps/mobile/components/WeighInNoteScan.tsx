@@ -59,9 +59,11 @@ export function WeighInNoteScan({ unit, onSaved, active, weighInsSaved }: Props)
 
   // A found list is a reading of the weigh-ins at that moment. Once the tab is left, or a weigh-in is
   // saved elsewhere, a date it shows as new may have one now, and Save would replace it unannounced;
-  // so the list goes, and Find reads again (#3336 review). A saved message stays.
+  // so the list goes, with any failed save of it, and Find reads again (#3336 review). A saved message
+  // or a failed read stays.
   useEffect(() => {
     setScan((s) => (s.state === 'found' ? { state: 'idle' } : s));
+    setError((e) => (e === NOTE_SCAN_READ_FAILED ? e : null));
   }, [active, weighInsSaved]);
 
   async function find() {
