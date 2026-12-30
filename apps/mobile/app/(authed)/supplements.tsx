@@ -1,12 +1,26 @@
 import { localToday } from '@lifting-logbook/core';
-import { buildView, isIsoDay, SLOT_LABEL, type Preset, type RowModel } from '@lifting-logbook/view-models/supplements';
+import {
+  buildView,
+  isIsoDay,
+  markedText,
+  removeAgainText,
+  removedText,
+  selectedText,
+  selectionKey,
+  SLOT_LABEL,
+  startedText,
+  type Preset,
+  type RowModel,
+} from '@lifting-logbook/view-models/supplements';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { CompactButton } from '../../components/CompactButton';
+import { ErrorText } from '../../components/ErrorText';
 import { LoadState } from '../../components/LoadState';
 import { Screen } from '../../components/Screen';
 import { SegmentedControl } from '../../components/SegmentedControl';
@@ -15,18 +29,17 @@ import { TickBox } from '../../components/supplements/CheckRow';
 import { SupplementRow } from '../../components/supplements/SupplementRow';
 import { useApiClient } from '../../api';
 import { logSupplementError } from '../../lib/logSupplementError';
+import { one } from '../../lib/routeParam';
 import { onSupplementsChanged, supplementsChanged, takeSupplementsDone } from '../../lib/supplementsChanged';
 import type { SupplementsState } from '../../lib/useSupplements';
 import { useSupplements } from '../../lib/useSupplements';
+import { useSingleFlight } from '../../lib/useSingleFlight';
 import { useOpenWeb } from '../../open-web';
 import { useTheme } from '../../theme';
 
 const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 
-/** A row's identity for a tick: the row, plus the slot and status it showed when ticked. */
-const selectionKey = (r: RowModel) => `${r.key}|${r.slot ?? ''}|${r.item.status}`;
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
  * More → Supplements (#3305), as the web page `/supplements` reads: what the lifter takes on the
@@ -62,46 +75,6 @@ export default function SupplementsScreen() {
       />
       {bar}
     </Screen>
-  );
-}
-
-/** A compact button for the selection bar, so its six fit in two lines above the list. */
-function BarButton({
-  label,
-  onPress,
-  disabled,
-  armed = false,
-  accessibilityLabel = label,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled: boolean;
-  /** Remove after its first tap: drawn in the error color, its label unchanged so a second tap lands on it. */
-  armed?: boolean;
-  accessibilityLabel?: string;
-}) {
-  const { theme } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 48,
-        paddingHorizontal: 14,
-        justifyContent: 'center',
-        borderRadius: 8,
-        borderWidth: armed ? 2 : 1,
-        borderColor: armed ? theme.colorErrorText : theme.colorBorderStrong,
-        backgroundColor: pressed ? theme.colorSurfaceAlt : theme.colorSurface,
-      })}
-    >
-      <Text style={{ fontSize: 14, fontWeight: '600', color: disabled ? theme.colorTextMuted : armed ? theme.colorErrorText : theme.colorText }}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -143,9 +116,7 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
   const [sheet, setSheet] = useState<'move' | 'combine' | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<string | undefined>();
-  const [writing, setWriting] = useState(false);
-  // `writing` disables the buttons only from the next render; this stops a second quick tap.
-  const writingNow = useRef(false);
+  const { busy: writing, run: runOnce } = useSingleFlight();
 
   // Every row on the list, by card, for Select all and for keeping ticks only on rows still shown.
   const { workoutRows, dailyRows, shown } = useMemo(() => {
@@ -183,41 +154,38 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
 
   /**
    * Runs a write; on success the list reads the stack again and says `done`, and `clear` empties
-   * the selection (Start keeps it). On failure it logs and keeps the selection as it was.
+   * the selection (Start keeps it). On failure it logs, keeps the selection and reads the stack
+   * again: a lost response can hide a write that went through, and the re-read unticks rows it changed.
    */
-  async function write(operation: string, context: Record<string, string | number>, run: () => Promise<unknown>, { done, clear = false }: { done: string; clear?: boolean }) {
-    if (writingNow.current) return;
-    writingNow.current = true;
-    setWriting(true);
-    setWriteError(undefined);
-    try {
-      await run();
-      if (clear) clearSelection();
-      supplementsChanged(done);
-    } catch (err) {
-      logSupplementError(operation, err, context);
-      setWriteError('Couldn’t save that. Your selection is kept; try again.');
-    } finally {
-      writingNow.current = false;
-      setWriting(false);
-    }
-  }
+  const write = (operation: string, context: Record<string, string | number>, run: () => Promise<unknown>, { done, clear = false }: { done: string; clear?: boolean }) =>
+    runOnce(async () => {
+      setWriteError(undefined);
+      try {
+        await run();
+        if (clear) clearSelection();
+        supplementsChanged(done);
+      } catch (err) {
+        logSupplementError(operation, err, context);
+        setWriteError('Couldn’t save that. Your selection is kept; try again.');
+        supplementsChanged();
+      }
+    });
   const markAll = (status: 'active' | 'pending') =>
     write('bulkStatus', { status, items: itemIds.length }, () => client.setSupplementStatus(itemIds, status, localToday()), {
-      done: `Marked ${plural(itemIds.length)} ${status}.`,
+      done: markedText(itemIds.length, status),
       clear: true,
     });
   const removeAll = () => {
     if (confirmRemove !== removeKey) return setConfirmRemove(removeKey);
     setConfirmRemove(null);
-    // One write removes them all or none (#1414), so a failure leaves the stack as the list shows it.
+    // One write removes them all or none (#1414).
     return write('bulkRemove', { items: itemIds.length }, () => client.removeSupplementItems(itemIds, localToday()), {
-      done: `Removed ${plural(itemIds.length)}.`,
+      done: removedText(itemIds.length),
       clear: true,
     });
   };
   const start = (r: RowModel) =>
-    write('start', { itemId: r.item.id }, () => client.setSupplementStatus([r.item.id], 'active', localToday()), { done: `Started ${r.item.name}.` });
+    write('start', { itemId: r.item.id }, () => client.setSupplementStatus([r.item.id], 'active', localToday()), { done: startedText(r.item.name) });
 
   const open = (row: RowModel) =>
     router.push({ pathname: '/supplements/[itemId]', params: { itemId: row.item.id, dayType: view.dayType.id } });
@@ -311,27 +279,23 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
         {showBar ?
           <View testID="supplements-selection" style={{ gap: 8 }}>
             <Text style={{ fontSize: 16, fontWeight: '600', color: theme.colorText }}>
-              {rowCount === itemIds.length ? `${rowCount} selected` : `${rowCount} rows selected (${plural(itemIds.length)})`}
+              {selectedText(rowCount, itemIds.length)}
             </Text>
             {confirmRemove === removeKey && rowCount > 0 ?
               <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, color: theme.colorText }}>
-                Tap Remove again to remove {plural(itemIds.length)}.
+                {removeAgainText(itemIds.length)}
               </Text>
             : null}
-            {writeError === undefined ? null : (
-              <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
-                {writeError}
-              </Text>
-            )}
+            <ErrorText text={writeError} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {rowCount > 0 ?
                 <>
-                  <BarButton label="Move to…" disabled={writing} onPress={() => setSheet('move')} />
-                  <BarButton label="Combine into mix…" disabled={writing} onPress={() => setSheet('combine')} />
-                  <BarButton label="Mark active" disabled={writing} onPress={() => void markAll('active')} />
-                  <BarButton label="Mark pending" disabled={writing} onPress={() => void markAll('pending')} />
+                  <CompactButton label="Move to…" disabled={writing} onPress={() => setSheet('move')} />
+                  <CompactButton label="Combine into mix…" disabled={writing} onPress={() => setSheet('combine')} />
+                  <CompactButton label="Mark active" disabled={writing} onPress={() => void markAll('active')} />
+                  <CompactButton label="Mark pending" disabled={writing} onPress={() => void markAll('pending')} />
                   {/* Remove takes the whole item, every dose, so it counts items, not rows. */}
-                  <BarButton
+                  <CompactButton
                     label="Remove"
                     armed={confirmRemove === removeKey}
                     accessibilityLabel={confirmRemove === removeKey ? `Tap again to remove ${plural(itemIds.length)}` : 'Remove'}
@@ -340,7 +304,7 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
                   />
                 </>
               : null}
-              <BarButton label="Clear" disabled={writing} onPress={clearSelection} />
+              <CompactButton label="Clear" disabled={writing} onPress={clearSelection} />
             </View>
           </View>
         : null}
@@ -348,6 +312,13 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
     );
 
   const closeSheet = () => setSheet(null);
+  // A failed Combine reads the stack again, and if the write went through after all, that unticks
+  // every row the sheet was for: close it, and say so where the list shows.
+  useEffect(() => {
+    if (sheet === null || rowCount > 0) return;
+    setSheet(null);
+    setWriteError('The ticked items changed while that was saving, so it may have gone through. Check the list.');
+  }, [sheet, rowCount]);
   const sheetDone = () => {
     setSheet(null);
     clearSelection();

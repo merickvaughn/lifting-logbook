@@ -5,10 +5,17 @@ import {
   combineHeading,
   combinePlan,
   listNames,
+  markedText,
+  movedText,
   moveRequest,
   moveSlots,
+  removeAgainText,
+  removedText,
   rowSlots,
+  selectedText,
+  selectionKey,
   slotTimes,
+  startedText,
 } from './supplementBulk';
 import { buildView, type RowModel } from './supplementsView';
 import { dose, item, STACK } from './supplementsTestStack.test-support';
@@ -82,5 +89,29 @@ describe('supplement bulk rules (#3306)', () => {
     // A mix ticked alone has nothing to combine with.
     const mixRows = buildView(one, 'lift').daily.slots.flatMap((s) => s.rows).filter((r) => r.item.id === 'm1');
     expect(combinePlan(one, mixRows, undefined).mode).toBe('needSecond');
+  });
+
+  it('says what the bar holds and what each write did', () => {
+    expect(selectedText(2, 2)).toBe('2 selected');
+    expect(selectedText(3, 2)).toBe('3 rows selected (2 items)');
+    expect(movedText(1)).toBe('Moved 1 row.');
+    expect(movedText(3)).toBe('Moved 3 rows.');
+    expect(markedText(1, 'active')).toBe('Marked 1 item active.');
+    expect(markedText(2, 'pending')).toBe('Marked 2 items pending.');
+    expect(removedText(2)).toBe('Removed 2 items.');
+    expect(removeAgainText(1)).toBe('Tap Remove again to remove 1 item.');
+    expect(startedText('Zinc')).toBe('Started Zinc.');
+  });
+
+  it('keys a tick by the row, its slot and its status', () => {
+    const [row] = rowsOf('fish-oil');
+    expect(row && selectionKey(row)).toBe(`${row?.key}|am|active`);
+    expect(row && selectionKey({ ...row, item: { ...row.item, status: 'pending' } })).toBe(`${row?.key}|am|pending`);
+  });
+
+  it('says there is nothing left when a re-read unticked everything', () => {
+    const plan = combinePlan(STACK, [], undefined);
+    expect(plan.mode).toBe('needSecond');
+    expect(combineHeading(plan).subtitle).toBe('Nothing ticked is left to combine.');
   });
 });

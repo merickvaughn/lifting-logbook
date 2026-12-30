@@ -27,13 +27,12 @@ import { Pill } from '../../../components/supplements/SupplementRow';
 import { useApiClient } from '../../../api';
 import { openInBrowser } from '../../../open-in-browser';
 import { logSupplementError } from '../../../lib/logSupplementError';
+import { one } from '../../../lib/routeParam';
 import { supplementsChanged } from '../../../lib/supplementsChanged';
 import { useSupplements } from '../../../lib/useSupplements';
 import { useTheme } from '../../../theme';
 
 const EVIDENCE_LABEL = { strong: 'Strong evidence', moderate: 'Moderate evidence', limited: 'Limited evidence' } as const;
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /** The details screen's writes. */
 type Action = 'keep' | 'confirm' | 'split';

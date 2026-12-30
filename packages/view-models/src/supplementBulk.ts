@@ -7,8 +7,27 @@ import type { RowModel, Stack } from './supplementsView';
 // Edit stack's Move and Combine rules (#1410, #2314, #2345, #2667), moved from the web's
 // BulkDialogs for the phone's Edit stack (#3306), so both clients ask and say the same.
 
+/** A row's identity for an Edit stack tick: the row, plus the slot and status it showed when ticked. */
+export const selectionKey = (r: RowModel): string => `${r.key}|${r.slot ?? ''}|${r.item.status}`;
+
+const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
+
+/** What the selection bar says is ticked: `2 selected`, or `3 rows selected (2 items)` when an item has several rows. */
+export const selectedText = (rows: number, items: number): string =>
+  rows === items ? `${rows} selected` : `${rows} rows selected (${plural(items)})`;
+
+/** What Mark active or Mark pending says it did. */
+export const markedText = (items: number, status: 'active' | 'pending'): string => `Marked ${plural(items)} ${status}.`;
+
+/** What Remove says it did, and what its first tap asks. */
+export const removedText = (items: number): string => `Removed ${plural(items)}.`;
+export const removeAgainText = (items: number): string => `Tap Remove again to remove ${plural(items)}.`;
+
+/** What Start on a pending row says it did. */
+export const startedText = (name: string): string => `Started ${name}.`;
+
 /** The items the rows are of, each once, in row order. */
-export const bulkItems = (rows: readonly RowModel[]): SupplementItem[] => [...new Map(rows.map((r) => [r.item.id, r.item])).values()];
+const bulkItems = (rows: readonly RowModel[]): SupplementItem[] => [...new Map(rows.map((r) => [r.item.id, r.item])).values()];
 
 /** When an item is taken, for the Combine choice: "Morning, Pre-workout", or "no set time". */
 export const slotTimes = (item: { doses: { slot: SupplementSlot }[] }): string =>
@@ -102,7 +121,8 @@ export function combineHeading(plan: CombinePlan): { title: string; subtitle: st
       pick: `Pick the mix ${lone?.name} joins; totals and overlaps still count each one.`,
       add: `${listNames(joining.map((i) => i.name))} ${joining.length === 1 ? 'joins' : 'join'} ${target?.name}; totals and overlaps still count each one.`,
       create: `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`,
-      needSecond: `${items[0]?.name} needs something to combine with.`,
+      // No items: a re-read unticked them while the dialog was open.
+    needSecond: items[0] ? `${items[0].name} needs something to combine with.` : 'Nothing ticked is left to combine.',
     }[mode],
   };
 }

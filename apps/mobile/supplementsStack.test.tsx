@@ -164,12 +164,14 @@ describe('Edit stack on the phone (#3306)', () => {
     ]);
   });
 
-  it('keeps the selection and logs when a write fails', async () => {
+  it('keeps the selection, logs and reads the stack again when a write fails', async () => {
     failing.add('POST /supplements/items/status');
     await openEditStack();
     tick(/^Select Fish oil/);
     fireEvent.press(bar().getByRole('button', { name: 'Mark pending' }));
     expect(await screen.findByText('Couldn’t save that. Your selection is kept; try again.')).toBeTruthy();
+    // A lost response can hide a write that went through, so the list reads the stack again.
+    await waitFor(() => expect(reads()).toBe(2));
     expect(bar().getByText('1 selected')).toBeTruthy();
     expect(console.warn).toHaveBeenCalledWith('[supplements] bulkStatus failed', { status: 'pending', items: 1 }, expect.anything());
   });
@@ -282,6 +284,34 @@ describe('Move and Combine on the phone (#3306)', () => {
     await waitFor(() => expect(reads()).toBe(2));
     expect(console.warn).toHaveBeenCalledWith('[supplements] combine failed', { items: 2, toMix: 0 }, expect.anything());
   });
+
+  it('closes Combine and says so on the list when its failed write went through after all', async () => {
+    failing.add('POST /supplements/mixes');
+    const answer = global.fetch;
+    global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+      // The mix was made, but its answer was lost: the stack read after it has the mix instead.
+      if (init?.method === 'POST' && String(input).includes('/supplements/mixes'))
+        stack = {
+          ...STACK,
+          items: [
+            ...STACK.items.filter((i) => i.id !== 'fish-oil' && i.id !== 'glycine'),
+            item('mix', 'Morning mix', { parts: [{ itemId: 'glycine', name: 'Glycine', ingredients: [] }], doses: [dose('am', '1 scoop')] }),
+          ],
+        };
+      return answer(input as RequestInfo, init);
+    }) as typeof fetch;
+    await openEditStack();
+    tick(/^Select Fish oil/);
+    tick(/^Select Glycine/);
+    fireEvent.press(bar().getByRole('button', { name: 'Combine into mix…' }));
+    fireEvent.changeText(await screen.findByLabelText('Mix name'), 'Morning mix');
+    fireEvent.press(screen.getByRole('button', { name: 'Combine' }));
+    expect(
+      await screen.findByText('The ticked items changed while that was saving, so it may have gone through. Check the list.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'Combine into a mix' })).toBeNull();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+  });
 });
 
 const removal = (seq: number, date: string, it: ReturnType<typeof item>): SupplementChange => ({ type: 'removed', seq, date, item: it });
@@ -335,6 +365,17 @@ describe('History on the phone (#3306)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Restore Zinc' }));
     expect(await screen.findByText('Couldn’t restore Zinc. Try again in a moment.')).toBeTruthy();
     expect(console.warn).toHaveBeenCalledWith('[supplements] restoreItem failed', { itemId: 'zinc' }, expect.anything());
+  });
+
+  it('keeps the log without an error when only its re-read after a restore fails', async () => {
+    changes = [removal(5, '2026-01-06', item('zinc', 'Zinc'))];
+    renderRouter(ROUTES, { initialUrl: '/supplements/history' });
+    fireEvent.press(await screen.findByRole('button', { name: 'Restore Zinc' }));
+    failing.add('GET /supplements/changes');
+    expect(await screen.findByText('Restored Zinc.')).toBeTruthy();
+    await waitFor(() => expect(console.warn).toHaveBeenCalledWith('[supplements] historyLoad failed', { part: 'changes' }, expect.anything()));
+    expect(screen.queryByText(/Couldn’t load the history/)).toBeNull();
+    expect(screen.getByText(/^Removed /)).toBeTruthy();
   });
 
   it('loads earlier changes a page at a time', async () => {

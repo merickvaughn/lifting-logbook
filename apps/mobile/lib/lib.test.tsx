@@ -5,6 +5,7 @@ import { Alert, Linking } from 'react-native';
 import { ENVIRONMENTS } from '../config';
 import { openWeb } from './openWeb';
 import { useLatestRequest } from './useLatestRequest';
+import { useSingleFlight } from './useSingleFlight';
 import { useUserSettings } from './useUserSettings';
 
 describe('useLatestRequest', () => {
@@ -88,5 +89,37 @@ describe('useUserSettings', () => {
     act(() => result.current.reload());
     await waitFor(() => expect(result.current.status).toBe('loaded'));
     expect(result.current.unit).toBe('kg');
+  });
+});
+
+describe('useSingleFlight', () => {
+  it('runs one task at a time, busy while it runs', async () => {
+    const { result } = renderHook(() => useSingleFlight());
+    let finish: (v: string) => void = () => {};
+    const task = jest.fn(() => new Promise<string>((resolve) => (finish = resolve)));
+    let first: Promise<string | undefined> = Promise.resolve(undefined);
+    let second: Promise<string | undefined> = Promise.resolve(undefined);
+    // Both before React renders, as a quick double tap lands.
+    act(() => {
+      first = result.current.run(task);
+      second = result.current.run(task);
+    });
+    expect(task).toHaveBeenCalledTimes(1);
+    expect(result.current.busy).toBe(true);
+    await expect(second).resolves.toBeUndefined();
+    await act(async () => finish('done'));
+    await expect(first).resolves.toBe('done');
+    expect(result.current.busy).toBe(false);
+  });
+
+  it('passes a task’s error on, and runs the next task after it', async () => {
+    const { result } = renderHook(() => useSingleFlight());
+    await act(async () => {
+      await expect(result.current.run(() => Promise.reject(new Error('lost')))).rejects.toThrow('lost');
+    });
+    expect(result.current.busy).toBe(false);
+    await act(async () => {
+      await expect(result.current.run(() => Promise.resolve(2))).resolves.toBe(2);
+    });
   });
 });

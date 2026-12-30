@@ -19,17 +19,19 @@ import {
   type RowModel,
   type Stack,
 } from '@lifting-logbook/view-models/supplements';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useApiClient } from '../../api';
 import { logSupplementError } from '../../lib/logSupplementError';
 import { supplementsChanged } from '../../lib/supplementsChanged';
+import { useSingleFlight } from '../../lib/useSingleFlight';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
 import { Chip } from '../Chip';
+import { ErrorText } from '../ErrorText';
 import { Screen } from '../Screen';
 import { TextField } from '../TextField';
 
@@ -39,8 +41,8 @@ type Props = {
   rows: RowModel[];
   /** Cancel or Android's Back: the selection is kept. */
   onCancel: () => void;
-  /** A write went through; `done` says what it did. The list clears the selection. */
-  onDone: (done: string) => void;
+  /** A write went through: the list clears the selection. What it did reaches the list through `supplementsChanged`. */
+  onDone: () => void;
 };
 
 /**
@@ -77,15 +79,6 @@ function BulkSheet({ testID, title, subtitle, busy, onCancel, children }: {
   );
 }
 
-function ErrorText({ text }: { text: string | undefined }) {
-  const { theme } = useTheme();
-  return text === undefined ? null : (
-      <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorErrorText }}>
-        {text}
-      </Text>
-    );
-}
-
 /** `Move to…`: only the ticked rows' doses move, to the slot and day types chosen here. */
 export function MoveSheet({ stack, rows, onCancel, onDone }: Props) {
   const { theme } = useTheme();
@@ -95,32 +88,26 @@ export function MoveSheet({ stack, rows, onCancel, onDone }: Props) {
   const [slot, setSlot] = useState<SupplementSlot>(fromSlots[0] ?? 'pm');
   const [dayTypes, setDayTypes] = useState<string[]>([]);
   const [error, setError] = useState<string | undefined>();
-  const [busy, setBusy] = useState(false);
-  // `busy` disables the buttons only from the next render; this stops a second quick tap.
-  const writing = useRef(false);
+  const { busy, run } = useSingleFlight();
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
   const hint = !isWorkoutSlot(slot) ? 'None ticked = every day.' : dayTypes.length === 0 ? 'Pick at least one.' : undefined;
 
-  async function submit() {
-    if (writing.current) return;
+  const submit = () => {
+    // Checked outside `run`: a check is no write, so it mustn't hold off the next tap.
     const request = moveRequest(rows, slot, dayTypes);
     if ('error' in request) return setError(request.error);
-    writing.current = true;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await client.moveSupplementDoses(request.body, localToday());
-      const done = movedText(rows.length);
-      supplementsChanged(done);
-      onDone(done);
-    } catch (err) {
-      logSupplementError('bulkMove', err, { rows: rows.length, to: slot });
-      setError(MOVE_FAILED);
-      setBusy(false);
-    } finally {
-      writing.current = false;
-    }
-  }
+    return run(async () => {
+      setError(undefined);
+      try {
+        await client.moveSupplementDoses(request.body, localToday());
+        supplementsChanged(movedText(rows.length));
+        onDone();
+      } catch (err) {
+        logSupplementError('bulkMove', err, { rows: rows.length, to: slot });
+        setError(MOVE_FAILED);
+      }
+    });
+  };
 
   return (
     <BulkSheet
@@ -175,35 +162,31 @@ export function CombineSheet({ stack, rows, onCancel, onDone }: Props) {
   const [anchorId, setAnchorId] = useState<string | undefined>();
   const anchor = items.find((i) => i.id === anchorId) ?? items[0];
   const [error, setError] = useState<string | undefined>();
-  const [busy, setBusy] = useState(false);
-  const writing = useRef(false);
+  const { busy, run } = useSingleFlight();
   const text = { fontSize: 16, color: theme.colorText } as const;
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
   const { title, subtitle } = combineHeading(plan);
 
-  async function submit() {
-    if (writing.current || mode === 'pick' || mode === 'needSecond') return;
+  const submit = () => {
+    if (mode === 'pick' || mode === 'needSecond') return;
     if (mode === 'create' && name.trim() === '') return setError('Give the mix a name.');
-    writing.current = true;
-    setBusy(true);
-    setError(undefined);
-    try {
-      if (mode === 'add' && target) await client.addToSupplementMix(target.id, plan.joining.map((i) => i.id), localToday());
-      // The chosen item first: the mix takes its doses and place.
-      else await client.createSupplementMix(name.trim(), anchorFirst(items, anchor).map((i) => i.id), localToday());
-      const done = combinedText(plan);
-      supplementsChanged(done);
-      onDone(done);
-    } catch (err) {
-      logSupplementError('combine', err, { items: items.length, toMix: mode === 'add' ? 1 : 0 });
-      // A lost response can hide a write that went through, so show the stack as it is now.
-      supplementsChanged();
-      setError(combineFailedText(plan, 'list'));
-      setBusy(false);
-    } finally {
-      writing.current = false;
-    }
-  }
+    return run(async () => {
+      setError(undefined);
+      try {
+        if (mode === 'add' && target) await client.addToSupplementMix(target.id, plan.joining.map((i) => i.id), localToday());
+        // The chosen item first: the mix takes its doses and place.
+        else await client.createSupplementMix(name.trim(), anchorFirst(items, anchor).map((i) => i.id), localToday());
+        supplementsChanged(combinedText(plan));
+        onDone();
+      } catch (err) {
+        logSupplementError('combine', err, { items: items.length, toMix: mode === 'add' ? 1 : 0 });
+        // A lost response can hide a write that went through, so the list reads the stack again;
+        // if the ticked items are gone, it closes this sheet and says so.
+        supplementsChanged();
+        setError(combineFailedText(plan, 'list'));
+      }
+    });
+  };
 
   const radio = (key: string, label: string, on: boolean, onPress: () => void) => (
     <Chip key={key} label={label} role="radio" on={on} onPress={onPress} />
@@ -234,7 +217,7 @@ export function CombineSheet({ stack, rows, onCancel, onDone }: Props) {
           </Text>
         </>
       : null}
-      {mode === 'needSecond' ?
+      {mode === 'needSecond' && items.length > 0 ?
         <Text style={text}>
           Tick a second item to combine with {items[0]?.name}.{' '}
           {target ? 'To add to this mix, tick the items to add with it.' : 'There’s no mix on the list to add it to yet.'}
