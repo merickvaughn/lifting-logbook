@@ -13,12 +13,8 @@ import {
 import { selectOnFocus } from "@/lib/selectOnFocus";
 import styles from "./SetRows.module.css";
 
-/**
- * What a drop and a rest-pause are, shown once beside the stage buttons and read as their
- * description (#2183, #2673): the logger and the non-cycle page say it in the same words.
- */
-export const STAGE_HINT =
-  "Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. A set takes drops or rest-pauses, not both. For a saved set, use its Edit.";
+// What a drop and a rest-pause are, in the words the phone uses too (#3107).
+export { STAGE_HINT } from "@lifting-logbook/view-models";
 
 /** Where focus goes once a stage is added or removed: a stage's reps input, or a style's add button. */
 type FocusTarget = { stageId: number } | { add: SetStyle };

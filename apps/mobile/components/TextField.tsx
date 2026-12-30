@@ -9,14 +9,19 @@ type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel' | 'onChangeText
   onChangeText: (text: string) => void;
   /** Shown under the field and announced; the field's edge turns the error color. */
   error?: string | null;
+  /**
+   * What a screen reader calls the field, when the label alone doesn't say which item it belongs
+   * to, such as one of many "Sets" boxes. It should start with the label.
+   */
+  accessibilityLabel?: string;
 };
 
 /**
  * A labelled text field at least 48 dp tall. Its edge uses `colorBorderField`, which keeps 3:1
  * against the background (WCAG SC 1.4.11), as the sign-in and weigh-in fields do (#2231, #2543).
- * The label names the field for a screen reader too.
+ * The label names the field for a screen reader too, unless `accessibilityLabel` gives a fuller name.
  */
-export function TextField({ label, error, ...input }: Props) {
+export function TextField({ label, error, accessibilityLabel, ...input }: Props) {
   const { theme } = useTheme();
   const labelId = `field-${useId()}`;
   const hasError = error !== undefined && error !== null && error !== '';
@@ -27,8 +32,9 @@ export function TextField({ label, error, ...input }: Props) {
       </Text>
       <TextInput
         {...input}
-        accessibilityLabel={label}
-        accessibilityLabelledBy={labelId}
+        accessibilityLabel={accessibilityLabel ?? label}
+        // Android reads a labelled-by field by its label's text, so a fuller name drops the link.
+        {...(accessibilityLabel === undefined && { accessibilityLabelledBy: labelId })}
         placeholderTextColor={theme.colorTextMuted}
         style={{
           minHeight: 48,

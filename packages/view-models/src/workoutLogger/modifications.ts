@@ -1,4 +1,4 @@
-import type { LiftModificationResponse } from '@lifting-logbook/types';
+import type { LiftModificationRef, LiftModificationResponse } from '@lifting-logbook/types';
 import { groupIntervalRounds, liftSets, planLift, type StagePlan } from '../workoutPlan';
 import { modificationIds, setKey } from './sets';
 import type { LiftData, LoggedSet, WorkingSetData } from './types';
@@ -21,6 +21,15 @@ export function toggleModification(
   if (ids.includes(id)) return ids.filter((x) => x !== id);
   const ownMax = (x: string) => modifications.find((m) => m.id === x)?.maxMode === 'own';
   return [...ids.filter((x) => !(ownMax(id) && ownMax(x))), id];
+}
+
+/**
+ * ` · Wide grip, Paused` for a logged set with modifications, `''` for one without, so a set
+ * reads `65 lbs × 10 · Wide grip` (#1152). Moved from apps/web for the mobile logger (#3107).
+ */
+export function modificationSuffix(record: { modifications?: readonly LiftModificationRef[] } | undefined): string {
+  const names = (record?.modifications ?? []).map((m) => (m.amount === undefined ? m.name : `${m.name} ${m.amount} lb`));
+  return names.length > 0 ? ` · ${names.join(', ')}` : '';
 }
 
 /** `byLift` with each of `lifts` set to `list(lift)`. */
@@ -267,4 +276,13 @@ export function editedModifications(
   const chosen = modifications ? chosenIds.filter((id) => choices.some((m) => m.id === id)) : [...chosenIds];
   const changed = !sameIds(chosen, before);
   return { before, changed, sent: changed ? chosen : [] };
+}
+
+/**
+ * The modifications a write sends that the set doesn't already carry (`known`, on an edit): the
+ * only ones an uncoded 400 can be about having been removed elsewhere (#1152). The API accepts a
+ * set's own even when archived, and an archived one is never in the list.
+ */
+export function modificationsAdded(sent: readonly string[], known: readonly string[] = []): string[] {
+  return sent.filter((id) => !known.includes(id));
 }

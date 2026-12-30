@@ -1,5 +1,4 @@
 import { localToday } from '@lifting-logbook/core';
-import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
@@ -403,41 +402,8 @@ describe('the workout screen (#3054)', () => {
   });
 
   describe('a lift the phone sends to the web, in the card’s words', () => {
-    const benchRow = (extra: Partial<LiftingProgramSpecResponse> = {}) => [...SPECS, row('Bench Press', 0, { order: 3, ...extra })];
     it.each([
       ['a complex', () => (api.extraLifts = [{ lift: 'complex:c1', sets: [], planned: true }]), 'A complex. Log it on the web for now.'],
-      [
-        'a row with modifications on',
-        () => {
-          api.specs = benchRow({ modifications: ['m1'] });
-          api.extraLifts = [{ lift: 'Bench Press', sets: [], planned: true }];
-        },
-        'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
-      ],
-      [
-        'a set logged with modifications on',
-        () => {
-          api.specs = benchRow();
-          api.extraLifts = [
-            {
-              lift: 'Bench Press',
-              planned: false,
-              sets: [{ id: 'r9', setNum: 1, weight: 200, reps: 5, amrap: false, notes: '', modifications: [{ id: 'm1', name: 'Paused' }] }],
-            },
-          ];
-        },
-        'Its sets log with modifications, which this app can’t set yet. Log it on the web for now.',
-      ],
-      [
-        'a drop set',
-        () => {
-          api.specs = benchRow();
-          api.extraLifts = [
-            { lift: 'Bench Press', sets: [], planned: true, lastSet: { style: 'drop', stages: 1, reps: null, dropPct: 20, rule: 'first' } },
-          ];
-        },
-        'Its last set is a drop or rest-pause set. Log it on the web for now.',
-      ],
       [
         'a lift not in the day’s program, such as focus work',
         () => (api.extraLifts = [{ lift: 'Barbell Curl', planned: false, sets: [{ id: 'r8', setNum: 1, weight: 60, reps: 10, amrap: false, notes: '' }] }]),
