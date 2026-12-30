@@ -807,8 +807,9 @@ The old timer page's address opens the logger.
 
 When a set's own time runs out, or End set ends it, the logger puts the focus in that set's reps
 field with its text selected, so the lifter can type the count at once. It leaves the focus where
-it is while the lifter is typing in another field or has the timer sheet open, and moves nothing
-when the lifter's Log ends the set, when a run is read back on load, or when the timer goes back.
+it is while the lifter is typing in another field. While the timer sheet is open it moves nothing
+behind it, and puts the focus in that reps field when the sheet closes. It moves nothing when the
+lifter's Log ends the set, when a run is read back on load, or when the timer goes back.
 
 ## Training maxes
 
