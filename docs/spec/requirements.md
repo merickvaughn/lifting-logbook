@@ -664,6 +664,17 @@ the lift's last, after saving an edit, while the lifter has gone on to another s
 set kept to send later (so "Not sent yet" stays in sight), and on a group whose time is up until
 its last set is logged.
 
+### requirement-346
+
+**Status:** accepted · **Authority:** [#1579][i-1579] (web); [#3330][i-3330] (mobile, 2026-12-31)
+
+The workout logger lets the lifter add a set after a lift's last: **+ Set** on the web, **Add a
+set** on a lift's own card on the phone, so a lift with no sets planned can still be logged. The
+added set is filled in from the set before it, as logged or else as planned, and opens empty when
+there is none. It logs with the max held and no planned weight, so it moves no training max on its
+own. Until it is logged it can be taken off again, and a set past the plan that was removed
+elsewhere stays on the phone with its values to log again.
+
 ## Grouped and staged sets
 
 ### requirement-42
@@ -2419,6 +2430,21 @@ mix) save there, each with the web's failure message. Remove asks for a second t
 sends the lifter's date; a save goes back to the list, which reads the stack again and says what
 the save did; and a failed write or lookup logs a `[supplements] <operation> failed` line.
 
+### requirement-298
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3307][i-3307]
+
+On the phone, Supplements has Edit days, Import and Export, as the web page does. Edit days adds,
+renames and removes day types and sets each one's session time and the caffeine cutoff, with the
+web dialog's checks and messages; a time is typed as 24-hour `HH:MM`, and one that isn't is named
+before anything is sent. Export picks the web's columns, remembered on the phone, shows the web's
+preview, and hands the web's CSV file (same name and contents) to the share sheet, or shares the
+list for a spreadsheet or as text; a phone that can't share files says so. Import reads a Google
+Sheet, a CSV file chosen on the phone or a pasted copy, shows the web's review rows, choices,
+conflicts and messages, and saves with the web's request. Each write sends the lifter's date and
+goes back to the list, which says what it did. An import that gets no answer says it may have saved
+and to check before importing again, and the list reads the stack again.
+
 ### requirement-299
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3306][i-3306]
@@ -2927,6 +2953,7 @@ rest of that proposal does.
 [i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
+[i-3307]: https://github.com/merickvaughn/lifting-logbook/issues/3307
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
@@ -2935,4 +2962,6 @@ rest of that proposal does.
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
+[i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
+[i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
