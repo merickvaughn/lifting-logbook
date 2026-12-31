@@ -172,7 +172,7 @@ export function overlapHint(area: FocusTarget, detected: readonly string[] | nul
   const shared = sharedWork(area);
   return (
     (detected.length > 0 ?
-      `This week, ${detected.join(', ')} train ${quality ? 'muscles these lifts do' : shared}.`
+      `This week, ${detected.join(', ')} ${detected.length === 1 ? 'trains' : 'train'} ${quality ? 'muscles these lifts do' : shared}.`
     : quality ? 'No lift planned this week shares a primary mover with these lifts on the same day.'
     : `No lift planned this week has ${shared} as a primary mover.`) + ` ${rules}`
   );

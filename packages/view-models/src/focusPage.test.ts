@@ -143,7 +143,10 @@ describe('this week', () => {
 
   it('says what the overlap check found', () => {
     expect(overlapHint('Shoulders', null)).toBe('Per-lift rules below also apply.');
-    expect(overlapHint('Shoulders', ['Overhead Press'])).toBe('This week, Overhead Press train shoulders. Per-lift rules below also apply.');
+    expect(overlapHint('Shoulders', ['Overhead Press'])).toBe('This week, Overhead Press trains shoulders. Per-lift rules below also apply.');
+    expect(overlapHint('Shoulders', ['Overhead Press', 'Push Press'])).toBe(
+      'This week, Overhead Press, Push Press train shoulders. Per-lift rules below also apply.',
+    );
     expect(overlapHint('Shoulders', [])).toBe('No lift planned this week has shoulders as a primary mover. Per-lift rules below also apply.');
   });
 });
