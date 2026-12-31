@@ -145,6 +145,7 @@ describe('Change length on the phone (#3449)', () => {
     await show();
     await type('2');
     expect(await screen.findByText('Workouts 11, 12 are logged past week 4')).toBeTruthy();
+    expect(lengthRequests()).toEqual([{ lengthWeeks: 4, schedule: 'extend', today: '2026-06-17', dryRun: true }]);
     expect(screen.getByRole('radio', { name: 'Trim the end' })).toBeTruthy();
     expect(screen.getByText('Choose what happens to the logged workouts to save.')).toBeTruthy();
     fireEvent.press(screen.getByRole('radio', { name: 'Move onto the last scheduled days' }));
