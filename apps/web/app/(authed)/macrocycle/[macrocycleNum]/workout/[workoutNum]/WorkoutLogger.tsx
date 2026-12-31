@@ -414,15 +414,17 @@ export default function WorkoutLogger({
   /** The lift as the logger shows it: today's added sets, planned as it plans now. */
   const shown = (lift: LiftData) => mods.planned(withAddedSets(lift, dayEdits));
 
-  // A run that ran out waits for the next Log to ask whether to finish (#3394).
+  // A run that ran out waits for the next set or complex round logged to ask whether to finish (#3394).
   const askOnNextLog = useRef(false);
+  function askIfWaiting() {
+    if (!askOnNextLog.current) return;
+    askOnNextLog.current = false;
+    setAskFinish(true);
+  }
   function handleLogged(lift: LiftData, key: string, record: LoggedSet, setNum: number) {
     mods.logged(lift, record);
     sets.logged(key, record);
-    if (askOnNextLog.current) {
-      askOnNextLog.current = false;
-      setAskFinish(true);
-    }
+    askIfWaiting();
     // Said on the status line, as the colour and check mark aren't (#1877).
     const queueId = queuedIdOf(record.id);
     announceWrite(`Logged ${liftName(lift.lift)}, set ${setNum}`, queueId);
@@ -1176,7 +1178,10 @@ export default function WorkoutLogger({
               workoutNum={workoutNum}
               date={workoutDate.date}
               unit={unit}
-              onSaved={(set) => updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set])}
+              onSaved={(set) => {
+                updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set]);
+                askIfWaiting();
+              }}
               onRemoved={(id) => updateComplexLogged(slot, (sets) => sets.filter((s) => s.id !== id))}
               onWritten={refreshAfterWrite}
               draftKey={buildComplexDraftKey(workout, slot.ordinal)}

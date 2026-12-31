@@ -687,6 +687,48 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
     expect(endWorkout).toHaveBeenCalled();
   });
 
+  it('asks, after a run that runs out, once a complex round is saved too', async () => {
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      mockCreateLiftRecord.mockImplementation(async (_program, body) => ({ ...record(body.setNum), ...body, id: `c-${body.setNum}` }) as LiftRecordResponse);
+      await renderWith([TWO_SETS], {
+        complexes: [
+          {
+            complex: {
+              found: true,
+              name: 'Bear',
+              components: [
+                { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
+                { lift: 'Front Squat', reps: 2, name: 'Front Squat' },
+              ],
+              limitingLift: 'Deadlift',
+              missing: [],
+            },
+            tm: 150,
+            workWeights: [135],
+            ordinal: 0,
+            logged: [],
+            timerAvailable: false,
+          },
+        ],
+      });
+      await onSet(user, 2);
+      await act(async () => {
+        jest.advanceTimersByTime(65_000);
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /^Go to Bear/ }));
+      await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+      await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+
+      expect(await screen.findByRole('dialog', { name: QUESTION })).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('hands focus to Start timed workout on Later when no set is left to log', async () => {
     const user = userEvent.setup();
     await renderWith([TWO_SETS]);

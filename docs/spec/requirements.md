@@ -828,8 +828,8 @@ Later. Finish now finishes the workout as Finish workout does, or, with sets sti
 through End workout's confirmation. Later, or Escape, leaves the workout open with only the timer
 ended. End timer, on the bar or the sheet, asks at once; behind the open sheet the question waits
 until it closes. A run that runs out ends on its last set's own time, when that set's reps are due
-(requirement-331), so it asks once the lifter logs a set, or at once if every set is already
-logged. It doesn't ask on a read-only workout, or with nothing logged, where End workout isn't
+(requirement-331), so it asks once the lifter logs a set or saves a complex round, or at once if
+every set is already logged. It doesn't ask on a read-only workout, or with nothing logged, where End workout isn't
 offered either.
 
 ## Training maxes
