@@ -46,6 +46,7 @@ import GroupPicker, { type MadePairing } from './GroupPicker';
 import LiftView, { WorkingSetItem, type LiftDayEdits, type LiftModificationsProps, type SetContext } from './LiftView';
 import MaxResetDialog from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
+import FinishPromptDialog from './FinishPromptDialog';
 import { STAGE_HINT } from './StageRows';
 import SupersetCard from './SupersetCard';
 import type { WorkoutLoggerProps } from './types';
@@ -413,9 +414,15 @@ export default function WorkoutLogger({
   /** The lift as the logger shows it: today's added sets, planned as it plans now. */
   const shown = (lift: LiftData) => mods.planned(withAddedSets(lift, dayEdits));
 
+  // A run that ran out waits for the next Log to ask whether to finish (#3394).
+  const askOnNextLog = useRef(false);
   function handleLogged(lift: LiftData, key: string, record: LoggedSet, setNum: number) {
     mods.logged(lift, record);
     sets.logged(key, record);
+    if (askOnNextLog.current) {
+      askOnNextLog.current = false;
+      setAskFinish(true);
+    }
     // Said on the status line, as the colour and check mark aren't (#1877).
     const queueId = queuedIdOf(record.id);
     announceWrite(`Logged ${liftName(lift.lift)}, set ${setNum}`, queueId);
@@ -568,6 +575,38 @@ export default function WorkoutLogger({
     if (!window.confirm(`End the workout with ${sets} unlogged? They stay unlogged, and you can still log them here later.`)) return;
     handleFinishWorkout();
   }
+  // When the timed run ends, whether to finish the workout now (#3394). End timer asks at once. A
+  // run that runs out ends on its last set's own time, when that set's reps are due (#3392), so it
+  // asks once a set is logged, unless every set already is. Not on a workout that can't be finished
+  // from here: read-only, or with nothing logged yet.
+  const [askFinish, setAskFinish] = useState(false);
+  const runEnded = timer?.runEnded ?? null;
+  const seenEnd = useRef(runEnded?.seq ?? 0);
+  const canFinish = !isReadOnly && (canEndEarly || allSetsLogged(lifts, state));
+  useEffect(() => {
+    if (!runEnded || runEnded.seq === seenEnd.current) return;
+    seenEnd.current = runEnded.seq;
+    askOnNextLog.current = runEnded.how === 'ran-out' && !isReadOnly && !allSetsLogged(lifts, state);
+    if (!askOnNextLog.current && canFinish) setAskFinish(true);
+    // Once per end: the logged state is read as it is at that moment.
+  }, [runEnded]);
+  // A new run drops a question still waiting.
+  useEffect(() => {
+    if (!timer?.running) return;
+    askOnNextLog.current = false;
+    setAskFinish(false);
+  }, [timer?.running]);
+  const finishPrompt = askFinish && !finish.finishing && (
+    <FinishPromptDialog
+      setsLeft={setsLeft}
+      onFinish={() => {
+        setAskFinish(false);
+        if (allSetsLogged(lifts, state)) handleFinishWorkout();
+        else handleEndEarly();
+      }}
+      onLater={() => setAskFinish(false)}
+    />
+  );
   // Tied to the text beside it, which says what it does (#2051).
   const endEarlyButton = (describedBy: string) => canEndEarly && (
     <button
@@ -752,7 +791,7 @@ export default function WorkoutLogger({
           </p>
         )}
         {endEarlyButton(endEarlyNoteId)}
-        {finishDialog}
+        {finishDialog ?? finishPrompt}
       </WorkoutOverview>
     );
   }
@@ -1194,7 +1233,7 @@ export default function WorkoutLogger({
         {finishButton}
         {!next && endEarlyButton(endEarlyFooterId)}
       </footer>
-      {finishDialog}
+      {finishDialog ?? finishPrompt}
     </div>
   );
 }
