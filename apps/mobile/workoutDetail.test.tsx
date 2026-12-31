@@ -88,7 +88,14 @@ describe('Workout detail', () => {
     expect(lift.getByText('2 warm-up • 3 working')).toBeTruthy();
     expect(lift.getByText('Warm-up')).toBeTruthy();
     expect(lift.getByText('Working Sets')).toBeTruthy();
-    expect(lift.getAllByText(/ lbs × 5$/)).toHaveLength(5);
+    // Warm-ups at 40% and 50% of the 300 max, then the three working sets.
+    expect(lift.getAllByText(/ × \d+$/).map((t) => t.props.children)).toEqual([
+      '120 lbs × 5',
+      '150 lbs × 4',
+      '300 lbs × 5',
+      '300 lbs × 5',
+      '300 lbs × 5',
+    ]);
     expect(lift.queryByText('Logged')).toBeNull();
   });
 
@@ -142,10 +149,11 @@ describe('Workout detail', () => {
   });
 
   it('opens the phone’s Manage Lifts for the workout', async () => {
-    await openDetail(2);
+    const rendered = renderRouter(ROUTES, { initialUrl: '/macrocycle/1/workout/2' });
+    await screen.findByTestId('workout-detail-header');
     fireEvent.press(screen.getByRole('button', { name: 'Manage Lifts' }));
     expect(await screen.findByTestId('manage-lifts-screen')).toBeTruthy();
-    expect(screen).toHavePathname('/macrocycle/1/workout/2/manage-lifts');
+    expect(rendered.getPathname()).toBe('/macrocycle/1/workout/2/manage-lifts');
   });
 
   it('opens a lift’s history on the web until the phone has its own', async () => {
