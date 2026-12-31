@@ -240,7 +240,7 @@ export function OnboardingFlow({
             onChange={updateLift}
             onAdd={addLift}
             onRemove={removeLift}
-            removed={removed?.row.lift ?? null}
+            removed={removed ? removed.row.lift : null}
             onUndo={undoRemove}
           />
         ))}

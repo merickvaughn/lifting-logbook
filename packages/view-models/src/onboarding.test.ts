@@ -113,11 +113,9 @@ function first<T>(items: T[]): T {
 
 // spec: requirement-339
 describe('undoing a removed lift (#3322)', () => {
-  const rows: LiftRow[] = [
-    { lift: 'Bench Press', weight: '225', reps: '5' },
-    { lift: 'Squat', weight: '315', reps: '3' },
-    { lift: 'Deadlift', weight: '405', reps: '2' },
-  ];
+  const bench: LiftRow = { lift: 'Bench Press', weight: '225', reps: '5' };
+  const squat: LiftRow = { lift: 'Squat', weight: '315', reps: '3' };
+  const rows: LiftRow[] = [bench, squat, { lift: 'Deadlift', weight: '405', reps: '2' }];
 
   function remove(lift: string) {
     const { rows: left, removed } = removeLiftRow(rows, lift);
@@ -128,18 +126,18 @@ describe('undoing a removed lift (#3322)', () => {
   it('puts the lift back in its place with its entries', () => {
     const { left, removed } = remove('Squat');
     expect(left.map((r) => r.lift)).toEqual(['Bench Press', 'Deadlift']);
-    expect(removed).toEqual({ row: rows[1], index: 1 });
+    expect(removed).toEqual({ row: squat, index: 1 });
     expect(restoreLiftRow(left, removed)).toEqual(rows);
   });
 
   it('puts it at the end when fewer rows are left than its place', () => {
     const { removed } = remove('Deadlift');
-    expect(restoreLiftRow([rows[0]], removed).map((r) => r.lift)).toEqual(['Bench Press', 'Deadlift']);
+    expect(restoreLiftRow([bench], removed).map((r) => r.lift)).toEqual(['Bench Press', 'Deadlift']);
   });
 
   it('removes nothing for a lift that isn’t there, and restores a lift once', () => {
     expect(removeLiftRow(rows, 'Row')).toEqual({ rows, removed: null });
-    expect(restoreLiftRow(rows, { row: rows[1], index: 0 })).toEqual(rows);
+    expect(restoreLiftRow(rows, { row: squat, index: 0 })).toEqual(rows);
   });
 });
 
