@@ -181,7 +181,9 @@ function ImportActions({ w, setPreviewing }: { w: MobileImportWizard; setPreview
         next = {
           label: `Import ${count} ${count === 1 ? 'tab' : 'tabs'}`,
           onPress: () => void source.handleStartSheetImport(),
-          disabled: !programId || count === 0 || busy,
+          // A preview still loading would land after the first tab's commit and be taken as the
+          // later tab's analysis (#3415 review).
+          disabled: !programId || count === 0 || busy || Object.values(state.tabPreviews).some((p) => p.status === 'loading'),
         };
       }
       break;

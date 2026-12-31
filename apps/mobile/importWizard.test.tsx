@@ -13,6 +13,7 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import ImportScreen from './app/(authed)/import';
 import RootLayout from './app/_layout';
 import { MORE_SECTIONS } from './lib/sections';
+import { writeCsvFile } from './lib/useImportWizard';
 import { dateKeyboard } from './lib/dateKeyboard';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -240,6 +241,8 @@ let dryRunAnswer: (() => Response) | null;
 let programsAnswer: 'ok' | 'fail';
 // Set to hold the commit in flight until the test resolves it.
 let commitGate: Promise<void> | null;
+// Set to hold each preview in flight until the test resolves it.
+let previewGate: Promise<void> | null;
 
 beforeEach(() => {
   preview = TM_PREVIEW;
@@ -248,6 +251,7 @@ beforeEach(() => {
   dryRunAnswer = null;
   programsAnswer = 'ok';
   commitGate = null;
+  previewGate = null;
   mockWrites.clear();
   jest.clearAllMocks();
   global.FormData = TestFormData as unknown as typeof FormData;
@@ -265,7 +269,10 @@ beforeEach(() => {
     }
     if (url.includes('/lifts/custom')) return json([]);
     if (url.includes('/import/google-sheet')) return json({ tabs: SHEET_TABS });
-    if (url.includes('mode=preview')) return json(preview);
+    if (url.includes('mode=preview')) {
+      if (previewGate) await previewGate;
+      return json(preview);
+    }
     if (url.includes('mode=assign')) return json(assignAnswer);
     if (url.includes('/import/suggestions')) return json(SUGGESTIONS);
     if (url.includes('/import/overwrite-counts')) return json(scopeCounts);
@@ -763,6 +770,27 @@ describe('Mobile import wizard: a Google Sheet (#3291)', () => {
     await waitFor(() => expect(screen.getAllByText(PREVIEWED)).toHaveLength(2));
     expect(sentFiles().map((f) => (f as { name: string }).name)).toEqual(['Maxes.csv', 'Old maxes.csv']);
     expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled();
+  });
+
+  it('holds Import while a tab is still previewing (#3415 review)', async () => {
+    let release = () => {};
+    previewGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await fetchSheet();
+    expect(await screen.findByText('Previewing…')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import 1 tab' })).toBeDisabled();
+    release();
+    expect(await screen.findByText(PREVIEWED)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import 1 tab' })).toBeEnabled();
+  });
+
+  it('writes each file to a path of its own, so a rebuilt file never replaces the tab it came from (#3415 review)', () => {
+    const tab = writeCsvFile('Lift,Weight\nsquat,300\n', 'Maxes.csv');
+    const rebuilt = writeCsvFile('lift,weight\nsquat,305\n', 'Maxes.csv');
+    expect(rebuilt.uri).not.toBe(tab.uri);
+    expect([tab.name, rebuilt.name]).toEqual(['Maxes.csv', 'Maxes.csv']);
+    expect(mockWrites.get(tab.uri)).toBe('Lift,Weight\nsquat,300\n');
   });
 
   it('imports two tabs one at a time to Done, then undoes the first once asked', async () => {
