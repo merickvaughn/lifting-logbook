@@ -37,7 +37,7 @@ describe('Settings → Reminders (#3395)', () => {
     expect(await screen.findByRole('checkbox', { name: 'Remind me about an unfinished workout' })).toBeChecked();
     expect(screen.getByLabelText('Next morning')).toHaveValue('08:00');
     expect(screen.getByLabelText('Evening before the next workout')).toHaveValue('19:00');
-    expect(screen.getByRole('group', { name: 'Phone notification times' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Phone app notification times' })).toBeInTheDocument();
     expect(screen.getByText('In the phone app: by notifications at the times below.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Remind me about an unfinished workout' })).toHaveAccessibleDescription(
       'Off also hides a reminder banner that’s showing.',
@@ -98,7 +98,7 @@ describe('Settings → Reminders (#3395)', () => {
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls[0]?.[0]).toMatchObject({ preset: 'Heavy day', reminders: { on: false, morning: '08:00', evening: '19:00' } });
     expect(await screen.findByRole('status')).toHaveTextContent('Reminders off, saved');
-    expect(screen.getByRole('group', { name: 'Phone notification times' })).toBeDisabled();
+    expect(screen.getByRole('group', { name: 'Phone app notification times' })).toBeDisabled();
   });
 
   it('saves a time once it is a whole time, and not before', async () => {

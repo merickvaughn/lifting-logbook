@@ -103,7 +103,7 @@ export default function RemindersForm() {
           </p>
 
           <fieldset className={styles.times} disabled={!shown.on}>
-            <legend className={styles.legend}>Phone notification times</legend>
+            <legend className={styles.legend}>Phone app notification times</legend>
             <div className={styles.time}>
               <label htmlFor={morningId} className={styles.label}>
                 Next morning
