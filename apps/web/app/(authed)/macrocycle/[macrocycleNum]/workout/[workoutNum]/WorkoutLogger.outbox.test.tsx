@@ -140,6 +140,18 @@ afterEach(() => {
 });
 
 describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => {
+  // spec: requirement-332
+  it('stays on a lift whose last set is kept to send later, so Not sent yet stays in sight (#3393)', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockRejectedValue(offline());
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: [{ setNum: 1, totalLoad: 100, reps: 5, amrap: false }] }), makeLift({ lift: 'Deadlift' })] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+
+    expect(await screen.findByText('Not sent yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go to Back Squat' })).toHaveAttribute('aria-current', 'true');
+  });
+
   it('keeps the set to send later and shows it as logged, not sent yet', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockRejectedValue(offline());
@@ -358,7 +370,8 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     await user.click(screen.getByRole('button', { name: 'Log set 1' }));
     await screen.findByRole('button', { name: 'Edit set 1' });
     await user.click(screen.getByRole('button', { name: 'Log set 2' }));
-    await screen.findByRole('button', { name: 'Edit set 2' });
+    // The last set opens the overview and finish view (#3393).
+    await screen.findByRole('button', { name: 'Switch to per-lift view' });
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 

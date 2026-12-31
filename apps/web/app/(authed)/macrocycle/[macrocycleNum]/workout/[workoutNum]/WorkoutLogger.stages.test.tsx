@@ -147,7 +147,9 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
       undefined,
       expect.any(String),
     );
-    // The saved set keeps its stages, which its row shows and Finish workout reads.
+    // The saved set keeps its stages, which its row shows and Finish workout reads. Its last set
+    // opened the overview (#3393): back to the lift.
+    await user.click(await screen.findByRole('button', { name: 'Switch to per-lift view' }));
     expect(await within(setRow(2)).findByText(/200 lbs × 5, then 190 lbs × 6, 180 lbs × 8/)).toBeInTheDocument();
   });
 
