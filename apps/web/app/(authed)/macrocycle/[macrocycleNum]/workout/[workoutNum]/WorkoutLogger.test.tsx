@@ -3389,6 +3389,26 @@ describe('WorkoutLogger: a lift’s last set moves to the next lift (#3393)', ()
     expect(said.closest('[aria-live]')).not.toBeNull();
   });
 
+  it('shows a complex with no round saved before the overview, as → does after the last lift', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(stored('Squat', 1));
+    const bear = {
+      complex: { found: true, name: 'Bear', components: [{ lift: 'Squat', reps: 1, name: 'Squat' }], limitingLift: 'Squat', missing: [] },
+      tm: 150,
+      workWeights: [150],
+      ordinal: 0,
+      logged: [],
+      timerAvailable: true,
+    };
+    render(<WorkoutLogger {...makeProps({ lifts: [lift('Squat')], complexes: [bear] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+
+    expect(await screen.findByText('Logged Squat, set 1. Next: Bear, complex.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Bear' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Switch to per-lift view' })).not.toBeInTheDocument();
+  });
+
   it('stays on the lift after a set that isn’t its last, and after saving an edit', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockResolvedValue(stored('Squat', 1));

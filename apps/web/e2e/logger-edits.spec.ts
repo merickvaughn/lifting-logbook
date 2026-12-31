@@ -1,4 +1,4 @@
-import { test, expect, clickOnceHydrated } from './fixtures';
+import { test, expect, clickOnceHydrated, expectMovedOn } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -74,7 +74,7 @@ test('adds a set, logs it held, drops the sets left and finishes', async ({ page
     if (setNum === 4) expect(body).toMatchObject({ lift: 'Squat', setNum: 4, holdsMax: true });
     else expect(body).not.toHaveProperty('holdsMax');
   }
-  await expect(log).toHaveCount(0);
+  await expectMovedOn(page, 'Squat');
 
   // Deadlift: one set logged, the other two dropped for today.
   await page.getByRole('button', { name: 'Go to deadlift' }).click();
