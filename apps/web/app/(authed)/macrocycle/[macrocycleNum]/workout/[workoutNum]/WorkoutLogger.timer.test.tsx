@@ -32,6 +32,8 @@ jest.mock('@/lib/client-api', () => ({
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
 jest.mock('@/lib/timerAlerts', () => ({
+  // How long a cue sounds; a phase change reads it when the clock runs out (#3392).
+  cueSeconds: jest.fn(() => 0),
   playSound: jest.fn(),
   supportsAudioSession: jest.fn(() => false),
   buzz: jest.fn(),
@@ -351,6 +353,133 @@ describe('WorkoutLogger with the timer (#2709)', () => {
     // past it does.
     expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();
     expect(screen.getByText('Every timed set is done')).toBeInTheDocument();
+  });
+});
+
+// spec: requirement-331
+// The owner's choice (#3392): when a set's own time runs out, or End set ends it, its reps field
+// takes the focus, ready for the count.
+describe('WorkoutLogger: a set’s reps are due when its time ends (#3392)', () => {
+  /** Starts the timer at set 1 and skips its prep, so the timer is on set 1's own time. */
+  async function onSetOne(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+    await user.click(screen.getByRole('button', { name: /^(Skip prep|Skip activation)$/ }));
+    expect(screen.getByRole('button', { name: 'End set' })).toBeInTheDocument();
+  }
+
+  it('focuses the set’s reps field, its text selected, when End set ends it', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    // A number field has no selection range to read in jsdom, so the call itself is checked.
+    const select = jest.spyOn(HTMLInputElement.prototype, 'select');
+
+    await user.click(screen.getByRole('button', { name: 'End set' }));
+
+    const reps = within(setRow(1)).getByLabelText('Set 1 reps');
+    expect(reps).toHaveFocus();
+    expect(select.mock.contexts).toContain(reps);
+    select.mockRestore();
+  });
+
+  it('focuses it when the set’s time runs out by itself', async () => {
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await renderLogger();
+      await onSetOne(user);
+
+      await act(async () => {
+        jest.advanceTimersByTime(65_000);
+      });
+
+      expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('leaves focus where the lifter is typing', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    const notes = within(setRow(2)).getByPlaceholderText('Notes (optional)');
+    notes.focus();
+
+    act(() => screen.getByRole('button', { name: 'End set' }).click());
+
+    expect(notes).toHaveFocus();
+  });
+
+  it('moves nothing when the lifter’s Log ends the set, and not when a set is started', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+    const focus = jest.spyOn(HTMLInputElement.prototype, 'focus');
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record(1));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
+    await within(setRow(1)).findByText(/200 lbs × 5/);
+
+    expect(focus.mock.contexts.filter((field) => (field as HTMLElement).hasAttribute('data-reps'))).toEqual([]);
+    focus.mockRestore();
+    expect(within(setRow(2)).getByLabelText('Set 2 reps')).not.toHaveFocus();
+    expect(within(setRow(1)).getByRole('button', { name: 'Edit set 1' })).toHaveFocus();
+  });
+
+  it('moves nothing behind the open timer sheet, and focuses the reps once it closes', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = within(screen.getByRole('dialog'));
+    const reps = within(setRow(1)).getByLabelText('Set 1 reps');
+    // The sheet holds the focus, so the check is that the field behind it never took it.
+    const focus = jest.spyOn(HTMLInputElement.prototype, 'focus');
+
+    await user.click(sheet.getByRole('button', { name: 'End set' }));
+
+    expect(focus.mock.contexts).not.toContain(reps);
+    expect(reps).not.toHaveFocus();
+    focus.mockRestore();
+
+    // Back on the workout, the set's reps are still due (#3392 usability test).
+    await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
+  });
+
+  it('drops reps held behind the sheet when the timer goes back to that set', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = within(screen.getByRole('dialog'));
+    await user.click(sheet.getByRole('button', { name: 'End set' }));
+
+    await user.click(sheet.getByRole('button', { name: 'Restart Set 1' }));
+    await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
+
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+  });
+
+  it('leaves the focus alone when the logger comes back while a set’s reps are due', async () => {
+    const user = userEvent.setup();
+    const { rerender } = await renderLogger();
+    await onSetOne(user);
+    await user.click(screen.getByRole('button', { name: 'End set' }));
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    // The lifter goes to another lift and back: the rows mount again under the same timer.
+    rerender(
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+        <WorkoutLogger key="again" {...props()} />
+      </WorkoutTimerProvider>,
+    );
+
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
   });
 });
 
