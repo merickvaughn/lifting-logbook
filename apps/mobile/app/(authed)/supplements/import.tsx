@@ -80,7 +80,7 @@ export default function ImportScreen() {
   const state = useSupplements({ listen: false });
   return (
     <Screen testID="supplement-import-screen" align={state.status === 'loaded' ? 'start' : 'center'}>
-      <Stack.Screen options={{ title: 'Import' }} />
+      <Stack.Screen options={{ title: 'Import', gestureEnabled: false }} />
       {state.status === 'loaded' ?
         <ImportSteps stack={state.stack} />
       : <LoadState
@@ -105,10 +105,9 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
   const [decisions, setDecisions] = useState<ImportDecision[]>([]);
   const [fileDecisions, setFileDecisions] = useState<FileImportDecision[]>([]);
   const [error, setError] = useState<string>();
-  const [imported, setImported] = useState(false);
   // An import whose answer was lost may have saved, so Import stays off: sending again could add the rows twice.
   const [lost, setLost] = useState(false);
-  useStayWhileWriting(busy, imported, 'Still reading or importing. Leaving now would hide how it went.');
+  const { leave } = useStayWhileWriting(busy, 'Still reading or importing. Leaving now would hide how it went.');
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
 
   const go = (next: Step) => {
@@ -203,7 +202,7 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
         return;
       }
       supplementsChanged(importDoneText(done.added, done.updated));
-      setImported(true);
+      leave();
     });
   };
 
@@ -241,6 +240,8 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
   );
 
   let body: ReactNode;
+  // Back comes after the error, so a failed Import shows its message right under the button.
+  let backTo: Step | undefined;
   if (step.kind === 'source') {
     body = (
       <>
@@ -264,9 +265,9 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
           keyboardType="url"
         />
         <Button label={busy ? 'Reading…' : 'Read sheet'} disabled={busy || url.trim() === ''} onPress={load} />
-        {back({ kind: 'source' })}
       </>
     );
+    backTo = { kind: 'source' };
   } else if (step.kind === 'tab') {
     body = (
       <>
@@ -290,9 +291,9 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
             );
           })
         }
-        {back({ kind: 'link' })}
       </>
     );
+    backTo = { kind: 'link' };
   } else if (step.kind === 'review') {
     const importing = sheetImportCount(step.rows, decisions);
     body = (
@@ -329,9 +330,9 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
           disabled={busy || lost || importing === 0}
           onPress={() => commit(step.tab, step.rows)}
         />
-        {back({ kind: 'tab', tabs: step.tabs })}
       </>
     );
+    backTo = { kind: 'tab', tabs: step.tabs };
   } else if (step.kind === 'file') {
     body = (
       <>
@@ -348,9 +349,9 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
           textAlignVertical="top"
         />
         <Button label="Read pasted copy" disabled={pasted.trim() === ''} onPress={() => readText(pasted, 'the pasted copy')} />
-        {back({ kind: 'source' })}
       </>
     );
+    backTo = { kind: 'source' };
   } else {
     const fileCount = fileImportCount(step.rows, fileDecisions);
     const conflict = fileImportConflict(step.rows, fileDecisions);
@@ -398,9 +399,9 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
           disabled={busy || lost || fileCount === 0 || conflict !== undefined}
           onPress={() => commitFile(step.source, step.rows)}
         />
-        {back({ kind: 'file' })}
       </>
     );
+    backTo = { kind: 'file' };
   }
 
   return (
@@ -408,6 +409,7 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
       <Text style={muted}>Add or update items from a Google Sheet or a CSV file.</Text>
       {body}
       <ErrorText text={error} />
+      {backTo && back(backTo)}
     </View>
   );
 }

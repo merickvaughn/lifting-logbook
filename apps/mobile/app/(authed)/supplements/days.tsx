@@ -46,7 +46,7 @@ export default function EditDaysScreen() {
   const state = useSupplements({ listen: false });
   return (
     <Screen testID="supplement-days-screen" align={state.status === 'loaded' ? 'start' : 'center'}>
-      <Stack.Screen options={{ title: 'Day types' }} />
+      <Stack.Screen options={{ title: 'Day types', gestureEnabled: false }} />
       {state.status === 'loaded' ?
         <DaysForm stack={state.stack} />
       : <LoadState
@@ -65,8 +65,7 @@ function DaysForm({ stack }: { stack: SupplementStack }) {
   const { theme } = useTheme();
   const client = useApiClient();
   const { busy, run } = useSingleFlight();
-  const [saved, setSaved] = useState(false);
-  useStayWhileWriting(busy, saved, 'The day types are still saving. Leaving now would hide whether they saved.');
+  const { leave } = useStayWhileWriting(busy, 'The day types are still saving. Leaving now would hide whether they saved.');
   const [rows, setRows] = useState<DayRow[]>(() => dayRowsOf(stack));
   const [cutoff, setCutoff] = useState(stack.caffeineCutoff);
   const [error, setError] = useState<string | undefined>();
@@ -102,7 +101,7 @@ function DaysForm({ stack }: { stack: SupplementStack }) {
         return;
       }
       supplementsChanged(DAYS_SAVED);
-      setSaved(true);
+      leave();
     });
   };
 

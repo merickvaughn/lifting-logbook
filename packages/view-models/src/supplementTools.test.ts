@@ -10,6 +10,7 @@ import {
   importMayHaveSaved,
   importSaveFailure,
   isTabSeparated,
+  ITEM_GONE,
   parseDelimitedText,
 } from './supplementImport';
 import { item, STACK } from './supplementsTestStack.test-support';
@@ -85,6 +86,11 @@ describe('Import (#3307)', () => {
     const refused = Object.assign(new Error('Too many rows.'), { status: 400 });
     expect(importSaveFailure(lost, false)).toBe('Couldn’t import. Nothing was saved.');
     expect(importSaveFailure(refused, true)).toBe('Couldn’t import. Nothing was saved. Too many rows.');
+    // The API names a gone item only by id: the lifter gets what happened and what to do instead.
+    const gone = Object.assign(new Error('No supplement item eeed6592'), { status: 404 });
+    expect(importSaveFailure(gone, true)).toBe(ITEM_GONE);
+    expect(importSaveFailure(gone, true)).not.toContain('eeed6592');
+    expect(importMayHaveSaved(gone, true)).toBe(false);
     expect(importSaveFailure(lost, true)).toBe(
       'Couldn’t tell whether the import saved: no answer came back. Check your supplements before importing again.',
     );

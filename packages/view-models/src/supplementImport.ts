@@ -36,8 +36,15 @@ export const importFailure = (err: unknown, fixed: string): string => {
  * been saved before the answer was lost, and importing again would add them twice, so it says to
  * check first (#3307).
  */
+/** An import that updates an item no longer in the list: nothing saved, and how to go on. */
+export const ITEM_GONE =
+  'Couldn’t import. Nothing was saved. An item this file updates isn’t in your supplements any more. Set its row to Add as new or Skip, or close Import and open it again to match your current list.';
+
 export function importSaveFailure(err: unknown, sent: boolean): string {
   if (!importMayHaveSaved(err, sent)) {
+    // A 404 names an item the review matched that has gone since (removed on another device);
+    // the API's message carries only its id, which says nothing to the lifter.
+    if (err instanceof Error && 'status' in err && err.status === 404) return ITEM_GONE;
     const why = refusalMessage(err);
     return why ? `Couldn’t import. Nothing was saved. ${why}` : 'Couldn’t import. Nothing was saved.';
   }
