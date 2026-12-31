@@ -147,6 +147,25 @@ describe('createApiClient', () => {
       await expect(client.unskipWorkout('5-3-1', 1, 2)).resolves.toBeUndefined();
     });
 
+    // spec: requirement-320
+    it('sends a skip with its note and its reason from the list, and nothing not given (#3339)', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
+      const client = makeClient();
+      await client.skipWorkout('5-3-1', 1, 2, { reason: 'Slept 4 hours', reasonCode: 'excessive_fatigue' });
+      expect(String(lastCall()[0])).toContain('/programs/5-3-1/macrocycles/1/workouts/2/skip');
+      expect(JSON.parse(String(lastCall()[1].body))).toEqual({ reason: 'Slept 4 hours', reasonCode: 'excessive_fatigue' });
+      await client.skipWorkout('5-3-1', 1, 2);
+      expect(JSON.parse(String(lastCall()[1].body))).toEqual({});
+    });
+
+    // spec: rule-331
+    it("reads compliance for the lifter's day (#3339)", async () => {
+      const body = { windowStart: '2026-10-02', windowEnd: '2026-12-31', due: 5, done: 4, missed: 1, legitimateMisses: 0, percent: 80, goal: 90, reasons: [] };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+      await expect(makeClient().fetchCompliance('2026-12-31')).resolves.toEqual(body);
+      expect(String(lastCall()[0])).toContain('/compliance?today=2026-12-31');
+    });
+
     it('marks a workout ended with a PUT to its end route (#2851)', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
       const client = makeClient();

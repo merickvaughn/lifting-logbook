@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import {
+  fetchCompliance,
   fetchCustomLifts,
   fetchImportBatches,
   fetchLiftRecords,
@@ -21,6 +22,9 @@ import type {
   TrainingMaxHistoryEntryResponse,
 } from '@lifting-logbook/types';
 import { enrichLiftRecords } from '@lifting-logbook/view-models/history';
+import { complianceDetail } from '@lifting-logbook/view-models';
+import { getUserToday } from '@/lib/userToday';
+import ComplianceSection from './ComplianceSection';
 import FinishedNotice from '@/components/FinishedNotice';
 import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import HistoryTabs from './HistoryTabs';
@@ -42,6 +46,16 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   let loadFailed = false;
   let importsFailed = false;
   let measurementsFailed = false;
+
+  // Program compliance over the quarter, and the skip reasons behind it (#3339). Read alongside the
+  // rest; without it the section says so, and nothing else changes.
+  const complianceRead = getUserToday()
+    .then((today) => fetchCompliance(today))
+    .then(complianceDetail, (err: unknown) => {
+      // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
+      console.error('[HistoryPage] compliance fetch failed, saying so in its section', err);
+      return null;
+    });
 
   // Any of the lifter's programs, not only the active one, since an import can go into any of
   // them (#1300), including a template holding only macrocycles (#1304).
@@ -121,6 +135,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   // and one stored by custom lift id with a record under the custom lift's name (#1503).
   const liftNames = customLifts.map(({ id, name }) => ({ id, name }));
   const enriched = enrichLiftRecords([...programRecords, ...nonCycleRecords], tmEntries, liftNames);
+  const compliance = await complianceRead;
 
   return (
     <main className={styles.pageContainer}>
@@ -131,6 +146,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         Your logged lifts and Training Max (TM) progression over time.{' '}
         <Link href="/non-cycle/new">Record a non-cycle workout</Link>
       </p>
+      {/* Across every program, so above the program picker (#3339). */}
+      <ComplianceSection detail={compliance} />
       {programs.length > 1 && programs.some((p) => p.id === program) && (
         // A plain GET form, so it works before the page hydrates. Only when the program shown is
         // one of its options, or the select would show another as chosen.

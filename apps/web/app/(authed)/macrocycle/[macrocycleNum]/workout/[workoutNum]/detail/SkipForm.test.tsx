@@ -33,15 +33,38 @@ describe('SkipForm: what a skip changes, and the reason it sends (#2492)', () =>
   });
 
   it.each([
-    ['  Travel ', 'Travel'],
-    ['   ', undefined],
-  ])('sends the reason %j as %j', async (typed, sent) => {
+    ['  Tweaked a knee ', { reason: 'Tweaked a knee' }],
+    ['   ', {}],
+  ])('sends the note %j as %j', async (typed, sent) => {
     mockSkip.mockResolvedValue(undefined);
     render(form(false));
     await userEvent.click(screen.getByRole('button', { name: /Mark as Skipped/ }));
-    await userEvent.type(screen.getByLabelText(/Reason/), typed);
+    await userEvent.type(screen.getByLabelText(/Note/), typed);
     await userEvent.click(screen.getByRole('button', { name: 'Skip Workout' }));
     expect(mockSkip).toHaveBeenCalledWith('5-3-1', 1, 2, sent, undefined);
+  });
+
+  // spec: requirement-320
+  it('offers the six reasons from the list, none chosen, and sends the one picked beside the note (#3339)', async () => {
+    mockSkip.mockResolvedValue(undefined);
+    render(form(false));
+    await userEvent.click(screen.getByRole('button', { name: /Mark as Skipped/ }));
+    const reason = screen.getByRole('combobox', { name: /Reason/ });
+    expect(reason).toHaveValue('');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'No reason',
+      'Injury',
+      'Excessive fatigue',
+      'Illness',
+      'Travel',
+      'Schedule conflict',
+      'Other',
+    ]);
+    expect(reason).toHaveAccessibleDescription('Injury, excessive fatigue and illness still count as missed, but History shows them apart.');
+    await userEvent.selectOptions(reason, 'Illness');
+    await userEvent.type(screen.getByLabelText(/Note/), 'Flu');
+    await userEvent.click(screen.getByRole('button', { name: 'Skip Workout' }));
+    expect(mockSkip).toHaveBeenCalledWith('5-3-1', 1, 2, { reason: 'Flu', reasonCode: 'illness' }, undefined);
   });
 });
 
