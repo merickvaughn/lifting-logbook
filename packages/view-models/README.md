@@ -23,7 +23,8 @@ mobile Proposed additions screen ([#2881](https://github.com/merickvaughn/liftin
 re-exports what the mobile Workout screen uses: `workoutLogger/`, `workoutStatus.ts`,
 `currentWorkout.ts`, `progressionPlans.ts` and `liftNames.ts`, and `liftSpecsForWorkout` from
 `workoutPlan.ts` ([#3054](https://github.com/merickvaughn/lifting-logbook/issues/3054)). `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
-re-exports the import wizard's modules, from `importSteps.ts` to `trainingMaxCommit.ts` in the table. `@lifting-logbook/view-models/history` is `history.ts`,
+re-exports the import wizard's modules: the rows for `importSteps.ts`, `importWizardState.ts`,
+`importReview.ts`, `importColumns.ts`, `assignDraft.ts` and `trainingMaxCommit.ts`. `@lifting-logbook/view-models/history` is `history.ts`,
 and `/phases` and `/userPrograms` are `phases.ts` and `userPrograms.ts`, for the mobile History tab ([#3148](https://github.com/merickvaughn/lifting-logbook/issues/3148));
 web imports them from the same subpaths. `/phases` also carries Settings → Phases' editor, and
 `@lifting-logbook/view-models/phaseFocus` is `phaseFocus.ts` on its own, for the mobile Settings → Phases
