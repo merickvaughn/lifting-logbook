@@ -47,3 +47,16 @@ export async function shareFile(blob: Blob, fileName: string, mimeType: string, 
   file.write(await base64Of(blob), { encoding: 'base64' });
   await Sharing.shareAsync(file.uri, { mimeType, dialogTitle });
 }
+
+/**
+ * {@link shareFile} for a file made on the phone as text, such as the supplement export (#3307):
+ * written as UTF-8 straight from the string, with no blob to read back.
+ */
+export async function shareTextFile(text: string, fileName: string, mimeType: string, dialogTitle: string): Promise<void> {
+  if (!(await Sharing.isAvailableAsync())) throw new SharingUnavailableError();
+  const file = new File(Paths.cache, fileName);
+  if (file.exists) file.delete();
+  file.create();
+  file.write(text);
+  await Sharing.shareAsync(file.uri, { mimeType, dialogTitle });
+}

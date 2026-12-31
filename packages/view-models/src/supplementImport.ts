@@ -47,6 +47,12 @@ export function importSaveFailure(err: unknown, sent: boolean): string {
 
 export const rowCount = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`;
 
+const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
+
+/** What the list says once an import added `added` items and updated `updated`. */
+export const importDoneText = (added: number, updated = 0) =>
+  updated === 0 ? `Imported ${items(added)}.` : added === 0 ? `Updated ${items(updated)}.` : `Imported ${items(added)} and updated ${items(updated)}.`;
+
 // -- From Google Sheets -----------------------------------------------------------------------
 
 /** Sets row `i`'s decision; a row merging into a row now skipped goes back to Active. */

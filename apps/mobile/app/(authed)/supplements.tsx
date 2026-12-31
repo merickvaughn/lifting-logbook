@@ -6,6 +6,7 @@ import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { CompactButton } from '../../components/CompactButton';
 import { LoadState } from '../../components/LoadState';
 import { Screen } from '../../components/Screen';
 import { SegmentedControl } from '../../components/SegmentedControl';
@@ -21,8 +22,9 @@ const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 /**
  * More → Supplements (#3305), as the web page `/supplements` reads: what the lifter takes on the
  * chosen day type, by workout slot and time of day, then what isn't scheduled and what's pending.
- * Tapping an item opens its details; each card's Add button opens the Add form (#3306). Edit stack,
- * day types, history, export and import are on the web until the next pieces of #3200 bring them.
+ * Tapping an item opens its details; each card's Add button opens the Add form (#3306). Edit days,
+ * Import and Export open their screens (#3307). Edit stack and history are on the web until the
+ * next piece of #3200 brings them.
  */
 export default function SupplementsScreen() {
   const { scheme } = useTheme();
@@ -122,6 +124,11 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
           onChange={setDayTypeId}
         />
       : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <CompactButton label="Edit days" onPress={() => router.push('/supplements/days')} />
+        <CompactButton label="Import" onPress={() => router.push('/supplements/import')} />
+        <CompactButton label="Export" onPress={() => router.push('/supplements/export')} />
+      </View>
 
       {view.advisoryError !== undefined ?
         <Text style={muted}>Notes worth a look couldn’t be worked out for this day, so none are shown.</Text>
@@ -195,7 +202,7 @@ function StackView({ stack }: { stack: Extract<SupplementsState, { status: 'load
 
       <Card>
         <Text style={{ fontSize: 16, color: theme.colorText }}>
-          Editing several items at once, day types, history, export and import are on the web for now.
+          Editing several items at once and history are on the web for now.
         </Text>
         <View>
           <Button label="Open Supplements on the web" variant="secondary" opensBrowser onPress={() => openWeb('/supplements')} />
