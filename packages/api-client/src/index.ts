@@ -139,6 +139,7 @@ import type {
 import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import type { ApiErrorCode } from '@lifting-logbook/types';
 import {
+  complianceResponseSchema,
   findResponseMismatch,
   liftRecordResponseSchema,
   liftRecordsResponseSchema,
@@ -433,6 +434,7 @@ const TRAINING_MAX_HISTORY: ResponseCheck = {
   route: 'GET /programs/:program/training-maxes/history',
   schema: trainingMaxHistoryResponseSchema,
 };
+const COMPLIANCE: ResponseCheck = { route: 'GET /compliance', schema: complianceResponseSchema };
 const UPDATE_TRAINING_MAX_HISTORY_ENTRY: ResponseCheck = {
   route: 'PATCH /programs/:program/training-maxes/history/:id',
   schema: trainingMaxHistoryEntryResponseSchema,
@@ -1918,7 +1920,7 @@ export function createApiClient(config: ApiClientConfig) {
     },
     /** Program compliance over the 91 days ending `today`, the lifter's local day (#3339). */
     fetchCompliance(today: string): Promise<ComplianceResponse> {
-      return request(`/compliance?today=${enc(today)}`, { cache: 'no-store' });
+      return request(`/compliance?today=${enc(today)}`, { cache: 'no-store' }, COMPLIANCE);
     },
     updateUserSettings(body: UpdateUserSettingsRequest): Promise<UserSettingsResponse> {
       return request('/users/me/settings', {
