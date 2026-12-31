@@ -85,7 +85,7 @@ export default function UnfinishedWorkoutBanner({ workout }: { workout: Unfinish
           }
         }}
       >
-        Dismiss
+        Dismiss for this workout
       </button>
     </aside>
   );

@@ -38,7 +38,10 @@ describe('Settings → Reminders (#3395)', () => {
     expect(screen.getByLabelText('Next morning')).toHaveValue('08:00');
     expect(screen.getByLabelText('Evening before the next workout')).toHaveValue('19:00');
     expect(screen.getByRole('group', { name: 'Phone notification times' })).toBeInTheDocument();
-    expect(screen.getByText(/on the phone, by notifications at the times below/)).toBeInTheDocument();
+    expect(screen.getByText('In the phone app: by notifications at the times below.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Remind me about an unfinished workout' })).toHaveAccessibleDescription(
+      'Off also hides a reminder banner that’s showing.',
+    );
   });
 
   it('shows the server’s settings once synced', async () => {

@@ -24,7 +24,7 @@ test('shows on the next visit, links to the workout, and stays gone once dismiss
   await expect(banner(page)).toContainText("Workout 1 isn't finished.");
   await expect(banner(page).getByRole('link', { name: 'Go to workout 1' })).toHaveAttribute('href', '/macrocycle/1/workout/1');
 
-  await banner(page).getByRole('button', { name: 'Dismiss' }).click();
+  await banner(page).getByRole('button', { name: 'Dismiss for this workout' }).click();
   await expect(banner(page)).toHaveCount(0);
 
   await page.reload();

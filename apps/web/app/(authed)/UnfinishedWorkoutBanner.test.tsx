@@ -48,7 +48,7 @@ describe('UnfinishedWorkoutBanner (#3395)', () => {
   it('goes on Dismiss, and stays gone for that workout', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<UnfinishedWorkoutBanner workout={WORKOUT} />);
-    await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await user.click(await screen.findByRole('button', { name: 'Dismiss for this workout' }));
     expect(screen.queryByRole('complementary', BANNER)).not.toBeInTheDocument();
     unmount();
 
@@ -63,7 +63,7 @@ describe('UnfinishedWorkoutBanner (#3395)', () => {
   it('shows again for the same numbers started on another day, as after the macrocycle is made again', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<UnfinishedWorkoutBanner workout={WORKOUT} />);
-    await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await user.click(await screen.findByRole('button', { name: 'Dismiss for this workout' }));
     unmount();
 
     render(<UnfinishedWorkoutBanner workout={{ ...WORKOUT, startedOn: '2027-01-04' }} />);
@@ -80,7 +80,7 @@ describe('UnfinishedWorkoutBanner (#3395)', () => {
         </main>
       </>,
     );
-    await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await user.click(await screen.findByRole('button', { name: 'Dismiss for this workout' }));
     expect(screen.getByRole('heading', { name: 'Lift History' })).toHaveFocus();
   });
 

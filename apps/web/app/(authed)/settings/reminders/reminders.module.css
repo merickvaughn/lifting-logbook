@@ -62,9 +62,19 @@
 
 .status {
   min-height: 1.5em;
+  margin: 0 0 var(--space-4);
   color: var(--color-text-muted);
 }
 
 .switchHint {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-2);
+}
+
+.list {
+  list-style: disc;
+  padding-left: var(--space-5);
+}
+
+.list li + li {
+  margin-top: var(--space-2);
 }

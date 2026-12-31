@@ -19,6 +19,7 @@ export default function RemindersForm() {
   // Once the lifter changes something, a server copy still on its way is older than the change.
   const touched = useRef(false);
   const [status, setStatus] = useState('');
+  const switchHint = useId();
   const morningHint = useId();
   const eveningHint = useId();
   const morningId = useId();
@@ -72,12 +73,13 @@ export default function RemindersForm() {
     <section>
       <h2>Reminders</h2>
       <p>You’re reminded about a workout that has logged sets but that you haven’t finished:</p>
-      <ul>
+      <ul className={styles.list}>
         <li>
-          here, by a banner on your next visit, and by a notification when the workout’s timer runs out while
-          you’re away from the page, if you’ve allowed the timer’s notifications;
+          In this web app, on any device: by a banner on your next visit, and by a notification when the
+          workout’s timer runs out while you’re on another tab or app, if you’ve let the timer show
+          notifications (it asks when you first start it).
         </li>
-        <li>on the phone, by notifications at the times below.</li>
+        <li>In the phone app: by notifications at the times below.</li>
       </ul>
 
       {shown === null ? (
@@ -85,10 +87,20 @@ export default function RemindersForm() {
       ) : (
         <>
           <label className={styles.switch}>
-            <input type="checkbox" checked={shown.on} onChange={(event) => changeSwitch(event.target.checked)} />
+            <input
+              type="checkbox"
+              checked={shown.on}
+              aria-describedby={switchHint}
+              onChange={(event) => changeSwitch(event.target.checked)}
+            />
             <span className={styles.label}>Remind me about an unfinished workout</span>
           </label>
-          <p className={`${styles.hint} ${styles.switchHint}`}>Off also hides a reminder banner that’s showing.</p>
+          <p id={switchHint} className={`${styles.hint} ${styles.switchHint}`}>Off also hides a reminder banner that’s showing.</p>
+          {/* Under the switch, near the change, rather than below the fold on a phone. Mounted with the
+              form, before any message, so the first one is announced. */}
+          <p role="status" className={styles.status}>
+            {status}
+          </p>
 
           <fieldset className={styles.times} disabled={!shown.on}>
             <legend className={styles.legend}>Phone notification times</legend>
@@ -128,9 +140,6 @@ export default function RemindersForm() {
         </>
       )}
 
-      <p role="status" className={styles.status}>
-        {status}
-      </p>
     </section>
   );
 }
