@@ -228,7 +228,7 @@ export default function ChangeMacrocycleLength({
 
   const scheduleTexts = scheduleChoiceTexts(weeks !== null && weeks > currentWeeks);
   const hint = lengthHint(weeks, { changed, check: current, checkFailed: failed !== null, choice }, formatDay);
-  const loggedTexts = current && weeks !== null ? loggedPastEndTexts(pastEnd, weeks, current.canMove) : null;
+  const loggedTexts = current && weeks !== null && needsChoice ? loggedPastEndTexts(pastEnd, weeks, current.canMove) : null;
 
   return (
     <section className={styles.card} aria-labelledby={`${ids}-heading`}>
@@ -272,7 +272,7 @@ export default function ChangeMacrocycleLength({
         </fieldset>
       )}
 
-      {needsChoice && current && loggedTexts && (
+      {loggedTexts && current && (
         <fieldset className={form.fieldset}>
           <legend className={form.legend}>{loggedTexts.legend}</legend>
           <label className={form.choice}>

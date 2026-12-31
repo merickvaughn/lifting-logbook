@@ -23,11 +23,12 @@ import { formatDay } from '@lifting-logbook/view-models/scheduleSettings';
 import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../../api';
 import { Button } from '../../../../components/Button';
 import { LoadState } from '../../../../components/LoadState';
+import { RadioOption } from '../../../../components/RadioOption';
 import { Screen } from '../../../../components/Screen';
 import { TextField } from '../../../../components/TextField';
 import { loadLengthChange, type LengthChange } from '../../../../lib/macrocycleLength';
@@ -75,10 +76,15 @@ export default function MacrocycleLengthScreen() {
           errorMessage="Couldn’t load the macrocycle. Check your connection and try again."
           onRetry={read}
         />
-      ) : load.status === 'none' || String(load.data.macrocycleNum) !== macrocycleParam ? (
-        // Only the macrocycle in progress has a length to change, as on the web.
+      ) : load.status === 'none' || String(load.data.macrocycleNum) !== macrocycleParam || load.data.stepWeeks <= 0 ? (
+        // Only the macrocycle in progress has a length to change, and only when its program has
+        // weeks to count, as on the web, where the card isn't shown otherwise.
         <View style={styles.section}>
-          <Text style={styles.body}>Macrocycle {macrocycleParam} isn’t the one in progress, so its length can’t be changed.</Text>
+          <Text style={styles.body}>
+            {load.status === 'loaded' && String(load.data.macrocycleNum) === macrocycleParam
+              ? `Macrocycle ${macrocycleParam}’s program has no workouts to schedule, so its length can’t be changed.`
+              : `Macrocycle ${macrocycleParam} isn’t the one in progress, so its length can’t be changed.`}
+          </Text>
           <Button label="Back" variant="secondary" onPress={() => router.back()} />
         </View>
       ) : (
@@ -124,7 +130,9 @@ function LengthForm({ data, styles }: { data: LengthChange; styles: Styles }) {
           setPreviewFailed(null);
         },
         (err: unknown) => {
+          // A check the lifter typed past was aborted on purpose: nothing to say or log.
           if (cancelled) return;
+          console.warn('[macrocycle] changeMacrocycleLength check failed', { macrocycleNum, lengthWeeks: weeks }, err);
           setPreviewFailed({ key: checked, message: writeFailureMessage(err, LENGTH_CHECK_FAILED) });
         },
       );
@@ -165,6 +173,7 @@ function LengthForm({ data, styles }: { data: LengthChange; styles: Styles }) {
       });
       setSaved(lengthSavedText(macrocycleNum, result.lengthWeeks, stepWeeks));
     } catch (err) {
+      console.warn('[macrocycle] changeMacrocycleLength failed', { macrocycleNum, lengthWeeks: weeks }, err);
       setSaveError(writeFailureMessage(err, LENGTH_SAVE_FAILED));
       // The check is out of date when what is logged past the end changed: check again.
       if (err instanceof ApiClientError && err.code !== undefined && LENGTH_STALE_CHECK_CODES.has(err.code)) {
@@ -224,19 +233,17 @@ function LengthForm({ data, styles }: { data: LengthChange; styles: Styles }) {
       {changed && scheduled ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={scheduleTexts.legend} style={styles.group}>
           <Text style={styles.label}>{scheduleTexts.legend}</Text>
-          <Choice
+          <RadioOption
             label={scheduleTexts.extend.label}
             hint={scheduleTexts.extend.hint}
             checked={schedule === 'extend'}
             onPress={() => setSchedule('extend')}
-            styles={styles}
           />
-          <Choice
+          <RadioOption
             label={scheduleTexts.redistribute.label}
             hint={scheduleTexts.redistribute.hint}
             checked={schedule === 'redistribute'}
             onPress={() => setSchedule('redistribute')}
-            styles={styles}
           />
         </View>
       ) : null}
@@ -244,20 +251,18 @@ function LengthForm({ data, styles }: { data: LengthChange; styles: Styles }) {
       {loggedTexts && current ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={loggedTexts.legend} style={styles.group}>
           <Text style={styles.label}>{loggedTexts.legend}</Text>
-          <Choice
+          <RadioOption
             label={loggedTexts.keep.label}
             hint={loggedTexts.keep.hint}
             checked={choice === 'keep'}
             onPress={() => setLoggedChoice({ forPastEnd: pastEndKey(pastEnd), value: 'keep' })}
-            styles={styles}
           />
-          <Choice
+          <RadioOption
             label={loggedTexts.move.label}
             hint={loggedTexts.move.hint}
             checked={choice === 'move'}
             disabled={!current.canMove}
             onPress={() => setLoggedChoice({ forPastEnd: pastEndKey(pastEnd), value: 'move' })}
-            styles={styles}
           />
           {shortest !== null ? (
             <Button
@@ -281,41 +286,6 @@ function LengthForm({ data, styles }: { data: LengthChange; styles: Styles }) {
   );
 }
 
-/** One radio-style choice with its hint, as the web's fieldsets give each choice its hint. */
-function Choice({
-  label,
-  hint,
-  checked,
-  disabled = false,
-  onPress,
-  styles,
-}: {
-  label: string;
-  hint: string;
-  checked: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-  styles: Styles;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={{ checked, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.option, checked ? styles.optionChecked : null, disabled ? styles.optionDisabled : null]}
-    >
-      <Text style={styles.optionText}>
-        {checked ? '● ' : '○ '}
-        {label}
-      </Text>
-      <Text style={styles.muted}>{hint}</Text>
-    </Pressable>
-  );
-}
-
 type Styles = ReturnType<typeof makeStyles>;
 
 function makeStyles(theme: Theme) {
@@ -328,18 +298,5 @@ function makeStyles(theme: Theme) {
     error: { fontSize: 14, color: theme.colorErrorText },
     inline: { gap: 6 },
     group: { gap: 6 },
-    option: {
-      minHeight: 48,
-      justifyContent: 'center',
-      gap: 2,
-      borderWidth: 1,
-      borderColor: theme.colorBorderStrong,
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    optionChecked: { borderColor: theme.colorAccentMark, backgroundColor: theme.colorAccentSoft },
-    optionDisabled: { opacity: 0.6 },
-    optionText: { fontSize: 16, color: theme.colorText },
   });
 }

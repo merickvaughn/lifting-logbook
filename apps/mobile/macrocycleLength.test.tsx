@@ -33,6 +33,10 @@ const row = (week: number): LiftingProgramSpecResponse => ({
 /** A custom program of 2-week mesocycles, its macrocycle chosen to run 6 weeks. */
 const SPEC = [row(1), row(2)];
 let scheduled: boolean;
+/** No macrocycle is in progress. */
+let noMacrocycle: boolean;
+/** The program's spec: its rows, or a failed read. */
+let spec: LiftingProgramSpecResponse[] | 'fails';
 /** What a dry run or save answers, by the length it was asked for; a failure when a code is given. */
 let answer: (lengthWeeks: number, dryRun: boolean) => Partial<ChangeMacrocycleLengthResponse> | { code: string; status: number };
 const realFetch = global.fetch;
@@ -50,6 +54,8 @@ beforeEach(() => {
   jest.useFakeTimers();
   resetClerk();
   scheduled = true;
+  noMacrocycle = false;
+  spec = SPEC;
   answer = (lengthWeeks) => ({ lastDate: lengthWeeks > 6 ? '2026-08-10' : '2026-07-13' });
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
     const url = String(input);
@@ -58,9 +64,10 @@ beforeEach(() => {
       return json({ activeProgram: PROGRAM, unit: 'lbs', workoutSchedule: scheduled ? { type: 'fixed', days: [0, 2, 4] } : null });
     }
     if (url.endsWith(`/programs/${PROGRAM}/macrocycles/current`)) {
+      if (noMacrocycle) return json({ statusCode: 404, message: 'Not Found' }, 404);
       return json({ program: PROGRAM, macrocycleNum: 2, lengthWeeks: 6, macrocycleStartDate: '2026-06-01', weeks: [] });
     }
-    if (url.endsWith(`/programs/${PROGRAM}/spec`)) return json(SPEC);
+    if (url.endsWith(`/programs/${PROGRAM}/spec`)) return spec === 'fails' ? json({ code: 'not-found', message: 'x' }, 404) : json(spec);
     if (url.endsWith(`/programs/${PROGRAM}/macrocycles/2/length`)) {
       const body = JSON.parse(String(init?.body)) as { lengthWeeks: number; dryRun?: boolean };
       const a = answer(body.lengthWeeks, body.dryRun === true);
@@ -87,6 +94,19 @@ afterEach(() => {
   global.fetch = realFetch;
   jest.restoreAllMocks();
 });
+
+async function open() {
+  return renderRouter(
+    {
+      _layout: RootLayout,
+      '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+      '(authed)/(tabs)/_layout': TabsLayout,
+      '(authed)/(tabs)/index': () => null,
+      '(authed)/macrocycle/[macrocycleNum]/length': LengthScreen,
+    },
+    { initialUrl: '/macrocycle/2/length' },
+  );
+}
 
 async function show() {
   const rendered = renderRouter(
@@ -221,5 +241,35 @@ describe('Change length on the phone (#3449)', () => {
     });
     // The dry run, the refused save, and a second dry run.
     await waitFor(() => expect(lengthRequests().filter((b) => b.dryRun === true)).toHaveLength(2));
+  });
+
+  it('says a macrocycle that isn’t in progress can’t be changed, even when the program’s spec can’t be read', async () => {
+    noMacrocycle = true;
+    spec = 'fails';
+    await open();
+    expect(await screen.findByText('Macrocycle 2 isn’t the one in progress, so its length can’t be changed.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save length' })).toBeNull();
+  });
+
+  it('offers no length to a program with no workouts to schedule', async () => {
+    spec = [];
+    await open();
+    expect(await screen.findByText('Macrocycle 2’s program has no workouts to schedule, so its length can’t be changed.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save length' })).toBeNull();
+  });
+
+  it('logs a failed check and a failed save', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    answer = (weeks, dryRun) => (dryRun && weeks === 4 ? { lastDate: '2026-07-13' } : { code: 'internal-error', status: 500 });
+    await show();
+    await type('4');
+    await screen.findByText('The change has to be checked before it can be saved.');
+    expect(warn).toHaveBeenCalledWith('[macrocycle] changeMacrocycleLength check failed', { macrocycleNum: 2, lengthWeeks: 8 }, expect.anything());
+    await type('2');
+    await screen.findByText('4 weeks, last workout Jul 13, 2026');
+    fireEvent.press(screen.getByRole('button', { name: 'Save length' }));
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith('[macrocycle] changeMacrocycleLength failed', { macrocycleNum: 2, lengthWeeks: 4 }, expect.anything()),
+    );
   });
 });

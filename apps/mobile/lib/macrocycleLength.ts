@@ -27,8 +27,13 @@ export interface LengthChange {
 export async function loadLengthChange(client: ApiClient): Promise<LengthChange | null> {
   const settings = await client.fetchUserSettings();
   const program = programOf(settings);
-  const [dashboard, spec] = await Promise.all([client.fetchMacrocycleDashboard(program), client.fetchProgramSpec(program)]);
+  // Read alongside the dashboard, but a failure counts only once a macrocycle is known to be in
+  // progress: with none, a deleted program's spec read fails and that isn't this read's failure.
+  const specRead = client.fetchProgramSpec(program);
+  specRead.catch(() => undefined);
+  const dashboard = await client.fetchMacrocycleDashboard(program);
   if (!dashboard) return null;
+  const spec = await specRead;
   return {
     program,
     macrocycleNum: dashboard.macrocycleNum,
