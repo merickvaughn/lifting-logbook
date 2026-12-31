@@ -2632,6 +2632,16 @@ lifts. When either read fails, the counts go on without it and the tab says what
 grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
 where there is one, else the web page, and says "On the web" before the tap.
 
+### requirement-346
+
+**Status:** accepted · **Authority:** [#3449][i-3449] (2026-12-31)
+
+The mobile app's Today tab shows the macrocycle in progress's length and last workout, and a Change
+length screen changes it as the web dashboard does ([requirement-236](#requirement-236)): the same
+limits and words, a check of each new length before Save, the schedule choice when a schedule is saved,
+and Keep or Move for workouts logged past a shorter end, with Shorten less when Move has no room. A save
+refused because what is logged past the end changed checks the length again.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -2829,3 +2839,4 @@ rest of that proposal does.
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
+[i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449

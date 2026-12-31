@@ -13,6 +13,7 @@ import {
 } from '@lifting-logbook/core';
 import type { LiftingProgramSpecResponse, LoggedSetCountResponse } from '@lifting-logbook/types';
 import type { WeekRow } from '@lifting-logbook/view-models/dashboard';
+import { formatDay } from '@lifting-logbook/view-models/scheduleSettings';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AppState, Linking } from 'react-native';
@@ -207,6 +208,18 @@ describe('the Today tab’s Up next card (#3195)', () => {
     install({ completed: [1], ended: [1] });
     renderHome();
     expect(within(await screen.findByTestId('up-next-card')).getByText(`Day 2 · ${day(1)}`)).toBeTruthy();
+  });
+});
+
+// spec: requirement-346
+describe('the Today tab’s Length card (#3449)', () => {
+  it('says how long the macrocycle runs and when it ends, and opens Change length', async () => {
+    install();
+    renderHome();
+    const card = within(await screen.findByTestId('length-card'));
+    expect(card.getByText(`Macrocycle 2 runs 1 mesocycle (2 weeks), last workout ${formatDay(day(8))}.`)).toBeTruthy();
+    fireEvent.press(card.getByRole('button', { name: 'Change length…' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/macrocycle/[macrocycleNum]/length', params: { macrocycleNum: '2' } });
   });
 });
 
