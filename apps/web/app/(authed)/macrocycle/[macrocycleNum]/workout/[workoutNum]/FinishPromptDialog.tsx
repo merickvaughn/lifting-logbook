@@ -13,10 +13,16 @@ import styles from './FinishDialog.module.css';
  * now, the answer the question is there for.
  */
 export default function FinishPromptDialog({
+  open,
   setsLeft,
   onFinish,
   onLater,
 }: {
+  /**
+   * Whether it shows. It stays mounted while closed, so closing it hands focus back: the trap
+   * returns focus on a close, not on an unmount.
+   */
+  open: boolean;
   /** Sets still unlogged: Finish now then asks first, as End workout does. */
   setsLeft: number;
   onFinish: () => void;
@@ -25,7 +31,16 @@ export default function FinishPromptDialog({
   const id = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const finishRef = useRef<HTMLButtonElement>(null);
-  useFocusTrap(dialogRef, { active: true, onEscape: onLater, initialFocusRef: finishRef });
+  // End timer, which opened the question, has left the page by the time it closes, so focus goes
+  // where the bar's own End timer sends it: Start timed workout.
+  useFocusTrap(dialogRef, {
+    active: open,
+    onEscape: onLater,
+    initialFocusRef: finishRef,
+    returnFocus: (opener) =>
+      opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-timer-start]'),
+  });
+  if (!open) return null;
   const left = setsLeft === 1 ? '1 set is' : `${setsLeft} sets are`;
   return (
     <div className={styles.overlay}>

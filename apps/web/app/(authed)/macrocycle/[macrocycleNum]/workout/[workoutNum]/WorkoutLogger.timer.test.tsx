@@ -636,6 +636,8 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
     await user.click(within(dialog).getByRole('button', { name: 'Later' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // End timer has left the page, so focus lands where the bar's End timer sends it.
+    expect(screen.getByRole('button', { name: /Start timed workout/ })).toHaveFocus();
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(endWorkout).not.toHaveBeenCalled();
     expect(within(setRow(2)).getByRole('button', { name: 'Log set 2' })).toBeInTheDocument();
@@ -664,6 +666,7 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
     await user.keyboard('{Escape}');
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start timed workout/ })).toHaveFocus();
     expect(endWorkout).not.toHaveBeenCalled();
   });
 

@@ -596,8 +596,9 @@ export default function WorkoutLogger({
     askOnNextLog.current = false;
     setAskFinish(false);
   }, [timer?.running]);
-  const finishPrompt = askFinish && !finish.finishing && (
+  const finishPrompt = (
     <FinishPromptDialog
+      open={askFinish && !finish.finishing}
       setsLeft={setsLeft}
       onFinish={() => {
         setAskFinish(false);
@@ -791,7 +792,8 @@ export default function WorkoutLogger({
           </p>
         )}
         {endEarlyButton(endEarlyNoteId)}
-        {finishDialog ?? finishPrompt}
+        {finishDialog}
+        {finishPrompt}
       </WorkoutOverview>
     );
   }
@@ -1233,7 +1235,8 @@ export default function WorkoutLogger({
         {finishButton}
         {!next && endEarlyButton(endEarlyFooterId)}
       </footer>
-      {finishDialog ?? finishPrompt}
+      {finishDialog}
+      {finishPrompt}
     </div>
   );
 }
