@@ -4,6 +4,7 @@
 
 import {
   FOCUS_STYLE_SPECS,
+  blockRange,
   blockStatus,
   formatWeight,
   styleSets,
@@ -390,18 +391,55 @@ export function suggestedArea(blocks: readonly FocusBlock[], today: string): Foc
   return FOCUS_AREAS.find((area) => !taken.has(area)) ?? FOCUS_AREAS[0];
 }
 
+/** A length "+ Add focus block" offers (#2814): the dates it stores, and its end, named in its label. */
+export interface FocusAddLength {
+  key: 'month' | 'quarter' | 'macrocycle';
+  label: string;
+  dates: Pick<CreateFocusBlockRequest, 'period' | 'align' | 'start' | 'macrocycleStart' | 'end'>;
+}
+
 /**
- * A new focus block for `area`, as the prototype's "+ Add focus block" makes it: this
- * calendar month, one set fewer when the program already trains the area, and the default pool,
- * selection and progression core gives the area or strength quality (`focusSettingsFor`), its pool
- * of the lifts `owned` can do.
+ * The lengths a new block can run, from `today` (#2814): a month from today, to the end of the
+ * calendar quarter, and, while `macrocycle` has a workout after today, to its last workout, as a
+ * block that follows the macrocycle (#2672). The first is the default.
  */
-export function newFocusBlock(area: FocusTarget, today: string, owned?: readonly EquipmentItem[]): CreateFocusBlockRequest {
+export function focusAddLengths(
+  today: string,
+  macrocycle: { start: string; lastWorkout: string } | null,
+): [FocusAddLength, ...FocusAddLength[]] {
+  const month = { period: 'monthly', align: 'custom', start: today } as const;
+  const quarter = { period: 'quarterly', align: 'calendar', start: today } as const;
+  const end = (dates: typeof month | typeof quarter) => shortDate(blockRange(dates).end);
+  return [
+    { key: 'month', label: `A month, to ${end(month)}`, dates: month },
+    { key: 'quarter', label: `To the end of the quarter, ${end(quarter)}`, dates: quarter },
+    ...(macrocycle && macrocycle.lastWorkout > today
+      ? [
+          {
+            key: 'macrocycle',
+            label: `To the end of this macrocycle, ${shortDate(macrocycle.lastWorkout)}`,
+            dates: { period: 'macrocycle', align: 'custom', start: today, macrocycleStart: macrocycle.start, end: macrocycle.lastWorkout },
+          } as const,
+        ]
+      : []),
+  ];
+}
+
+/**
+ * A new focus block for `area`, as "+ Add focus block" makes it: for the `length` chosen (a month
+ * from today unless given), one set fewer when the program already trains the area, and the default
+ * pool, selection and progression core gives the area or strength quality (`focusSettingsFor`), its
+ * pool of the lifts `owned` can do.
+ */
+export function newFocusBlock(
+  area: FocusTarget,
+  today: string,
+  owned?: readonly EquipmentItem[],
+  length: FocusAddLength = focusAddLengths(today, null)[0],
+): CreateFocusBlockRequest {
   return {
     area,
-    period: 'monthly',
-    align: 'calendar',
-    start: `${today.slice(0, 8)}01`,
+    ...length.dates,
     overlap: 'reduce',
     timer: { ...DEFAULT_FOCUS_TIMER },
     onEnd: 'prompt',
@@ -424,13 +462,18 @@ export function prefilledFocusBlock(
   return { ...newFocusBlock(area, today, owned), align: 'custom', start };
 }
 
+/** The current macrocycle's last scheduled workout day, in any order; null with no workouts. */
+export function lastWorkoutDate(workouts: readonly FocusWeekWorkout[]): string | null {
+  return workouts.reduce<string | null>((max, w) => (max === null || w.date > max ? w.date : max), null);
+}
+
 /**
  * The day after the current macrocycle's last scheduled workout, where a focus block for the next
  * macrocycle starts (#2276); null with no workouts, or when that day isn't after `today`, so the
  * lifter picks the date.
  */
 export function nextMacrocycleStart(workouts: readonly FocusWeekWorkout[], today: string): string | null {
-  const last = workouts.reduce<string | null>((max, w) => (max === null || w.date > max ? w.date : max), null);
+  const last = lastWorkoutDate(workouts);
   if (last === null) return null;
   const [y, m, d] = last.split('-').map(Number) as [number, number, number];
   const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
