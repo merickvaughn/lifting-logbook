@@ -101,7 +101,13 @@ export default function WorkoutOverview({
   const closeButton = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   // `focusTitle` holds while the view is open, so this runs once, as it opens.
-  useEffect(() => (focusTitle ? title : closeButton).current?.focus(), [focusTitle]);
+  useEffect(() => {
+    if (!focusTitle) return closeButton.current?.focus();
+    // Opened from low on the page, where the last set was: start at the top, so the header isn't left
+    // under the app bar.
+    document.scrollingElement?.scrollTo?.(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, [focusTitle]);
 
   return (
     <div className={styles.container}>
