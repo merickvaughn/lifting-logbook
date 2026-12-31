@@ -5,7 +5,21 @@ import { useRouter } from 'next/navigation';
 import { localToday } from '@/lib/calendarDay';
 import { removeSupplementItems, setSupplementStatus } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { SLOT_LABEL, buildView, importDoneText, mixLine, type DaySettings, type RowModel, type Stack } from '@lifting-logbook/view-models/supplements';
+import {
+  SLOT_LABEL,
+  buildView,
+  importDoneText,
+  markedText,
+  mixLine,
+  removeAgainText,
+  removedText,
+  selectedText as selectedCount,
+  selectionKey,
+  startedText,
+  type DaySettings,
+  type RowModel,
+  type Stack,
+} from '@lifting-logbook/view-models/supplements';
 import SelectAllCheckbox from '@/components/SelectAllCheckbox';
 import { CombineDialog, MoveDialog } from './BulkDialogs';
 import { DayTypesDialog } from './DayTypesDialog';
@@ -112,9 +126,6 @@ function ColumnHeader() {
 }
 
 const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
-
-/** A row's identity for a tick: the row, plus the slot and status it showed when ticked. */
-const selectionKey = (r: RowModel) => `${r.key}|${r.slot ?? ''}|${r.item.status}`;
 
 /**
  * The Supplements page: day-type switcher, protein total, the Workout and Every day cards, Pending,
@@ -257,7 +268,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
             r.item.status === 'pending'
               ? () =>
                   void write('supplements.start', { itemId: r.item.id }, () => setSupplementStatus([r.item.id], 'active', localToday()), {
-                    done: `Started ${r.item.name}.`,
+                    done: startedText(r.item.name),
                     item: r.item.id,
                   })
               : undefined,
@@ -297,7 +308,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   const removeKey = itemIds.join(',');
   const markAll = (status: 'active' | 'pending') =>
     write('supplements.bulkStatus', { status, items: itemIds.length }, () => setSupplementStatus(itemIds, status, localToday()), {
-      done: `Marked ${plural(itemIds.length)} ${status}.`,
+      done: markedText(itemIds.length, status),
       clear: true,
     });
   const removeAll = () => {
@@ -305,13 +316,12 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
     setConfirmRemove(null);
     // One write removes them all or none (#1414), so a failure leaves the stack as the page shows it.
     return write('supplements.bulkRemove', { items: itemIds.length }, () => removeSupplementItems(itemIds, localToday()), {
-      done: `Removed ${plural(itemIds.length)}.`,
+      done: removedText(itemIds.length),
       clear: true,
     });
   };
   const rowCount = selectedRows.length;
-  const selectedText =
-    rowCount === itemIds.length ? `${rowCount} selected` : `${rowCount} rows selected (${plural(itemIds.length)})`;
+  const selectedText = selectedCount(rowCount, itemIds.length);
   const closeDialog = () => {
     setDialog(null);
     afterClose.current = bulkOpener.current;
@@ -569,7 +579,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
             <div className={styles.bulkStatus}>
               <span>{selectedText}</span>
               <span role="status">
-                {confirmRemove === removeKey && rowCount > 0 ? `Tap Remove again to remove ${plural(itemIds.length)}.` : ''}
+                {confirmRemove === removeKey && rowCount > 0 ? removeAgainText(itemIds.length) : ''}
               </span>
               {writeError && <span role="alert">{writeError}</span>}
             </div>

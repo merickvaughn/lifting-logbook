@@ -1,5 +1,5 @@
 import { buildView, type Stack } from '@lifting-logbook/view-models/supplements';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
@@ -11,7 +11,6 @@ import MoreScreen from './app/(authed)/(tabs)/more';
 import SupplementsScreen from './app/(authed)/supplements';
 import SupplementDetailScreen from './app/(authed)/supplements/[itemId]';
 import RootLayout from './app/_layout';
-import { ENVIRONMENTS } from './config';
 import { item, STACK } from '../../packages/view-models/src/supplementsTestStack.test-support';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -28,7 +27,6 @@ const ROUTES = {
   '(authed)/supplements/[itemId]': SupplementDetailScreen,
 };
 
-const WEB = ENVIRONMENTS.staging.webUrl;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 const realFetch = global.fetch;
@@ -131,13 +129,13 @@ describe('Supplements (#3305)', () => {
     expect(reads()).toBe(2);
   });
 
-  it('opens the rest of Supplements on the web, signed in', async () => {
+  it('has every Supplements tool on the phone, with no link to the web page', async () => {
     renderRouter(ROUTES, { initialUrl: '/supplements' });
-    expect(await screen.findByText('Editing several items at once and history are on the web for now.')).toBeTruthy();
-    fireEvent.press(screen.getByRole('link', { name: 'Open Supplements on the web' }));
-    await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/sign-in/from-app?to=${encodeURIComponent('/supplements')}#ticket=ticket-1&user=user_test`),
-    );
+    expect(await screen.findByText('Nutricost Pre-X')).toBeTruthy();
+    for (const name of ['History', 'Edit stack', 'Edit days', 'Import', 'Export']) {
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole('link', { name: 'Open Supplements on the web' })).toBeNull();
   });
 });
 
