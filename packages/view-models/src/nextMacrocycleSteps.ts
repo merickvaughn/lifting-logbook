@@ -259,6 +259,19 @@ export interface StartingMax {
 
 export const GOALS_STEP_INTRO = 'Goals are kept per program. Each one is saved when you press its Save, not when you start the macrocycle.';
 
+/** Said by the goals step until the training maxes Start would use have loaded. */
+export const GOALS_WAIT_FOR_MAXES = 'Your goals show here once your training maxes have loaded.';
+
+/** Said by the goals step for a program that plans no lifts. */
+export const GOALS_NO_LIFTS = 'This program plans no lifts yet, so there’s nothing to set a goal for.';
+
+/** Said by Review's goals row when the training maxes couldn't be read. */
+export const GOALS_AFTER_MAXES = 'Shown once your training maxes load.';
+
+/** Said under Review: the steps that save on their own. */
+export const SAVED_IN_THEIR_OWN_STEP =
+  'Training days, training phase, focus blocks and strength goals are saved in their own step, so they stay changed even if you don’t start the macrocycle.';
+
 /** Said when none of the program's lifts has a goal. */
 export const NO_GOALS = 'No goals set for this program’s lifts';
 

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { BodyWeightResponse, StrengthGoalResponse, WeightUnit } from '@lifting-logbook/types';
-import { GOALS_STEP_INTRO, NO_GOALS, goalLines, type StartingMax } from '@lifting-logbook/view-models';
+import { GOALS_NO_LIFTS, GOALS_STEP_INTRO, GOALS_WAIT_FOR_MAXES, NO_GOALS, goalLines, type StartingMax } from '@lifting-logbook/view-models';
 import StrengthGoalsForm from '@/app/(authed)/settings/strength-goals/StrengthGoalsForm';
 import { deleteStrengthGoal, upsertStrengthGoal } from '@/lib/client-api';
 import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
@@ -78,9 +78,9 @@ export default function GoalsStep({
     >
       <p className={styles.text}>{GOALS_STEP_INTRO}</p>
       {maxes === null ? (
-        <p className={styles.text}>Your goals show here once your training maxes have loaded.</p>
+        <p className={styles.text}>{GOALS_WAIT_FOR_MAXES}</p>
       ) : maxes.length === 0 ? (
-        <p className={styles.text}>This program plans no lifts yet, so there’s nothing to set a goal for.</p>
+        <p className={styles.text}>{GOALS_NO_LIFTS}</p>
       ) : (
         <WhenLoaded read={read} what="Your strength goals">
           {(goals) => (

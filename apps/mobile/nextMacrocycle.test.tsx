@@ -1,5 +1,11 @@
-import type { LiftingProgramSpecResponse, NextMacrocycleResponse } from '@lifting-logbook/types';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import type {
+  FocusBlockResponse,
+  LiftingProgramSpecResponse,
+  NextMacrocycleResponse,
+  PhaseStretchResponse,
+  StrengthGoalResponse,
+} from '@lifting-logbook/types';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 
@@ -8,7 +14,7 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import NextMacrocycleScreen from './app/(authed)/next-macrocycle';
 import RootLayout from './app/_layout';
 
-// spec: requirement-348
+// spec: requirement-348, requirement-349
 // The web's next-macrocycle form on the phone (#3450, from #2315 and #2317).
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -58,6 +64,14 @@ const previewFor = (program: string): NextMacrocycleResponse => ({
 
 /** No macrocycle is in progress. */
 let noMacrocycle: boolean;
+/** The lifter's phases, focus blocks and Squat goal as the API holds them (#3451). */
+let phaseList: PhaseStretchResponse[];
+let focusList: FocusBlockResponse[];
+let goalList: StrengthGoalResponse[];
+/** A save that is stored but whose answer is lost on the way back. */
+let loseAnswer: 'phase' | 'focus' | null;
+const stretch = (phase: string, startDate: string, endDate: string | null): PhaseStretchResponse =>
+  ({ id: `training-${phase}-${startDate}`, setting: 'training', phase, startDate, endDate, createdAt: '2026-11-01T00:00:00.000Z' }) as PhaseStretchResponse;
 /** What the start answers: a refusal when a code is given. */
 let startAnswer: { code: string; status: number } | null;
 const realFetch = global.fetch;
@@ -75,6 +89,10 @@ beforeEach(() => {
   resetClerk();
   noMacrocycle = false;
   startAnswer = null;
+  phaseList = [stretch('hypertrophy', '2026-11-02', null)];
+  focusList = [];
+  goalList = [{ lift: 'Squat', goalType: 'relative', ratio: 2, unit: 'lbs', updatedAt: '2026-11-01T00:00:00.000Z' }];
+  loseAnswer = null;
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/users/me/settings')) {
@@ -95,6 +113,41 @@ beforeEach(() => {
       });
     }
     if (url.endsWith('/spec')) return json([row(1), row(2)]);
+    if (url.endsWith('/phases') && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { phase: string; startDate: string };
+      phaseList = [
+        ...phaseList.map((p) => (p.endDate === null ? { ...p, endDate: '2026-12-13' } : p)),
+        stretch(body.phase, body.startDate, null),
+      ];
+      if (loseAnswer === 'phase') return Promise.reject(new TypeError('Network request failed'));
+      return json(phaseList[phaseList.length - 1], 201);
+    }
+    if (url.endsWith('/phases')) return json(phaseList);
+    if (url.includes('/focus/blocks?') && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { area: string; start: string; period: string; end?: string };
+      const block = {
+        ...body,
+        id: `block-${focusList.length + 1}`,
+        align: 'custom',
+        status: 'upcoming',
+        rangeStart: body.start,
+        rangeEnd: body.end ?? '2027-03-13',
+        priority: 1,
+      } as unknown as FocusBlockResponse;
+      focusList = [...focusList, block];
+      if (loseAnswer === 'focus') return Promise.reject(new TypeError('Network request failed'));
+      return json(block, 201);
+    }
+    if (url.includes('/focus/blocks?')) return json(focusList);
+    if (url.endsWith('/equipment')) return json({ equipment: null });
+    if (url.endsWith('/body-weight/latest')) return json({ code: 'not-found', message: 'none' }, 404);
+    if (url.includes('/strength-goals/') && init?.method === 'PUT') {
+      const lift = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1));
+      const goal = { ...(JSON.parse(String(init.body)) as object), lift, updatedAt: '2026-12-14T00:00:00.000Z' } as StrengthGoalResponse;
+      goalList = [...goalList.filter((g) => g.lift !== lift), goal];
+      return json(goal);
+    }
+    if (url.endsWith('/strength-goals')) return json(goalList);
     if (url.endsWith('/training-maxes')) {
       return json(['Squat', 'Deadlift'].map((lift) => ({ lift, weight: lift === 'Squat' ? 315 : 400, dateUpdated: '2026-12-14', unit: 'lbs' })));
     }
@@ -125,7 +178,7 @@ async function show() {
     { initialUrl: '/next-macrocycle' },
   );
   // Review is ready once the maxes and the plan have loaded.
-  await screen.findByText(/^Squat: /);
+  await screen.findByText(/^Squat: 315/);
   await screen.findByText(/^1 mesocycle \(2 weeks\)/);
   return rendered;
 }
@@ -198,7 +251,7 @@ describe('each row opens its step and comes back (#3450)', () => {
     fireEvent.press(screen.getByRole('radio', { name: RPT }));
     press('Back to review');
     expect(await screen.findByText(/\(instead of My Strength\)/)).toBeTruthy();
-    await screen.findByText(/^Squat: /);
+    await screen.findByText(/^Squat: 315/);
     press(`Start ${RPT} macrocycle`);
     expect(await screen.findByText(`Switch to ${RPT}?`)).toBeTruthy();
     expect(
@@ -352,5 +405,82 @@ describe('reads (#3450)', () => {
     settingsDown = false;
     press('Try again');
     await waitFor(() => expect(screen.queryByText(notice) === null).toBe(true));
+  });
+});
+
+describe('training phase, focus blocks and strength goals (#3451)', () => {
+  const writes = (end: string, method: string) =>
+    jest
+      .mocked(global.fetch)
+      .mock.calls.filter(([url, init]) => String(url).includes(end) && init?.method === method)
+      .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+
+  it('shows each on Review', async () => {
+    await show();
+    expect(await screen.findByText('Hypertrophy, since Nov 2, 2026')).toBeTruthy();
+    expect(screen.getByText('None during this macrocycle')).toBeTruthy();
+    expect(await screen.findByText(/^Squat: 2× BW/)).toBeTruthy();
+    expect(screen.queryByText(/on the web for now/) === null).toBe(true);
+  });
+
+  it('Training phase: Begin phase saves it at the start date and Review shows it', async () => {
+    await show();
+    await screen.findByText('Hypertrophy, since Nov 2, 2026');
+    press('Change training phase');
+    fireEvent.press(await screen.findByRole('radio', { name: 'Strength' }));
+    press('Begin phase');
+    expect(await screen.findByText('Saved. Strength begins Dec 14, 2026. Hypertrophy now ends Dec 13, 2026.')).toBeTruthy();
+    expect(writes('/phases', 'POST')).toEqual([{ setting: 'training', phase: 'strength', startDate: '2026-12-14', endDate: null }]);
+    press('Back to review');
+    expect(await screen.findByText('Strength, since Dec 14, 2026')).toBeTruthy();
+  });
+
+  it('Training phase: a lost answer is read back rather than called a failure', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    loseAnswer = 'phase';
+    await show();
+    press('Change training phase');
+    fireEvent.press(await screen.findByRole('radio', { name: 'Strength' }));
+    press('Begin phase');
+    expect(await screen.findByText(/^Saved\. Strength begins Dec 14, 2026\./)).toBeTruthy();
+    expect(screen.queryByText(/Couldn’t/) === null).toBe(true);
+  });
+
+  it('Focus blocks: a new block for the macrocycle is saved once and Review lists it', async () => {
+    await show();
+    await screen.findByText('None during this macrocycle');
+    press('Change focus blocks');
+    fireEvent.press(await screen.findByRole('button', { name: 'Add a focus block' }));
+    fireEvent.press(screen.getByRole('radio', { name: /^For the program’s duration/ }));
+    press('Save focus block');
+    expect(await screen.findByText(/^Saved the .+ focus block, starting Dec 14, 2026\./)).toBeTruthy();
+    const sent = writes('/focus/blocks', 'POST');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ start: '2026-12-14', period: 'macrocycle', macrocycleStart: '2026-12-14', end: '2026-12-16' });
+    press('Back to review');
+    expect(await screen.findByText(/, Dec 14 – Dec 16 \(active at the start\)$/)).toBeTruthy();
+  });
+
+  it('Focus blocks: a lost answer finds the stored block and doesn’t save it twice', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    loseAnswer = 'focus';
+    await show();
+    press('Change focus blocks');
+    fireEvent.press(await screen.findByRole('button', { name: 'Add a focus block' }));
+    press('Save focus block');
+    expect(await screen.findByText(/^Saved the .+ focus block, starting Dec 14, 2026\./)).toBeTruthy();
+    expect(writes('/focus/blocks', 'POST')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Add a focus block' })).toBeTruthy();
+  });
+
+  it('Strength goals: a saved goal is sent for the program and Review shows it', async () => {
+    await show();
+    press('Change strength goals');
+    const deadlift = await screen.findByTestId('goal-card-Deadlift');
+    fireEvent.changeText(within(deadlift).getByLabelText('Body weight ratio for Deadlift'), '2.5');
+    fireEvent.press(within(deadlift).getByRole('button', { name: 'Save goal for Deadlift' }));
+    await waitFor(() => expect(writes(`/programs/${PROGRAM}/strength-goals/Deadlift`, 'PUT')).toEqual([{ goalType: 'relative', ratio: 2.5, unit: 'lbs' }]));
+    press('Back to review');
+    expect(await screen.findByText(/^Deadlift: 2\.5× BW/)).toBeTruthy();
   });
 });

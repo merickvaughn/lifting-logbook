@@ -15,6 +15,8 @@ import {
   DATE_NEEDED,
   FIX_LENGTH,
   FIX_START_DATE,
+  GOALS_AFTER_MAXES,
+  SAVED_IN_THEIR_OWN_STEP,
   PROGRAMS,
   START_DATE_HINT,
   START_DATE_MISSING,
@@ -834,7 +836,7 @@ export default function NextMacrocycleForm({
                   startingMaxes ? (
                     <GoalList goals={stored} maxes={startingMaxes} unit={unit} />
                   ) : previewError ? (
-                    'Shown once your training maxes load.'
+                    GOALS_AFTER_MAXES
                   ) : (
                     'Loading…'
                   )
@@ -845,10 +847,7 @@ export default function NextMacrocycleForm({
           {changeButton('goals', 'strength goals')}
         </div>
       </dl>
-      <p className={styles.text}>
-        Training days, training phase, focus blocks and strength goals are saved in their own step,
-        so they stay changed even if you don’t start the macrocycle.
-      </p>
+      <p className={styles.text}>{SAVED_IN_THEIR_OWN_STEP}</p>
       {endingText && !switching && <p className={styles.text}>{endingText}</p>}
       {/* Empty until the browser's day is known; after that, only a date the lifter cleared. */}
       {dateMissing && (
