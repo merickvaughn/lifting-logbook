@@ -832,6 +832,19 @@ behind it, and puts the focus in that reps field when the sheet closes. It moves
 lifter's Log ends the set, when a run is read back on load, when the lifter comes back to the lift
 later, or when the timer goes back (which also drops reps waiting for the sheet to close).
 
+### requirement-333
+
+**Status:** accepted · **Authority:** owner request, [#3394][i-3394] (2026-12-30)
+
+When the timed run ends, the logger asks "Finish the workout now, or later?" with Finish now and
+Later. Finish now finishes the workout as Finish workout does, or, with sets still unlogged, goes
+through End workout's confirmation. Later, or Escape, leaves the workout open with only the timer
+ended. End timer, on the bar or the sheet, asks at once; behind the open sheet the question waits
+until it closes. A run that runs out ends on its last set's own time, when that set's reps are due
+(requirement-331), so it asks once the lifter logs a set or saves a complex round, or at once if
+every set is already logged. It doesn't ask on a read-only workout, or with nothing logged, where End workout isn't
+offered either.
+
 ## Training maxes
 
 ### requirement-60
@@ -2214,14 +2227,18 @@ Remove.
 
 ### requirement-293
 
-**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [ADR-050][adr-050] decision 6
+**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [#3374][i-3374] (2026-12-30); [ADR-050][adr-050] decision 6
 
 The mobile app's Workout tab runs the workout timer for the workout it shows, with the web timer's
 phases, lengths, words and controls, and a dial in the web's phase colours. A work set logs from the
 timer as from the tab, and a set logged either way moves the timer on to that set's rest. Start
 begins at the first set still to log. A run is kept on the phone, so it carries on when the app
-closes and opens again, and the screen stays on while it runs. Its alerts vibrate; sounds, voice
-cues, the timer's settings and the phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
+closes and opens again, and the screen stays on while it runs. The timer's settings open in its
+sheet, with the web's duration and behaviour settings: the preset, set and rest durations, when a
+rest ends, between lifts, setup, activation, lift change, per-lift overrides, deload and accessory
+defaults, the alert, keeping the screen awake and skipping warm-up timers. A change saves on the
+phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds,
+voice cues and the phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
 
 ### requirement-300
 
@@ -2801,6 +2818,7 @@ rest of that proposal does.
 [i-3068]: https://github.com/merickvaughn/lifting-logbook/issues/3068
 [i-3082]: https://github.com/merickvaughn/lifting-logbook/issues/3082
 [i-3110]: https://github.com/merickvaughn/lifting-logbook/issues/3110
+[i-3374]: https://github.com/merickvaughn/lifting-logbook/issues/3374
 [i-3201]: https://github.com/merickvaughn/lifting-logbook/issues/3201
 [i-3166]: https://github.com/merickvaughn/lifting-logbook/issues/3166
 [i-3241]: https://github.com/merickvaughn/lifting-logbook/issues/3241
@@ -2819,6 +2837,7 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
+[i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367

@@ -109,4 +109,18 @@ module.exports = [
       ],
     },
   },
+  // A waitFor's first check usually fails, and a failing toBeNull() pretty-prints the React Native
+  // element it found: 1.9 s for one card, which ran a mobile test past its 15 s limit in CI (#3433).
+  {
+    files: ['apps/mobile/**/*.test.ts', 'apps/mobile/**/*.test.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='waitFor'] CallExpression[callee.property.name='toBeNull'][callee.object.callee.name='expect']",
+          message: 'Inside waitFor, poll with a boolean: expect(query(...) === null).toBe(true). A failing toBeNull() prints the element it found, which can take seconds (#3433).',
+        },
+      ],
+    },
+  },
 ];

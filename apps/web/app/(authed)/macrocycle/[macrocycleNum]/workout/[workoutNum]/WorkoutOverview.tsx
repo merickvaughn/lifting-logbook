@@ -113,7 +113,7 @@ export default function WorkoutOverview({
     <div className={styles.container}>
       {backLink}
       <header className={styles.header}>
-        <h1 ref={title} className={styles.screenTitle} tabIndex={-1}>
+        <h1 ref={title} className={styles.screenTitle} tabIndex={-1} data-overview-title>
           Workout {workoutNum}
           {dayLabel && <span className={styles.screenDay}> · {dayLabel}</span>}
         </h1>

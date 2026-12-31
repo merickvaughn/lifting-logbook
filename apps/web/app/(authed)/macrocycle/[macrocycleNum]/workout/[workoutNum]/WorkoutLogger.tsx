@@ -46,6 +46,7 @@ import GroupPicker, { type MadePairing } from './GroupPicker';
 import LiftView, { WorkingSetItem, type LiftDayEdits, type LiftModificationsProps, type SetContext } from './LiftView';
 import MaxResetDialog from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
+import FinishPromptDialog from './FinishPromptDialog';
 import { STAGE_HINT } from './StageRows';
 import SupersetCard from './SupersetCard';
 import type { WorkoutLoggerProps } from './types';
@@ -423,9 +424,17 @@ export default function WorkoutLogger({
   /** The lift as the logger shows it: today's added sets, planned as it plans now. */
   const shown = (lift: LiftData) => mods.planned(withAddedSets(lift, dayEdits));
 
+  // A run that ran out waits for the next set or complex round logged to ask whether to finish (#3394).
+  const askOnNextLog = useRef(false);
+  function askIfWaiting() {
+    if (!askOnNextLog.current) return;
+    askOnNextLog.current = false;
+    setAskFinish(true);
+  }
   function handleLogged(lift: LiftData, key: string, record: LoggedSet, setNum: number, row: HTMLElement | null) {
     mods.logged(lift, record);
     sets.logged(key, record);
+    askIfWaiting();
     const queueId = queuedIdOf(record.id);
     // Not from a lifter who went on to another set while this one saved (the rule `useRowFocus`
     // keeps), and not a set kept to send later, which stays in sight, "Not sent yet" (#2878).
@@ -636,6 +645,39 @@ export default function WorkoutLogger({
     if (!window.confirm(`End the workout with ${sets} unlogged? They stay unlogged, and you can still log them here later.`)) return;
     handleFinishWorkout();
   }
+  // When the timed run ends, whether to finish the workout now (#3394). End timer asks at once. A
+  // run that runs out ends on its last set's own time, when that set's reps are due (#3392), so it
+  // asks once a set is logged, unless every set already is. Not on a workout that can't be finished
+  // from here: read-only, or with nothing logged yet.
+  const [askFinish, setAskFinish] = useState(false);
+  const runEnded = timer?.runEnded;
+  const seenEnd = useRef(runEnded?.seq ?? 0);
+  const canFinish = !isReadOnly && (canEndEarly || allSetsLogged(lifts, state));
+  useEffect(() => {
+    if (!runEnded || runEnded.seq === seenEnd.current) return;
+    seenEnd.current = runEnded.seq;
+    askOnNextLog.current = runEnded.how === 'ran-out' && !isReadOnly && !allSetsLogged(lifts, state);
+    if (!askOnNextLog.current && canFinish) setAskFinish(true);
+    // Once per end: the logged state is read as it is at that moment.
+  }, [runEnded]);
+  // A new run drops a question still waiting.
+  useEffect(() => {
+    if (!timer?.running) return;
+    askOnNextLog.current = false;
+    setAskFinish(false);
+  }, [timer?.running]);
+  const finishPrompt = (
+    <FinishPromptDialog
+      open={askFinish && !finish.finishing}
+      setsLeft={setsLeft}
+      onFinish={() => {
+        setAskFinish(false);
+        if (allSetsLogged(lifts, state)) handleFinishWorkout();
+        else handleEndEarly();
+      }}
+      onLater={() => setAskFinish(false)}
+    />
+  );
   // Tied to the text beside it, which says what it does (#2051).
   const endEarlyButton = (describedBy: string) => canEndEarly && (
     <button
@@ -824,6 +866,7 @@ export default function WorkoutLogger({
         )}
         {endEarlyButton(endEarlyNoteId)}
         {finishDialog}
+        {finishPrompt}
       </WorkoutOverview>
     );
   }
@@ -1200,7 +1243,10 @@ export default function WorkoutLogger({
               workoutNum={workoutNum}
               date={workoutDate.date}
               unit={unit}
-              onSaved={(set) => updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set])}
+              onSaved={(set) => {
+                updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set]);
+                askIfWaiting();
+              }}
               onRemoved={(id) => updateComplexLogged(slot, (sets) => sets.filter((s) => s.id !== id))}
               onWritten={refreshAfterWrite}
               draftKey={buildComplexDraftKey(workout, slot.ordinal)}
@@ -1260,6 +1306,7 @@ export default function WorkoutLogger({
         {!next && endEarlyButton(endEarlyFooterId)}
       </footer>
       {finishDialog}
+      {finishPrompt}
     </div>
   );
 }
