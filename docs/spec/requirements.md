@@ -2528,6 +2528,38 @@ unit converts the typed edges and switching back restores them exactly, and Rest
 no settings; Lift Aliases lists each remembered import spelling with the lift it means and removes
 one, keeping it when the remove fails.
 
+### requirement-342
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
+lift, every working set at 0), it says which lifts have none and that their weights show 0, with a
+field to set each one's max there. Saving it reads the workout again, so its sets plan from the new
+max.
+
+### requirement-343
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+The mobile Workout tab names the active program in a "Program:" line under its date, as History
+names it. A custom program whose name can't be read is left unnamed rather than shown by its id.
+
+### requirement-344
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the workout the mobile Workout tab shows isn't today's, it says why in a line under its date:
+an upcoming one that nothing is due today and the day it is planned for, a missed one the day it
+was due, and one under way the day it was started.
+
+### requirement-345
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+A lift the day plans more than once (such as 5/3/1 Boring But Big's 5×10 after the main sets) is
+named "<lift>, block 2" (3, …) on the mobile Workout tab from its second slot on: in its card title,
+its set labels and its buttons.
+
 ## Operations
 
 ### requirement-204
@@ -2922,3 +2954,4 @@ rest of that proposal does.
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
+[i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
