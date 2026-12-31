@@ -52,7 +52,7 @@ export function UpNextCard({ macrocycleNum, upNext, today, onStart }: Props) {
         label="Details"
         variant="secondary"
         accessibilityLabel={`Details, ${which}`}
-        onPress={() => router.push(workoutDetailHref(macrocycleNum, cell.workoutNum, true))}
+        onPress={() => router.push(workoutDetailHref(macrocycleNum, cell.workoutNum))}
       />
     </Card>
   );

@@ -175,11 +175,11 @@ describe('the Today tab’s Up next card (#3195)', () => {
     expect(card.getByText('Upcoming')).toBeTruthy();
     fireEvent.press(card.getByRole('button', { name: `Start Logging, up next, Day 2 · ${day(1)}` }));
     expect(router.navigate).toHaveBeenCalledWith('/workout');
-    // Details opens the workout's detail screen, as the Workout tab's workout (#3420).
+    // Details opens the workout's detail screen (#3420).
     fireEvent.press(card.getByRole('button', { name: `Details, up next, Day 2 · ${day(1)}` }));
     expect(router.push).toHaveBeenCalledWith({
       pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
-      params: { macrocycleNum: '2', workoutNum: '2', current: '1' },
+      params: { macrocycleNum: '2', workoutNum: '2' },
     });
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
@@ -228,7 +228,7 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     expect(first.getByText('Squat')).toBeTruthy();
     expect(first.getAllByText(/: \d+ lbs × 5$/).length).toBeGreaterThan(0);
     // The Up next card's workout opens the Workout tab; every card's Details opens its detail
-    // screen (#3420), only the Up next workout's as the Workout tab's.
+    // screen (#3420).
     expect(within(grid.getByTestId('workout-2')).getByRole('button', { name: `Start Logging, Day 2 · ${day(1)}` })).toBeTruthy();
     expect(first.queryByRole('button', { name: /^Start Logging/ })).toBeNull();
     fireEvent.press(first.getByRole('button', { name: `Details, Day 1 · ${day(-1)}` }));
@@ -239,7 +239,7 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     fireEvent.press(within(grid.getByTestId('workout-2')).getByRole('button', { name: `Details, Day 2 · ${day(1)}` }));
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
-      params: { macrocycleNum: '2', workoutNum: '2', current: '1' },
+      params: { macrocycleNum: '2', workoutNum: '2' },
     });
     expect(Linking.openURL).not.toHaveBeenCalled();
     // Week 2 is closed until tapped.

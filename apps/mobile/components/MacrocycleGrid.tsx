@@ -75,7 +75,7 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
           label="Details"
           variant="secondary"
           accessibilityLabel={`Details, ${which}`}
-          onPress={() => router.push(workoutDetailHref(macrocycleNum, cell.workoutNum, upNext))}
+          onPress={() => router.push(workoutDetailHref(macrocycleNum, cell.workoutNum))}
         />
         {cell.lifts.map((lift, i) => (
           <View key={`${lift.name}:${i}`} style={styles.lift}>

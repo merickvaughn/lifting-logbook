@@ -1,7 +1,7 @@
 import { formatWeight } from '@lifting-logbook/core';
 import { formatPlannedWeight, hasLoggedSets, isTimeable, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../../../../api';
@@ -10,17 +10,13 @@ import { Card } from '../../../../../../components/Card';
 import { LoadState } from '../../../../../../components/LoadState';
 import { Screen } from '../../../../../../components/Screen';
 import { WorkoutStatusBadge } from '../../../../../../components/WorkoutStatusBadge';
-import { liftDetailWebPath } from '../../../../../../lib/dashboard';
+import { liftDetailWebPath, workoutDetailHref } from '../../../../../../lib/dashboard';
 import { openWeb } from '../../../../../../lib/openWeb';
 import { useLatestRequest } from '../../../../../../lib/useLatestRequest';
 import { useTheme, type Theme } from '../../../../../../theme';
 import { loadWorkoutPlan, type WorkoutPlanView } from '../../../../../../workoutPlan';
 
-/**
- * `current` is set by the Today tab's Up next card: the workout the Workout tab opens, so the only
- * one this screen can start logging until the tab opens any workout (#3199).
- */
-type Params = { macrocycleNum: string; workoutNum: string; current?: string };
+type Params = { macrocycleNum: string; workoutNum: string };
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'loaded'; plan: WorkoutPlanView };
 
@@ -35,13 +31,16 @@ export default function WorkoutDetailScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
-  const { macrocycleNum: macrocycleParam, workoutNum: workoutParam, current } = useLocalSearchParams<Params>();
+  const { macrocycleNum: macrocycleParam, workoutNum: workoutParam } = useLocalSearchParams<Params>();
   const workoutNum = Number(workoutParam);
-  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  // A number no workout can have isn't read, as the web answers it with Not Found before any read.
+  const valid = Number.isInteger(workoutNum) && workoutNum >= 1;
+  const [load, setLoad] = useState<Load>(valid ? { status: 'loading' } : { status: 'missing' });
   const requests = useLatestRequest();
 
   const read = useCallback(
     (quiet = false) => {
+      if (!valid) return;
       const id = requests.begin();
       if (!quiet) setLoad({ status: 'loading' });
       loadWorkoutPlan(client, workoutNum).then(
@@ -49,8 +48,16 @@ export default function WorkoutDetailScreen() {
         () => requests.isLatest(id) && setLoad((l) => (quiet && l.status === 'loaded' ? l : { status: 'error' })),
       );
     },
-    [client, requests, workoutNum],
+    [client, requests, valid, workoutNum],
   );
+
+  // The plan is the current macrocycle's, so a link to an older one follows it, as the web
+  // redirects (#1198): the screen's links then carry the macrocycle it shows.
+  const shownMacrocycle = load.status === 'loaded' ? load.plan.macrocycleNum : undefined;
+  useEffect(() => {
+    if (shownMacrocycle === undefined || String(shownMacrocycle) === macrocycleParam) return;
+    router.replace(workoutDetailHref(shownMacrocycle, workoutNum));
+  }, [shownMacrocycle, macrocycleParam, workoutNum]);
 
   // Read on opening, and again on coming back from Manage Lifts, which may have changed the lifts.
   useFocusEffect(
@@ -61,15 +68,6 @@ export default function WorkoutDetailScreen() {
   );
 
   const title = `Workout ${workoutParam}`;
-  if (!Number.isInteger(workoutNum) || workoutNum < 1) {
-    return (
-      <Screen testID="workout-detail-screen" align="start">
-        <Stack.Screen options={{ title }} />
-        <Text style={styles.body}>Your program has no workout {workoutParam}.</Text>
-      </Screen>
-    );
-  }
-
   return (
     <Screen testID="workout-detail-screen" align="start">
       <Stack.Screen options={{ title }} />
@@ -86,7 +84,7 @@ export default function WorkoutDetailScreen() {
           <Button label="Back" variant="secondary" onPress={() => router.back()} />
         </View>
       ) : (
-        <WorkoutDetail plan={load.plan} macrocycleParam={macrocycleParam} current={current === '1'} styles={styles} />
+        <WorkoutDetail plan={load.plan} styles={styles} />
       )}
     </Screen>
   );
@@ -94,13 +92,9 @@ export default function WorkoutDetailScreen() {
 
 function WorkoutDetail({
   plan,
-  macrocycleParam,
-  current,
   styles,
 }: {
   plan: WorkoutPlanView;
-  macrocycleParam: string;
-  current: boolean;
   styles: Styles;
 }) {
   const { macrocycleNum, workoutNum, week, dayNumber, sessionDate, status, liftDetails, unit } = plan;
@@ -110,7 +104,8 @@ function WorkoutDetail({
   // A complex logs a set per lift per round, so its planned rounds can't be compared with those.
   const plannedWork = liftDetails.some((d) => d.complex) ? 0 : liftDetails.reduce((acc, d) => acc + d.workCount, 0);
   const loggedSets = plan.actualSets < plannedWork ? `${plan.actualSets} of ${plannedWork}` : String(plan.actualSets);
-  const canLog = current && isTimeable(status);
+  // Only the Workout tab's workout, which the tab opens, until it opens any workout (#3199).
+  const canLog = plan.current && isTimeable(status);
 
   return (
     <View style={styles.container}>
@@ -146,7 +141,7 @@ function WorkoutDetail({
           onPress={() =>
             router.push({
               pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts',
-              params: { macrocycleNum: macrocycleParam, workoutNum: String(workoutNum) },
+              params: { macrocycleNum: String(macrocycleNum), workoutNum: String(workoutNum) },
             })
           }
         />
@@ -168,6 +163,8 @@ function WorkoutDetail({
       {liftDetails.map((detail, i) => (
         <LiftCard
           key={`${detail.lift}:${i}`}
+          // A workout can list a lift twice, so its place keeps the id unique.
+          testID={`lift-${i}-${detail.lift}`}
           detail={detail}
           name={slotName(detail, plan.liftName)}
           unit={unit}
@@ -181,6 +178,7 @@ function WorkoutDetail({
 }
 
 function LiftCard({
+  testID,
   detail,
   name,
   unit,
@@ -188,6 +186,7 @@ function LiftCard({
   onHistory,
   styles,
 }: {
+  testID: string;
   detail: WorkoutLiftDetail;
   name: string;
   unit: WorkoutPlanView['unit'];
@@ -221,7 +220,7 @@ function LiftCard({
   const summary = `${detail.warmUpCount > 0 ? `${detail.warmUpCount} warm-up • ` : ''}${detail.workCount} working`;
 
   return (
-    <Card testID={`lift-${detail.lift}`} style={styles.lift}>
+    <Card testID={testID} style={styles.lift}>
       <Text accessibilityRole="header" style={styles.liftName}>
         {name}
       </Text>

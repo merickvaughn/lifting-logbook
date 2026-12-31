@@ -21,14 +21,11 @@ export function dayPrefix(cell: Pick<WorkoutCell, 'dayNumber'>): string {
   return cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ` : '';
 }
 
-/**
- * A workout's detail screen (#3420). `current` marks the Workout tab's workout, the only one the
- * screen can start logging until the tab opens any workout (#3199).
- */
-export function workoutDetailHref(macrocycleNum: number, workoutNum: number, current = false): Href {
+/** A workout's detail screen (#3420). */
+export function workoutDetailHref(macrocycleNum: number, workoutNum: number): Href {
   return {
     pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
-    params: { macrocycleNum: String(macrocycleNum), workoutNum: String(workoutNum), ...(current && { current: '1' }) },
+    params: { macrocycleNum: String(macrocycleNum), workoutNum: String(workoutNum) },
   };
 }
 
