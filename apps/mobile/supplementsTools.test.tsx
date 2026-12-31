@@ -3,8 +3,9 @@ import { exportCsvText, type Stack } from '@lifting-logbook/view-models/suppleme
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Share } from 'react-native';
+import { Alert, Share } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -66,27 +67,32 @@ let calls: Call[];
 let failWith: { status: number; message: string } | undefined;
 let sheet: unknown;
 let sheetRefusal: string | undefined;
+/** While set, a write waits for it before answering, so a test can act mid-write. */
+let holdWrites: Promise<void> | undefined;
 
 const writes = () => calls.filter((c) => c.method !== 'GET' && !c.path.includes('google-sheet'));
 const reads = () => calls.filter((c) => c.method === 'GET' && /\/supplements$/.test(c.path)).length;
 
 beforeEach(() => {
+  jest.clearAllMocks();
   resetClerk();
   stack = STACK;
   calls = [];
   failWith = undefined;
   sheet = { tabs: [] };
   sheetRefusal = undefined;
+  holdWrites = undefined;
   mockFiles.clear();
   jest.mocked(Sharing.isAvailableAsync).mockResolvedValue(true);
   jest.mocked(Sharing.shareAsync).mockResolvedValue(undefined);
-  global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+  global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = new URL(String(input).replace('/v1/', '/'));
     const method = init?.method ?? 'GET';
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     calls.push({ method, path: url.pathname + url.search, body });
     if (method === 'GET') return json(stack);
     if (url.pathname.endsWith('/google-sheet')) return sheetRefusal ? json({ code: 'bad-request', message: sheetRefusal }, 422) : json(sheet);
+    if (holdWrites) await holdWrites;
     if (failWith) return json({ code: 'bad-request', message: failWith.message }, failWith.status);
     return json(stack);
   }) as typeof fetch;
@@ -173,9 +179,12 @@ describe('Edit days on the phone (#3307)', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     failWith = { status: 400, message: 'Lift day still has workout doses.' };
     await openDays();
+    const before = reads();
     press('Remove Lift day');
     press('Save');
     expect(await screen.findByRole('alert')).toHaveTextContent('Lift day still has workout doses.');
+    // Refused, so nothing changed: the list doesn't read the stack again.
+    expect(reads()).toBe(before);
     expect(screen.queryByLabelText('Name of day type 2')).toBeNull();
     expect(screen.getByLabelText('Name of day type 1').props.value).toBe('Rest day');
   });
@@ -190,6 +199,24 @@ describe('Edit days on the phone (#3307)', () => {
     // The list under this screen reads again, in case the save reached the API.
     await waitFor(() => expect(reads()).toBe(before + 1));
     expect(screen.getByTestId('supplement-days-screen')).toBeTruthy();
+  });
+
+  it('asks to wait when Back is pressed during a save, then goes back once it saves', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    let answer = () => {};
+    holdWrites = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await openDays();
+    press('Save');
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    act(() => router.back());
+    // Leaving now would hide a failure, so the screen stays.
+    expect(alert).toHaveBeenCalledWith('Wait a moment', expect.stringContaining('still saving'), [{ text: 'Wait', style: 'cancel' }]);
+    expect(screen.getByTestId('supplement-days-screen')).toBeTruthy();
+    await act(async () => answer());
+    expect(await screen.findByTestId('supplements-done')).toHaveTextContent('Saved day types.');
+    expect(screen.queryByTestId('supplement-days-screen')).toBeNull();
   });
 });
 
@@ -208,6 +235,26 @@ describe('Export on the phone (#3307)', () => {
     // The usual 8 columns, as the web's Download CSV writes them, byte-order mark first.
     expect(mockFiles.get(csvUri())).toBe(exportCsvText(STACK, DEFAULT_EXPORT_COLUMNS));
     expect(mockFiles.get(csvUri())?.charCodeAt(0)).toBe(0xfeff);
+  });
+
+  it('opens one share sheet for a double tap, with the buttons off until it closes', async () => {
+    let close = () => {};
+    jest.mocked(Sharing.shareAsync).mockReturnValue(
+      new Promise((resolve) => {
+        close = () => resolve(undefined);
+      }),
+    );
+    await openExport();
+    const share = screen.getByRole('button', { name: 'Share CSV file' });
+    act(() => {
+      fireEvent.press(share);
+      fireEvent.press(share);
+    });
+    await waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'Share as text' })).toBeDisabled();
+    await act(async () => close());
+    expect(screen.getByRole('button', { name: 'Share as text' })).toBeEnabled();
+    expect(Sharing.shareAsync).toHaveBeenCalledTimes(1);
   });
 
   it('says so when the phone can’t share files', async () => {
@@ -241,11 +288,11 @@ describe('Export on the phone (#3307)', () => {
 // spec: requirement-298
 describe('Import on the phone (#3307)', () => {
   const CSV = ['Product,Manufacturer,Status', 'Zinc,Thorne,Pending', 'Creatine monohydrate,NOW,Active', ''].join('\r\n');
-  const pickFile = (text: string, size = text.length) => {
+  const pickFile = (text: string, size: number | 'unreported' = text.length) => {
     mockFiles.set('file:///picked/list.csv', text);
     jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValue({
       canceled: false,
-      assets: [{ uri: 'file:///picked/list.csv', name: 'list.csv', size, mimeType: 'text/csv', lastModified: 0 }],
+      assets: [{ uri: 'file:///picked/list.csv', name: 'list.csv', ...(size === 'unreported' ? {} : { size }), mimeType: 'text/csv', lastModified: 0 }],
     });
   };
   const openFileStep = async () => {
@@ -284,6 +331,25 @@ describe('Import on the phone (#3307)', () => {
     expect(writes()).toEqual([]);
   });
 
+  it('checks the text read when the picker reports no size', async () => {
+    pickFile(`Product\n${'x'.repeat(1024 * 1024)}\n`, 'unreported');
+    await openFileStep();
+    press('Choose a CSV file');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^That file is larger than 1 MB/);
+  });
+
+  it('opens one file picker for a double tap', async () => {
+    pickFile(CSV);
+    await openFileStep();
+    const choose = screen.getByRole('button', { name: 'Choose a CSV file' });
+    act(() => {
+      fireEvent.press(choose);
+      fireEvent.press(choose);
+    });
+    expect(await screen.findByText(/^From list\.csv/)).toBeTruthy();
+    expect(DocumentPicker.getDocumentAsync).toHaveBeenCalledTimes(1);
+  });
+
   it('says to check the stack after a lost answer, and the list reads it again', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     failWith = { status: 502, message: 'Bad gateway' };
@@ -296,6 +362,8 @@ describe('Import on the phone (#3307)', () => {
       'Couldn’t tell whether the import saved: no answer came back. Check your supplements before importing again.',
     );
     await waitFor(() => expect(reads()).toBe(before + 1));
+    // The rows may be saved, so Import stays off: sending them again could add them twice.
+    expect(screen.getByRole('button', { name: 'Import 1 row' })).toBeDisabled();
   });
 
   it('says nothing was saved when the API refuses, and sends one import for a double tap', async () => {
@@ -309,8 +377,12 @@ describe('Import on the phone (#3307)', () => {
       fireEvent.press(go);
       fireEvent.press(go);
     });
+    const before = reads();
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t import. Nothing was saved. Too many rows.');
     expect(writes()).toHaveLength(1);
+    // Refused, so nothing changed: no re-read, and Import can be tried again.
+    expect(reads()).toBe(before);
+    expect(screen.getByRole('button', { name: 'Import 1 row' })).toBeEnabled();
   });
 
   it('imports from a Google Sheet: link, tab, review', async () => {

@@ -249,7 +249,9 @@ describe('ImportDialog', () => {
       /^Couldn’t tell whether the import saved: no answer came back\. Check your supplements before importing again\.$/,
     );
     expect(logClientError).toHaveBeenCalledWith('supplements.import', expect.any(Error), { rows: 4, imported: 4 });
-    expect(refresh).not.toHaveBeenCalled();
+    // The page reads the stack again, so a save that went through shows, and Import stays off.
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Import 4 items' })).toBeDisabled();
     expect(onDone).not.toHaveBeenCalled();
   });
 
@@ -424,6 +426,9 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     await user.click(screen.getByRole('button', { name: 'Import 3 rows' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t import\. Nothing was saved\. Too many rows\.$/);
     expect(logClientError).toHaveBeenCalledWith('supplements.importFile', expect.any(Error), { rows: 3, decisions: 3, updates: 1 });
+    // Refused, so nothing changed: no reload, and Import can be tried again once fixed.
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Import 3 rows' })).toBeEnabled();
     expect(onDone).not.toHaveBeenCalled();
   });
 });

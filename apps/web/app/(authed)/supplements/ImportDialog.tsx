@@ -6,6 +6,7 @@ import type { SupplementDayType, SupplementItem, SupplementSheetTab } from '@lif
 import { applyImportReview, defaultDecisions, defaultFileDecisions, fileImportBody, fileImportConflict, mapSupplementSheet, readSupplementFile } from '@lifting-logbook/core';
 import type { FileImportDecision, ImportDecision, SupplementExportColumn, SupplementFileRow, SupplementImportCandidate } from '@lifting-logbook/core';
 import {
+  DelimitedTextError,
   FILE_TOO_LARGE,
   MAX_IMPORT_FILE_BYTES,
   SHEET_READ_FAILED,
@@ -20,8 +21,9 @@ import {
   fileRowMatchText,
   fileRowValues,
   importFailure,
+  importMayHaveSaved,
   importSaveFailure,
-  isTabSeparated,
+  parseDelimitedText,
   rowCount,
   sheetDecisionOptions,
   sheetImportCount,
@@ -29,7 +31,6 @@ import {
   sheetRowDuplicate,
   sheetRowLine,
 } from '@lifting-logbook/view-models/supplements';
-import { CsvParseError, parseCsvText } from '@lifting-logbook/core/csv';
 import { localToday } from '@/lib/calendarDay';
 import { fetchSupplementSheet, importSupplements } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -57,13 +58,6 @@ function readFileText(file: File): Promise<string> {
     reader.readAsText(file);
   });
 }
-
-/**
- * Cells of a CSV file, or of a copy for a spreadsheet, which is tab-separated. A row may be short,
- * as a hand-edited copy's can be: `readSupplementFile` leaves its missing columns as they are.
- */
-const cellsOf = (text: string) =>
-  parseCsvText(text, { bom: true, relaxColumnCount: true, ...(isTabSeparated(text) ? { delimiter: '\t' } : {}) });
 
 interface Props {
   /** The stack: its items, so a row already in it is flagged, and its day types, which a Dosage names. */
@@ -94,6 +88,8 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   const [fileDecisions, setFileDecisions] = useState<FileImportDecision[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // An import whose answer was lost may have saved, so Import stays off: sending again could add the rows twice.
+  const [lost, setLost] = useState(false);
 
   useEffect(() => {
     if (moves > 0) heading.current?.focus();
@@ -140,9 +136,9 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   const readText = (text: string, source: string) => {
     let read;
     try {
-      read = readSupplementFile(cellsOf(text), stack);
+      read = readSupplementFile(parseDelimitedText(text), stack);
     } catch (err) {
-      if (err instanceof CsvParseError) {
+      if (err instanceof DelimitedTextError) {
         setError(`Couldn’t read ${source}. ${err.message}`);
       } else {
         // Not the file's fault: a reader bug, so it's reported.
@@ -180,11 +176,20 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   const decide = (rows: SupplementImportCandidate[], i: number, d: ImportDecision) =>
     setDecisions((prev) => decideSheetRow(prev, rows, i, d));
 
+  /** What a failed import says; one that may have saved reloads the list and keeps Import off. */
+  const saveFailure = (err: unknown, sent: boolean) => {
+    if (importMayHaveSaved(err, sent)) {
+      setLost(true);
+      router.refresh();
+    }
+    return importSaveFailure(err, sent);
+  };
+
   const commit = (tab: string, rows: SupplementImportCandidate[]) => {
     if (busy) return;
     const reviewed = applyImportReview(rows, decisions);
     let sent = false;
-    return run('supplements.import', (err) => importSaveFailure(err, sent), { rows: rows.length, imported: reviewed.length }, async () => {
+    return run('supplements.import', (err) => saveFailure(err, sent), { rows: rows.length, imported: reviewed.length }, async () => {
       const skipped = decisions.filter((d) => d === 'skip').length;
       sent = true;
       await importSupplements({ source: tab, rows: reviewed, skipped }, localToday());
@@ -197,7 +202,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
     if (busy) return;
     // The body is built inside `run`, so a failure building it is reported like a failed request.
     let sent = false;
-    return run('supplements.importFile', (err) => importSaveFailure(err, sent), { rows: rows.length, decisions: fileDecisions.length, updates: fileDecisions.filter((d) => d === 'update').length }, async () => {
+    return run('supplements.importFile', (err) => saveFailure(err, sent), { rows: rows.length, decisions: fileDecisions.length, updates: fileDecisions.filter((d) => d === 'update').length }, async () => {
       const body = fileImportBody(rows, fileDecisions, source);
       sent = true;
       await importSupplements(body, localToday());
@@ -337,7 +342,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
             })}
           </ul>
           <div className={styles.formButtons}>
-            <button type="button" className={styles.primary} disabled={busy || importing === 0} onClick={() => void commit(step.tab, step.rows)}>
+            <button type="button" className={styles.primary} disabled={busy || lost || importing === 0} onClick={() => void commit(step.tab, step.rows)}>
               {busy ? 'Importing…' : sheetImportLabel(importing)}
             </button>
             <button type="button" disabled={busy} onClick={() => go({ kind: 'tab', tabs: step.tabs })}>
@@ -432,7 +437,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
           </ul>
           <p role="status">{conflict}</p>
           <div className={styles.formButtons}>
-            <button type="button" className={styles.primary} disabled={busy || fileCount === 0 || conflict !== undefined} onClick={() => void commitFile(step.source, step.rows)}>
+            <button type="button" className={styles.primary} disabled={busy || lost || fileCount === 0 || conflict !== undefined} onClick={() => void commitFile(step.source, step.rows)}>
               {busy ? 'Importing…' : fileImportLabel(fileCount)}
             </button>
             <button type="button" disabled={busy} onClick={() => go({ kind: 'file' })}>

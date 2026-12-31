@@ -64,7 +64,7 @@ export function unfilledExportColumns(stack: Stack, columns: readonly Supplement
 }
 
 /** "A", "A and B", "A, B and C". */
-export const listWords = (words: readonly string[]) =>
+const listWords = (words: readonly string[]) =>
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 
 /**
@@ -80,7 +80,7 @@ export function unfilledNote(unfilled: readonly string[], asText: string, tables
 export const exportFileName = (today: string) => `supplements-${today}.csv`;
 
 /** A byte-order mark, so Excel reads the CSV as UTF-8 (×, µ and curly quotes survive). */
-export const CSV_BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
+const CSV_BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
 
 /** The CSV file's text, byte-order mark first. */
 export const exportCsvText = (stack: Stack, columns: readonly SupplementExportColumn[]) =>

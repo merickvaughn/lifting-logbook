@@ -27,6 +27,7 @@ import {
   fileRowValues,
   importDoneText,
   importFailure,
+  importMayHaveSaved,
   importSaveFailure,
   parseDelimitedText,
   rowCount,
@@ -39,9 +40,9 @@ import {
 } from '@lifting-logbook/view-models/supplements';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
@@ -56,6 +57,7 @@ import { CSV_TYPES } from '../../../components/import/SourceStep';
 import { logSupplementError } from '../../../lib/logSupplementError';
 import { supplementsChanged } from '../../../lib/supplementsChanged';
 import { useSingleFlight } from '../../../lib/useSingleFlight';
+import { useStayWhileWriting } from '../../../lib/useStayWhileWriting';
 import { useSupplements } from '../../../lib/useSupplements';
 import { useTheme } from '../../../theme';
 
@@ -103,14 +105,10 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
   const [decisions, setDecisions] = useState<ImportDecision[]>([]);
   const [fileDecisions, setFileDecisions] = useState<FileImportDecision[]>([]);
   const [error, setError] = useState<string>();
-  // Back during an import closes the screen; the import then mustn't go back again, from the list.
-  const mounted = useRef(true);
-  useEffect(
-    () => () => {
-      mounted.current = false;
-    },
-    [],
-  );
+  const [imported, setImported] = useState(false);
+  // An import whose answer was lost may have saved, so Import stays off: sending again could add the rows twice.
+  const [lost, setLost] = useState(false);
+  useStayWhileWriting(busy, imported, 'Still reading or importing. Leaving now would hide how it went.');
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
 
   const go = (next: Step) => {
@@ -154,28 +152,32 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
     go({ kind: 'fileReview', source, columns: read.columns, rows: read.rows });
   };
 
-  const chooseFile = async () => {
-    setError(undefined);
-    let asset: DocumentPicker.DocumentPickerAsset | undefined;
-    try {
-      // A copy in the app's cache: the provider's own URI can stop being readable once the picker closes.
-      const result = await DocumentPicker.getDocumentAsync({ type: CSV_TYPES, copyToCacheDirectory: true, multiple: false });
-      asset = result.canceled ? undefined : result.assets[0];
-    } catch (err) {
-      logSupplementError('importPickFile', err);
-      return setError('Couldn’t open the file picker. Try again.');
-    }
-    if (!asset) return;
-    if ((asset.size ?? 0) > MAX_IMPORT_FILE_BYTES) return setError(FILE_TOO_LARGE);
-    let text: string;
-    try {
-      text = await new File(asset.uri).text();
-    } catch (err) {
-      logSupplementError('importReadFile', err, { size: asset.size ?? -1 });
-      return setError('Couldn’t open that file. Try choosing it again.');
-    }
-    readText(text, asset.name);
-  };
+  // One picker at a time: a second tap while it opens would open another.
+  const chooseFile = () =>
+    void run(async () => {
+      setError(undefined);
+      let asset: DocumentPicker.DocumentPickerAsset | undefined;
+      try {
+        // A copy in the app's cache: the provider's own URI can stop being readable once the picker closes.
+        const result = await DocumentPicker.getDocumentAsync({ type: CSV_TYPES, copyToCacheDirectory: true, multiple: false });
+        asset = result.canceled ? undefined : result.assets[0];
+      } catch (err) {
+        logSupplementError('importPickFile', err);
+        return setError('Couldn’t open the file picker. Try again.');
+      }
+      if (!asset) return;
+      if ((asset.size ?? 0) > MAX_IMPORT_FILE_BYTES) return setError(FILE_TOO_LARGE);
+      let text: string;
+      try {
+        text = await new File(asset.uri).text();
+      } catch (err) {
+        logSupplementError('importReadFile', err, { size: asset.size ?? -1 });
+        return setError('Couldn’t open that file. Try choosing it again.');
+      }
+      // Some providers don't report a size, so the text read is checked too (a character is at least a byte).
+      if (text.length > MAX_IMPORT_FILE_BYTES) return setError(FILE_TOO_LARGE);
+      readText(text, asset.name);
+    });
 
   /**
    * Runs `send`, which calls `sending` just before its request, then goes back to the list, which
@@ -194,11 +196,14 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
         logSupplementError(op, err, ctx);
         setError(importSaveFailure(err, sent));
         // A lost answer can hide an import that went through: the list reads the stack again.
-        if (sent) supplementsChanged();
+        if (importMayHaveSaved(err, sent)) {
+          setLost(true);
+          supplementsChanged();
+        }
         return;
       }
       supplementsChanged(importDoneText(done.added, done.updated));
-      if (mounted.current) router.back();
+      setImported(true);
     });
   };
 
@@ -268,16 +273,22 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
         {heading('Pick a tab')}
         {step.tabs.length === 0 ?
           line('That sheet has no tabs with rows.')
-        : step.tabs.map((t) =>
-            t.skipReason === null ?
+        : step.tabs.map((t) => {
+            if (t.skipReason !== null) {
+              return (
+                <Text key={t.name} style={{ fontSize: 16, color: theme.colorText }}>
+                  {t.name} <Text style={muted}>Not importable: {t.skipReason}</Text>
+                </Text>
+              );
+            }
+            const rows = rowCount(mapSupplementSheet(t).length);
+            return (
               <View key={t.name} style={{ gap: 4 }}>
-                <Button label={t.name} variant="secondary" accessibilityLabel={`${t.name}, ${rowCount(mapSupplementSheet(t).length)}`} onPress={() => pick(step.tabs, t)} />
-                {line(rowCount(mapSupplementSheet(t).length))}
+                <Button label={t.name} variant="secondary" accessibilityLabel={`${t.name}, ${rows}`} onPress={() => pick(step.tabs, t)} />
+                {line(rows)}
               </View>
-            : <Text key={t.name} style={{ fontSize: 16, color: theme.colorText }}>
-                {t.name} <Text style={muted}>Not importable: {t.skipReason}</Text>
-              </Text>,
-          )
+            );
+          })
         }
         {back({ kind: 'link' })}
       </>
@@ -315,7 +326,7 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
         })}
         <Button
           label={busy ? 'Importing…' : sheetImportLabel(importing)}
-          disabled={busy || importing === 0}
+          disabled={busy || lost || importing === 0}
           onPress={() => commit(step.tab, step.rows)}
         />
         {back({ kind: 'tab', tabs: step.tabs })}
@@ -325,7 +336,7 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
     body = (
       <>
         {heading('Choose a file or paste')}
-        <Button label="Choose a CSV file" variant="secondary" onPress={() => void chooseFile()} />
+        <Button label="Choose a CSV file" variant="secondary" disabled={busy} onPress={chooseFile} />
         <TextField
           label="Or paste rows copied from a spreadsheet, or CSV text"
           value={pasted}
@@ -384,7 +395,7 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
         )}
         <Button
           label={busy ? 'Importing…' : fileImportLabel(fileCount)}
-          disabled={busy || fileCount === 0 || conflict !== undefined}
+          disabled={busy || lost || fileCount === 0 || conflict !== undefined}
           onPress={() => commitFile(step.source, step.rows)}
         />
         {back({ kind: 'file' })}

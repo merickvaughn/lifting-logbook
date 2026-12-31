@@ -20,8 +20,6 @@ import {
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';
 
-export type { DaySettings };
-
 interface Props {
   stack: Stack;
   onCancel: () => void;

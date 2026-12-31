@@ -7,10 +7,13 @@ import {
   decideSheetRow,
   fileChoiceOf,
   fileDecisionOf,
+  importMayHaveSaved,
   importSaveFailure,
+  isTabSeparated,
   parseDelimitedText,
 } from './supplementImport';
 import { item, STACK } from './supplementsTestStack.test-support';
+import { refusalMessage } from './writeFailure';
 
 // spec: requirement-298
 describe('Edit days (#3307)', () => {
@@ -44,6 +47,11 @@ describe('Edit days (#3307)', () => {
 
   it('shows the API’s reason for a refusal, else that nothing typed was lost', () => {
     expect(daySaveFailure(Object.assign(new Error('Gym still has workout doses.'), { status: 400 }))).toBe('Gym still has workout doses.');
+    // Any refusal (a 4xx) says why; a server error's text isn't written for the lifter.
+    expect(daySaveFailure(Object.assign(new Error('Day type not found.'), { status: 404 }))).toBe('Day type not found.');
+    expect(daySaveFailure(Object.assign(new Error('Internal server error'), { status: 500 }))).toBe(
+      'Couldn’t save the day types. What you entered is still here; try again.',
+    );
     expect(daySaveFailure(new Error('Network request failed'))).toBe(
       'Couldn’t save the day types. What you entered is still here; try again.',
     );
@@ -80,6 +88,18 @@ describe('Import (#3307)', () => {
     expect(importSaveFailure(lost, true)).toBe(
       'Couldn’t tell whether the import saved: no answer came back. Check your supplements before importing again.',
     );
+    // Only a request sent and not refused may have saved, so only it reloads the list and keeps Import off.
+    expect(importMayHaveSaved(lost, true)).toBe(true);
+    expect(importMayHaveSaved(Object.assign(new Error('Bad gateway'), { status: 502 }), true)).toBe(true);
+    expect(importMayHaveSaved(refused, true)).toBe(false);
+    expect(importMayHaveSaved(lost, false)).toBe(false);
+  });
+
+  it('reads only a 4xx with a message as a refusal', () => {
+    expect(refusalMessage(Object.assign(new Error('Too many rows.'), { status: 422 }))).toBe('Too many rows.');
+    expect(refusalMessage(Object.assign(new Error(''), { status: 400 }))).toBeUndefined();
+    expect(refusalMessage(Object.assign(new Error('Bad gateway'), { status: 502 }))).toBeUndefined();
+    expect(refusalMessage({ status: 400, message: 'not an Error' })).toBeUndefined();
   });
 
   it('sends a row merging into one now skipped back to Active', () => {
@@ -94,9 +114,9 @@ describe('Import (#3307)', () => {
     expect(fileDecisionOf(matched, 'add')).toBe('pending');
   });
 
-  describe('reading CSV on the phone', () => {
-    // The phone's reader against the web's (csv-parse), on what the export writes and what a hand
-    // edit or a spreadsheet copy can hold. They must agree, or a file reads differently on each.
+  describe('reading CSV', () => {
+    // The reader against csv-parse, which the web used before it, on what the export writes and what
+    // a hand edit or a spreadsheet copy can hold, so a file reads as it always has.
     const stack = { ...STACK, items: [...STACK.items, item('q', 'Quote "test", with comma', { shortNote: 'line one\nline two' })] };
     const exported = supplementExportRows(stack, SUPPLEMENT_EXPORT_COLUMNS);
     const corpus: [string, string][] = [
@@ -106,16 +126,26 @@ describe('Import (#3307)', () => {
       ['an empty quoted field', 'Product,Purpose\n"",x\n"Zinc",""\n'],
       ['no final line end', 'Product\nZinc'],
     ];
-    it.each(corpus)('reads %s as the web does', (_, text) => {
-      const web = parseCsvText(text, { bom: true, relaxColumnCount: true, ...(/^[^\n]*\t/.test(text) ? { delimiter: '\t' } : {}) });
+    it.each(corpus)('reads %s as csv-parse does', (_, text) => {
+      const web = parseCsvText(text, { bom: true, relaxColumnCount: true, ...(isTabSeparated(text) ? { delimiter: '\t' } : {}) });
       expect(parseDelimitedText(text)).toEqual(web);
+    });
+
+    it('ends a row at every line end, where csv-parse keeps to the first kind it sees', () => {
+      // A hand-edited export can mix line ends; read the way it looks, it keeps its three rows.
+      expect(parseDelimitedText('Product\r\nZinc\nGlycine\rMagnesium\r\n')).toEqual([['Product'], ['Zinc'], ['Glycine'], ['Magnesium']]);
+    });
+
+    it('takes a tab on the first line as a spreadsheet copy, and a comma file otherwise', () => {
+      expect(isTabSeparated('Product\tPurpose\nZinc,Sleep')).toBe(true);
+      expect(isTabSeparated('Product,Purpose\nZinc\tSleep')).toBe(false);
     });
 
     it.each([
       ['a quote left open', 'Product\n"Zinc\n', /quote opened on line 2 isn't closed/],
       ['a quote in a field', 'Product\nZi"nc\n', /line 2 has a quote in the middle of a field/],
       ['text after a closing quote', 'Product\n"Zinc"x\n', /line 2 has text after a closing quote/],
-    ])('refuses %s, as the web does', (_, text, message) => {
+    ])('refuses %s, as csv-parse does', (_, text, message) => {
       expect(() => parseCsvText(text, { bom: true, relaxColumnCount: true })).toThrow();
       expect(() => parseDelimitedText(text)).toThrow(DelimitedTextError);
       expect(() => parseDelimitedText(text)).toThrow(message);

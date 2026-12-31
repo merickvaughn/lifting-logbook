@@ -10,10 +10,11 @@ import {
   type DayRow,
   type Stack as SupplementStack,
 } from '@lifting-logbook/view-models/supplements';
+import { refusalMessage } from '@lifting-logbook/view-models/writeFailure';
 import { randomUUID } from 'expo-crypto';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
@@ -27,6 +28,7 @@ import { TextField } from '../../../components/TextField';
 import { logSupplementError } from '../../../lib/logSupplementError';
 import { supplementsChanged } from '../../../lib/supplementsChanged';
 import { useSingleFlight } from '../../../lib/useSingleFlight';
+import { useStayWhileWriting } from '../../../lib/useStayWhileWriting';
 import { useSupplements } from '../../../lib/useSupplements';
 import { useTheme } from '../../../theme';
 
@@ -63,14 +65,8 @@ function DaysForm({ stack }: { stack: SupplementStack }) {
   const { theme } = useTheme();
   const client = useApiClient();
   const { busy, run } = useSingleFlight();
-  // Back during a save closes the screen; the save then mustn't go back again, from the list.
-  const mounted = useRef(true);
-  useEffect(
-    () => () => {
-      mounted.current = false;
-    },
-    [],
-  );
+  const [saved, setSaved] = useState(false);
+  useStayWhileWriting(busy, saved, 'The day types are still saving. Leaving now would hide whether they saved.');
   const [rows, setRows] = useState<DayRow[]>(() => dayRowsOf(stack));
   const [cutoff, setCutoff] = useState(stack.caffeineCutoff);
   const [error, setError] = useState<string | undefined>();
@@ -100,13 +96,13 @@ function DaysForm({ stack }: { stack: SupplementStack }) {
       } catch (err) {
         logSupplementError('editDays', err, { dayTypes: body.dayTypes.length });
         setError(daySaveFailure(err));
-        // A lost answer can hide a save that went through: the list reads the stack again. Saving
-        // again is safe either way, since a save replaces the settings whole.
-        supplementsChanged();
+        // A lost answer can hide a save that went through, so the list reads the stack again; a
+        // refusal saved nothing. Saving again is safe either way: a save replaces the settings whole.
+        if (refusalMessage(err) === undefined) supplementsChanged();
         return;
       }
       supplementsChanged(DAYS_SAVED);
-      if (mounted.current) router.back();
+      setSaved(true);
     });
   };
 

@@ -21,8 +21,6 @@ import { saveFile } from '../settings/data/saveFile';
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';
 
-export { EXPORT_COLUMNS_KEY };
-
 /** The stored columns; storage that can't be read (disabled) reads as none stored. */
 function storedColumns(): SupplementExportColumn[] {
   let stored: string | null = null;

@@ -25,6 +25,7 @@ import { readExportColumns, writeExportColumns } from '../../../lib/exportColumn
 import { logSupplementError } from '../../../lib/logSupplementError';
 import { SharingUnavailableError, shareTextFile } from '../../../lib/shareFile';
 import { useSupplements } from '../../../lib/useSupplements';
+import { useSingleFlight } from '../../../lib/useSingleFlight';
 import { useTheme } from '../../../theme';
 
 const TITLE = 'Export your supplements';
@@ -78,6 +79,8 @@ function ExportForm({
 }) {
   const { theme } = useTheme();
   const [error, setError] = useState<string | undefined>();
+  // One share at a time: a second tap while the share sheet opens would open it twice.
+  const { busy, run } = useSingleFlight();
   const count = stack.items.length;
   const none = columns.length === 0;
   const unfilled = unfilledExportColumns(stack, columns);
@@ -89,26 +92,28 @@ function ExportForm({
     writeExportColumns(ordered);
   };
 
-  const shareCsv = async () => {
-    setError(undefined);
-    try {
-      await shareTextFile(exportCsvText(stack, columns), exportFileName(localToday()), 'text/csv', TITLE);
-    } catch (err) {
-      if (err instanceof SharingUnavailableError) return setError(CANT_SHARE_FILES);
-      logSupplementError('exportShareFile', err, { columns: columns.length });
-      setError('Couldn’t make the CSV file. Try again, or share the list as text.');
-    }
-  };
+  const shareCsv = () =>
+    void run(async () => {
+      setError(undefined);
+      try {
+        await shareTextFile(exportCsvText(stack, columns), exportFileName(localToday()), 'text/csv', TITLE);
+      } catch (err) {
+        if (err instanceof SharingUnavailableError) return setError(CANT_SHARE_FILES);
+        logSupplementError('exportShareFile', err, { columns: columns.length });
+        setError('Couldn’t make the CSV file. Try again, or share the list as text.');
+      }
+    });
 
-  const shareText = async (text: string, format: string) => {
-    setError(undefined);
-    try {
-      await Share.share({ message: text, title: TITLE }, { dialogTitle: TITLE });
-    } catch (err) {
-      logSupplementError('exportShareText', err, { format, columns: columns.length });
-      setError('Couldn’t open the share sheet. Try again.');
-    }
-  };
+  const shareText = (text: () => string, format: string) =>
+    void run(async () => {
+      setError(undefined);
+      try {
+        await Share.share({ message: text(), title: TITLE }, { dialogTitle: TITLE });
+      } catch (err) {
+        logSupplementError('exportShareText', err, { format, columns: columns.length });
+        setError('Couldn’t open the share sheet. Try again.');
+      }
+    });
 
   return (
     <View style={{ gap: 16 }}>
@@ -164,14 +169,19 @@ function ExportForm({
           }
         </View>
       }
-      <Button label="Share CSV file" disabled={none} onPress={() => void shareCsv()} />
+      <Button label="Share CSV file" disabled={none || busy} onPress={shareCsv} />
       <Button
         label="Share for a spreadsheet"
         variant="secondary"
-        disabled={none}
-        onPress={() => void shareText(toTsv(supplementExportRows(stack, columns)), 'spreadsheet')}
+        disabled={none || busy}
+        onPress={() => shareText(() => toTsv(supplementExportRows(stack, columns)), 'spreadsheet')}
       />
-      <Button label="Share as text" variant="secondary" disabled={none} onPress={() => void shareText(toReadableText(stack, columns), 'text')} />
+      <Button
+        label="Share as text"
+        variant="secondary"
+        disabled={none || busy}
+        onPress={() => shareText(() => toReadableText(stack, columns), 'text')}
+      />
       <ErrorText text={error} />
     </View>
   );

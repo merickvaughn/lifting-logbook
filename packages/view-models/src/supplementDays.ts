@@ -1,5 +1,6 @@
 import { isClockTime } from '@lifting-logbook/core';
 import type { Stack } from './supplementsView';
+import { refusalMessage } from './writeFailure';
 
 /*
  * Edit days' rules (#3307), shared by the web dialog and the phone's screen: the rows it edits,
@@ -42,7 +43,7 @@ export function typedClockTime(text: string): string {
  */
 export function daySettingsProblem(rows: readonly DayRow[], cutoff: string): string | undefined {
   if (rows.some((r) => r.name.trim() === '')) return 'Every day type needs a name.';
-  const badTime = rows.findIndex((r) => r.sessionTime !== '' && !isClockTime(typedClockTime(r.sessionTime)));
+  const badTime = rows.findIndex((r) => r.sessionTime.trim() !== '' && !isClockTime(typedClockTime(r.sessionTime)));
   const bad = rows[badTime];
   if (bad) return `The session time for ${dayLabel(bad, badTime)} isn’t a 24-hour time like 07:30. Leave it empty for a day without a session.`;
   if (cutoff.trim() === '') return 'Set a caffeine cutoff time.';
@@ -67,6 +68,5 @@ export function daySettingsBody(rows: readonly DayRow[], cutoff: string): DaySet
  * again is safe whether or not the first one reached the API.
  */
 export function daySaveFailure(err: unknown): string {
-  if (err instanceof Error && 'status' in err && err.status === 400 && err.message) return err.message;
-  return 'Couldn’t save the day types. What you entered is still here; try again.';
+  return refusalMessage(err) ?? 'Couldn’t save the day types. What you entered is still here; try again.';
 }

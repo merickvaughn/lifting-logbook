@@ -8,6 +8,9 @@ import type {
 } from '@lifting-logbook/core';
 import type { SupplementDayType } from '@lifting-logbook/types';
 
+import { itemCount } from './supplementExport';
+import { refusalMessage } from './writeFailure';
+
 /*
  * Import's rules (#1379, #2216, #3307), shared by the web dialog and the phone's screen: what each
  * review row says, the choices it offers, the counts on the Import button and what a failure says.
@@ -21,15 +24,9 @@ export const FILE_TOO_LARGE = 'That file is larger than 1 MB, more than a supple
 
 export const SHEET_READ_FAILED = 'Couldn’t read that sheet. Check the link and that it’s shared.';
 
-/** The API refused the request (a 4xx) and said why. */
-const refusal = (err: unknown): string | undefined =>
-  err instanceof Error && 'status' in err && typeof err.status === 'number' && err.status >= 400 && err.status < 500 && err.message
-    ? err.message
-    : undefined;
-
 /** The fixed sentence, plus the API's own message when it refused the request, which says why. */
 export const importFailure = (err: unknown, fixed: string): string => {
-  const why = refusal(err);
+  const why = refusalMessage(err);
   return why ? `${fixed} ${why}` : fixed;
 };
 
@@ -40,18 +37,24 @@ export const importFailure = (err: unknown, fixed: string): string => {
  * check first (#3307).
  */
 export function importSaveFailure(err: unknown, sent: boolean): string {
-  const why = refusal(err);
-  if (!sent || why) return why ? `Couldn’t import. Nothing was saved. ${why}` : 'Couldn’t import. Nothing was saved.';
+  if (!importMayHaveSaved(err, sent)) {
+    const why = refusalMessage(err);
+    return why ? `Couldn’t import. Nothing was saved. ${why}` : 'Couldn’t import. Nothing was saved.';
+  }
   return 'Couldn’t tell whether the import saved: no answer came back. Check your supplements before importing again.';
 }
 
-export const rowCount = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`;
+/**
+ * Whether a failed import may have saved anyway: it was `sent` and the API didn't refuse it. Then
+ * the list is read again, and Import stays off so the same rows aren't sent twice (#3307).
+ */
+export const importMayHaveSaved = (err: unknown, sent: boolean): boolean => sent && refusalMessage(err) === undefined;
 
-const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
+export const rowCount = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`;
 
 /** What the list says once an import added `added` items and updated `updated`. */
 export const importDoneText = (added: number, updated = 0) =>
-  updated === 0 ? `Imported ${items(added)}.` : added === 0 ? `Updated ${items(updated)}.` : `Imported ${items(added)} and updated ${items(updated)}.`;
+  updated === 0 ? `Imported ${itemCount(added)}.` : added === 0 ? `Updated ${itemCount(updated)}.` : `Imported ${itemCount(added)} and updated ${itemCount(updated)}.`;
 
 // -- From Google Sheets -----------------------------------------------------------------------
 
@@ -171,11 +174,13 @@ export class DelimitedTextError extends Error {
 }
 
 /**
- * The cells of a CSV file or a copy for a spreadsheet, on the phone (#3307). The web reads them
- * with core's `parseCsvText`, which loads csv-parse; csv-parse needs a global `Buffer` the phone
- * doesn't have (#1618), so this reads the same grammar without it: a leading byte-order mark
- * dropped, tab-separated when the first line has a tab, double-quoted fields with `""` for a quote,
- * empty lines skipped and rows of any length. `supplementImport.test.ts` checks the two agree.
+ * The cells of a CSV file or a copy for a spreadsheet, on the web and the phone (#3307). Core's
+ * `parseCsvText` loads csv-parse, which needs a global `Buffer` the phone doesn't have (#1618), so
+ * this reads the same grammar without it: a leading byte-order mark dropped, tab-separated when
+ * the first line has a tab, double-quoted fields with `""` for a quote, empty lines skipped and
+ * rows of any length. Every `\r`, `\n` and `\r\n` ends a row, so a file with mixed line ends (a
+ * hand-edited export) reads as it looks; csv-parse keeps to the first kind it sees.
+ * `supplementTools.test.ts` checks the two agree on everything else.
  *
  * @throws DelimitedTextError on a quote that isn't closed, or one in the middle of a field.
  */
