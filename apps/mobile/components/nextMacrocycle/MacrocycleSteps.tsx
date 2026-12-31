@@ -49,11 +49,11 @@ import {
 } from '@lifting-logbook/view-models';
 import { TRAINING_PHASE_LABELS, stretchInTheWay } from '@lifting-logbook/view-models/phases';
 import { formatDay } from '@lifting-logbook/view-models/scheduleSettings';
-import { router } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
+import { type Read } from '../../lib/useRead';
 import { forgetIdempotencyKey, idempotencyKeyFor } from '../../lib/idempotencyKeys';
 import { openWeb } from '../../lib/openWeb';
 import { useTheme, type Theme } from '../../theme';
@@ -70,42 +70,23 @@ import { dateKeyboard } from '../../lib/dateKeyboard';
  * they say and what an answer means are the web's rules (`nextMacrocycleSteps` in view-models).
  */
 
-/** A list read when the screen opens, with Try again. */
-export interface Read<T> {
-  data: T | null;
-  failed: boolean;
-  retry: () => void;
-  setData: (data: T) => void;
+/** What every step gets from the screen (#3451 review): Back, the busy flag that holds Back while a
+ * save runs, as the web's `StepCard` does, and the way to a Settings screen, after which the screen
+ * reads the step's lists again. */
+export interface StepNav {
+  onBack: () => void;
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
+  toSettings: (path: '/settings/phases' | '/settings/strength-goals') => void;
 }
 
-/** Reads `load` on mount, again when `key` changes, and on retry; a failure warns and offers Try again. */
-export function useRead<T>(key: string, what: string, load: () => Promise<T>): Read<T> {
-  const [state, setState] = useState<{ key: string; data: T | null; failed: boolean }>({ key, data: null, failed: false });
-  const [attempt, setAttempt] = useState(0);
-  const loadRef = useRef(load);
-  loadRef.current = load;
+/** Tells the screen while `busy` holds, and that it no longer does when the step closes. */
+function useBusy(nav: StepNav, busy: boolean) {
+  const { onBusyChange } = nav;
   useEffect(() => {
-    let cancelled = false;
-    setState({ key, data: null, failed: false });
-    loadRef.current().then(
-      (data) => !cancelled && setState({ key, data, failed: false }),
-      (err: unknown) => {
-        if (cancelled) return;
-        console.warn(`[macrocycle] ${what} read failed`, err);
-        setState({ key, data: null, failed: true });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [key, what, attempt]);
-  const current = state.key === key;
-  return {
-    data: current ? state.data : null,
-    failed: current && state.failed,
-    retry: useCallback(() => setAttempt((n) => n + 1), []),
-    setData: useCallback((data: T) => setState({ key, data, failed: false }), [key]),
-  };
+    onBusyChange(busy);
+  }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange(false), [onBusyChange]);
 }
 
 /** A read's data once there, else "Loading…" or what failed with Try again. */
@@ -126,7 +107,7 @@ export function WhenRead<T>({ read, what, children }: { read: Pick<Read<T>, 'dat
 }
 
 /** The step's heading, its body, the Settings screen where the rest is changed, and Back to review. */
-function StepFrame({ title, children, more, onBack }: { title: string; children: ReactNode; more: ReactNode; onBack: () => void }) {
+function StepFrame({ title, children, more, nav }: { title: string; children: ReactNode; more: ReactNode; nav: StepNav }) {
   const styles = useStepStyles();
   return (
     <View style={styles.section}>
@@ -135,14 +116,14 @@ function StepFrame({ title, children, more, onBack }: { title: string; children:
       </Text>
       {children}
       {more}
-      <Button label="Back to review" onPress={onBack} />
+      <Button label="Back to review" disabled={nav.busy} onPress={nav.onBack} />
     </View>
   );
 }
 
 // --- Training phase ---------------------------------------------------------------------------
 
-export function PhaseStep({ read, startDate, onBack }: { read: Read<PhaseStretchResponse[]>; startDate: string; onBack: () => void }) {
+export function PhaseStep({ read, startDate, nav }: { read: Read<PhaseStretchResponse[]>; startDate: string; nav: StepNav }) {
   const styles = useStepStyles();
   const client = useApiClient();
   const [chosen, setChosen] = useState<TrainingPhase | ''>('');
@@ -153,6 +134,7 @@ export function PhaseStep({ read, startDate, onBack }: { read: Read<PhaseStretch
   const error = phase === '' ? null : failure;
   const [status, setStatus] = useState('');
   const day = startDate ? formatDay(startDate) : '';
+  useBusy(nav, saving);
 
   async function begin(stretches: PhaseStretchResponse[]) {
     if (phase === '') return;
@@ -184,14 +166,14 @@ export function PhaseStep({ read, startDate, onBack }: { read: Read<PhaseStretch
   return (
     <StepFrame
       title="Training phase"
-      onBack={onBack}
+      nav={nav}
       more={
         <>
           <Text accessibilityLiveRegion="polite" style={styles.body}>
             {status}
           </Text>
           <Text style={styles.body}>Change a phase’s dates or delete one on Settings → Phases.</Text>
-          <Button label="Open Settings → Phases" variant="secondary" onPress={() => router.push('/settings/phases')} />
+          <Button label="Open Settings → Phases" variant="secondary" onPress={() => nav.toSettings('/settings/phases')} />
         </>
       }
     >
@@ -243,6 +225,9 @@ export function PhaseStep({ read, startDate, onBack }: { read: Read<PhaseStretch
 
 // --- Focus blocks -----------------------------------------------------------------------------
 
+/** A save with no answer, and the idempotency key it was sent with, so Check again can forget it. */
+export type PendingBlock = UnconfirmedBlock & { key: unknown };
+
 /** The choice that shows the date field, beside the named starts. */
 const ANOTHER_DATE = 'another-date';
 const AREA_OPTIONS = FOCUS_TARGETS.map((t) => ({ value: t, label: t }));
@@ -255,20 +240,24 @@ export function FocusStep({
   lastDay,
   unconfirmed,
   onUnconfirmed,
-  onBack,
+  nav,
 }: {
   read: Read<FocusBlockResponse[]>;
-  /** The lifter's equipment, which a new block's lifts are picked from (#2289); undefined while unread or with no saved list. */
-  owned: readonly EquipmentItem[] | undefined;
+  /**
+   * The lifter's equipment, which a new block's lifts are picked from (#2289): null while it is
+   * read, so no block is made from every lift before the answer, as the web and Add Lift wait;
+   * `items` is undefined with no saved list or a failed read, and then every lift counts.
+   */
+  owned: { items: readonly EquipmentItem[] | undefined } | null;
   today: string;
   /** The macrocycle's start date, or '' while the date field is empty. */
   startDate: string;
   /** Its last workout day; null when the program plans no workouts. */
   lastDay: string | null;
   /** Kept by the screen, so leaving this step doesn't let the block be saved twice. */
-  unconfirmed: UnconfirmedBlock | null;
-  onUnconfirmed: (block: UnconfirmedBlock | null) => void;
-  onBack: () => void;
+  unconfirmed: PendingBlock | null;
+  onUnconfirmed: (block: PendingBlock | null) => void;
+  nav: StepNav;
 }) {
   const styles = useStepStyles();
   const client = useApiClient();
@@ -278,6 +267,7 @@ export function FocusStep({
   // The last save failed, and the list read since shows it wasn't stored.
   const [notSaved, setNotSaved] = useState(false);
   const [status, setStatus] = useState('');
+  useBusy(nav, saving || checking);
 
   function close() {
     setArea(null);
@@ -285,13 +275,15 @@ export function FocusStep({
   }
 
   /** Reads the blocks again to see whether `tried` was stored, before another can be sent. */
-  async function check(tried: UnconfirmedBlock) {
+  async function check(tried: UnconfirmedBlock, key: unknown) {
     setChecking(true);
     try {
       const fresh = await client.fetchFocusBlocks(today);
       read.setData(fresh);
       onUnconfirmed(null);
       if (triedBlockStored(fresh, tried)) {
+        // Stored: a key kept for a retry would later return this block, even once it is deleted.
+        forgetIdempotencyKey(key);
         setStatus(focusSavedText(tried.area, tried.start, formatDay));
         close();
       } else if (area === null) {
@@ -306,8 +298,8 @@ export function FocusStep({
     }
   }
 
-  async function save(blocks: FocusBlockResponse[], chosen: FocusTarget, start: string, length: FocusLength) {
-    const request = focusBlockRequest(prefilledFocusBlock(chosen, start, today, owned), length, startDate);
+  async function save(blocks: FocusBlockResponse[], items: readonly EquipmentItem[] | undefined, chosen: FocusTarget, start: string, length: FocusLength) {
+    const request = focusBlockRequest(prefilledFocusBlock(chosen, start, today, items), length, startDate);
     const key = ['focus-block-create', request];
     setSaving(true);
     setNotSaved(false);
@@ -324,8 +316,8 @@ export function FocusStep({
       // A failed create keeps its key for the retry, unless the API refused the key itself.
       if (err instanceof ApiClientError && err.status === 422) forgetIdempotencyKey(key);
       const tried = { area: chosen, start, knownIds: blocks.map((b) => b.id) };
-      onUnconfirmed(tried);
-      await check(tried);
+      onUnconfirmed({ ...tried, key });
+      await check(tried, key);
     } finally {
       setSaving(false);
     }
@@ -334,7 +326,7 @@ export function FocusStep({
   return (
     <StepFrame
       title="Focus blocks"
-      onBack={onBack}
+      nav={nav}
       more={
         <>
           <Text accessibilityLiveRegion="polite" style={styles.body}>
@@ -354,7 +346,9 @@ export function FocusStep({
             <View style={styles.section}>
               <Text style={styles.label}>{focusListHeading(startDate, lastDay, formatDay)}</Text>
               <FocusBlockLines blocks={blocks} startDate={startDate} lastDay={lastDay} />
-              {area === null ? (
+              {owned === null ? (
+                <Text style={styles.muted}>Loading your equipment…</Text>
+              ) : area === null ? (
                 <Button
                   label="Add a focus block"
                   variant="secondary"
@@ -368,7 +362,7 @@ export function FocusStep({
                 <NewFocusBlock
                   area={area}
                   today={today}
-                  owned={owned}
+                  owned={owned.items}
                   startDate={startDate}
                   lastDay={lastDay}
                   disabled={saving || unconfirmed !== null}
@@ -379,7 +373,7 @@ export function FocusStep({
                     setArea(next);
                     setNotSaved(false);
                   }}
-                  onSave={(chosen, start, length) => void save(blocks, chosen, start, length)}
+                  onSave={(chosen, start, length) => void save(blocks, owned.items, chosen, start, length)}
                   onCancel={close}
                 />
               )}
@@ -390,7 +384,7 @@ export function FocusStep({
                       {focusUnconfirmedText(unconfirmed.area)}
                     </Text>
                   ) : null}
-                  <Button label={checking ? 'Checking…' : 'Check again'} variant="secondary" disabled={checking} onPress={() => void check(unconfirmed)} />
+                  <Button label={checking ? 'Checking…' : 'Check again'} variant="secondary" disabled={checking} onPress={() => void check(unconfirmed, unconfirmed.key)} />
                 </View>
               ) : null}
             </View>
@@ -565,7 +559,7 @@ export function GoalsStep({
   bodyWeight,
   maxes,
   unit,
-  onBack,
+  nav,
 }: {
   program: string;
   programName: string;
@@ -574,17 +568,20 @@ export function GoalsStep({
   /** Null until the training maxes have loaded. */
   maxes: StartingMax[] | null;
   unit: WeightUnit;
-  onBack: () => void;
+  nav: StepNav;
 }) {
   const styles = useStepStyles();
+  // A goal save can't be held by this step's state, so the cards say when one is running.
+  const [saving, setSaving] = useState(false);
+  useBusy(nav, saving);
   return (
     <StepFrame
       title={`Strength goals for ${programName}`}
-      onBack={onBack}
+      nav={nav}
       more={
         <>
           <Text style={styles.body}>Record your body weight, or see goals for other lifts, on Settings → Strength Goals.</Text>
-          <Button label="Open Settings → Strength Goals" variant="secondary" onPress={() => router.push('/settings/strength-goals')} />
+          <Button label="Open Settings → Strength Goals" variant="secondary" onPress={() => nav.toSettings('/settings/strength-goals')} />
         </>
       }
     >
@@ -595,7 +592,9 @@ export function GoalsStep({
         <Text style={styles.body}>{GOALS_NO_LIFTS}</Text>
       ) : (
         <WhenRead read={read} what="Your strength goals">
-          {(goals) => <GoalCards program={program} maxes={maxes} goals={goals} bodyWeight={bodyWeight} unit={unit} onGoals={read.setData} />}
+          {(goals) => (
+            <GoalCards program={program} maxes={maxes} goals={goals} bodyWeight={bodyWeight} unit={unit} onGoals={read.setData} onBusyChange={setSaving} />
+          )}
         </WhenRead>
       )}
     </StepFrame>
@@ -610,6 +609,7 @@ function GoalCards({
   bodyWeight,
   unit,
   onGoals,
+  onBusyChange,
 }: {
   program: string;
   maxes: StartingMax[];
@@ -617,6 +617,7 @@ function GoalCards({
   bodyWeight: BodyWeightResponse | null;
   unit: WeightUnit;
   onGoals: (goals: StrengthGoalResponse[]) => void;
+  onBusyChange: (busy: boolean) => void;
 }) {
   // The goals stored now, kept as saves land. The ref holds the latest list before React
   // re-renders, so a save resuming after its `await` builds on any change another made.
@@ -639,8 +640,9 @@ function GoalCards({
         return goalsRef.current;
       }}
       nameOf={(lift) => names.get(lift) ?? lift}
+      // Nothing else on this screen saves while a goal card is open, so no card is ever locked.
       locked={false}
-      onBusyChange={() => undefined}
+      onBusyChange={onBusyChange}
     />
   );
 }

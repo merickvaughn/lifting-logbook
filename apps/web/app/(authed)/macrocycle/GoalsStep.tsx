@@ -9,8 +9,6 @@ import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
 import { SettingsLink, StepCard, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
-export type { StartingMax };
-
 /** The latest weigh-in, if any. It only adds hints to the cards, so they don't wait for it. */
 export interface WeighIn {
   latest: BodyWeightResponse | null;

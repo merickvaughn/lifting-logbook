@@ -87,8 +87,10 @@ export function phaseBeginOutcome(s: {
     };
   }
   let ended = fresh ? endedStretch(stretches, fresh, saved) : undefined;
-  let list = fresh;
-  if (!fresh) {
+  let list: PhaseStretchResponse[];
+  if (fresh) {
+    list = fresh;
+  } else {
     const plan = planStretch(
       stretches.filter((x) => x.setting === 'training'),
       span,
@@ -101,7 +103,7 @@ export function phaseBeginOutcome(s: {
   }
   return {
     kind: 'saved',
-    stretches: list ?? [],
+    stretches: list,
     status:
       `Saved. ${stretchLabel(saved)} begins ${formatDay(startDate)}.` +
       (ended ? ` ${stretchLabel(ended)} now ends ${formatDay(ended.endDate)}.` : ''),
@@ -163,7 +165,7 @@ export function focusStartOptions(startDate: string, today: string): [FocusStart
 export type FocusLength = { period: 'monthly' | 'quarterly' } | { period: 'macrocycle'; end: string };
 
 /** What the new-block form says about each length, after "Runs". */
-export const FOCUS_LENGTH_TEXT: Record<FocusPeriod, string> = {
+const FOCUS_LENGTH_TEXT: Record<FocusPeriod, string> = {
   monthly: 'a month from its start, on a calendar of its own',
   quarterly: 'three months from its start, on a calendar of its own',
   macrocycle: 'from its start to the macrocycle’s last workout, and follows the macrocycle if it ends sooner or runs longer',
@@ -176,7 +178,7 @@ export function pickedFocusLength(length: FocusPeriod, macrocycleEnd: string | n
 }
 
 /** A month's or a quarter's last day from the start, while that start is one Save takes; else null. */
-export function focusPeriodEnd(period: 'monthly' | 'quarterly', start: string, today: string): string | null {
+function focusPeriodEnd(period: 'monthly' | 'quarterly', start: string, today: string): string | null {
   return isIsoDate(start) && start >= today ? blockRange({ period, align: 'custom', start }).end : null;
 }
 

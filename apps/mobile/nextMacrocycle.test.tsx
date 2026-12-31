@@ -14,6 +14,8 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import NextMacrocycleScreen from './app/(authed)/next-macrocycle';
 import RootLayout from './app/_layout';
 
+jest.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
+
 // spec: requirement-348, requirement-349
 // The web's next-macrocycle form on the phone (#3450, from #2315 and #2317).
 
@@ -70,6 +72,9 @@ let focusList: FocusBlockResponse[];
 let goalList: StrengthGoalResponse[];
 /** A save that is stored but whose answer is lost on the way back. */
 let loseAnswer: 'phase' | 'focus' | null;
+/** Holds the equipment read or the phase save until it is let go. */
+let holdEquipment: Promise<void> | null;
+let holdPhase: Promise<void> | null;
 const stretch = (phase: string, startDate: string, endDate: string | null): PhaseStretchResponse =>
   ({ id: `training-${phase}-${startDate}`, setting: 'training', phase, startDate, endDate, createdAt: '2026-11-01T00:00:00.000Z' }) as PhaseStretchResponse;
 /** What the start answers: a refusal when a code is given. */
@@ -93,6 +98,8 @@ beforeEach(() => {
   focusList = [];
   goalList = [{ lift: 'Squat', goalType: 'relative', ratio: 2, unit: 'lbs', updatedAt: '2026-11-01T00:00:00.000Z' }];
   loseAnswer = null;
+  holdEquipment = null;
+  holdPhase = null;
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/users/me/settings')) {
@@ -120,7 +127,8 @@ beforeEach(() => {
         stretch(body.phase, body.startDate, null),
       ];
       if (loseAnswer === 'phase') return Promise.reject(new TypeError('Network request failed'));
-      return json(phaseList[phaseList.length - 1], 201);
+      const created = phaseList[phaseList.length - 1];
+      return (holdPhase ?? Promise.resolve()).then(() => json(created, 201));
     }
     if (url.endsWith('/phases')) return json(phaseList);
     if (url.includes('/focus/blocks?') && init?.method === 'POST') {
@@ -141,7 +149,7 @@ beforeEach(() => {
       return json(block, 201);
     }
     if (url.includes('/focus/blocks?')) return json(focusList);
-    if (url.endsWith('/equipment')) return json({ equipment: null });
+    if (url.endsWith('/equipment')) return (holdEquipment ?? Promise.resolve()).then(() => json({ equipment: null }));
     if (url.endsWith('/body-weight/latest')) return json({ code: 'not-found', message: 'none' }, 404);
     if (url.includes('/strength-goals/') && init?.method === 'PUT') {
       const lift = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1));
@@ -176,6 +184,8 @@ async function show() {
       '(authed)/(tabs)/index': () => null,
       '(authed)/next-macrocycle': NextMacrocycleScreen,
       '(authed)/settings/schedule': () => null,
+      '(authed)/settings/phases': () => null,
+      '(authed)/settings/strength-goals': () => null,
     },
     { initialUrl: '/next-macrocycle' },
   );
@@ -484,5 +494,84 @@ describe('training phase, focus blocks and strength goals (#3451)', () => {
     await waitFor(() => expect(writes(`/programs/${PROGRAM}/strength-goals/Deadlift`, 'PUT')).toEqual([{ goalType: 'relative', ratio: 2.5, unit: 'lbs' }]));
     press('Back to review');
     expect(await screen.findByText(/^Deadlift: 2\.5× BW/)).toBeTruthy();
+  });
+});
+
+describe('the steps after review (#3451)', () => {
+  /** Lets a held answer go. */
+  const gate = () => {
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { held, release: () => release() };
+  };
+
+  it('Focus blocks: waits for the equipment before a block can be added', async () => {
+    const equipment = gate();
+    holdEquipment = equipment.held;
+    await show();
+    press('Change focus blocks');
+    expect(await screen.findByText('Loading your equipment…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add a focus block' }) === null).toBe(true);
+    await act(async () => equipment.release());
+    expect(await screen.findByRole('button', { name: 'Add a focus block' })).toBeTruthy();
+  });
+
+  it('Training phase: Back waits while Begin phase is saving', async () => {
+    const save = gate();
+    holdPhase = save.held;
+    await show();
+    press('Change training phase');
+    fireEvent.press(await screen.findByRole('radio', { name: 'Strength' }));
+    press('Begin phase');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back to review' })).toBeDisabled());
+    act(() => {
+      router.back();
+    });
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeTruthy();
+    await act(async () => save.release());
+    expect(await screen.findByText(/^Saved\. Strength begins/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to review' })).toBeEnabled();
+  });
+
+  it('Training phase: coming back from Settings → Phases reads the phases again', async () => {
+    const rendered = await show();
+    press('Change training phase');
+    fireEvent.press(await screen.findByRole('button', { name: 'Open Settings → Phases' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/settings/phases'));
+    phaseList = [stretch('strength', '2026-11-02', null)];
+    act(() => {
+      router.back();
+    });
+    expect(await screen.findByText('Strength, since Nov 2, 2026')).toBeTruthy();
+  });
+
+  it('Focus blocks: a block found stored after a lost answer doesn’t lend its key to the next save', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    loseAnswer = 'focus';
+    await show();
+    press('Change focus blocks');
+    fireEvent.press(await screen.findByRole('button', { name: 'Add a focus block' }));
+    press('Save focus block');
+    expect(await screen.findByText(/^Saved the .+ focus block/)).toBeTruthy();
+    loseAnswer = null;
+    const posts = () =>
+      jest
+        .mocked(global.fetch)
+        .mock.calls.filter(([url, init]) => String(url).includes('/focus/blocks?') && init?.method === 'POST')
+        .map(([, init]) => ({
+          body: JSON.parse(String(init?.body)) as { area: string },
+          key: new Headers(init?.headers).get('Idempotency-Key'),
+        }));
+    const first = posts()[0];
+    expect(first.key).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Add a focus block' }));
+    fireEvent.press(screen.getByRole('button', { name: /^Area or quality: / }));
+    fireEvent.press(await screen.findByRole('radio', { name: first.body.area }));
+    press('Save focus block');
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1].body).toEqual(first.body);
+    expect(posts()[1].key).not.toBe(first.key);
   });
 });

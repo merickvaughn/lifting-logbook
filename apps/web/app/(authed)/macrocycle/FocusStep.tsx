@@ -55,7 +55,6 @@ export function FocusBlockList({
   );
 }
 
-export type { UnconfirmedBlock };
 
 /**
  * Lists the focus blocks that run during the macrocycle and adds one (#2318), with the new-block

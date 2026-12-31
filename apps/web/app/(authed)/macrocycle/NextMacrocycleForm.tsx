@@ -17,6 +17,8 @@ import {
   FIX_START_DATE,
   GOALS_AFTER_MAXES,
   SAVED_IN_THEIR_OWN_STEP,
+  type StartingMax,
+  type UnconfirmedBlock,
   PROGRAMS,
   START_DATE_HINT,
   START_DATE_MISSING,
@@ -73,8 +75,8 @@ import { programChoices, type ProgramChoice } from '@/lib/programChoices';
 import { isIsoDay } from '@lifting-logbook/view-models/supplements';
 import { useLoaded } from '@/lib/useLoaded';
 import { isCustomProgramId } from '@/lib/user-programs';
-import FocusStep, { FocusBlockList, type UnconfirmedBlock } from './FocusStep';
-import GoalsStep, { GoalList, type StartingMax, type WeighIn } from './GoalsStep';
+import FocusStep, { FocusBlockList } from './FocusStep';
+import GoalsStep, { GoalList, type WeighIn } from './GoalsStep';
 import PhaseStep from './PhaseStep';
 import { LoadedStatus, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
