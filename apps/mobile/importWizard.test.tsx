@@ -1,4 +1,4 @@
-import type { AssignSession, AssignStretch, ImportAssignResponse, ImportPreviewResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
+import type { AssignSession, AssignStretch, GoogleSheetTab, ImportAssignResponse, ImportPreviewResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
 import { undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
@@ -76,6 +76,20 @@ const TM_PREVIEW: ImportPreviewResponse = {
 };
 
 const UNDO = { batchId: 'batch-1', restored: 2, skipped: 0, flagged: [] };
+
+/** A workbook: a training-max tab, one only guessed as maxes, and one that can't be imported (#3291). */
+const SHEET_TABS: GoogleSheetTab[] = [
+  { name: 'Maxes', rowCount: 3, classification: TM_PREVIEW.classification, suggestedKind: 'training-maxes', csv: 'Date Updated,Lift,Weight\n2026-01-01,squat,300\n', skipReason: null },
+  {
+    name: 'Old maxes',
+    rowCount: 2,
+    classification: { ...TM_PREVIEW.classification, type: null, confidence: 0.6, bucket: 'medium' },
+    suggestedKind: 'training-maxes',
+    csv: 'Date Updated,Lift,Weight\n2025-01-01,squat,280\n',
+    skipReason: null,
+  },
+  { name: 'Notes', rowCount: 4, classification: { ...TM_PREVIEW.classification, type: null, confidence: 0.1, bucket: 'low' }, suggestedKind: null, csv: null, skipReason: 'unrecognized' },
+];
 
 /** A lift-history file whose two rows name a lift the app doesn't know, with the Assign step off. */
 const LIFTS_PREVIEW: ImportPreviewResponse = {
@@ -250,6 +264,7 @@ beforeEach(() => {
       return json({ ...body, id: 'lift-new', movementProfile: 'other', isBodyweightComponent: false, isCustom: true, createdAt: '2026-12-29' }, 201);
     }
     if (url.includes('/lifts/custom')) return json([]);
+    if (url.includes('/import/google-sheet')) return json({ tabs: SHEET_TABS });
     if (url.includes('mode=preview')) return json(preview);
     if (url.includes('mode=assign')) return json(assignAnswer);
     if (url.includes('/import/suggestions')) return json(SUGGESTIONS);
@@ -307,7 +322,7 @@ async function toReview() {
   expect(await screen.findByText('Review')).toBeTruthy();
 }
 
-// spec: requirement-325
+// spec: requirement-338
 describe('Mobile import wizard (#3281)', () => {
   it('is in More, no longer marked as on the web', () => {
     expect(MORE_SECTIONS.find((s) => s.path === '/import')?.webOnly).toBeUndefined();
@@ -535,7 +550,7 @@ describe('Mobile import wizard (#3281)', () => {
   });
 });
 
-// spec: requirement-325
+// spec: requirement-338
 describe('Mobile import wizard: the Assign step (#3290)', () => {
   it('loads the grouping through mode=assign and shows each macrocycle with its dates and workouts', async () => {
     await toAssign();
@@ -692,5 +707,91 @@ describe('Mobile import wizard: the Assign step (#3290)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Not this time' }));
     expect(screen.getByText('No suggestions for this import. Nothing was sent.')).toBeTruthy();
     expect(imports().some((r) => r.includes('/suggestions'))).toBe(false);
+  });
+});
+
+// ── Google Sheets (#3291) ────────────────────────────────────────────────────────────
+
+const SHEET_URL = 'https://docs.google.com/spreadsheets/d/abc/edit';
+
+async function fetchSheet() {
+  await openImport();
+  fireEvent.press(screen.getByRole('radio', { name: 'Google Sheets' }));
+  fireEvent.changeText(screen.getByLabelText('Google Sheets link'), ` ${SHEET_URL} `);
+  fireEvent.press(screen.getByRole('button', { name: 'Fetch workbook' }));
+  expect(await screen.findByText('Choose tabs to import')).toBeTruthy();
+}
+
+/** Map columns → Review → Preview → Import, for the tab the wizard is on. */
+async function importCurrentTab() {
+  expect(await screen.findByText('Map columns')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+  expect(await screen.findByText('Review')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+  fireEvent.press(await screen.findByRole('button', { name: 'Import' }));
+  expect(await screen.findByText('Import complete')).toBeTruthy();
+}
+
+const PREVIEWED = '1 new · 1 updated · 0 skipped';
+
+// spec: requirement-338
+describe('Mobile import wizard: a Google Sheet (#3291)', () => {
+  it('no longer sends a Google Sheet to the web', async () => {
+    await openImport();
+    expect(screen.queryByText('Import a Google Sheet on the web')).toBeNull();
+  });
+
+  it('fetches the workbook through the shared handlers and lists each tab with its kind', async () => {
+    await fetchSheet();
+    const fetches = jest.mocked(global.fetch).mock.calls.filter(([u]) => String(u).includes('/import/google-sheet'));
+    expect(fetches).toHaveLength(1);
+    expect(String(fetches[0]?.[0])).toMatch(new RegExp(`/v1/programs/${PROGRAM}/import/google-sheet$`));
+    expect(fetches[0]?.[1]?.method).toBe('POST');
+    expect(JSON.parse(String(fetches[0]?.[1]?.body))).toEqual({ url: SHEET_URL });
+
+    // The tab detected as maxes starts checked; the one only guessed as maxes is offered, unchecked.
+    expect(screen.getByRole('checkbox', { name: '1. Maxes' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '2. Old maxes' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Import Maxes as: Training Maxes (detected, 95%)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Import Old maxes as: Training Maxes (best guess, 60%)' })).toBeDisabled();
+    expect(screen.getByText('• Notes — unrecognized')).toBeTruthy();
+    expect(await screen.findByText(PREVIEWED)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import 1 tab' })).toBeEnabled();
+
+    // Checking a tab previews it too, one request at a time, under its tab's name.
+    fireEvent.press(screen.getByRole('checkbox', { name: '2. Old maxes' }));
+    await waitFor(() => expect(screen.getAllByText(PREVIEWED)).toHaveLength(2));
+    expect(sentFiles().map((f) => (f as { name: string }).name)).toEqual(['Maxes.csv', 'Old maxes.csv']);
+    expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled();
+  });
+
+  it('imports two tabs one at a time to Done, then undoes the first once asked', async () => {
+    const alert = jest.spyOn(Alert, 'alert');
+    await fetchSheet();
+    fireEvent.press(screen.getByRole('checkbox', { name: '2. Old maxes' }));
+    await waitFor(() => expect(screen.getAllByText(PREVIEWED)).toHaveLength(2));
+    fireEvent.press(screen.getByRole('button', { name: 'Import 2 tabs' }));
+
+    // Classify is skipped: the kind was chosen in the overview.
+    expect(await screen.findByTestId('import-tab-progress')).toHaveTextContent('Tab 1 of 2: Maxes');
+    await importCurrentTab();
+    fireEvent.press(screen.getByRole('button', { name: 'Next tab: Old maxes' }));
+
+    expect(await screen.findByTestId('import-tab-progress')).toHaveTextContent('Tab 2 of 2: Old maxes');
+    await importCurrentTab();
+    expect(screen.getByRole('button', { name: 'Import another file' })).toBeTruthy();
+    expect(screen.getByTestId('import-completed-tabs')).toHaveTextContent('Maxes — Training Maxes: 1 created, 1 updated, 0 skipped.', { exact: false });
+
+    // The first tab reuses its overview preview; a commit empties the overview's previews, so the
+    // second tab is previewed again as it starts, as on the web.
+    expect(imports().filter((r) => r.includes('mode=preview'))).toHaveLength(3);
+    expect(imports().filter((r) => r.includes('mode=commit'))).toHaveLength(2);
+
+    fireEvent.press(screen.getByRole('button', { name: 'Undo Maxes' }));
+    expect(alert).toHaveBeenCalledWith('Undo Maxes?', expect.any(String), expect.any(Array), expect.any(Object));
+    expect(imports().some((r) => r.includes('/undo'))).toBe(false);
+    alert.mock.calls[0]?.[2]?.find((b) => b.text === 'Undo import')?.onPress?.();
+    expect(await screen.findByText(/Undone \(2 restored\)/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo Maxes' })).toBeNull();
   });
 });

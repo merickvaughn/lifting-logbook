@@ -68,6 +68,11 @@ export function ImportWizard({
       <Text style={{ fontSize: 14, color: theme.colorTextMuted }} testID="import-progress" accessibilityLiveRegion="polite">
         {`Step ${index + 1} of ${model.steps.length}: ${importStepLabel(step, state.undoResult !== null)}`}
       </Text>
+      {model.currentTab ? (
+        <Text style={{ fontSize: 14, color: theme.colorTextMuted }} testID="import-tab-progress">
+          {`Tab ${state.tabIndex + 1} of ${state.tabQueue.length}: ${model.currentTab.name}`}
+        </Text>
+      ) : null}
 
       {step === ImportStep.SOURCE ? <SourceStep w={w} /> : null}
       {step === ImportStep.ANALYZING ? (
@@ -169,6 +174,16 @@ function ImportActions({ w, setPreviewing }: { w: MobileImportWizard; setPreview
   switch (step) {
     case ImportStep.SOURCE:
       if (state.sourceMode === 'file') next = { label: 'Analyze', onPress: () => void source.handleAnalyze(), disabled: !programId || !state.file || busy };
+      else if (!state.sheetTabs)
+        next = { label: busy ? 'Fetching…' : 'Fetch workbook', onPress: () => void source.handleFetchSheet(), disabled: !programId || !state.sheetUrl.trim() || busy };
+      else {
+        const count = model.pendingSheetTabs.length;
+        next = {
+          label: `Import ${count} ${count === 1 ? 'tab' : 'tabs'}`,
+          onPress: () => void source.handleStartSheetImport(),
+          disabled: !programId || count === 0 || busy,
+        };
+      }
       break;
     case ImportStep.CLASSIFY:
       if (model.destination && !model.destinationUnavailable)
@@ -221,7 +236,9 @@ function ImportActions({ w, setPreviewing }: { w: MobileImportWizard; setPreview
       };
       break;
     case ImportStep.DONE:
-      next = { label: 'Import another file', onPress: resets.reset, disabled: false };
+      next = model.nextTab
+        ? { label: `Next tab: ${model.nextTab.name}`, onPress: () => void source.handleNextTab(), disabled: busy }
+        : { label: 'Import another file', onPress: resets.reset, disabled: false };
       break;
   }
   if (!back && !next) return null;
