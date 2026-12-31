@@ -263,6 +263,9 @@ model WorkoutSkipOverride {
   macrocycleNum Int
   workoutNum    Int
   reason        String?
+  // Why, from the fixed list (#3339, requirement-320): SKIP_REASONS in packages/types, which a
+  // CHECK holds. Null for a skip saved before the list, whose text stays in `reason` as the note.
+  reasonCode    String?
   skippedAt     DateTime @default(now())
 
   @@unique([userId, program, macrocycleNum, workoutNum])
@@ -549,6 +552,9 @@ model UserSettings {
   maintenanceRangeBottom      Float?
   maintenanceRangeTop         Float?
   maintenanceRangeUnit        String?
+  // The share of due workouts the lifter aims to do, a whole percent from 1 to 100 (#3339,
+  // requirement-321). Null reads as 90.
+  complianceGoal              Int?
 
   @@map("user_settings")
 }
