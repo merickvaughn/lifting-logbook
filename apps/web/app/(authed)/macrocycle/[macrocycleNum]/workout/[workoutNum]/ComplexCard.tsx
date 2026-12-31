@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { complexSetKey, formatWeight } from '@lifting-logbook/core';
+import { complexRoundsOf, plannedRoundsText, roundsDoneText } from '@lifting-logbook/view-models';
 import type { CreateLiftRecordRequest, LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
 import { ComplexSummary } from '@/components/complex/ComplexPlanView';
 import LiveStatus from '@/components/LiveStatus';
@@ -25,29 +26,6 @@ interface PendingRound {
   round: number;
   reps: string[];
   saved: (string | undefined)[];
-}
-
-/**
- * The planned rounds' weights, labelled as the plan and by round, so the line doesn't read as
- * contradicting a different weight typed in the card's field (#1966).
- */
-function plannedRounds(weights: readonly string[]): string {
-  if (weights.every((w) => w === weights[0])) {
-    return `Planned: ${weights.length} ${weights.length === 1 ? 'round' : 'rounds'} at ${weights[0]}`;
-  }
-  return `Planned: ${weights.map((w, i) => `round ${i + 1} at ${w}`).join(', ')}`;
-}
-
-/** Progress against the plan once a round is saved (#2023): "1 of 2 rounds done". */
-function roundsDone(done: number, planned: number): string {
-  return done <= planned ? `${done} of ${planned} rounds done` : `${done} rounds done`;
-}
-
-/** The logged sets by round, in order. */
-function byRound(logged: readonly LoggedComplexSet[]): [number, LoggedComplexSet[]][] {
-  const rounds = new Map<number, LoggedComplexSet[]>();
-  for (const set of logged) rounds.set(set.complexRound, [...(rounds.get(set.complexRound) ?? []), set]);
-  return [...rounds].sort(([a], [b]) => a - b).map(([round, sets]) => [round, sets.sort((a, b) => a.setNum - b.setNum)]);
 }
 
 /**
@@ -196,7 +174,7 @@ export default function ComplexCard({
     }
   }, [draftKey, draftRead, draftOf, pending, weight]);
 
-  const rounds = byRound(logged);
+  const rounds = complexRoundsOf(logged);
   const nextRound = Math.max(0, ...rounds.map(([round]) => round), ...pending.map((p) => p.round)) + 1;
   // Each round takes a set number per lift; a complex has room for as many as the numbers allow.
   const canAddRound = complexSetKey(ordinal, nextRound, components.length - 1, components.length) !== undefined;
@@ -382,8 +360,8 @@ export default function ComplexCard({
       {complex.interval === undefined ?
         workWeights.length > 0 && (
           <p className={styles.complexNote}>
-            {plannedRounds(workWeights.map((w) => formatWeight(w, 'lbs', unit)))}
-            {rounds.length > 0 && <>. {roundsDone(rounds.length, workWeights.length)}</>}
+            {plannedRoundsText(workWeights.map((w) => formatWeight(w, 'lbs', unit)))}
+            {rounds.length > 0 && <>. {roundsDoneText(rounds.length, workWeights.length)}</>}
             {pending.length > 0 && <>. {pending.length === 1 ? '1 round' : `${pending.length} rounds`} not saved yet</>}
             {/* Acknowledges a typed weight off the plan, so the plan doesn't read as overruling it (#1966). */}
             {weight.trim() !== '' && Number(weight) >= 0 && !workWeights.includes(Number(weight)) && (

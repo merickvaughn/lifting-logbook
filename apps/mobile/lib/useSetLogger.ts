@@ -55,6 +55,8 @@ export type SetOptions = {
   modifications?: readonly string[];
   modificationAmounts?: Readonly<Record<string, number>>;
   stages?: StageEntries;
+  /** The superset or circuit the set is done in, by its tag (#1744), which groups the day again on a read. */
+  setGroup?: string;
 };
 
 /**
@@ -185,7 +187,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         send(key, { status: 'failed', op: 'log', message: staged.message });
         return false;
       }
-      const { modifications = [], modificationAmounts = {} } = options;
+      const { modifications = [], modificationAmounts = {}, setGroup } = options;
       const body: CreateLiftRecordRequest = {
         program: workout.program,
         macrocycleNum: workout.macrocycleNum,
@@ -206,6 +208,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         ...(Object.keys(modificationAmounts).length > 0 && { modificationAmounts: { ...modificationAmounts } }),
         // A drop or rest-pause set is one set, its later stages on it (#1741).
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
+        ...(setGroup !== undefined && { setGroup }),
         // An added lift's sets move no max (#1579); a planned set says what it was offered at (#1609).
         ...(lift.added ? { holdsMax: true } : { plannedWeight }),
         // A bodyweight lift logs the added load with the body weight it took off (#1613).

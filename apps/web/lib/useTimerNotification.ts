@@ -198,9 +198,11 @@ export function useTimerNotification({
     const began = shownRef.current !== null && shownRef.current !== phaseKey;
     shownRef.current = phaseKey;
     // In front, the page beeps and speaks for itself; the notification sounds only for a phase
-    // this tab began while hidden (#3081).
+    // this tab began while hidden (#3081) or while its window wasn't focused, such as behind
+    // another app (#3387).
     // A button tap's change is the lifter's own, and doesn't sound either.
-    const alert = began && !fromOtherTab && !tapChangeRef.current && document.visibilityState === 'hidden';
+    const away = document.visibilityState === 'hidden' || !document.hasFocus();
+    const alert = began && !fromOtherTab && !tapChangeRef.current && away;
     tapChangeRef.current = false;
     const content = timerNotificationContent(phase, run, Date.now(), {
       url: window.location.pathname,

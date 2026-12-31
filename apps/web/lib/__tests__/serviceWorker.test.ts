@@ -61,7 +61,7 @@ function load(windows: FakeClient[]) {
   return { self, listeners, click };
 }
 
-// spec: rule-330
+// spec: rule-334
 describe('public/sw.js (#3081)', () => {
   afterEach(() => jest.useRealTimers());
 
