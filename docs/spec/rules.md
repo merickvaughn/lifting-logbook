@@ -3318,10 +3318,11 @@ logged; an upcoming workout never counts. A due workout is done when it has sets
 or partly; every other due workout is missed, skipped or not. Compliance is done ÷ due, rounded to
 a whole percent. With nothing due there is no figure.
 
-A macrocycle that has ended has no workouts due after its end: its end date, or, for one left
-unended that reads as abandoned (no session for 14 days), its last session. The active program's
-current macrocycle never reads as abandoned, so a long break there still counts as missed. A
-workout with sets is done whenever it falls.
+A macrocycle that has ended has no workouts due after its end: its end date, or, for one with no
+end date, its last session (its start with none). Only the active program's current macrocycle,
+while in progress, has no end, so a long break there still counts as missed, and a macrocycle the
+lifter moved on from, or gave a final status, stops counting from that day. A workout with sets is
+done whenever it falls.
 
 Code: `packages/core/src/compliance/index.ts` (`computeCompliance`),
 `apps/api/src/programs/compliance.controller.ts` (`ComplianceController`)

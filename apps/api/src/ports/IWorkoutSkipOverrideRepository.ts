@@ -10,7 +10,6 @@ export interface WorkoutSkip {
 export interface SkippedWorkout {
   program: string;
   macrocycleNum: number;
-  workoutNum: number;
   reasonCode: SkipReason | null;
 }
 

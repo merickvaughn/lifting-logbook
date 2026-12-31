@@ -70,7 +70,7 @@ export class InMemoryWorkoutSkipOverrideRepository
   async listAllSkips(): Promise<SkippedWorkout[]> {
     return [...this.store].flatMap(([key, skipped]) => {
       const { program, macrocycleNum } = colonKey.numberOf(key);
-      return [...skipped].map(([workoutNum, { reasonCode }]) => ({ program, macrocycleNum, workoutNum, reasonCode }));
+      return [...skipped.values()].map(({ reasonCode }) => ({ program, macrocycleNum, reasonCode }));
     });
   }
 

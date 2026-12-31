@@ -109,12 +109,11 @@ describe('Compliance (e2e, in-memory adapters)', () => {
   });
 
   // spec: rule-331
-  it("stops counting a macrocycle left unended once it reads as abandoned, but not the active program's", async () => {
+  it("stops counting a macrocycle left unended at its last session, but not the active program's", async () => {
     const { repos, request, program, log, compliance } = await newLifter();
     const left = await program('Left program', [0, 2, 4]);
     const active = await program('Active program', [0, 2, 4]);
-    // Left unended after its first workout (12-07), with no session since: it reads as abandoned,
-    // so only that workout counts.
+    // Left unended after its first workout (12-07), with no session since: only that workout counts.
     await repos.macrocycle.create({ program: left, macrocycleNum: 1, startDate: parseIsoDate('2026-12-07'), status: 'in-progress', origin: 'live' });
     await log(left, 1, 1, '2026-12-07');
     // The active program's current macrocycle has had no session either, and all three of its
@@ -123,6 +122,31 @@ describe('Compliance (e2e, in-memory adapters)', () => {
     expect((await request('PATCH', '/users/me/settings', { activeProgram: active })).statusCode).toBe(200);
 
     expect(await compliance()).toMatchObject({ due: 4, done: 1, missed: 3, percent: 25 });
+  });
+
+  // spec: rule-331
+  it('ends a macrocycle at its last session from the day the lifter moves on, or gives it a final status', async () => {
+    const { repos, request, program, log, compliance } = await newLifter();
+    const left = await program('Left program', [0, 2, 4]);
+    const finished = await program('Finished program', [0, 2, 4]);
+    const active = await program('Active program', [0, 2, 4]);
+    // Left 10 days ago, too recently to read as abandoned: only its first workout (12-21) counts,
+    // not 12-23 and 12-25, which the active program's days took over.
+    await repos.macrocycle.create({ program: left, macrocycleNum: 1, startDate: parseIsoDate('2026-12-21'), status: 'in-progress', origin: 'live' });
+    await log(left, 1, 1, '2026-12-21');
+    // Marked completed with no end date: only its first workout (12-14) counts.
+    await repos.macrocycle.create({
+      program: finished, macrocycleNum: 1, startDate: parseIsoDate('2026-12-14'), status: 'completed', statusChosen: true, origin: 'live',
+    });
+    await log(finished, 1, 1, '2026-12-14');
+    // A program with no spec any more has nothing to count.
+    await repos.macrocycle.create({ program: 'deleted-custom-program', macrocycleNum: 1, startDate: parseIsoDate('2026-12-14'), status: 'in-progress', origin: 'live' });
+    // The active program, from 12-28: 12-28 missed, 12-30 done, 2027-01-01 upcoming.
+    expect((await request('POST', `/programs/${active}/macrocycles/initialize`, { macrocycleDate: '2026-12-28' })).statusCode).toBe(201);
+    expect((await request('PATCH', '/users/me/settings', { activeProgram: active })).statusCode).toBe(200);
+    await log(active, 1, 2, '2026-12-30');
+
+    expect(await compliance()).toMatchObject({ due: 4, done: 3, missed: 1, percent: 75 });
   });
 
   // spec: requirement-321

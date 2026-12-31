@@ -33,7 +33,7 @@ export class PrismaWorkoutSkipOverrideRepository implements IWorkoutSkipOverride
   async listAllSkips(): Promise<SkippedWorkout[]> {
     const rows = await this.prisma.workoutSkipOverride.findMany({
       where: { userId: this.userId },
-      select: { program: true, macrocycleNum: true, workoutNum: true, reasonCode: true },
+      select: { program: true, macrocycleNum: true, reasonCode: true },
     });
     return rows.map((r) => ({ ...r, reasonCode: reasonCodeOf(r.reasonCode) }));
   }

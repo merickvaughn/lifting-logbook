@@ -24,10 +24,9 @@ const PREFIX = 'compliance-db-';
 const ALICE = `${PREFIX}alice`;
 const BOB = `${PREFIX}bob`;
 
-const isoDay = (offsetDays: number) => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offsetDays)).toISOString().slice(0, 10);
-};
+// Fixed dates, not the clock, so a run across midnight reads the same window it set up.
+const TODAY = '2026-12-31';
+const START = '2026-12-21';
 
 describeOrSkip('program compliance (full app, lifting_app role)', () => {
   let app: NestFastifyApplication;
@@ -61,7 +60,7 @@ describeOrSkip('program compliance (full app, lifting_app role)', () => {
   // spec: requirement-320, requirement-321, rule-331, rule-332
   it('stores the reason code and goal, and counts the legitimate skip, for that lifter only', async () => {
     for (const user of [ALICE, BOB]) {
-      expect((await injectAs(user, 'POST', `/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: isoDay(-10) })).statusCode).toBe(201);
+      expect((await injectAs(user, 'POST', `/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: START })).statusCode).toBe(201);
       expect((await injectAs(user, 'PATCH', '/users/me/settings', { activeProgram: PROGRAM })).statusCode).toBe(200);
     }
     const first = (await injectAs(ALICE, 'GET', `/programs/${PROGRAM}/workouts/1`)).json<WorkoutResponse>();
@@ -81,12 +80,12 @@ describeOrSkip('program compliance (full app, lifting_app role)', () => {
       skipReasonCode: 'injury',
     });
 
-    const alice = (await injectAs(ALICE, 'GET', `/compliance?today=${isoDay(0)}`)).json<ComplianceResponse>();
+    const alice = (await injectAs(ALICE, 'GET', `/compliance?today=${TODAY}`)).json<ComplianceResponse>();
     expect(alice.due).toBeGreaterThan(0);
     expect(alice).toMatchObject({ done: 0, legitimateMisses: 1, percent: 0, goal: 80 });
     expect(alice.reasons).toEqual([{ reason: 'injury', count: 1, macrocycles: 1, recurring: false }]);
 
-    const bob = (await injectAs(BOB, 'GET', `/compliance?today=${isoDay(0)}`)).json<ComplianceResponse>();
+    const bob = (await injectAs(BOB, 'GET', `/compliance?today=${TODAY}`)).json<ComplianceResponse>();
     expect(bob).toMatchObject({ due: alice.due, legitimateMisses: 0, goal: 90, reasons: [] });
   }, DB_E2E_HOOK_TIMEOUT_MS);
 });

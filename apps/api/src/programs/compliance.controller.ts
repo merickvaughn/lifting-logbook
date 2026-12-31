@@ -1,9 +1,8 @@
-import { Controller, Get, Inject, Query } from '@nestjs/common';
+import { Controller, Get, Inject, Logger, Query } from '@nestjs/common';
 import {
   complianceWindowStart,
   computeCompliance,
   noScheduleWorkoutDateUTC,
-  parseIsoDate,
   programWorkoutKeys,
   skipReasonCounts,
   toIsoDate,
@@ -19,19 +18,20 @@ import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { dashboardOrNull, datesAsRead, ensureCurrentRow, statusAsRead } from './macrocycle-history.util';
+import { dashboardOrNull, datesAsRead, ensureCurrentRow } from './macrocycle-history.util';
 
 /**
- * The last day a macrocycle's workouts can be due on, or null while it runs. Its end date, else,
- * once it reads as abandoned (no session for 14 days, `statusAsRead`), its last session. The active
- * program's current macrocycle never reads as abandoned, so a long break there still counts as
- * missed. An ended run's later workouts were never going to happen, and counting them would also
- * count the days twice when the lifter moved to another program.
+ * The last day a macrocycle's workouts can be due on, or null while it runs. Its end date; else
+ * null for the active program's current macrocycle while it is in progress, so a long break there
+ * still counts as missed; else its last session, or its start with none. That covers a run left
+ * unended when the lifter moved to another program, from the day they moved, and one given a final
+ * status without an end date. An ended run's later workouts were never going to happen, and
+ * counting them would also count the days twice when the lifter moved to another program.
  */
-function lastDueDay(row: MacrocycleRow, lastSession: Date | null, activeCurrent: boolean, today: Date): string | null {
+function lastDueDay(row: MacrocycleRow, lastSession: Date | null, activeCurrent: boolean): string | null {
   const { endDate } = datesAsRead(row, lastSession ? { first: row.startDate, last: lastSession } : undefined);
   if (endDate) return toIsoDate(endDate);
-  if (statusAsRead(row, { current: activeCurrent, lastSession, today }) !== 'abandoned') return null;
+  if (activeCurrent && row.status === 'in-progress') return null;
   return toIsoDate(lastSession ?? row.startDate);
 }
 
@@ -76,18 +76,19 @@ async function macrocycleWorkouts(
 /** Program compliance (#3339): the rolling quarter's figure against the lifter's goal, and the skip reasons behind it. */
 @Controller('compliance')
 export class ComplianceController {
+  private readonly logger = new Logger(ComplianceController.name);
+
   constructor(@Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory) {}
 
   /**
    * Rule-331 over every program's macrocycles that reach into the window, and rule-333 over every
-   * skip the lifter has. The reads run one macrocycle at a time: they share the request's
-   * transaction, and a failed one fails the request rather than understating the figure.
+   * skip the lifter has. Macrocycles are read one after another, each one's reads together, all in
+   * the request's transaction; a failed read fails the request rather than understating the figure.
    */
   @Get()
   async getCompliance(@Query('today') todayParam: string | undefined, @CurrentUser() user: AuthUser): Promise<ComplianceResponse> {
     const today = parseToday(todayParam);
     const windowStart = complianceWindowStart(today);
-    const todayDate = parseIsoDate(today);
     const repos = await this.factory.forUser(user);
     const settings = await repos.userSettings.getSettings();
     const active = settings.activeProgram ? await dashboardOrNull(repos, settings.activeProgram) : null;
@@ -95,22 +96,33 @@ export class ComplianceController {
     if (active) await ensureCurrentRow(repos, active);
     const [rows, skips] = await Promise.all([repos.macrocycle.listAll(), repos.workoutSkipOverride.listAllSkips()]);
 
-    const programs = new Map<string, { spec: LiftingProgramSpec[]; lastSessions: Map<number, Date> }>();
+    // Per program: each macrocycle's last session, and the spec, read only once a macrocycle of
+    // the program reaches into the window.
+    const lastSessions = new Map<string, Map<number, Date>>();
+    const specs = new Map<string, LiftingProgramSpec[]>();
     const workouts: ComplianceWorkout[] = [];
     for (const row of rows) {
       if (row.program === NON_CYCLE_PROGRAM || toIsoDate(row.startDate) > today) continue;
-      let program = programs.get(row.program);
-      if (!program) {
-        const spec = await repos.liftingProgramSpec.getProgramSpec(row.program);
+      let sessions = lastSessions.get(row.program);
+      if (!sessions) {
         const ranges = await repos.liftRecord.getMacrocycleDateRanges(row.program);
-        program = { spec, lastSessions: new Map([...ranges].map(([num, range]) => [num, range.last])) };
-        programs.set(row.program, program);
+        sessions = new Map([...ranges].map(([num, range]) => [num, range.last]));
+        lastSessions.set(row.program, sessions);
       }
       const activeCurrent = active?.program === row.program && active.macrocycleNum === row.macrocycleNum;
-      const lastDue = lastDueDay(row, program.lastSessions.get(row.macrocycleNum) ?? null, activeCurrent, todayDate);
+      const lastDue = lastDueDay(row, sessions.get(row.macrocycleNum) ?? null, activeCurrent);
       if (lastDue !== null && lastDue < windowStart) continue;
-      const spec = withMacrocycleLength(program.spec, row.lengthWeeks);
-      if (spec.length === 0) continue;
+      let programSpec = specs.get(row.program);
+      if (!programSpec) {
+        programSpec = await repos.liftingProgramSpec.getProgramSpec(row.program);
+        specs.set(row.program, programSpec);
+      }
+      const spec = withMacrocycleLength(programSpec, row.lengthWeeks);
+      if (spec.length === 0) {
+        // No spec, so no workouts to count: a custom program deleted after this macrocycle ran.
+        this.logger.warn(`compliance: macrocycle ${row.macrocycleNum} of program ${row.program} has no program spec; left out`);
+        continue;
+      }
       workouts.push(...(await macrocycleWorkouts(repos, row, spec, lastDue)));
     }
 
