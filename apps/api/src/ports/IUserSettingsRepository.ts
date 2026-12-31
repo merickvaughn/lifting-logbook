@@ -43,6 +43,8 @@ export interface UpsertSettingsPatch {
   midThighDistanceCm?: number | null;
   // Days ahead the Focus page suggests a phase's focus block (#2478); explicit `null` clears it so 14 applies.
   phaseSuggestionDays?: number | null;
+  // The compliance goal, a whole percent (#3339); explicit `null` clears it so 90 applies.
+  complianceGoal?: number | null;
 }
 
 /**

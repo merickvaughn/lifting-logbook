@@ -12,6 +12,7 @@ import {
   readStoredEquipment,
   resolveMidThighDistanceCm,
   resolvePhaseSuggestionDays,
+  resolveComplianceGoal,
 } from '@lifting-logbook/types/values';
 import {
   IUserSettingsRepository,
@@ -30,6 +31,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   private bodyFatFormula: BodyFatFormula | null = null;
   private midThighDistanceCm: number | null = null;
   private phaseSuggestionDays: number | null = null;
+  private complianceGoal: number | null = null;
 
   async getSettings(): Promise<UserSettingsResponse> {
     return {
@@ -42,6 +44,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
       bodyFatFormula: this.bodyFatFormula,
       midThighDistanceCm: resolveMidThighDistanceCm(this.midThighDistanceCm, resolveLengthUnit(this.lengthUnit, this.unit)),
       phaseSuggestionDays: resolvePhaseSuggestionDays(this.phaseSuggestionDays),
+      complianceGoal: resolveComplianceGoal(this.complianceGoal),
     };
   }
 
@@ -59,6 +62,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
     if (patch.bodyFatFormula !== undefined) this.bodyFatFormula = patch.bodyFatFormula;
     if (patch.midThighDistanceCm !== undefined) this.midThighDistanceCm = patch.midThighDistanceCm;
     if (patch.phaseSuggestionDays !== undefined) this.phaseSuggestionDays = patch.phaseSuggestionDays;
+    if (patch.complianceGoal !== undefined) this.complianceGoal = patch.complianceGoal;
     if (patch.defaultProgression !== undefined) {
       this.defaultProgression = patch.defaultProgression && {
         type: patch.defaultProgression.type,

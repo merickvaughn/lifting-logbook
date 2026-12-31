@@ -8,6 +8,7 @@
 // Hermes (#1640).
 import * as z from 'zod/mini';
 import { SET_STYLES, STAGE_RULES } from './domain';
+import { SKIP_REASONS } from './api';
 import type {
   LiftModificationRef,
   LiftRecordResponse,
@@ -144,6 +145,7 @@ export const workoutResponseSchema = z.object({
   overrideDate: z.exactOptional(z.string()),
   skipped: z.boolean(),
   skipReason: z.exactOptional(z.string()),
+  skipReasonCode: z.exactOptional(z.enum(SKIP_REASONS)),
   ended: z.exactOptional(z.boolean()),
   lifts: z.array(workoutLiftResponseSchema),
   duplicateLifts: z.exactOptional(z.array(z.string())),

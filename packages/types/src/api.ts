@@ -156,7 +156,10 @@ export interface MacrocyclePlanRequest {
 
 /** Request body for POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/skip. */
 export interface SkipWorkoutRequest {
+  /** The note, in the lifter's own words. */
   reason?: string;
+  /** Why, from the fixed list (#3339, requirement-320). Absent leaves the skip with no reason. */
+  reasonCode?: SkipReason;
 }
 
 /** Request body for POST /programs/:program/macrocycles/current/redate (#1032). */
@@ -452,6 +455,11 @@ export const SKIP_REASONS = [
 
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
+/** Whether a stored or sent value is one of the `SKIP_REASONS`. */
+export function isSkipReason(value: unknown): value is SkipReason {
+  return typeof value === 'string' && (SKIP_REASONS as readonly string[]).includes(value);
+}
+
 /** Serialized workout as returned by the API. */
 export interface WorkoutResponse {
   program: string;
@@ -479,8 +487,10 @@ export interface WorkoutResponse {
   date: string; // ISO 8601 date string
   overrideDate?: string; // ISO 8601 date string; present when the user has rescheduled
   skipped: boolean;
-  /** Why the lifter skipped it, in their own words (#2492). Absent when it isn't skipped or no reason was given. */
+  /** Why the lifter skipped it, in their own words (#2492): the note. Absent when it isn't skipped or no note was given. */
   skipReason?: string;
+  /** Why the lifter skipped it, from the fixed list (#3339). Absent when it isn't skipped or for a skip saved before the list. */
+  skipReasonCode?: SkipReason;
   /**
    * The lifter ended the workout, with Finish workout or End workout (#2850). A workout with logged
    * sets that isn't ended is partly logged (#2797). Absent only from an API that predates the field.
@@ -837,6 +847,51 @@ export const DEFAULT_PHASE_SUGGESTION_DAYS = 14;
 /** The look-ahead a lifter's settings read as: the one they set, else the default. */
 export function resolvePhaseSuggestionDays(stored: number | null | undefined): number {
   return stored ?? DEFAULT_PHASE_SUGGESTION_DAYS;
+}
+
+/** One skip reason's count across all the lifter's history, in `GET /compliance` (rule-333). */
+export interface ComplianceReasonResponse {
+  /** Null for skips saved before the list, with no reason. */
+  reason: SkipReason | null;
+  /** Skips with this reason. */
+  count: number;
+  /** Different macrocycles, of any program, those skips fall in. */
+  macrocycles: number;
+  /** A legitimate reason in two or more macrocycles; `RECURRENCE_CAUSES` in core says what it points at. */
+  recurring: boolean;
+}
+
+/**
+ * GET /compliance (#3339): the rolling quarter ending on the lifter's today (rule-331), the goal,
+ * and each skip reason's count over all history.
+ */
+export interface ComplianceResponse {
+  /** The first day of the window (YYYY-MM-DD). */
+  windowStart: string;
+  /** The last day of the window: the lifter's today. */
+  windowEnd: string;
+  due: number;
+  done: number;
+  missed: number;
+  /** Missed workouts skipped for a legitimate reason, counted apart (rule-332). */
+  legitimateMisses: number;
+  /** `done / due` as a whole percent; null with nothing due, when no figure is shown. */
+  percent: number | null;
+  /** The lifter's compliance goal, a whole percent. */
+  goal: number;
+  /** In `SKIP_REASONS` order, no-reason skips last; reasons with no skips are left out. */
+  reasons: ComplianceReasonResponse[];
+}
+
+/** The compliance goal, a whole percent (#3339, requirement-321): limits and default. */
+export const COMPLIANCE_GOAL_LIMITS = { MIN: 1, MAX: 100 } as const;
+
+/** The goal when the lifter hasn't set one. */
+export const DEFAULT_COMPLIANCE_GOAL = 90;
+
+/** The goal a lifter's settings read as: the one they set, else the default. */
+export function resolveComplianceGoal(stored: number | null | undefined): number {
+  return stored ?? DEFAULT_COMPLIANCE_GOAL;
 }
 
 /** One recorded value, as `GET /measurements` returns it. */
@@ -1314,6 +1369,11 @@ export interface UserSettingsResponse {
    * the lifter's choice, else `DEFAULT_PHASE_SUGGESTION_DAYS`. Never null.
    */
   phaseSuggestionDays: number;
+  /**
+   * The share of due workouts the lifter aims to do, a whole percent (#3339): the lifter's choice,
+   * else `DEFAULT_COMPLIANCE_GOAL`. Never null.
+   */
+  complianceGoal: number;
 }
 
 export interface UpdateUserSettingsRequest {
@@ -1330,6 +1390,8 @@ export interface UpdateUserSettingsRequest {
   midThighDistanceCm?: number | null;
   /** Whole days, within `PHASE_SUGGESTION_DAYS_LIMITS`; `null` clears it so the default applies again. */
   phaseSuggestionDays?: number | null;
+  /** A whole percent, within `COMPLIANCE_GOAL_LIMITS`; `null` clears it so the default applies again. */
+  complianceGoal?: number | null;
 }
 
 /**
