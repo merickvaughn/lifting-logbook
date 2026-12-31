@@ -1798,7 +1798,7 @@ choose a program, and with every workout logged or skipped it says so.
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
 
 A web page the mobile app opens in the phone's browser for its signed-in user (the physique page's
-measurement form, Physique settings, and starting or opening a focus block) opens signed in as that
+measurement form, Physique settings, and a focus block's lifts) opens signed in as that
 user, with no second sign-in. When the app can't get a sign-in for the browser, it opens the page
 anyway, and the page asks the lifter to sign in.
 
@@ -2171,6 +2171,20 @@ Each program shows its details, and the lifter can switch to an available one af
 the screen then says the switch went through and, when the lifter has a workout schedule, the
 schedule the workouts were spread by.
 
+### requirement-329
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377]
+
+The mobile app has a Focus work screen, opened from Programs, that sets up focus blocks as the
+web's Focus work page does: the running blocks by priority, which the lifter can raise and lower;
+adding a block; each block's area, period, start, selection, overlap, deload, progression, timer and
+what happens when it ends, saved as each changes; removing a block after a confirmation; the
+renewal prompt for a block about to end (renew it, queue another area, or let it end); the block a
+coming training phase suggests, added or turned down for good; Up next; the daily focus guide; and
+this week's focus work. A Physique finding's Start and Open focus block buttons, and Settings →
+Phases' linked block, open this screen in the app, filled in with the area or on that block. A
+change that didn't save says so, and the screen then shows what was saved.
+
 ### requirement-286
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (mobile parity); [#3148][i-3148]
@@ -2421,6 +2435,20 @@ mix) save there, each with the web's failure message. Remove asks for a second t
 sends the lifter's date; a save goes back to the list, which reads the stack again and says what
 the save did; and a failed write or lookup logs a `[supplements] <operation> failed` line.
 
+### requirement-299
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3306][i-3306]
+
+On the phone, Supplements has Edit stack and History, as the web page does. Edit stack makes each
+row a tick box, opens Pending, offers Select all on each card and Start on a pending row, and keeps
+a bar of what's ticked above the list with Move to…, Combine into mix…, Mark active, Mark pending,
+Remove (asked for a second tap) and Clear. Move and Combine ask what the web's dialogs ask, with
+their checks and messages; a failed write keeps the selection and says so. History shows the stack
+at the end of a chosen day and every change newest first, a page at a time, with Restore on a
+removal that can still be undone; `/supplements?history=YYYY-MM-DD` opens it at that day. Every
+write sends the lifter's date, the list reads the stack again and says what the write did, and a
+failure logs a `[supplements] <operation> failed` line.
+
 ### requirement-315
 
 **Status:** superseded by [requirement-325](#requirement-325) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
@@ -2515,6 +2543,38 @@ value is refused with the web's message naming its field and nothing is sent, ch
 unit converts the typed edges and switching back restores them exactly, and Restore defaults sends
 no settings; Lift Aliases lists each remembered import spelling with the lift it means and removes
 one, keeping it when the remove fails.
+
+### requirement-342
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
+lift, every working set at 0), it says which lifts have none and that their weights show 0, with a
+field to set each one's max there. Saving it reads the workout again, so its sets plan from the new
+max.
+
+### requirement-343
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+The mobile Workout tab names the active program in a "Program:" line under its date, as History
+names it. A custom program whose name can't be read is left unnamed rather than shown by its id.
+
+### requirement-344
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the workout the mobile Workout tab shows isn't today's, it says why in a line under its date:
+an upcoming one that nothing is due today and the day it is planned for, a missed one the day it
+was due, and one under way the day it was started.
+
+### requirement-345
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+A lift the day plans more than once (such as 5/3/1 Boring But Big's 5×10 after the main sets) is
+named "<lift>, block 2" (3, …) on the mobile Workout tab from its second slot on: in its card title,
+its set labels and its buttons.
 
 ## Operations
 
@@ -2870,6 +2930,7 @@ rest of that proposal does.
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
@@ -2877,3 +2938,4 @@ rest of that proposal does.
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3395]: https://github.com/merickvaughn/lifting-logbook/issues/3395
 [i-3440]: https://github.com/merickvaughn/lifting-logbook/issues/3440
+[i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169

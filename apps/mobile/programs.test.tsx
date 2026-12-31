@@ -11,7 +11,6 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import MoreScreen from './app/(authed)/(tabs)/more';
 import ProgramsScreen from './app/(authed)/programs';
 import RootLayout from './app/_layout';
-import { ENVIRONMENTS } from './config';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -137,7 +136,6 @@ describe('the Programs screen (#3151)', () => {
       '10×10 (German Volume Training)',
       '5/3/1 Boring But Big',
       'Leangains (Berkhan)',
-      'On the web for now',
     ]);
     const current = screen.getByTestId('program-rpt');
     expect(within(current).getByText('Current')).toBeTruthy();
@@ -154,7 +152,7 @@ describe('the Programs screen (#3151)', () => {
     expect(headers()).toContain('Leangains (Berkhan)');
     fireEvent.press(screen.getByRole('radio', { name: '🔥 Fat Loss' }));
     expect(screen.getByRole('radio', { name: '🔥 Fat Loss' }).props.accessibilityState).toEqual({ checked: true });
-    expect(headers()).toEqual(['Browse programs', 'Leangains (Berkhan)', 'On the web for now']);
+    expect(headers()).toEqual(['Browse programs', 'Leangains (Berkhan)']);
   });
 
   it('points at "Show coming soon" when only coming-soon programs match, and shows them once asked', async () => {
@@ -325,7 +323,8 @@ describe('the Programs screen (#3151)', () => {
     expect(screen.getByRole('tab', { name: 'My Programs' }).props.accessibilityState).toEqual({ selected: true });
   });
 
-  it('opens focus work on the web, signed in, and builds programs in the app', async () => {
+  it('opens Focus work and builds programs in the app', async () => {
+    const push = jest.spyOn(appRouter, 'push').mockImplementation(() => undefined);
     await show();
     // The program editor is in the app now (#3251).
     expect(screen.queryByRole('link', { name: 'Program editor' })).toBeNull();
@@ -335,10 +334,10 @@ describe('the Programs screen (#3151)', () => {
     expect(screen.getByRole('tab', { name: 'My Programs' }).props.accessibilityState).toEqual({ selected: true });
     expect(await screen.findByRole('button', { name: 'New program' })).toBeTruthy();
     expect(headers()).not.toContain('Browse programs');
-    fireEvent.press(screen.getByRole('link', { name: 'Focus work' }));
-    await waitFor(() =>
-      expect(Linking.openURL).toHaveBeenCalledWith(`${ENVIRONMENTS.staging.webUrl}/sign-in/from-app?to=%2Fprograms%2Ffocus#ticket=ticket-1&user=user_test`),
-    );
+    // Focus work is in the app now too (#3377).
+    fireEvent.press(screen.getByRole('button', { name: 'Focus work' }));
+    expect(push).toHaveBeenCalledWith('/programs/focus');
+    expect(Linking.openURL).not.toHaveBeenCalled();
   });
 });
 
