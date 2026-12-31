@@ -2340,6 +2340,15 @@ Earlier and Later picks another. The values follow by date, newest first, so rea
 which draw no chart, still show. Recording is on Physique, which an empty Measurements names. When
 the measurements can't be read, it says so and offers Retry.
 
+### requirement-339
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3367][i-3367]
+
+In the mobile app's History, Measurements with weigh-ins listed offers, at the top, a Jump to body
+measurements button that scrolls past the weigh-ins to the body measurements. The body measurements
+say where to record new ones, Physique, whether or not any are recorded, and offer a button that
+opens it.
+
 ### requirement-295
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
@@ -2796,3 +2805,4 @@ rest of that proposal does.
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
+[i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367

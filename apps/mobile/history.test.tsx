@@ -650,6 +650,43 @@ describe('body measurement charts in Measurements (#3353)', () => {
   });
 });
 
+// spec: requirement-339
+describe('finding body measurements in Measurements (#3367)', () => {
+  beforeEach(() => {
+    measurements = [{ date: '2026-12-01', kind: 'chest', side: 'none', value: 40, unit: 'in' }];
+  });
+
+  it('jumps from the top of the weigh-ins to the body measurements', async () => {
+    const offset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    const end = jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => {});
+    await show('/history?tab=measurements');
+    await screen.findByTestId('weigh-in-2026-12-15');
+    // Before anything is measured it can only go to the end, where the section is.
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(end).toHaveBeenCalledTimes(1);
+    // Measured: the section starts its height, and the list's padding, above the end.
+    fireEvent(screen.UNSAFE_getByType(FlatList), 'contentSizeChange', 400, 2000);
+    fireEvent(screen.getByTestId('weigh-ins-footer'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(offset).toHaveBeenCalledWith({ offset: 2000 - 16 - 600, animated: true });
+  });
+
+  it('offers no jump when there are no weigh-ins to pass', async () => {
+    weighIns = [];
+    await show('/history?tab=measurements');
+    expect(await screen.findByTestId('measurement-chart-section')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Jump to body measurements' })).toBeNull();
+  });
+
+  it('says where to record new measurements, and opens Physique', async () => {
+    const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => undefined);
+    await show('/history?tab=measurements');
+    expect(await screen.findByText('Record new measurements on Physique.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Open Physique' }));
+    expect(navigate).toHaveBeenCalledWith('/physique');
+  });
+});
+
 /** Presses the destructive button of the confirmation `Alert.alert` was last called with. */
 function confirmAlert() {
   const call = jest.mocked(Alert.alert).mock.calls.at(-1);

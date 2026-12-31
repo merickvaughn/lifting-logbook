@@ -17,12 +17,15 @@ import { WeightChart } from './WeightChart';
 /** The weigh-in being corrected: its date, the weight it was filled with, and what is typed. */
 type Editing = { date: string; filled: string; typed: string; error: string | null };
 const dateOf = (entry: BodyWeightResponse) => entry.date;
+/** The list's padding, under the footer as well as above the header. */
+const PAD = 16;
 
 /**
  * History → Measurements on the phone (#3284): the weigh-in chart, then every weigh-in newest
  * first, each with an Edit that corrects its weight and a Delete that asks first, as on the web.
  * Weights show in the lifter's unit, and a corrected one is stored in it. Recording a weigh-in is on
- * Today and Physique (#3001).
+ * Today and Physique (#3001). With weigh-ins listed, a button at the top jumps past them to the
+ * footer, the body measurements, which a long list otherwise hides (#3367).
  */
 export function WeighInsView({
   header,
@@ -129,6 +132,14 @@ export function WeighInsView({
   // As in Lift History (#3267): the weigh-in being edited comes to the top when the keyboard opens.
   const { listRef, onScrollToIndexFailed } = useScrollToEditedRow(newestFirst, editing?.date, dateOf);
 
+  // The footer is the list's last item, so it starts its own height (and the padding) above the end.
+  const contentHeight = useRef(0);
+  const footerHeight = useRef(0);
+  const jumpToFooter = useCallback(() => {
+    if (contentHeight.current === 0 || footerHeight.current === 0) return listRef.current?.scrollToEnd({ animated: true });
+    listRef.current?.scrollToOffset({ offset: Math.max(0, contentHeight.current - PAD - footerHeight.current), animated: true });
+  }, [listRef]);
+
   const renderItem = useCallback<ListRenderItem<BodyWeightResponse>>(
     ({ item }) => (
       <WeighInRow
@@ -149,7 +160,7 @@ export function WeighInsView({
   if (state.status !== 'loaded') {
     // Scrolls, since the measurement charts below can run past the screen.
     return (
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: PAD, gap: 16 }}>
         {header}
         <LoadState
           status={state.status}
@@ -165,6 +176,7 @@ export function WeighInsView({
   const listHeader = (
     <View style={{ gap: 12, marginBottom: 12 }}>
       {header}
+      {entries.length > 0 ? <Button label="Jump to body measurements" variant="secondary" onPress={jumpToFooter} /> : null}
       {state.failed ? (
         <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorWarnText }}>
           Couldn’t refresh your weigh-ins, so this is what was loaded before. Pull down to try again.
@@ -190,11 +202,16 @@ export function WeighInsView({
       data={newestFirst}
       keyExtractor={(e) => e.date}
       ListHeaderComponent={listHeader}
-      ListFooterComponent={footer}
+      ListFooterComponent={
+        <View testID="weigh-ins-footer" onLayout={(e) => (footerHeight.current = e.nativeEvent.layout.height)}>
+          {footer}
+        </View>
+      }
+      onContentSizeChange={(_, height) => (contentHeight.current = height)}
       ListEmptyComponent={
         <Text style={{ fontSize: 16, color: theme.colorText }}>No weigh-ins yet. Record one on Today or Physique.</Text>
       }
-      contentContainerStyle={{ padding: 16, gap: 12 }}
+      contentContainerStyle={{ padding: PAD, gap: 12 }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={state.refreshing || footerRefreshing} onRefresh={onRefresh} colors={[theme.colorAccent]} />}

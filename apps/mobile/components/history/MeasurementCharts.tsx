@@ -17,6 +17,7 @@ import {
   shownBodyFatMethod,
   type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
@@ -24,6 +25,7 @@ import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native
 import { useApiClient } from '../../api';
 import type { BodyMeasurementsState } from '../../lib/useBodyMeasurements';
 import { useTheme } from '../../theme';
+import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
 import { LoadState } from '../LoadState';
 import { ChartReadout } from './ChartReadout';
@@ -47,7 +49,8 @@ const SIDE_LEGEND: Record<BodyMeasurementSide, string> = {
  * measurement at a time, picked from those recorded, one line per side with a legend, body fat one
  * method at a time, a calculated method's readings read from the API. The line under the chart
  * reads one date, the newest until a tap or Earlier and Later picks another, and the values by date
- * follow. Recording is on Physique, so this only reads.
+ * follow. Recording is on Physique, so this only reads, and says where to record new ones with a
+ * button that opens Physique (#3367).
  */
 export function MeasurementCharts({
   state,
@@ -79,7 +82,7 @@ export function MeasurementCharts({
   }
   const kinds = chartMeasurementKinds(state.entries, state.calculated);
   return (
-    <View style={{ gap: 12, marginTop: 12 }}>
+    <View testID="measurement-chart-section" style={{ gap: 12, marginTop: 12 }}>
       {heading}
       {state.failed ? (
         <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorWarnText }}>
@@ -89,14 +92,18 @@ export function MeasurementCharts({
       {kinds.length === 0 ? (
         <Text style={{ fontSize: 16, color: theme.colorText }}>No body measurements yet. Record them on Physique.</Text>
       ) : (
-        <MeasurementChart
-          options={kinds}
-          entries={state.entries}
-          calculated={state.calculated}
-          newestMethod={state.newestMethod}
-          lengthUnit={lengthUnit}
-        />
+        <>
+          <MeasurementChart
+            options={kinds}
+            entries={state.entries}
+            calculated={state.calculated}
+            newestMethod={state.newestMethod}
+            lengthUnit={lengthUnit}
+          />
+          <Text style={{ fontSize: 16, color: theme.colorText }}>Record new measurements on Physique.</Text>
+        </>
       )}
+      <Button label="Open Physique" variant="secondary" onPress={() => router.navigate('/physique')} />
     </View>
   );
 }
