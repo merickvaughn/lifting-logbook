@@ -30,6 +30,9 @@ const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.s
 
 test('History keeps its tabs on screen and marks the link in its intro', async ({ page }) => {
   await page.goto('/history');
+  // The compliance section sits above the tabs (#3466), so bring them up the page first. This
+  // scrolls the page, not the tab strip, so a tab cut off at the side still fails.
+  await page.getByRole('tablist').evaluate((t) => t.scrollIntoView({ block: 'center', inline: 'nearest' }));
   await expect(page.getByRole('tab', { name: 'Measurements' })).toBeInViewport({ ratio: 1 });
   expect(await pageWidth(page)).toBe(375);
   // The Measurements form, with a limb split into sides, fits too (#1866).
@@ -239,6 +242,8 @@ test('the add-supplement dialog fits the screen without scrolling sideways', asy
 test('History keeps the lift on screen when the table is scrolled to its end', async ({ page }) => {
   await page.goto('/history');
   const table = page.getByRole('table');
+  // Below the compliance section (#3466): bring the table up the page, then scroll it sideways.
+  await table.evaluate((t) => t.scrollIntoView({ block: 'center', inline: 'nearest' }));
   await table.evaluate((t) => t.parentElement?.scrollTo({ left: t.scrollWidth }));
   await expect(table.getByRole('columnheader', { name: 'Lift' })).toBeInViewport({ ratio: 1 });
 });
