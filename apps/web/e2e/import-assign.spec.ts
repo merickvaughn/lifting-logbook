@@ -134,7 +134,8 @@ test('Assign: an import into a program that isn’t active is undone from Histor
   await expect(page.getByRole('row').filter({ hasText: '2024-09-02' })).toHaveCount(1);
   await expect(imported).toHaveCount(0);
 
-  await page.getByLabel('Program').selectOption({ label: 'My Custom Program' });
+  // Exact: History's "Program compliance" section is labelled by its heading too (#3466).
+  await page.getByLabel('Program', { exact: true }).selectOption({ label: 'My Custom Program' });
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(page).toHaveURL(/[?&]program=cust-1/);
   // Show is a plain GET form, so this is a fresh page to hydrate.
@@ -163,7 +164,7 @@ test('Assign: an import into a template the lifter switched away from is undone 
   const imported = page.getByRole('row').filter({ hasText: '2024-01-' });
   await expect(imported).toHaveCount(0);
 
-  await page.getByLabel('Program').selectOption({ label: '5-3-1' });
+  await page.getByLabel('Program', { exact: true }).selectOption({ label: '5-3-1' });
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(page).toHaveURL(/[?&]program=5-3-1/);
   await openMacrocyclesTab(page);

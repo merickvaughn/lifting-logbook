@@ -15,7 +15,19 @@ jest.mock('@/lib/api', () => ({
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
   fetchMeasurements: jest.fn().mockResolvedValue([]),
   fetchPhaseStretches: jest.fn().mockResolvedValue([]),
+  fetchCompliance: jest.fn().mockResolvedValue({
+    windowStart: '2026-10-02',
+    windowEnd: '2026-12-31',
+    due: 0,
+    done: 0,
+    missed: 0,
+    legitimateMisses: 0,
+    percent: null,
+    goal: 90,
+    reasons: [],
+  }),
 }));
+jest.mock('@/lib/userToday', () => ({ getUserToday: jest.fn().mockResolvedValue('2026-12-31') }));
 jest.mock('@/lib/preferences', () => ({
   getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
   getPreferredLengthUnit: jest.fn().mockResolvedValue('in'),

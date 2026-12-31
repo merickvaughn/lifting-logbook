@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { LiftRecord, parseIsoDate } from '@lifting-logbook/core';
 import type { ComplianceResponse } from '@lifting-logbook/types';
+import { complianceResponseSchema, findResponseMismatch } from '@lifting-logbook/types/response-schemas';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
@@ -60,6 +61,8 @@ describe('Compliance (e2e, in-memory adapters)', () => {
     const compliance = async (today = TODAY) => {
       const res = await request('GET', `/compliance?today=${today}`);
       expect(res.statusCode).toBe(200);
+      // The schema api-client checks the response against (#3466), held to the real server's.
+      expect(findResponseMismatch(complianceResponseSchema, res.json())).toBeUndefined();
       return res.json<ComplianceResponse>();
     };
     return { repos, request, program, log, compliance };
