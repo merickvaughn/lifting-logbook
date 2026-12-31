@@ -16,6 +16,7 @@ import {
   readStoredEquipment,
   resolveMidThighDistanceCm,
   resolvePhaseSuggestionDays,
+  resolveComplianceGoal,
   isValidSchedule,
 } from '@lifting-logbook/types/values';
 import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
@@ -69,6 +70,7 @@ const SETTINGS_COLUMNS = {
   bodyFatFormula: true,
   midThighDistanceCm: true,
   phaseSuggestionDays: true,
+  complianceGoal: true,
 } as const satisfies Prisma.UserSettingsSelect;
 
 function toResponse(row: Prisma.UserSettingsGetPayload<{ select: typeof SETTINGS_COLUMNS }> | null): UserSettingsResponse {
@@ -84,6 +86,7 @@ function toResponse(row: Prisma.UserSettingsGetPayload<{ select: typeof SETTINGS
     bodyFatFormula: parseBodyFatFormula(row?.bodyFatFormula),
     midThighDistanceCm: resolveMidThighDistanceCm(row?.midThighDistanceCm, lengthUnit),
     phaseSuggestionDays: resolvePhaseSuggestionDays(row?.phaseSuggestionDays),
+    complianceGoal: resolveComplianceGoal(row?.complianceGoal),
   };
 }
 
@@ -149,6 +152,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     if (patch.bodyFatFormula !== undefined) update.bodyFatFormula = patch.bodyFatFormula;
     if (patch.midThighDistanceCm !== undefined) update.midThighDistanceCm = patch.midThighDistanceCm;
     if (patch.phaseSuggestionDays !== undefined) update.phaseSuggestionDays = patch.phaseSuggestionDays;
+    if (patch.complianceGoal !== undefined) update.complianceGoal = patch.complianceGoal;
     // The four columns are written together, so a new default never inherits a stale range
     // or increment from the one it replaces.
     const progression =
@@ -175,6 +179,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     if (patch.bodyFatFormula != null) create.bodyFatFormula = patch.bodyFatFormula;
     if (patch.midThighDistanceCm != null) create.midThighDistanceCm = patch.midThighDistanceCm;
     if (patch.phaseSuggestionDays != null) create.phaseSuggestionDays = patch.phaseSuggestionDays;
+    if (patch.complianceGoal != null) create.complianceGoal = patch.complianceGoal;
     Object.assign(create, progression);
 
     const row = await this.prisma.userSettings.upsert({

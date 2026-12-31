@@ -1,5 +1,5 @@
 import { ImportPreImage, LiftOverride, Weekday } from '@lifting-logbook/core';
-import { FocusDayState, ImportKind } from '@lifting-logbook/types';
+import { FocusDayState, ImportKind, SkipReason } from '@lifting-logbook/types';
 import { MacrocycleOrigin, MacrocycleStatus } from '@lifting-logbook/types';
 
 export interface ImportBatchRecord {
@@ -102,8 +102,8 @@ export type RemovedMacrocycle = {
   schedule: Array<{ workoutNum: number; weekNum: number; scheduledDate: string }>;
   /** Rescheduled workouts. */
   dateOverrides: Array<{ workoutNum: number; newDate: string }>;
-  /** Skipped workouts, with the reason given, if any. */
-  skips: Array<{ workoutNum: number; reason: string | null }>;
+  /** Skipped workouts, with the note and the reason from the list (#3339), if any; a batch from before the list has no `reasonCode`. */
+  skips: Array<{ workoutNum: number; reason: string | null; reasonCode?: SkipReason | null }>;
   /** Each workout's lift overrides, in the order they were saved, which undo saves them in. */
   liftOverrides: Array<{ workoutNum: number; overrides: Array<JsonCopy<LiftOverride>> }>;
   /** Saved focus choices. */
