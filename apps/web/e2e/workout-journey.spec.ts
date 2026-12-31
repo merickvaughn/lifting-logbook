@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, expectMovedOn, type Page } from './fixtures';
 
 // The workout workflow from start to finish in the browser, and what each page hands the next
 // (#2119). The narrow specs each check one page; this one checks that a weigh-in, a workout's sets
@@ -49,7 +49,7 @@ async function logPlannedSets(page: Page, lift: string, planned: number, weight?
     await log.first().click();
     sent.push((await posted).postDataJSON() as { lift: string; weight: number; loggedBodyWeight?: number });
   }
-  await expect(log).toHaveCount(0);
+  await expectMovedOn(page, lift);
   return sent;
 }
 

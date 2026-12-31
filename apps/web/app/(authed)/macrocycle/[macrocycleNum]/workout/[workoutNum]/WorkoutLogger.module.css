@@ -57,6 +57,13 @@
   margin: 0;
 }
 
+/* The overview's line saying why it opened by itself after the last set (#3393); empty otherwise. */
+.overviewNote {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
 /* "· Week 1, Day 1" after the title (#1848). */
 .screenDay {
   font-size: var(--font-size-sm);

@@ -501,7 +501,7 @@ describe('Mobile import wizard (#3281)', () => {
 
     fireEvent.press(within(screen.getByLabelText('Kind of lift for Back Squat')).getByRole('radio', { name: 'Accessory' }));
     fireEvent.press(screen.getByRole('button', { name: 'Keep Back Squat as a custom lift' }));
-    await waitFor(() => expect(screen.queryByTestId('import-spelling-collision')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('import-spelling-collision') === null).toBe(true));
     const create = jest.mocked(global.fetch).mock.calls.find(([u, i]) => String(u).endsWith('/lifts/custom') && i?.method === 'POST');
     expect(JSON.parse(String(create?.[1]?.body))).toEqual({ name: 'Back Squat (custom)', classification: 'accessory' });
   });

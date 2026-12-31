@@ -7,6 +7,8 @@ import type {
   WorkoutResponse,
 } from '@lifting-logbook/types';
 
+import { MACROCYCLE_CHANGES, type MacrocycleChange } from './lib/macrocycleChanged';
+
 // A stubbed API for the workout screen's tests (#3054): `install()` replaces `global.fetch` with a
 // router over the reads the screen makes and the Log it sends, as physique.test.tsx stubs its own.
 
@@ -341,6 +343,5 @@ function macrocycleRefusal(code: MacrocycleChange): Promise<Response> {
   return json({ statusCode: status, code, message: 'Reload the page.' }, status);
 }
 
-/** The refusals that say a workout's macrocycle changed since it was read. */
-export const MACROCYCLE_CHANGES = ['macrocycle-id-required', 'macrocycle-not-found', 'macrocycle-moved', 'macrocycle-not-current'] as const;
-export type MacrocycleChange = (typeof MACROCYCLE_CHANGES)[number];
+/** The refusals that say a workout's macrocycle changed since it was read, for the tests to loop over. */
+export { MACROCYCLE_CHANGES };

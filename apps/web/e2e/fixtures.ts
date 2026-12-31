@@ -63,6 +63,15 @@ export async function clickOnceHydrated(button: Locator, landed: Locator) {
 }
 
 /**
+ * Waits until the logger has moved off `lift`, as it does once the lift's last set is logged
+ * (#3393): to the next lift with a set to log, or to the overview after the last.
+ */
+export async function expectMovedOn(page: Page, lift: string) {
+  const shown = page.getByRole('button', { name: `Go to ${lift}`, exact: true }).and(page.locator('[aria-current="true"]'));
+  await expect(shown).toHaveCount(0);
+}
+
+/**
  * Waits until React has hydrated `element`, by the props React attaches to each DOM node it owns.
  * For the first action on a page that may have loaded in full, where `clickOnceHydrated` can't be
  * used: a click that mustn't repeat, such as a save that re-enables its button before the page it
