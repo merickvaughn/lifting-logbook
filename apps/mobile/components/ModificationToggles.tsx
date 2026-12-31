@@ -126,7 +126,7 @@ export function ModificationToggles({ liftName, modifications, active, onToggle,
           />
         </View>
       ) : (
-        <Button label="+ Modification" accessibilityLabel={`Add a ${liftName} modification`} variant="secondary" onPress={() => setAdding(true)} />
+        <Button label="+ Modification" accessibilityLabel={`Add a modification to ${liftName}`} variant="secondary" onPress={() => setAdding(true)} />
       )}
     </View>
   );
