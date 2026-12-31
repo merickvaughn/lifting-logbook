@@ -7,12 +7,16 @@ import {
   confirmHint,
   confirmRowValue,
   getSeedLiftsByProgramId,
+  implausibleEntryNote,
   isDumbbell,
   isWeightOnly,
   liftsStepHint,
   maxesToSave,
+  removeLiftRow,
+  restoreLiftRow,
   type DiscoveryMethod,
   type LiftRow,
+  type RemovedLift,
 } from '@lifting-logbook/view-models/onboarding';
 import {
   EXPERIENCE_LEVELS,
@@ -70,6 +74,8 @@ export default function OnboardingScreen() {
   const [goal, setGoal] = useState<Goal | 'all'>('all');
   const [programId, setProgramId] = useState<string | null>(null);
   const [lifts, setLifts] = useState<LiftRow[]>([]);
+  /** The lift last removed on the lifts step, which Undo puts back until anything else changes (#3322). */
+  const [removed, setRemoved] = useState<RemovedLift | null>(null);
   /** The picker lists the whole catalog, so it stays folded until asked for: Next stays near the lifts. */
   const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -169,10 +175,12 @@ export default function OnboardingScreen() {
     // Seeds the program's lifts on first arrival only, keeping what the lifter typed if they come
     // back and pick again, as on the web.
     if (step === 1 && programId && lifts.length === 0) setLifts(getSeedLiftsByProgramId(programId));
+    setRemoved(null);
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   }
 
   function back() {
+    setRemoved(null);
     setStartError(null);
     setMaxesUnsaved(false);
     setStep((s) => Math.max(s - 1, 0));
@@ -180,7 +188,20 @@ export default function OnboardingScreen() {
 
   // By the lift's name, not its index: a remove re-indexes the rows before a quick second tap.
   function updateLift(lift: string, field: 'weight' | 'reps', value: string) {
+    setRemoved(null);
     setLifts((rows) => rows.map((row) => (row.lift === lift ? { ...row, [field]: value } : row)));
+  }
+
+  function removeLift(lift: string) {
+    const next = removeLiftRow(lifts, lift);
+    setLifts(next.rows);
+    setRemoved(next.removed);
+  }
+
+  function undoRemove() {
+    if (!removed) return;
+    setLifts((rows) => restoreLiftRow(rows, removed));
+    setRemoved(null);
   }
 
   async function start() {
@@ -354,6 +375,7 @@ export default function OnboardingScreen() {
             <Text style={styles.muted}>{liftsStepHint(method)}</Text>
             {lifts.map((row) => {
               const unit = isDumbbell(row.lift) ? 'lb, one dumbbell' : 'lb';
+              const note = implausibleEntryNote(row, method);
               return (
                 <Card key={row.lift} testID={`lift-row-${row.lift}`}>
                   {/* Each field's label names the lift, so a screen reader hears which lift it is. */}
@@ -377,14 +399,22 @@ export default function OnboardingScreen() {
                       </View>
                     ) : null}
                   </View>
-                  <Button
-                    label={`Remove ${row.lift}`}
-                    variant="secondary"
-                    onPress={() => setLifts((rows) => rows.filter((r) => r.lift !== row.lift))}
-                  />
+                  {/* Asks for a check and never blocks Next: the number may be right (#3322). */}
+                  {note ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.entryNote}>
+                      {note}
+                    </Text>
+                  ) : null}
+                  <Button label={`Remove ${row.lift}`} variant="secondary" onPress={() => removeLift(row.lift)} />
                 </Card>
               );
             })}
+            {removed ? (
+              <View accessibilityLiveRegion="polite" style={styles.undoRow}>
+                <Text style={styles.text}>Removed {removed.row.lift}.</Text>
+                <Button label="Undo" variant="secondary" onPress={undoRemove} />
+              </View>
+            ) : null}
             {adding ? (
               <>
                 <Text accessibilityRole="header" style={styles.subheading}>
@@ -394,6 +424,7 @@ export default function OnboardingScreen() {
                   catalog={pickerCatalog}
                   owned={gate.catalog.owned}
                   onPick={async (lift) => {
+                    setRemoved(null);
                     setLifts((rows) => (rows.some((row) => row.lift === lift) ? rows : [...rows, { lift, weight: '', reps: '' }]));
                     setAdding(false);
                   }}
@@ -495,5 +526,16 @@ function makeStyles(theme: Theme) {
     repsField: { flexGrow: 1, flexBasis: 100 },
     maxRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 6 },
     maxLift: { flex: 1, fontWeight: '600' },
+    entryNote: {
+      fontSize: 14,
+      color: theme.colorWarnText,
+      backgroundColor: theme.colorWarnBg,
+      borderColor: theme.colorWarnBorder,
+      borderWidth: 1,
+      borderRadius: 6,
+      padding: 8,
+      marginBottom: 8,
+    },
+    undoRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   });
 }

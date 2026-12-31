@@ -10,8 +10,11 @@ import {
   computeMaxes,
   getSeedLiftsByProgramId,
   maxesToSave,
+  removeLiftRow,
+  restoreLiftRow,
   type DiscoveryMethod,
   type LiftRow,
+  type RemovedLift,
 } from '@lifting-logbook/view-models/onboarding';
 import type { EquipmentItem } from '@lifting-logbook/types';
 import type { Experience } from '@lifting-logbook/view-models';
@@ -50,6 +53,7 @@ export function OnboardingFlow({
   const [equipmentError, setEquipmentError] = useState<string | null>(null);
   const [method, setMethod] = useState<DiscoveryMethod>('estimate');
   const [lifts, setLifts] = useState<LiftRow[]>([]);
+  const [removed, setRemoved] = useState<RemovedLift | null>(null);
   const [experience, setExperience] = useState<Experience>(FIRST_TIER);
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -59,12 +63,14 @@ export function OnboardingFlow({
   const computedMaxes = useMemo(() => computeMaxes(lifts, method), [lifts, method]);
 
   function updateLift(index: number, field: keyof Omit<LiftRow, 'lift'>, value: string) {
+    setRemoved(null);
     setLifts((prev) =>
       prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)),
     );
   }
 
   function addLift(lift: string) {
+    setRemoved(null);
     setLifts((prev) =>
       prev.some((row) => row.lift === lift)
         ? prev
@@ -72,16 +78,27 @@ export function OnboardingFlow({
     );
   }
 
+  // Undo is kept until the next change (#3322), so a removal is the only one it can bring back.
   function removeLift(index: number) {
-    setLifts((prev) => prev.filter((_, i) => i !== index));
+    const next = removeLiftRow(lifts, lifts[index]?.lift ?? '');
+    setLifts(next.rows);
+    setRemoved(next.removed);
+  }
+
+  function undoRemove() {
+    if (!removed) return;
+    setLifts((prev) => restoreLiftRow(prev, removed));
+    setRemoved(null);
   }
 
   // Import replaces seeded rows — the user's file takes priority over program defaults.
   function handleImported(rows: LiftRow[]) {
+    setRemoved(null);
     setLifts(rows);
   }
 
   const goNext = useCallback(() => {
+    setRemoved(null);
     setStep((s) => Math.min(s + 1, steps.length - 1));
   }, [steps]);
 
@@ -102,6 +119,7 @@ export function OnboardingFlow({
   }
 
   function goBack() {
+    setRemoved(null);
     setStep((s) => Math.max(s - 1, 0));
   }
 
@@ -222,6 +240,8 @@ export function OnboardingFlow({
             onChange={updateLift}
             onAdd={addLift}
             onRemove={removeLift}
+            removed={removed?.row.lift ?? null}
+            onUndo={undoRemove}
           />
         ))}
       {at === 'confirm' && (

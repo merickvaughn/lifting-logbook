@@ -395,6 +395,54 @@ describe('who Get Started is for (#1550)', () => {
     expect(screen.queryByRole('button', { name: `Remove ${first}` })).toBeNull();
   });
 
+  // spec: requirement-339
+  it('puts a removed lift back in its place with its entries on Undo (#3322)', async () => {
+    show();
+    await screen.findByText('Step 1 of 4: Choose Method');
+    press('Next');
+    fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
+    press('Next');
+    const order = () => screen.getAllByLabelText(/ weight \(/).map((field) => field.props.accessibilityLabel as string);
+    const before = order();
+    const second = String(screen.getAllByRole('button', { name: /^Remove / })[1]?.props.accessibilityLabel).replace(/^Remove /, '');
+    fireEvent.changeText(screen.getByLabelText(new RegExp(`^${second} weight`)), '185');
+    fireEvent.changeText(screen.getByLabelText(`${second} reps`), '4');
+
+    press(`Remove ${second}`);
+    expect(screen.queryByLabelText(`${second} reps`)).toBeNull();
+    expect(screen.getByText(`Removed ${second}.`)).toBeTruthy();
+    press('Undo');
+    expect(order()).toEqual(before);
+    expect(screen.getByLabelText(new RegExp(`^${second} weight`)).props.value).toBe('185');
+    expect(screen.getByLabelText(`${second} reps`).props.value).toBe('4');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    // Undo lasts only until the next change.
+    press(`Remove ${second}`);
+    fillLifts('100', '5');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  // spec: requirement-339
+  it('asks the lifter to check an implausible entry, and still lets them go on (#3322)', async () => {
+    show();
+    await screen.findByText('Step 1 of 4: Choose Method');
+    press('Next');
+    fireEvent.press(screen.getByRole('radio', { name: /Javorek Barbell Complexes/ }));
+    press('Next');
+    fillLifts('100', '5');
+    const [first] = screen.getAllByLabelText(/ weight \(/);
+    if (!first) throw new Error('no lift rows');
+    fireEvent.changeText(first, '2255');
+    expect(screen.getByText('Check this weight: 2255 lb is more than almost anyone lifts.')).toBeTruthy();
+    const [reps] = screen.getAllByLabelText(/ reps$/);
+    if (!reps) throw new Error('no reps fields');
+    fireEvent.changeText(first, '100');
+    fireEvent.changeText(reps, '45');
+    expect(screen.getByText('Check these reps: 45 is too many to estimate a max from.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next' }).props.accessibilityState).not.toMatchObject({ disabled: true });
+  });
+
   it('shows Retry, never the flow, when the check fails', async () => {
     readsFail = true;
     show();

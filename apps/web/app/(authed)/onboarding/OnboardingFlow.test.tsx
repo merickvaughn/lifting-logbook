@@ -203,6 +203,67 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
   });
 });
 
+// spec: requirement-339
+describe('OnboardingFlow — undo a removal, and check an implausible entry (#3322)', () => {
+  /** The lifts step's rows, in order, by their weight inputs' labels. */
+  const rowOrder = () =>
+    screen.getAllByLabelText(/ weight(, one dumbbell)?$/).map((el) => el.getAttribute('aria-label'));
+
+  it('puts a removed lift back in its place with its entries, and focuses Undo', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
+    await toProgram(user);
+    await selectRpt(user);
+
+    const lift = RPT_LIFTS[1];
+    await enter(user, weightInput(lift), '315');
+    await enter(user, screen.getByLabelText(`${lift} reps`), '3');
+    const before = rowOrder();
+
+    await user.click(screen.getByRole('button', { name: `Remove ${lift}` }));
+    expect(screen.queryByLabelText(`${lift} reps`)).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(`Removed ${lift}.`);
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(rowOrder()).toEqual(before);
+    expect(weightInput(lift)).toHaveValue(315);
+    expect(screen.getByLabelText(`${lift} reps`)).toHaveValue(3);
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Undo only until the next change', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
+    await toProgram(user);
+    await selectRpt(user);
+
+    await user.click(screen.getByRole('button', { name: `Remove ${RPT_LIFTS[1]}` }));
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    await enter(user, weightInput(RPT_LIFTS[0]), '200');
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  it('asks the lifter to check an implausible weight, and still lets them go on', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
+    await toProgram(user);
+    await selectRpt(user);
+
+    for (const lift of RPT_LIFTS) {
+      await enter(user, weightInput(lift), '200');
+      await enter(user, screen.getByLabelText(`${lift} reps`), '5');
+    }
+    const lift = RPT_LIFTS[0];
+    await user.clear(weightInput(lift));
+    await enter(user, weightInput(lift), '2255');
+    const note = 'Check this weight: 2255 lb is more than almost anyone lifts.';
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(weightInput(lift)).toHaveAccessibleDescription(note);
+    expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
+  });
+});
+
 describe('OnboardingFlow — lift seeding', () => {
   beforeEach(() => {
     mockCreateFirstMacrocycle.mockClear();

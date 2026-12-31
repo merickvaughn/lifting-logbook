@@ -8,11 +8,14 @@ import {
   confirmRowValue,
   getSeedLifts,
   getSeedLiftsByProgramId,
+  implausibleEntryNote,
   isDumbbell,
   isStartableProgram,
   isWeightOnly,
   liftsStepHint,
   maxesToSave,
+  removeLiftRow,
+  restoreLiftRow,
   valuesAreTrainingMax,
   type LiftRow,
 } from './onboarding';
@@ -107,6 +110,63 @@ function first<T>(items: T[]): T {
   if (item === undefined) throw new Error('expected at least one item');
   return item;
 }
+
+// spec: requirement-339
+describe('undoing a removed lift (#3322)', () => {
+  const rows: LiftRow[] = [
+    { lift: 'Bench Press', weight: '225', reps: '5' },
+    { lift: 'Squat', weight: '315', reps: '3' },
+    { lift: 'Deadlift', weight: '405', reps: '2' },
+  ];
+
+  function remove(lift: string) {
+    const { rows: left, removed } = removeLiftRow(rows, lift);
+    if (!removed) throw new Error(`${lift} wasn't removed`);
+    return { left, removed };
+  }
+
+  it('puts the lift back in its place with its entries', () => {
+    const { left, removed } = remove('Squat');
+    expect(left.map((r) => r.lift)).toEqual(['Bench Press', 'Deadlift']);
+    expect(removed).toEqual({ row: rows[1], index: 1 });
+    expect(restoreLiftRow(left, removed)).toEqual(rows);
+  });
+
+  it('puts it at the end when fewer rows are left than its place', () => {
+    const { removed } = remove('Deadlift');
+    expect(restoreLiftRow([rows[0]], removed).map((r) => r.lift)).toEqual(['Bench Press', 'Deadlift']);
+  });
+
+  it('removes nothing for a lift that isn’t there, and restores a lift once', () => {
+    expect(removeLiftRow(rows, 'Row')).toEqual({ rows, removed: null });
+    expect(restoreLiftRow(rows, { row: rows[1], index: 0 })).toEqual(rows);
+  });
+});
+
+// spec: requirement-339
+describe('implausibleEntryNote (#3322)', () => {
+  const row = (weight: string, reps = '5'): LiftRow => ({ lift: 'Deadlift', weight, reps });
+
+  it('asks the lifter to check a weight above 1,000 lb', () => {
+    expect(implausibleEntryNote(row('2255'), 'estimate')).toBe(
+      'Check this weight: 2255 lb is more than almost anyone lifts.',
+    );
+    expect(implausibleEntryNote(row('1000'), 'tm')).toBeNull();
+  });
+
+  it('asks the lifter to check reps above 30, only where the method takes reps', () => {
+    expect(implausibleEntryNote(row('135', '45'), 'estimate')).toBe(
+      'Check these reps: 45 is too many to estimate a max from.',
+    );
+    expect(implausibleEntryNote(row('135', '30'), 'estimate')).toBeNull();
+    expect(implausibleEntryNote(row('135', '45'), 'manual')).toBeNull();
+  });
+
+  it('says nothing about an empty or ordinary entry', () => {
+    expect(implausibleEntryNote(row('', ''), 'estimate')).toBeNull();
+    expect(implausibleEntryNote(row('405', '3'), 'test')).toBeNull();
+  });
+});
 
 describe('computeMaxes and the confirm step', () => {
   it('takes a tm or import value as the training max, with no 1RM', () => {
