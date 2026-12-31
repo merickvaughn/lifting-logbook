@@ -47,6 +47,28 @@ describe('Skip reason on the workout (e2e, in-memory adapters)', () => {
     expect(undone).not.toHaveProperty('skipReason');
   });
 
+  // spec: requirement-320
+  it('carries the reason from the list beside the note, and refuses a reason not on it', async () => {
+    expect((await inject('skip-reason', 'POST', skipUrl(3), { reasonCode: 'excessive_fatigue', reason: 'Slept 4 hours' })).statusCode).toBe(204);
+    expect(await workout('skip-reason', 3)).toMatchObject({ skipped: true, skipReasonCode: 'excessive_fatigue', skipReason: 'Slept 4 hours' });
+
+    expect((await inject('skip-reason', 'POST', skipUrl(4), { reasonCode: 'illness' })).statusCode).toBe(204);
+    const noNote = await workout('skip-reason', 4);
+    expect(noNote).toMatchObject({ skipped: true, skipReasonCode: 'illness' });
+    expect(noNote).not.toHaveProperty('skipReason');
+
+    expect((await inject('skip-reason', 'POST', skipUrl(5), { reasonCode: 'hangover' })).statusCode).toBe(400);
+    expect((await workout('skip-reason', 5)).skipped).toBe(false);
+  });
+
+  // spec: requirement-320
+  it('reads a skip saved before the list with no reason and its text as the note', async () => {
+    expect((await inject('skip-reason', 'POST', skipUrl(6), { reason: 'Travel' })).statusCode).toBe(204);
+    const old = await workout('skip-reason', 6);
+    expect(old).toMatchObject({ skipped: true, skipReason: 'Travel' });
+    expect(old).not.toHaveProperty('skipReasonCode');
+  });
+
   it('carries none when no reason was given', async () => {
     expect((await inject('skip-reason', 'POST', skipUrl(2), {})).statusCode).toBe(204);
 

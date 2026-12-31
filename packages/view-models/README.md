@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Twenty entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Thirty-two entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 `workoutPlan.ts`, `programs.ts`, `focusSetup.ts`, `glossary.ts`, `tmAtTime.ts`, `progression.ts`,
 `workoutLogger/`, `nonCycleMaxReset.ts`, `liftDemo.ts`, `phaseFocus.ts`, `focusLifts.ts`,
 `proposedAdditions.ts`, `workoutStatus.ts`, `progressionPlans.ts` and `liftNames.ts` from the table
@@ -73,6 +73,9 @@ web and mobile ([#3240](https://github.com/merickvaughn/lifting-logbook/issues/3
 `@lifting-logbook/view-models/supplements`, built from [`src/supplements.ts`](src/supplements.ts),
 re-exports `supplementsView.ts`, `supplementForm.ts` and `supplementHistory.ts`, for the Supplements page on web and mobile and the links into its history from
 the calendar, History and the macrocycle form ([#3202](https://github.com/merickvaughn/lifting-logbook/issues/3202)).
+`@lifting-logbook/view-models/physiqueSettings` is `physiqueSettings.ts` on its own, for Settings → Physique on
+web and mobile ([#3378](https://github.com/merickvaughn/lifting-logbook/issues/3378)); it is apart
+from `/physique`, the Physique page’s entry.
 `@lifting-logbook/view-models/dashboard` is `dashboard.ts` on its own, for the macrocycle dashboard on web
 and the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)), and re-exports the week rows and
 macrocycle progress from `workoutPlan.ts` that its callers need.
@@ -138,6 +141,7 @@ web History and the mobile Physique tab ([#3211](https://github.com/merickvaughn
 | [`macrocycleLength.ts`](src/macrocycleLength.ts) | A macrocycle length's rules and words, moved from web's `MacrocycleLengthField`, `NextMacrocycleForm` and `ChangeMacrocycleLength` for the phone ([#3449](https://github.com/merickvaughn/lifting-logbook/issues/3449)): the length in mesocycles or weeks and its parsing (`lengthText`, `parseLength`, `lengthFieldLabel`, `lengthFieldValue`, `currentLengthWeeks`), the card's summary, intro and saved texts, the dry run's hint and delay, why Save can't be pressed (`lengthSaveBlocker`), the schedule and Keep or Move choices and which choice still holds (`heldLoggedChoice`), Shorten less, and the codes that send the lifter back to the check. Days are formatted by the caller, since the web and the phone write them differently |
 | [`nextMacrocycle.ts`](src/nextMacrocycle.ts) | Starting the next macrocycle, moved from web's `NextMacrocycleForm` for the phone ([#3450](https://github.com/merickvaughn/lifting-logbook/issues/3450)): Review's rows, the length choice for a program (`nextLengthChoice`), the max each lift starts from and which are sent (`chosenMax`, `invalidMaxes`, `maxesToSend`), the request (`nextMacrocycleRequest`), when Start is refused and the lines that say why, the source, overlap, ending, start-label and switch texts, and after a stale switch which program changed (`whichIsStale`). Days are formatted by the caller |
 | [`nextMacrocycleSteps.ts`](src/nextMacrocycleSteps.ts) | The next macrocycle's training phase, focus blocks and strength goals steps, moved from web's `PhaseStep`, `FocusStep`, `GoalsStep` and `NewFocusBlockForm` for the phone ([#3451](https://github.com/merickvaughn/lifting-logbook/issues/3451)): the phase on a date and what Begin phase did (`phaseBeginOutcome`), the focus blocks during the macrocycle (`focusBlockLines`), a new block's starts, lengths, request and start checks, whether an unanswered save was stored (`triedBlockStored`), each goal beside its starting max (`goalLines`), and the steps' texts. Days are formatted by the caller |
+| [`physiqueSettings.ts`](src/physiqueSettings.ts) | Settings → Physique’s rules, moved from web’s `PhysiqueSettingsForm` for the mobile Physique settings screen ([#3378](https://github.com/merickvaughn/lifting-logbook/issues/3378)): the form's fields from the stored settings, what one Save sends (the settings whole, the age and maintenance range only when changed) or the first bad value and the input it is in, changing the range's unit with its edges converted, and whether the age is a year old (`physiqueFields`, `physiqueUpdate`, `changeRangeUnit`, `ageYearOld`, `PhysiqueFields`, `PhysiqueInput`, `PhysiqueTextField`, `PhysiqueProblem`, `RangeEdges`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File`, and the mobile app with React Native's

@@ -130,12 +130,17 @@ describe('WorkoutSkipController', () => {
 
     it('calls skipWorkout with parsed params and optional reason', async () => {
       await controller.skipWorkout('5-3-1', '2', '3', { reason: 'sick' }, MOCK_USER, 'm-2');
-      expect(skipRepo.skipWorkout).toHaveBeenCalledWith('5-3-1', 2, 3, 'sick');
+      expect(skipRepo.skipWorkout).toHaveBeenCalledWith('5-3-1', 2, 3, 'sick', undefined);
     });
 
     it('calls skipWorkout without reason when dto has none', async () => {
       await controller.skipWorkout('5-3-1', '2', '3', {}, MOCK_USER, 'm-2');
-      expect(skipRepo.skipWorkout).toHaveBeenCalledWith('5-3-1', 2, 3, undefined);
+      expect(skipRepo.skipWorkout).toHaveBeenCalledWith('5-3-1', 2, 3, undefined, undefined);
+    });
+
+    it('calls skipWorkout with the reason from the list beside the note', async () => {
+      await controller.skipWorkout('5-3-1', '2', '3', { reason: 'flu', reasonCode: 'illness' }, MOCK_USER, 'm-2');
+      expect(skipRepo.skipWorkout).toHaveBeenCalledWith('5-3-1', 2, 3, 'flu', 'illness');
     });
   });
 
