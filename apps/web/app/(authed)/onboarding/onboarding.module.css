@@ -184,6 +184,19 @@
 }
 
 /* "Removed <lift>. Undo", kept until the next change (#3322). */
+/* Read by a screen reader, not shown. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
 .undoNote {
   margin: var(--space-2) 0 0;
   font-size: var(--font-size-sm);

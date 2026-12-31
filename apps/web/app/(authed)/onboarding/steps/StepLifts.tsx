@@ -64,6 +64,7 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove, r
 
   const weightOnly = isWeightOnly(method);
   const hint = liftsStepHint(method);
+  const notes = lifts.map((row) => implausibleEntryNote(row, method));
 
   return (
     <>
@@ -71,7 +72,7 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove, r
       <p className={styles.stepHint}>{hint}</p>
       <div className={styles.dataRows}>
         {lifts.map((row, index) => {
-          const note = implausibleEntryNote(row, method);
+          const note = notes[index];
           const describedBy = note ? `${noteId}-${index}` : undefined;
           return (
           <div key={row.lift} className={styles.dataRow}>
@@ -128,17 +129,24 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove, r
           );
         })}
       </div>
-      {removed && (
-        <p role="status" className={styles.undoNote}>
-          Removed {removed}.{' '}
-          <button ref={undoRef} type="button" className={styles.undoBtn} onClick={() => {
-              setRestoring(removed);
-              onUndo();
-            }}>
-            Undo
-          </button>
-        </p>
-      )}
+      {/* Live regions stay mounted so a screen reader hears text added to them; one added together
+          with its text can go unannounced. The notes are also each input's description. */}
+      <p className={styles.srOnly} aria-live="polite">
+        {notes.filter((note) => note !== null).join(' ')}
+      </p>
+      <div role="status">
+        {removed && (
+          <p className={styles.undoNote}>
+            Removed {removed}.{' '}
+            <button ref={undoRef} type="button" className={styles.undoBtn} onClick={() => {
+                setRestoring(removed);
+                onUndo();
+              }}>
+              Undo
+            </button>
+          </p>
+        )}
+      </div>
 
       <div className={styles.liftPicker}>
         <input
