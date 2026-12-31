@@ -55,6 +55,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { forgetIdempotencyKey, idempotencyKeyFor } from '../../lib/idempotencyKeys';
+import { openWeb } from '../../lib/openWeb';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
@@ -340,6 +341,7 @@ export function FocusStep({
             {status}
           </Text>
           <Text style={styles.body}>Change a block’s lifts, deload or priority on Programs → Focus, on the web.</Text>
+          <Button label="Open Programs → Focus on the web" variant="secondary" opensBrowser onPress={() => openWeb('/programs/focus')} />
         </>
       }
     >
@@ -475,7 +477,10 @@ function NewFocusBlock({
         options={AREA_OPTIONS}
         value={area}
         disabled={disabled}
-        onChange={(value) => onArea(value as FocusTarget)}
+        onChange={(value) => {
+          const target = FOCUS_TARGETS.find((t) => t === value);
+          if (target) onArea(target);
+        }}
       />
       <View accessibilityRole="radiogroup" accessibilityLabel="Starts" style={styles.group}>
         <Text style={styles.label}>Starts</Text>

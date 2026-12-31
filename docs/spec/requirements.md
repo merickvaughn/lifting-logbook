@@ -2653,6 +2653,16 @@ the program, length, training maxes and start date with training days, each chan
 with the web form's rules and words, and starts it with the request the web form sends. A switch to
 another program asks first, and a start refused because the macrocycle changed elsewhere says so.
 
+### requirement-349
+
+**Status:** accepted · **Authority:** [#3451][i-3451] (2026-12-31)
+
+The mobile app's next-macrocycle Review also shows the training phase on the start date, the focus
+blocks during the macrocycle and the strength goals for the program's lifts, each changed in its own
+step as on the web: a training phase begun on the start date, a new focus block that can run for the
+macrocycle, and the goals of the lifts the program starts with a max. Each saves when it is made, not
+at Start, and a save whose answer is lost is read back before it is called a failure or sent again.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -2852,3 +2862,4 @@ rest of that proposal does.
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
+[i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451

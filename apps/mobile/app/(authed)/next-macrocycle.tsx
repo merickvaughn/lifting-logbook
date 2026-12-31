@@ -313,7 +313,9 @@ function NextMacrocycleForm({ start, styles }: { start: NextMacrocycleStart; sty
   const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
   const overlap = overlapText(overlappingWorkouts(loggedDates, startDay, endingMacrocycleNum), endingMacrocycleNum);
   const invalidLifts = invalidMaxes(preview?.maxes ?? [], edits);
-  const startingMaxes: StartingMax[] | null = preview?.maxes.map((m) => ({ lift: m.lift, name: m.name, weight: chosenMax(m, edits) })) ?? null;
+  const startingMaxes: StartingMax[] | null = preview
+    ? preview.maxes.map((m) => ({ lift: m.lift, name: m.name, weight: chosenMax(m, edits) }))
+    : null;
   // The focus list says which blocks run until the last workout, so it waits for the plan.
   const focusRead = { data: specData || specFailed ? focusBlocks.data : null, failed: focusBlocks.failed, retry: focusBlocks.retry };
 

@@ -124,16 +124,18 @@ beforeEach(() => {
     }
     if (url.endsWith('/phases')) return json(phaseList);
     if (url.includes('/focus/blocks?') && init?.method === 'POST') {
-      const body = JSON.parse(String(init.body)) as { area: string; start: string; period: string; end?: string };
-      const block = {
+      const body = JSON.parse(String(init.body)) as Pick<FocusBlockResponse, 'area' | 'start' | 'period' | 'end'>;
+      // The fields the screen reads; the rest of a stored block doesn't matter here.
+      const stored: Partial<FocusBlockResponse> = {
         ...body,
         id: `block-${focusList.length + 1}`,
         align: 'custom',
-        status: 'upcoming',
+        status: 'active',
         rangeStart: body.start,
         rangeEnd: body.end ?? '2027-03-13',
         priority: 1,
-      } as unknown as FocusBlockResponse;
+      };
+      const block = stored as FocusBlockResponse;
       focusList = [...focusList, block];
       if (loseAnswer === 'focus') return Promise.reject(new TypeError('Network request failed'));
       return json(block, 201);
