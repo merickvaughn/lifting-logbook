@@ -2,6 +2,8 @@
    its own parts. Meeting the goal or not is said in words; the color only repeats it. */
 
 .section {
+  /* The dashboard line links here (#compliance): clear of the sticky app header, as #2277 does. */
+  scroll-margin-top: 10rem;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

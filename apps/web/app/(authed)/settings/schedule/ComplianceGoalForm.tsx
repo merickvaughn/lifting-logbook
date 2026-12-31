@@ -66,6 +66,8 @@ export default function ComplianceGoalForm({ initialGoal }: { initialGoal: numbe
         onChange={(e) => {
           setValue(e.target.value);
           setSavedAt(null);
+          // A refusal is about the value it refused; editing the field moves past it.
+          setError(null);
         }}
       />
       <p id={hintId} className={styles.hint}>

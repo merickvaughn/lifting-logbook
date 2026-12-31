@@ -44,7 +44,7 @@ describe('ComplianceSection (#3339)', () => {
     );
     // Says what "(legitimate)" means where it's used (the usability test, #3466).
     expect(
-      screen.getByText('Injury, excessive fatigue and illness are legitimate reasons: they still count as missed, but are shown apart.'),
+      screen.getByText('Injury, excessive fatigue and illness are legitimate reasons. Workouts skipped for them still count as missed.'),
     ).toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Injury (legitimate)3 workouts');

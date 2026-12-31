@@ -29,7 +29,7 @@ export default function ComplianceSection({ detail }: { detail: ComplianceDetail
           </p>
           {detail.reasons.length > 0 && (
             <>
-              <h3>Why workouts were skipped, across all your programs</h3>
+              <h3>Why workouts were skipped, in all your programs since you started</h3>
               <p>{LEGITIMATE_REASONS_NOTE}</p>
               <ul className={styles.reasons}>
                 {detail.reasons.map((r) => (

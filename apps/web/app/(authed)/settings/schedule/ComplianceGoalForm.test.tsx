@@ -55,6 +55,11 @@ describe('ComplianceGoalForm (#3339)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a whole percent from 1 to 100.');
     expect(field).toHaveAttribute('aria-invalid', 'true');
     expect(field).toHaveAccessibleDescription('1 to 100. Leave it empty to use 90. Enter a whole percent from 1 to 100.');
+
+    // Editing the field moves past the refusal (the usability test, #3466).
+    await user.type(field, '{Backspace}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(field).toHaveAttribute('aria-invalid', 'false');
   });
 
   it('shows the save failure', async () => {
