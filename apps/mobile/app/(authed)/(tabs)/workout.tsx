@@ -366,10 +366,13 @@ export default function WorkoutScreen() {
   const when =
     workout.status === 'partial' ? 'Under way' : workout.status === 'missed' ? 'Missed' : workout.date === today ? 'Today' : 'Upcoming';
   const notToday = notTodayLine(workout.status, workout.date, today);
-  // Each lift planned at 0 for want of a training max, once (#3169): a repeated slot is the same lift.
-  const noMaxLifts = workout.lifts.flatMap((l, i, all) =>
-    l.kind === 'sets' && l.noMax && all.findIndex((o) => o.lift === l.lift) === i ? [{ lift: l.lift, name: l.name }] : [],
-  );
+  // Each lift planned at 0 for want of a training max, once (#3169): a repeated slot is the same
+  // lift, named as its first slot is, without its block.
+  const noMaxLifts = workout.lifts.flatMap((l, i, all) => {
+    if (l.kind !== 'sets' || !l.noMax) return [];
+    if (all.findIndex((o) => o.kind === 'sets' && o.noMax === true && o.lift === l.lift) !== i) return [];
+    return [{ lift: l.lift, name: all.find((o) => o.lift === l.lift)?.name ?? l.name }];
+  });
   const id = identity(result);
   // Lifts only the web logs, which finishing waits on as the web does. An extra lift outside the
   // program doesn't: the web logger counts no focus lift either (`loggedSetCount`).

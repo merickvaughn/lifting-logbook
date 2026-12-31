@@ -62,6 +62,8 @@ function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lif
       onSaved();
     } catch {
       setError("Couldn't save the training max. Try again.");
+    } finally {
+      // A read after the save that fails keeps the card, so Set must work again.
       setBusy(false);
     }
   }

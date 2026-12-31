@@ -669,4 +669,15 @@ describe('guidance after a program switch (#3169)', () => {
     expect(screen.getByRole('header', { name: 'Squat' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Squat, block 2' })).toBeTruthy();
   });
+
+  it('asks once for a repeated lift’s missing max, under the lift’s own name', async () => {
+    api.pullUp = false;
+    api.maxes = ['Deadlift'];
+    api.specs = [row('Squat', 0, { amrap: true }), row('Squat', 0, { order: 2, sets: 5, reps: 10, loadPct: 0.5 }), row('Deadlift', 2)];
+    api.extraLifts = [{ lift: 'Squat', occurrence: 1, sets: [], planned: true }];
+    await show();
+    const card = within(screen.getByTestId('no-max-card'));
+    expect(card.getAllByLabelText(/training max \(lbs\)$/)).toHaveLength(1);
+    expect(card.getByLabelText('Squat training max (lbs)')).toBeTruthy();
+  });
 });
