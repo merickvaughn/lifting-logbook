@@ -28,7 +28,10 @@ export function isTimerNotificationAction(value: unknown): value is TimerNotific
 export interface TimerNotificationOptions {
   body: string;
   tag: string;
-  /** Sound and vibration again on a replacement: only when a phase began while the page was hidden. */
+  /**
+   * Sound and vibration again on a replacement: only when a phase began while the page was hidden
+   * or its window not focused (#3387).
+   */
   renotify: boolean;
   silent: boolean;
   vibrate?: number[];

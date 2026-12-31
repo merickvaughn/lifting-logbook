@@ -301,7 +301,7 @@ describe('Settings > Data: Download sets (#3233)', () => {
     expect(await screen.findByRole('button', { name: 'Macrocycle: All macrocycles' })).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: /^Program: Reverse Pyramid Training/ }));
     fireEvent.press(await screen.findByRole('radio', { name: 'Non-cycle workouts' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Macrocycle:/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Macrocycle:/ }) === null).toBe(true));
   });
 
   it('asks for a real date before finding', async () => {
@@ -410,7 +410,7 @@ describe('Settings > Data: Backups (#3234)', () => {
         'Restored 1,200 logged sets, 3 macrocycles and 1 training max. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
       ),
     ).toBeTruthy();
-    await waitFor(() => expect(screen.queryByTestId('backup-snap-1')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('backup-snap-1') === null).toBe(true));
     fireEvent.press(screen.getByRole('button', { name: 'Open History' }));
     expect(await screen.findByTestId('history-screen')).toBeTruthy();
   });
@@ -444,7 +444,7 @@ describe('Settings > Data: Backups (#3234)', () => {
     const buttons = alert.mock.calls[0]?.[2] ?? [];
     await act(async () => buttons.find((b) => b.text === 'Delete')?.onPress?.());
     expect(await screen.findByText(TRAINING_DATA_TEXT.backupDeleted)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByTestId('backup-snap-1')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('backup-snap-1') === null).toBe(true));
   });
 });
 

@@ -5,7 +5,7 @@ import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { LiftRecordResponse } from '@lifting-logbook/types';
 import WorkoutTimerProvider, { START_REFUSED_EMPTY, START_REFUSED_LOGGED } from '@/components/timer/WorkoutTimerProvider';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
-import { createLiftRecord, fetchLiftModificationsByLift, fetchMissingTrainingMaxes } from '@/lib/client-api';
+import { createLiftRecord, endWorkout, fetchLiftModificationsByLift, fetchMissingTrainingMaxes } from '@/lib/client-api';
 import WorkoutLogger from './WorkoutLogger';
 import type { LiftData, WorkoutLoggerProps } from './types';
 
@@ -32,6 +32,8 @@ jest.mock('@/lib/client-api', () => ({
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
 jest.mock('@/lib/timerAlerts', () => ({
+  // How long a cue sounds; a phase change reads it when the clock runs out (#3392).
+  cueSeconds: jest.fn(() => 0),
   playSound: jest.fn(),
   supportsAudioSession: jest.fn(() => false),
   buzz: jest.fn(),
@@ -354,6 +356,133 @@ describe('WorkoutLogger with the timer (#2709)', () => {
   });
 });
 
+// spec: requirement-331
+// The owner's choice (#3392): when a set's own time runs out, or End set ends it, its reps field
+// takes the focus, ready for the count.
+describe('WorkoutLogger: a set’s reps are due when its time ends (#3392)', () => {
+  /** Starts the timer at set 1 and skips its prep, so the timer is on set 1's own time. */
+  async function onSetOne(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+    await user.click(screen.getByRole('button', { name: /^(Skip prep|Skip activation)$/ }));
+    expect(screen.getByRole('button', { name: 'End set' })).toBeInTheDocument();
+  }
+
+  it('focuses the set’s reps field, its text selected, when End set ends it', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    // A number field has no selection range to read in jsdom, so the call itself is checked.
+    const select = jest.spyOn(HTMLInputElement.prototype, 'select');
+
+    await user.click(screen.getByRole('button', { name: 'End set' }));
+
+    const reps = within(setRow(1)).getByLabelText('Set 1 reps');
+    expect(reps).toHaveFocus();
+    expect(select.mock.contexts).toContain(reps);
+    select.mockRestore();
+  });
+
+  it('focuses it when the set’s time runs out by itself', async () => {
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await renderLogger();
+      await onSetOne(user);
+
+      await act(async () => {
+        jest.advanceTimersByTime(65_000);
+      });
+
+      expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('leaves focus where the lifter is typing', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    const notes = within(setRow(2)).getByPlaceholderText('Notes (optional)');
+    notes.focus();
+
+    act(() => screen.getByRole('button', { name: 'End set' }).click());
+
+    expect(notes).toHaveFocus();
+  });
+
+  it('moves nothing when the lifter’s Log ends the set, and not when a set is started', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+    const focus = jest.spyOn(HTMLInputElement.prototype, 'focus');
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record(1));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
+    await within(setRow(1)).findByText(/200 lbs × 5/);
+
+    expect(focus.mock.contexts.filter((field) => (field as HTMLElement).hasAttribute('data-reps'))).toEqual([]);
+    focus.mockRestore();
+    expect(within(setRow(2)).getByLabelText('Set 2 reps')).not.toHaveFocus();
+    expect(within(setRow(1)).getByRole('button', { name: 'Edit set 1' })).toHaveFocus();
+  });
+
+  it('moves nothing behind the open timer sheet, and focuses the reps once it closes', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = within(screen.getByRole('dialog'));
+    const reps = within(setRow(1)).getByLabelText('Set 1 reps');
+    // The sheet holds the focus, so the check is that the field behind it never took it.
+    const focus = jest.spyOn(HTMLInputElement.prototype, 'focus');
+
+    await user.click(sheet.getByRole('button', { name: 'End set' }));
+
+    expect(focus.mock.contexts).not.toContain(reps);
+    expect(reps).not.toHaveFocus();
+    focus.mockRestore();
+
+    // Back on the workout, the set's reps are still due (#3392 usability test).
+    await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
+  });
+
+  it('drops reps held behind the sheet when the timer goes back to that set', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSetOne(user);
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = within(screen.getByRole('dialog'));
+    await user.click(sheet.getByRole('button', { name: 'End set' }));
+
+    await user.click(sheet.getByRole('button', { name: 'Restart Set 1' }));
+    await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
+
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+  });
+
+  it('leaves the focus alone when the logger comes back while a set’s reps are due', async () => {
+    const user = userEvent.setup();
+    const { rerender } = await renderLogger();
+    await onSetOne(user);
+    await user.click(screen.getByRole('button', { name: 'End set' }));
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).toHaveFocus();
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    // The lifter goes to another lift and back: the rows mount again under the same timer.
+    rerender(
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+        <WorkoutLogger key="again" {...props()} />
+      </WorkoutTimerProvider>,
+    );
+
+    expect(within(setRow(1)).getByLabelText('Set 1 reps')).not.toHaveFocus();
+  });
+});
+
 // The logger and the timer page are one workout screen (#3067).
 describe('WorkoutLogger as the one workout screen (#3067)', () => {
   it('offers Start timed workout until the timer runs, then leaves the sets the room', async () => {
@@ -459,5 +588,215 @@ describe('WorkoutLogger as the one workout screen (#3067)', () => {
     );
     await settleTimerStorage();
     expect(screen.getByText('Banded walk').closest('p')).toHaveTextContent('Activation: Banded walk');
+  });
+});
+
+// spec: requirement-333
+describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', () => {
+  const QUESTION = 'Finish the workout now, or later?';
+  /** Squat with only the two sets the timer queues, set 1 logged. */
+  const TWO_SETS: LiftData = {
+    ...SQUAT,
+    workingSets: SQUAT.workingSets.filter((s) => s.setNum < 3).map((s) => (s.setNum === 1 ? { ...s, existing: record(1) } : s)),
+  };
+  let confirmSpy: jest.SpyInstance<boolean, [message?: string]>;
+  beforeEach(() => {
+    confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  });
+  afterEach(() => confirmSpy.mockRestore());
+
+  async function renderWith(lifts: LiftData[], extra: Partial<WorkoutLoggerProps> = {}) {
+    render(
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+        <WorkoutLogger {...props({ lifts, ...extra })} />
+      </WorkoutTimerProvider>,
+    );
+    await settleTimerStorage();
+  }
+
+  /** Starts the timer at `set` and skips its prep, so the timer is on that set's own time. */
+  async function onSet(user: ReturnType<typeof userEvent.setup>, set: number) {
+    await user.click(within(setRow(set)).getByRole('button', { name: `Start timer at set ${set}` }));
+    await user.click(screen.getByRole('button', { name: /^(Skip prep|Skip activation)$/ }));
+    expect(screen.getByRole('button', { name: 'End set' })).toBeInTheDocument();
+  }
+
+  it('asks when End timer is tapped on the bar, focusing Later while sets are left; Later leaves the workout open', async () => {
+    const user = userEvent.setup();
+    await renderLogger({ setOneLogged: true });
+    await onSet(user, 2);
+
+    await user.click(screen.getByRole('button', { name: 'End timer' }));
+
+    const dialog = screen.getByRole('dialog', { name: QUESTION });
+    expect(dialog).toHaveAccessibleDescription('The timer has ended. 2 sets are still unlogged. Later keeps the workout open to log them.');
+    expect(within(dialog).getByRole('button', { name: 'Later' })).toHaveFocus();
+    expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Later' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // End timer has left the page, so focus lands on the first set left to log.
+    expect(within(setRow(2)).getByLabelText('Set 2 weight in lbs')).toHaveFocus();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(endWorkout).not.toHaveBeenCalled();
+    expect(within(setRow(2)).getByRole('button', { name: 'Log set 2' })).toBeInTheDocument();
+  });
+
+  it('goes through End workout’s question with sets unlogged, and ends the workout on yes', async () => {
+    const user = userEvent.setup();
+    await renderLogger({ setOneLogged: true });
+    await onSet(user, 2);
+    await user.click(screen.getByRole('button', { name: 'End timer' }));
+
+    await user.click(screen.getByRole('button', { name: 'Finish now' }));
+
+    expect(confirmSpy).toHaveBeenCalledWith(
+      'End the workout with 2 sets unlogged? They stay unlogged, and you can still log them here later.',
+    );
+    expect(endWorkout).toHaveBeenCalledWith('5-3-1', 1, 1, undefined);
+  });
+
+  it('closes on Escape as Later does', async () => {
+    const user = userEvent.setup();
+    await renderLogger({ setOneLogged: true });
+    await onSet(user, 2);
+    await user.click(screen.getByRole('button', { name: 'End timer' }));
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(setRow(2)).getByLabelText('Set 2 weight in lbs')).toHaveFocus();
+    expect(endWorkout).not.toHaveBeenCalled();
+  });
+
+  it('finishes with no further question once every set is logged: the last Log ended the run', async () => {
+    const user = userEvent.setup();
+    await renderWith([TWO_SETS]);
+    await onSet(user, 2);
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record(2));
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Log set 2' }));
+
+    const dialog = await screen.findByRole('dialog', { name: QUESTION });
+    expect(dialog).toHaveAccessibleDescription('The timer has ended. Every set is logged. Later keeps the workout open.');
+    expect(within(dialog).getByRole('button', { name: 'Finish now' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Finish now' }));
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(endWorkout).toHaveBeenCalled();
+  });
+
+  it('asks, after a run that runs out, once a complex round is saved too', async () => {
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      mockCreateLiftRecord.mockImplementation(async (_program, body) => ({ ...record(body.setNum), ...body, id: `c-${body.setNum}` }) as LiftRecordResponse);
+      await renderWith([TWO_SETS], {
+        complexes: [
+          {
+            complex: {
+              found: true,
+              name: 'Bear',
+              components: [
+                { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
+                { lift: 'Front Squat', reps: 2, name: 'Front Squat' },
+              ],
+              limitingLift: 'Deadlift',
+              missing: [],
+            },
+            tm: 150,
+            workWeights: [135],
+            ordinal: 0,
+            logged: [],
+            timerAvailable: false,
+          },
+        ],
+      });
+      await onSet(user, 2);
+      await act(async () => {
+        jest.advanceTimersByTime(65_000);
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /^Go to Bear/ }));
+      await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+      await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+
+      expect(await screen.findByRole('dialog', { name: QUESTION })).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('hands focus to the overview’s title on Later when the last set’s Log opened the overview', async () => {
+    const user = userEvent.setup();
+    await renderWith([TWO_SETS]);
+    await onSet(user, 2);
+    mockCreateLiftRecord.mockResolvedValueOnce(record(2));
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Log set 2' }));
+
+    await user.click(within(await screen.findByRole('dialog', { name: QUESTION })).getByRole('button', { name: 'Later' }));
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('waits, when the run runs out on the last set’s time, until that set is logged', async () => {
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await renderWith([TWO_SETS]);
+      await onSet(user, 2);
+
+      await act(async () => {
+        jest.advanceTimersByTime(65_000);
+      });
+
+      // The set's reps are due (#3392), and nothing covers them.
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(within(setRow(2)).getByLabelText('Set 2 reps')).toHaveFocus();
+
+      mockCreateLiftRecord.mockResolvedValueOnce(record(2));
+      await user.click(within(setRow(2)).getByRole('button', { name: 'Log set 2' }));
+
+      expect(await screen.findByRole('dialog', { name: QUESTION })).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('asks behind the open sheet only once it closes', async () => {
+    const user = userEvent.setup();
+    await renderLogger({ setOneLogged: true });
+    await onSet(user, 2);
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Workout timer' }));
+
+    await user.click(sheet.getByRole('button', { name: 'End timer' }));
+    expect(screen.queryByRole('dialog', { name: QUESTION })).not.toBeInTheDocument();
+
+    await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
+    expect(screen.getByRole('dialog', { name: QUESTION })).toBeInTheDocument();
+  });
+
+  it('doesn’t ask with nothing logged', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await onSet(user, 1);
+    await user.click(screen.getByRole('button', { name: 'End timer' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('doesn’t ask on a workout opened fully logged, where a run carried over is ended', async () => {
+    const user = userEvent.setup();
+    const { unmount } = await renderLogger();
+    await onSet(user, 1);
+    // The run is kept for the workout, so it is still going when the page opens again.
+    unmount();
+
+    const logged = { ...TWO_SETS, workingSets: TWO_SETS.workingSets.map((s) => ({ ...s, existing: record(s.setNum) })) };
+    await renderWith([logged], { isReadOnly: true });
+    await user.click(screen.getByRole('button', { name: 'End timer' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

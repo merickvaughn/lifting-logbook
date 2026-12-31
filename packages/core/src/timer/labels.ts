@@ -221,9 +221,10 @@ const PHASE_SPOKEN_FULL = {
     const name = PHASE_SPOKEN_NAME.rest(phase);
     // A round whose work ran past its slot has no rest left, so no length is said.
     const rest = phase.dur > 0 ? `${name}, ${spokenDuration(phase.dur)}` : name;
-    return phase.next && restNamesNextLift(phase)
-      ? `${rest}. Up next: ${liftLabel(phase.next)}, ${phase.next.setLabel}`
-      : rest;
+    if (!phase.next || !restNamesNextLift(phase)) return rest;
+    // The next set's weight too, as the screen shows it, so the lifter can load the bar (#3396).
+    const spec = spokenSpec(phase.next.spec);
+    return `${rest}. Up next: ${liftLabel(phase.next)}, ${phase.next.setLabel}${spec ? `, ${spec}` : ''}`;
   },
   activation: (phase) => `${liftLabel(phase)}, ${phase.set.setLabel}`,
   liftChange: (phase) => {

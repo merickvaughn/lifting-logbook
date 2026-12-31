@@ -1,5 +1,17 @@
-import { addDaysUTC, localToday, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
-import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
+import {
+  addDaysUTC,
+  buildMuscleTargetResolver,
+  formatSetCount,
+  localToday,
+  movementPatternsFor,
+  parseIsoDate,
+  toIsoDate,
+  weeklySetsByMuscleGroup,
+  weeklySetsByPattern,
+  type VolumeSlot,
+  type WeeklyVolume,
+} from '@lifting-logbook/core';
+import type { LiftingProgramSpecResponse, LoggedSetCountResponse } from '@lifting-logbook/types';
 import type { WeekRow } from '@lifting-logbook/view-models/dashboard';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
@@ -9,8 +21,9 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import { MacrocycleGrid } from './components/MacrocycleGrid';
 import { ThemeProvider } from './theme';
 
-// spec: requirement-294
-// The Today tab's Up next card and macrocycle grid (#3195).
+// spec: requirement-294, requirement-330
+// The Today tab's Up next card and macrocycle grid (#3195), its weekly volume counts and its quick
+// links (#3198).
 
 // Home reads only while its path is shown; outside a router, say it is, and let a test leave and
 // come back.
@@ -49,6 +62,11 @@ interface Api {
   maxesFail: boolean;
   dashboardFails: boolean;
   customLiftsFail: boolean;
+  /** The lifter's muscle settings: the lifts whose muscles they changed. */
+  metadata: { lift: string; muscleGroups: string[]; secondaryMuscleGroups: string[] }[];
+  metadataFails: boolean;
+  /** Sets logged, per workout and lift. */
+  logged: LoggedSetCountResponse[];
   complexesFail: boolean;
   workoutFails: boolean;
   completed: number[];
@@ -68,6 +86,9 @@ function install(overrides: Partial<Api> = {}): Api {
     maxesFail: false,
     dashboardFails: false,
     customLiftsFail: false,
+    metadata: [],
+    metadataFails: false,
+    logged: [],
     complexesFail: false,
     workoutFails: false,
     completed: [],
@@ -94,6 +115,7 @@ function install(overrides: Partial<Api> = {}): Api {
         loggedDates: {},
         skippedWorkoutNums: api.skipped,
         completedWorkoutNums: api.completed,
+        loggedSetCounts: api.logged,
       });
     }
     if (url.endsWith(`/programs/${PROGRAM}/spec`)) return json(api.specs);
@@ -103,6 +125,7 @@ function install(overrides: Partial<Api> = {}): Api {
       return json(['Squat', 'Deadlift'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
     }
     if (url.endsWith('/lifts/complexes')) return api.complexesFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
+    if (url.endsWith('/lifts/metadata')) return api.metadataFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.metadata);
     if (url.includes('/lifts/custom')) return api.customLiftsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
     if (url.includes(`/programs/${PROGRAM}/workouts/`)) {
       if (api.workoutFails) return json({ code: 'internal-error', message: 'x' }, 500);
@@ -220,13 +243,6 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     expect(grid.getByText(/A missed workout doesn’t change your training maxes/)).toBeTruthy();
   });
 
-  it('opens the weekly volume on the web, which the app doesn’t count yet', async () => {
-    install();
-    renderHome();
-    fireEvent.press(await screen.findByRole('link', { name: 'Weekly volume on the web' }));
-    expect(String(jest.mocked(Linking.openURL).mock.calls.at(-1)?.[0])).toMatch(/\/macrocycle\/2$/);
-  });
-
   // The custom-lift read's fallback: the grid still shows, and says why a lift has no name.
   it('offers the next workout when the workout under way can’t be read', async () => {
     install({ completed: [1], workoutFails: true });
@@ -240,7 +256,8 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
   it('still shows the grid when the complexes don’t load', async () => {
     install({ specs: [row(1, 0, 'complex:5d1e'), row(1, 2, 'Deadlift')], complexesFail: true });
     renderHome();
-    expect(await screen.findByText('Unknown complex')).toBeTruthy();
+    // On its card, and among the week's lifts the counts can't place.
+    expect((await screen.findAllByText('Unknown complex')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Deadlift').length).toBeGreaterThan(0);
   });
 
@@ -267,14 +284,14 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     api.dashboardFails = false;
     fireEvent.press(stale.getByRole('button', { name: 'Retry' }));
     // The read behind what is shown takes the loader's few round trips; under a full run that can pass a second.
-    await waitFor(() => expect(screen.queryByTestId('dashboard-stale')).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByTestId('dashboard-stale') === null).toBe(true), { timeout: 5000 });
     expect(screen.getByTestId('up-next-card')).toBeTruthy();
   });
 
   it('shows the grid and says so when the custom lifts don’t load', async () => {
     install({ customLiftsFail: true });
     renderHome();
-    expect(await screen.findByText('Your custom lifts didn’t load, so a custom lift shows by its id.')).toBeTruthy();
+    expect(await screen.findByText('Your custom lifts didn’t load, so a custom lift shows by its id and isn’t counted.')).toBeTruthy();
     expect(screen.getByTestId('macrocycle-grid')).toBeTruthy();
   });
 
@@ -411,5 +428,122 @@ describe('the Today tab without a macrocycle to show (#3195)', () => {
     api.dashboardFails = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('up-next-card')).toBeTruthy();
+  });
+});
+
+/** Each row a screen reader hears from a week's table: "<row>, Planned: N; Done: N". */
+function expectedLines(planned: WeeklyVolume | undefined, done: WeeklyVolume | undefined): string[] {
+  const keys = [...new Set([...(planned?.counts ?? []), ...(done?.counts ?? [])].map((c) => c.key))];
+  const setsOf = (v: WeeklyVolume | undefined, key: string) => v?.counts.find((c) => c.key === key)?.sets ?? 0;
+  return keys.map((key) => `${key}, Planned: ${formatSetCount(setsOf(planned, key))}; Done: ${formatSetCount(setsOf(done, key))}`);
+}
+
+describe('the Today tab’s weekly volume counts (#3198)', () => {
+  // Week 1 plans 3 sets of Squat and 3 of Deadlift; 2 sets of Squat are logged in workout 1.
+  const PLANNED: VolumeSlot[] = [
+    { week: 1, lift: 'Squat', sets: 3 },
+    { week: 1, lift: 'Deadlift', sets: 3 },
+  ];
+  const DONE: VolumeSlot[] = [{ week: 1, lift: 'Squat', sets: 2 }];
+  const LOGGED: LoggedSetCountResponse[] = [{ workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 2 }];
+
+  it('lists the open week’s Planned and Done working sets per muscle group and per pattern', async () => {
+    install({ completed: [1], ended: [1], logged: LOGGED });
+    renderHome();
+    const summary = within(await screen.findByTestId('volume-summary'));
+    expect(summary.getByText('Week 1 working sets by muscle group')).toBeTruthy();
+    const targetsFor = buildMuscleTargetResolver([]);
+    const muscles = expectedLines(weeklySetsByMuscleGroup(PLANNED, targetsFor)[0], weeklySetsByMuscleGroup(DONE, targetsFor)[0]);
+    expect(muscles.length).toBeGreaterThan(0);
+    for (const line of muscles) expect(summary.getByLabelText(line)).toBeTruthy();
+
+    fireEvent.press(summary.getByRole('tab', { name: 'Patterns' }));
+    expect(summary.getByText('Week 1 working sets by movement pattern')).toBeTruthy();
+    const patternsFor = (lift: string) => movementPatternsFor(lift, []);
+    const patterns = expectedLines(weeklySetsByPattern(PLANNED, patternsFor)[0], weeklySetsByPattern(DONE, patternsFor)[0]);
+    expect(patterns.length).toBeGreaterThan(0);
+    for (const line of patterns) expect(summary.getByLabelText(line)).toBeTruthy();
+  });
+
+  it('counts with the lifter’s muscle settings', async () => {
+    install({ metadata: [{ lift: 'Deadlift', muscleGroups: ['Chest'], secondaryMuscleGroups: [] }] });
+    renderHome();
+    const summary = within(await screen.findByTestId('volume-summary'));
+    expect(summary.getByLabelText('Chest, Planned: 3; Done: 0')).toBeTruthy();
+  });
+
+  it('counts by built-in muscles and says so when the muscle settings don’t load', async () => {
+    install({ metadataFails: true, metadata: [{ lift: 'Deadlift', muscleGroups: ['Chest'], secondaryMuscleGroups: [] }] });
+    renderHome();
+    expect(
+      await screen.findByText('Your muscle settings didn’t load, so lifts are counted by their built-in muscles.'),
+    ).toBeTruthy();
+    const summary = within(screen.getByTestId('volume-summary'));
+    expect(summary.queryByLabelText(/^Chest, /)).toBeNull();
+    const targetsFor = buildMuscleTargetResolver([]);
+    for (const line of expectedLines(weeklySetsByMuscleGroup(PLANNED, targetsFor)[0], undefined)) {
+      expect(summary.getByLabelText(line)).toBeTruthy();
+    }
+  });
+
+  it('says nothing about the muscle settings when they load', async () => {
+    install();
+    renderHome();
+    await screen.findByTestId('volume-summary');
+    expect(screen.queryByText(/muscle settings didn’t load/)).toBeNull();
+  });
+
+  it('notes sets logged in a workout no week lists', async () => {
+    install({ logged: [{ workoutNum: 9, lift: 'Squat', occurrence: 0, inComplex: false, sets: 4 }] });
+    renderHome();
+    expect(await screen.findByText('Not in any week above, so not counted: workout 9 (4 sets logged).')).toBeTruthy();
+  });
+});
+
+describe('the Today tab’s quick links (#3198)', () => {
+  it('no longer sends the lifter to the web for the weekly volume', async () => {
+    install();
+    renderHome();
+    await screen.findByTestId('quick-links');
+    expect(screen.queryByRole('link', { name: 'Weekly volume on the web' })).toBeNull();
+  });
+
+  it('lists them above the weeks, as the web does', async () => {
+    install();
+    renderHome();
+    await screen.findByTestId('macrocycle-grid');
+    const tree = JSON.stringify(screen.toJSON());
+    const links = tree.indexOf('"testID":"quick-links"');
+    const grid = tree.indexOf('"testID":"macrocycle-grid"');
+    expect(links).toBeGreaterThan(-1);
+    expect(grid).toBeGreaterThan(links);
+  });
+
+  it.each([
+    ['Training Maxes', '/settings/training-maxes'],
+    ['Strength Goals', '/settings/strength-goals'],
+    ['Lift History', '/history'],
+    ['Non-cycle Workout', '/non-cycle/new'],
+    ['Program Catalog', '/programs'],
+  ])('opens %s in the app', async (label, href) => {
+    install();
+    renderHome();
+    const links = within(await screen.findByTestId('quick-links'));
+    fireEvent.press(links.getByRole('button', { name: label }));
+    expect(router.push).toHaveBeenCalledWith(href);
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Current Program', '/macrocycle/2/program'],
+    ['Macrocycle Plan', '/macrocycle/2/plan'],
+    ['Focus Work', '/programs/focus'],
+  ])('opens %s on the web, as it says before the tap', async (label, path) => {
+    install();
+    renderHome();
+    const links = within(await screen.findByTestId('quick-links'));
+    fireEvent.press(links.getByRole('link', { name: `${label}, On the web` }));
+    expect(String(jest.mocked(Linking.openURL).mock.calls.at(-1)?.[0]).endsWith(path)).toBe(true);
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

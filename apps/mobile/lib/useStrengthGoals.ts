@@ -4,7 +4,7 @@ import { toCustomLiftName, type CustomLiftName } from '@lifting-logbook/view-mod
 import { useCallback, useEffect, useState } from 'react';
 
 import { useApiClient } from '../api';
-import { DEFAULT_PROGRAM } from '../workout';
+import { programOf } from './program';
 import { useLatestRequest } from './useLatestRequest';
 
 export type StrengthGoalsData = {
@@ -37,7 +37,7 @@ export function useStrengthGoals(): StrengthGoalsState & { reload: () => void } 
     setState({ status: 'loading' });
     client.fetchUserSettings().then((settings) => {
       if (!requests.isLatest(id)) return;
-      const program = settings.activeProgram ?? DEFAULT_PROGRAM;
+      const program = programOf(settings);
       Promise.all([
         client.fetchTrainingMaxes(program),
         client.fetchStrengthGoals(program),

@@ -136,7 +136,7 @@ describe('the workout screen (#3054)', () => {
   it('sends a lift the phone can’t log yet to the workout on the web', async () => {
     await show();
     expect(screen.getByRole('header', { name: 'Pull-up' })).toBeTruthy();
-    expect(screen.getByText('Part of a superset or circuit. Log it on the web for now.')).toBeTruthy();
+    expect(screen.getByText('In a group with a time cap, whose clock the web runs. Log it on the web for now.')).toBeTruthy();
     fireEvent.press(screen.getByRole('link', { name: 'Log Pull-up on the web' }));
     expect(Linking.openURL).toHaveBeenCalledWith(`${WEB}/macrocycle/1/workout/1`);
   });
@@ -181,6 +181,20 @@ describe('the workout screen (#3054)', () => {
     api.logAnswer = 'ok';
     await pressWhenReady(() => squatSet(2).getByRole('button', { name: 'Retry Squat set 2' }));
     expect(await squatSet(2).findByText('✓ Logged 5 × 300 lbs')).toBeTruthy();
+    expect(api.logs).toHaveLength(2);
+    expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
+  });
+
+  it('sends a failed set’s key again after the Workout tab is closed and opened (#3183)', async () => {
+    api.logAnswer = 'offline';
+    await show();
+    fireEvent.press(squatSet(3).getByRole('button', { name: 'Log Squat set 3' }));
+    expect(await squatSet(3).findByText('Couldn’t log this set. Check your connection and try again.')).toBeTruthy();
+    screen.unmount();
+    api.logAnswer = 'ok';
+    await show();
+    fireEvent.press(squatSet(3).getByRole('button', { name: 'Log Squat set 3' }));
+    expect(await squatSet(3).findByText(/✓ Logged/)).toBeTruthy();
     expect(api.logs).toHaveLength(2);
     expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
   });
@@ -467,7 +481,6 @@ describe('the workout screen (#3054)', () => {
 
   describe('a lift the phone sends to the web, in the card’s words', () => {
     it.each([
-      ['a complex', () => (api.extraLifts = [{ lift: 'complex:c1', sets: [], planned: true }]), 'A complex. Log it on the web for now.'],
       [
         'a lift not in the day’s program, such as focus work',
         () => (api.extraLifts = [{ lift: 'Barbell Curl', planned: false, sets: [{ id: 'r8', setNum: 1, weight: 60, reps: 10, amrap: false, notes: '' }] }]),
@@ -583,7 +596,7 @@ describe('Manage Lifts from the workout (#3190)', () => {
     // Manage Lifts removed the Pull-up from this workout.
     api.pullUp = false;
     fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(screen.queryByRole('header', { name: 'Pull-up' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Pull-up' }) === null).toBe(true));
     expect(at.getPathname()).toBe('/workout');
     expect(screen.getByRole('header', { name: 'Squat' })).toBeTruthy();
   });

@@ -10,6 +10,7 @@ import MoreScreen from './app/(authed)/(tabs)/more';
 import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import { clerkTheme } from './clerk-theme';
 import { Button } from './components/Button';
+import { PHONE_ALERT_HINT, SOUNDS_ON_THE_WEB } from './components/timer/TimerSettingsView';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
 import type { WorkoutTimer } from './lib/useWorkoutTimer';
 import { installPhysiqueApi, physique } from './physique.stub';
@@ -129,7 +130,7 @@ describe.each([
       'Couldn’t log this set. Check your connection and try again.',
       '5 × 120 lbs',
       'Warm-up',
-      'Part of a superset or circuit. Log it on the web for now.',
+      'In a group with a time cap, whose clock the web runs. Log it on the web for now.',
       // The lift each set row names (#3121).
       ' · Squat',
     ]) {
@@ -174,6 +175,9 @@ describe.each([
     overrun: false,
     setOrdinal: { current: 1, total: 1 },
     settings,
+    effectiveLifts: [],
+    updateSettings: () => undefined,
+    settingsReady: true,
     hydrated: true,
     finished: false,
     setIndexOf: () => null,
@@ -202,11 +206,18 @@ describe.each([
       'Working set',
       '0:42',
       'Bench Press',
-      'Sounds, voice cues and the timer’s settings are on the web for now.',
       /^Workout set/,
     ]) {
       expect([String(text), contrast(color(text), theme.colorBg) >= 4.5]).toEqual([String(text), true]);
     }
+
+    // The timer's settings (#3374): headings and notes on the sheet, hints inside a card.
+    fireEvent.press(screen.getByRole('button', { name: 'Timer settings' }));
+    for (const text of ['Timer settings', 'Per-lift overrides', SOUNDS_ON_THE_WEB]) {
+      expect([text, contrast(color(text), theme.colorBg) >= 4.5]).toEqual([text, true]);
+    }
+    expect(contrast(color(PHONE_ALERT_HINT), theme.colorSurface)).toBeGreaterThanOrEqual(4.5);
+    fireEvent.press(screen.getByRole('button', { name: 'Back to the timer' }));
 
     view.rerender(
       <ThemeProvider>

@@ -108,6 +108,11 @@ function makeProps(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerPr
   };
 }
 
+/** Logging a workout's last set opens the overview and finish view (#3393): back to the lift. */
+async function backToLift(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Switch to per-lift view' }));
+}
+
 const LOGGED: LiftRecordResponse = {
   id: 'rec-1',
   program: '5-3-1',
@@ -205,7 +210,10 @@ describe('WorkoutLogger — what a screen reader is told (#1877)', () => {
 
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
-    expect((await screen.findByText('Logged Back Squat, set 1.')).closest('[aria-live]')).not.toBeNull();
+    // Its only set: the overview and finish view says it (#3393).
+    const said = await screen.findByText('Logged Back Squat, set 1. Every lift is logged, ready to finish.');
+    expect(said.closest('[aria-live]')).not.toBeNull();
+    await backToLift(user);
     // The row's text a screen reader reads, the check mark hidden: "Set 1 Logged: 225 lbs × 5".
     const row = screen.getByText('Logged:').closest('li');
     expect(row).toHaveTextContent(/Logged: 225 lbs × 5/);
@@ -747,6 +755,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
+    await backToLift(user);
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
 
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -1964,6 +1973,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     expect(screen.getByText('Two seconds at the bottom')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
+    await backToLift(user);
 
     expect(createdBody(0)).not.toHaveProperty('modifications');
     expect(createdBody(1)).toEqual(expect.objectContaining({ setNum: 2, modifications: ['m-paused'] }));
@@ -2129,6 +2139,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
+    await backToLift(user);
     expect(createdBody(0)).not.toHaveProperty('modifications');
     expect(screen.getByText('225 lbs × 5')).toBeInTheDocument();
   });
@@ -2197,6 +2208,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
         modifications: [{ id: 'm-vest', name: 'Vest', amount: 25 }],
       });
       await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
+      await backToLift(user);
       expect(await screen.findByText('225 lbs × 5 · Vest 25 lb')).toBeInTheDocument();
       second.unmount();
 
@@ -3324,4 +3336,105 @@ describe("WorkoutLogger — a way back to the workout's details page (#2514)", (
       '/macrocycle/3/workout/7/detail',
     );
   });
+});
+
+// spec: requirement-332
+describe('WorkoutLogger: a lift’s last set moves to the next lift (#3393)', () => {
+  const lift = (name: string, sets: WorkingSetData[] = [{ setNum: 1, totalLoad: 100, reps: 5, amrap: false }]) =>
+    makeLift({ lift: name, workingSets: sets });
+  const stored = (name: string, setNum: number): LiftRecordResponse => ({ ...LOGGED, id: `${name}-${setNum}`, lift: name, setNum });
+  const nav = () => within(screen.getByRole('navigation', { name: 'Lift navigation' }));
+
+  it('shows the next lift with sets to log, as Next does, and says so', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(stored('Squat', 1));
+    render(<WorkoutLogger {...makeProps({ lifts: [lift('Squat'), lift('Bench Press')] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+
+    expect(await screen.findByText('Logged Squat, set 1. Next: Bench Press.')).toBeInTheDocument();
+    expect(nav().getByRole('button', { name: 'Go to Bench Press' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('heading', { name: 'Bench Press' })).toHaveFocus();
+  });
+
+  it('passes over a lift already logged, looking past the last lift to the first', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(stored('Deadlift', 1));
+    const lifts = [
+      lift('Squat'),
+      lift('Bench Press', [{ setNum: 1, totalLoad: 100, reps: 5, amrap: false, existing: stored('Bench Press', 1) }]),
+      lift('Deadlift'),
+    ];
+    render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Deadlift' })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+
+    expect(await screen.findByText('Logged Deadlift, set 1. Next: Squat.')).toBeInTheDocument();
+    expect(nav().getByRole('button', { name: 'Go to Squat' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('opens the overview and finish view after the last lift with sets to log', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(stored('Bench Press', 1));
+    const lifts = [
+      lift('Squat', [{ setNum: 1, totalLoad: 100, reps: 5, amrap: false, existing: stored('Squat', 1) }]),
+      lift('Bench Press'),
+    ];
+    render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Bench Press' })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+
+    expect(await screen.findByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
+    const said = await screen.findByText('Logged Bench Press, set 1. Every lift is logged, ready to finish.');
+    expect(said.closest('[aria-live]')).not.toBeNull();
+    // Shown on screen too, and the focus on the title, not on ✕, which one more Enter would press.
+    expect(said).not.toHaveClass('srOnly');
+    expect(screen.getByRole('heading', { level: 1, name: /^Workout 1/ })).toHaveFocus();
+  });
+
+  it('shows a complex with no round saved before the overview, as → does after the last lift', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(stored('Squat', 1));
+    const bear = {
+      complex: { found: true, name: 'Bear', components: [{ lift: 'Squat', reps: 1, name: 'Squat' }], limitingLift: 'Squat', missing: [] },
+      tm: 150,
+      workWeights: [150],
+      ordinal: 0,
+      logged: [],
+      timerAvailable: true,
+    };
+    render(<WorkoutLogger {...makeProps({ lifts: [lift('Squat')], complexes: [bear] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+
+    expect(await screen.findByText('Logged Squat, set 1. Next: Bear, complex.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Bear' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Switch to per-lift view' })).not.toBeInTheDocument();
+  });
+
+  it('stays on the lift after a set that isn’t its last, and after saving an edit', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(stored('Squat', 1));
+    mockUpdateLiftRecord.mockImplementation(async () => ({ ...stored('Bench Press', 1), weight: 105 }));
+    const lifts = [
+      lift('Squat', [
+        { setNum: 1, totalLoad: 100, reps: 5, amrap: false },
+        { setNum: 2, totalLoad: 100, reps: 5, amrap: false },
+      ]),
+      lift('Bench Press', [{ setNum: 1, totalLoad: 100, reps: 5, amrap: false, existing: stored('Bench Press', 1) }]),
+      lift('Deadlift'),
+    ];
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+    expect(await screen.findByText('Logged Squat, set 1.')).toBeInTheDocument();
+    expect(nav().getByRole('button', { name: 'Go to Squat' })).toHaveAttribute('aria-current', 'true');
+
+    await user.click(nav().getByRole('button', { name: 'Go to Bench Press' }));
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Save set 1' }));
+    expect(await screen.findByText('Saved Bench Press, set 1.')).toBeInTheDocument();
+    expect(nav().getByRole('button', { name: 'Go to Bench Press' })).toHaveAttribute('aria-current', 'true');
+  });
+
 });

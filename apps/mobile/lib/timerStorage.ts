@@ -9,7 +9,7 @@
 import { createTimerStorage, hasSavedTimerSettings, TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import type { KeyValueStore, TimerSettings } from '@lifting-logbook/core';
 import type { ApiClient } from '@lifting-logbook/api-client';
-import { syncTimerSettings as syncSettings } from '@lifting-logbook/view-models/timer';
+import { saveTimerSettings as saveSettings, syncTimerSettings as syncSettings } from '@lifting-logbook/view-models/timer';
 import { File, Paths } from 'expo-file-system';
 
 function fileFor(key: string): File {
@@ -63,4 +63,9 @@ function logUploadError(err: unknown, context?: { action: string }): void {
 /** The settings saved on another device, or null when the phone's stand (`syncTimerSettings`). */
 export function syncTimerSettings(client: ApiClient): Promise<TimerSettings | null> {
   return syncSettings(client, local, logUploadError);
+}
+
+/** Saves the settings on the phone at once, then to the server, best-effort (#3374). */
+export function saveTimerSettings(client: ApiClient, settings: TimerSettings): Promise<void> {
+  return saveSettings(settings, client, local, logUploadError);
 }

@@ -1,24 +1,33 @@
 import { formatWeight, localToday } from '@lifting-logbook/core';
+import type { BarbellComplexResponse } from '@lifting-logbook/types';
 import {
   allSetsLogged,
+  describeWorkRest,
   formatLoggedWeight,
   formatWarmUpWeight,
   formatWorkingWeight,
+  groupRounds,
+  groupTimingOf,
+  groupTitle,
   initialSetEntry,
   loggedSetCount,
   modificationSuffix,
+  occurrenceKey,
   setKey,
   stagesSummary,
   type LoggedSet,
+  type LoggerGroup,
+  type WorkingSetData,
 } from '@lifting-logbook/view-models/logger';
 import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { Chip } from '../../../components/Chip';
+import { ComplexCard } from '../../../components/ComplexCard';
 import { ModificationToggles } from '../../../components/ModificationToggles';
 import { Screen } from '../../../components/Screen';
 import { SetRow } from '../../../components/SetRow';
@@ -26,7 +35,8 @@ import { StageRows } from '../../../components/StageRows';
 import { WorkoutTimerEntry, type LoggedSetRef } from '../../../components/timer/WorkoutTimerEntry';
 import { openWeb } from '../../../lib/openWeb';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
-import { macrocycleChanged, refusal, useSetLogger, type SetEntryText, type SetOptions } from '../../../lib/useSetLogger';
+import { macrocycleChanged } from '../../../lib/macrocycleChanged';
+import { refusal, useSetLogger, type SetEntryText, type SetOptions } from '../../../lib/useSetLogger';
 import { useSetOptions } from '../../../lib/useSetOptions';
 import { useTheme, type Theme } from '../../../theme';
 import {
@@ -46,10 +56,10 @@ import {
 
 /** Why a lift's card sends the lifter to the web, in the card's words. */
 const WEB_ONLY: Record<WebOnlyReason, string> = {
-  complex: 'A complex. Log it on the web for now.',
-  group: 'Part of a superset or circuit. Log it on the web for now.',
+  capped: 'In a group with a time cap, whose clock the web runs. Log it on the web for now.',
   'body-weight': 'Its weights need your weigh-in for the workout’s day. Log it on the web, which asks for it.',
   extra: 'An extra lift outside your program. Log it on the web for now.',
+  grouped: 'In a group with a lift the phone can’t log yet, and a group is logged round by round. Log it on the web for now.',
 };
 
 /** Training outside the program (#3240), offered from the tab as the web's nav offers + Workout (#1577). */
@@ -107,8 +117,9 @@ const setsText = (n: number) => (n === 1 ? '1 set' : `${n} sets`);
  * A set logs online, as on the web, through `useSetLogger`; a logged set can be edited or removed
  * (#3109). Finish workout, or End workout with sets left, marks the workout ended as the web does
  * and moves on to the next (#3108). Typed values stay while the screen is open, through a read
- * again. What the phone can't log yet (complexes, groups, modifications, drop sets, extra lifts
- * outside the program) opens the workout on the web.
+ * again. Complexes log on a card of their own and supersets and circuits on a group card, round by
+ * round (#3107). What the phone can't log yet (a group with a time cap, extra lifts outside the
+ * program) opens the workout on the web.
  */
 export default function WorkoutScreen() {
   const { theme, scheme } = useTheme();
@@ -137,16 +148,21 @@ export default function WorkoutScreen() {
   const rowY = useRef<Record<string, number>>({});
   /** The workout the screen has already opened at its next set, so a later change doesn't move it. */
   const scrolledFor = useRef<string | undefined>(undefined);
+  /** The complexes this workout's last read got, which a read again reuses (#3107). */
+  const complexes = useRef<readonly BarbellComplexResponse[] | undefined>(undefined);
 
   const read = useCallback(() => {
     const id = requests.begin();
     setLoad((l) => (l.status === 'loaded' ? l : { status: 'loading' }));
-    loadCurrentWorkout(client).then(
+    loadCurrentWorkout(client, complexes.current).then(
       (result) => {
         if (!requests.isLatest(id)) return;
         const before = logger.showingNow();
         const now = identity(result);
-        if (logger.shown(now, id, storedKeys(result))) {
+        const another = logger.shown(now, id, storedKeys(result));
+        // Another workout reads them afresh, so a complex changed on the web shows there.
+        complexes.current = result.kind === 'workout' && !another ? result.workout.complexes : undefined;
+        if (another) {
           // Another workout: what was typed, opened or said for the last one goes.
           setEntries({});
           setEditing({});
@@ -351,7 +367,7 @@ export default function WorkoutScreen() {
   // Lifts only the web logs, which finishing waits on as the web does. An extra lift outside the
   // program doesn't: the web logger counts no focus lift either (`loggedSetCount`).
   const webLifts = workout.lifts.filter((l) => l.kind === 'web' && l.reason !== 'extra').length;
-  const { lifts: liftData, state, next } = day;
+  const { lifts: liftData, state, groups, next } = day;
 
   // A set's offered weight, its record and what its fields hold: what its row shows and its Log
   // sends, for the row and the timer alike.
@@ -365,9 +381,11 @@ export default function WorkoutScreen() {
   const everyLogged = allSetsLogged(liftData, state);
   const count = loggedSetCount(liftData, state);
   const finishing = finish.status === 'sending';
-  // Finish once every set is logged; End workout with sets left, once one is (#2051).
+  // A complex's rounds aren't sets the count plans, but a saved one is a start, as on the web.
+  const roundsSaved = workout.lifts.some((l) => l.kind === 'complex' && l.slot.logged.length > 0);
+  // Finish once every set is logged; End workout with sets left, once one is or a round is (#2051).
   const canFinish = everyLogged && webLifts === 0;
-  const canEnd = !canFinish && count.logged > 0;
+  const canEnd = !canFinish && (count.logged > 0 || roundsSaved);
 
   // A lift's sets as its toggles plan them, and what its weight field takes (#1153, #3107).
   const planLift = (lift: LoggableLift) => {
@@ -377,12 +395,30 @@ export default function WorkoutScreen() {
     const toInput = (totalLoad: number) => formatWorkingWeight(totalLoad, bodyWeight, lift.isBodyweightComponent, unit).value;
     return { shown, opts, planOf, toInput };
   };
-  // What a set logs with besides its weight and reps: the lift's modifications and the set's drop
-  // or rest-pause stages. Every Log of a working set sends these, the rest timer's too (#3197).
+  type LiftPlan = ReturnType<typeof planLift>;
+  // Each grouped lift's group, and each lift the phone logs by its occurrence and its place.
+  const groupOf = new Map<string, LoggerGroup>();
+  for (const group of groups) for (const member of group.members) groupOf.set(occurrenceKey(member), group);
+  const loggableOf = new Map<string, LoggableLift>();
+  const indexOf = new Map<string, number>();
+  workout.lifts.forEach((l, i) => {
+    if (l.kind !== 'sets') return;
+    loggableOf.set(occurrenceKey(l), l);
+    indexOf.set(occurrenceKey(l), i);
+  });
+
+  // What a set logs with besides its weight and reps: the lift's modifications, the set's drop or
+  // rest-pause stages, and the group it's done in (#1744). Every Log of a working set sends these,
+  // the rest timer's too (#3197).
   const logOptionsOf = (lift: LoggableLift, setNum: number): SetOptions => {
     const { opts, toInput } = planLift(lift);
     const stagePlan = opts.planned.workingSets.find((p) => p.setNum === setNum)?.stagePlan;
-    return { ...opts.setOptions(), stages: options.stagesOf(setKey(lift, setNum), stagePlan, toInput) };
+    const setGroup = groupOf.get(occurrenceKey(lift))?.tag;
+    return {
+      ...opts.setOptions(),
+      stages: options.stagesOf(setKey(lift, setNum), stagePlan, toInput),
+      ...(setGroup !== undefined && { setGroup }),
+    };
   };
   // The timer's Log, for a set still to log: as the set's own Log sends it, with the values its
   // fields show and its options (#3110). A lift the tab sends to the web has none.
@@ -433,6 +469,220 @@ export default function WorkoutScreen() {
     if (card === undefined || row === undefined) return;
     scrolledFor.current = id;
     scroll.current?.scrollTo({ y: Math.max(0, card + row - SCROLL_MARGIN), animated: false });
+  };
+
+  /** A lift's modification toggles and warm-ups, above its sets: on its own card, or under its name on a group's. */
+  const liftHeader = (lift: LoggableLift, { opts }: LiftPlan) => {
+    const warmUps = opts.planned.warmUpSets;
+    return (
+      <>
+        <ModificationToggles
+          liftName={lift.name}
+          modifications={opts.listed}
+          active={opts.active}
+          onToggle={opts.toggle}
+          amounts={opts.amounts}
+          onAmountChange={opts.setAmount}
+          note={opts.note}
+          onAdd={opts.add}
+        />
+        {warmUps.length > 0 ? (
+          <View style={styles.warmUps}>
+            <Text style={styles.label}>
+              Warm-up{lift.warmUpImplement !== undefined ? `, on the ${lift.warmUpImplement}` : ''}
+            </Text>
+            {warmUps.map((w, j) => (
+              <Text key={j} style={styles.body}>
+                {w.reps} × {formatWarmUpWeight(w.totalLoad, bodyWeight, lift.isBodyweightComponent, unit)}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+        {lift.workingSets.length === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
+      </>
+    );
+  };
+
+  /** One working set's row, on its lift's card or in a group's round. */
+  const setRow = (lift: LoggableLift, { opts, planOf, toInput }: LiftPlan, shownSet: WorkingSetData) => {
+    const weightText = (record: LoggedSet) => (weight: number) =>
+      formatLoggedWeight({ ...record, weight }, bodyWeight, lift.isBodyweightComponent, unit);
+    const set = planOf(shownSet);
+    const { key, offered, record, edit, entry } = setEntryOf(lift, set);
+    const label = `Set ${set.setNum}`;
+    const setName = `${lift.name} ${label.toLowerCase()}`;
+    const sending = logger.sendOf(key).status === 'sending';
+    const stages = options.stagesOf(key, set.stagePlan, toInput);
+    const changing = record && edit !== undefined ? options.editOf(record, opts.listed) : undefined;
+    // A bodyweight lift with no weigh-in for the day shows here only once fully logged; one
+    // removed would log again with no body weight, so changing it is the web's (#1613).
+    const changeable = !(lift.isBodyweightComponent && bodyWeight === null);
+    return (
+      <SetRow
+        key={key}
+        label={label}
+        liftName={lift.name}
+        planned={`${set.reps}${set.amrap ? '+' : ''} × ${offered.display}`}
+        amrap={set.amrap}
+        // A bodyweight set stored as the total, with no body weight beside it, is edited as
+        // the total, as the web edits it.
+        addsLoad={lift.isBodyweightComponent && !(edit !== undefined && record?.loggedBodyWeight === undefined)}
+        {...(record && {
+          // Its modifications and later stages too, as the web's row reads (#1152, #1741).
+          logged: `${record.reps} × ${formatLoggedWeight(record, bodyWeight, lift.isBodyweightComponent, unit)}${modificationSuffix(record)}${stagesSummary(record, weightText(record))}`,
+        })}
+        editing={edit !== undefined}
+        weight={entry.weight}
+        reps={entry.reps}
+        onChange={(field, value) => {
+          if (edit && record) setEditing((e) => ({ ...e, [record.id]: { ...entry, [field]: value } }));
+          else setEntries((e) => ({ ...e, [key]: { ...(e[key] ?? entry), [field]: value } }));
+          logger.clearFailure(key);
+        }}
+        onLog={() =>
+          void logger.logSet(workout, lift, set, offered.value, entry, logOptionsOf(lift, set.setNum)).then((done) => {
+            if (done) options.logged(key);
+          })
+        }
+        {...(record &&
+          changeable && {
+          // The form opens at the set as logged, as the web's Edit does.
+          onEdit: () => {
+            setEditing((e) => ({ ...e, [record.id]: { weight: String(record.weight), reps: String(record.reps) } }));
+          },
+          onSave: () =>
+            void logger.editSet(workout, key, record, entry, changing?.options()).then((outcome) => {
+              if (outcome === 'failed') return;
+              setEditing(({ [record.id]: _closed, ...rest }) => rest);
+              options.closeEdit(record);
+              // Removed elsewhere: the values typed stay, to log the set again with them, as
+              // the Log field takes them: a total edited for a set stored as the total becomes
+              // the load added to the day's body weight, which Log sends beside it (#1613).
+              if (outcome !== 'removed') return;
+              // A set past the plan goes with its record, and only the web logger adds one.
+              if (pastPlan(lift, set)) {
+                Alert.alert(
+                  'Set removed',
+                  `${lift.lift} set ${set.setNum} was removed elsewhere. Only the web logger adds a set past the plan, so log it there to keep these values.`,
+                );
+                return;
+              }
+              const asLog = (weight: string, reps: string) => asLogEntry({ weight, reps }, lift.isBodyweightComponent, record, bodyWeight);
+              setEntries((e) => ({ ...e, [key]: asLog(entry.weight, entry.reps) }));
+              // Its stages stay too, a drop's weight as the Log field takes it.
+              if (changing) {
+                const { stages: edited } = changing;
+                options.setStages(key, {
+                  ...edited,
+                  stages: edited.stages.map((s) => (s.weight === '' ? s : { ...s, weight: asLog(s.weight, s.reps).weight })),
+                });
+                // Modifications log with the lift's toggles, so say when that isn't what was saved.
+                const sameMods =
+                  changing.chosen.length === opts.active.length && changing.chosen.every((id) => opts.active.includes(id));
+                if (!sameMods) {
+                  Alert.alert(
+                    'Set removed',
+                    `${lift.name} set ${set.setNum} was removed elsewhere. Its weight, reps and stages are back to log again, with the modifications turned on for ${lift.name}: check them first.`,
+                  );
+                }
+              }
+            }),
+          onCancel: () => {
+            setEditing(({ [record.id]: _closed, ...rest }) => rest);
+            options.closeEdit(record);
+            logger.clearFailure(key);
+          },
+          onRemove: () => confirmRemove(workout, key, setName, record),
+        })}
+        send={logger.sendOf(key)}
+        onLayout={(e) => {
+          rowY.current[key] = e.nativeEvent.layout.y;
+          openAtNext();
+        }}
+      >
+        {changing && changing.choices.length > 0 ? (
+          <View style={styles.editMods} accessibilityLabel={`${setName} modifications`}>
+            <Text style={styles.label}>Modifications on this set</Text>
+            <View style={styles.chips}>
+              {changing.choices.map((m) => (
+                <Chip key={m.id} label={m.name} on={changing.chosen.includes(m.id)} onPress={() => !sending && changing.toggle(m.id)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+        <StageRows
+          setName={setName}
+          entries={changing ? changing.stages : stages}
+          setWeight={entry.weight}
+          increment={lift.increment}
+          disabled={sending}
+          onChange={(next) => {
+            if (changing) changing.setStages(next);
+            else options.setStages(key, next);
+            logger.clearFailure(key);
+          }}
+        />
+      </SetRow>
+    );
+
+  };
+
+  /**
+   * A superset or circuit on one card (#1744), as the web's group card shows it: each lift's
+   * toggles and warm-ups under its name, then the rounds, round *k* being each lift's set *k* in the
+   * day's order. A set logged here carries the group's tag (`logOptionsOf`). Ungrouping, and
+   * pairing lifts for the day, are on the web for now.
+   */
+  const groupCard = (group: LoggerGroup, key: string) => {
+    const title = groupTitle(group);
+    const members = group.members.flatMap((m) => {
+      const lift = loggableOf.get(occurrenceKey(m));
+      return lift ? [{ lift, plan: planLift(lift), index: indexOf.get(occurrenceKey(m)) }] : [];
+    });
+    const byKey = new Map(members.map((m) => [occurrenceKey(m.lift), m] as const));
+    const timing = groupTimingOf(group);
+    const everyDay = workout.dayNumber === undefined ? 'every day like this one' : `every Day ${workout.dayNumber}`;
+    return (
+      <View
+        key={key}
+        testID={`group-card-${group.label}`}
+        style={styles.card}
+        onLayout={(e) => {
+          for (const m of members) if (m.index !== undefined) cardY.current[m.index] = e.nativeEvent.layout.y;
+          openAtNext();
+        }}
+      >
+        <Text accessibilityRole="header" style={styles.liftName}>
+          {title}
+        </Text>
+        {group.source === 'row' ? <Text style={styles.muted}>Your program plans these lifts together.</Text> : null}
+        {group.source === 'day' ? <Text style={styles.muted}>Paired for {everyDay} of this program.</Text> : null}
+        {timing?.kind === 'interval' ? (
+          <Text style={styles.body}>{`A round every ${timing.seconds} seconds, ${timing.rounds} rounds.`}</Text>
+        ) : null}
+        {timing?.kind === 'workrest' ? <Text style={styles.body}>{`Work/rest: ${describeWorkRest(timing)}.`}</Text> : null}
+        <Text style={styles.muted}>Each round is a set of each lift, in this order. Ungrouping is on the web for now.</Text>
+        {members.map(({ lift, plan }) => (
+          <View key={occurrenceKey(lift)} style={styles.member}>
+            <Text accessibilityRole="header" style={styles.memberName}>
+              {lift.name}
+            </Text>
+            {liftHeader(lift, plan)}
+          </View>
+        ))}
+        {groupRounds(members.map(({ lift, plan }) => liftDataOf(lift, plan.shown))).map((round, k) => (
+          <Fragment key={k}>
+            <Text accessibilityRole="header" accessibilityLabel={`${groupTitle(group)}, round ${k + 1}`} style={styles.roundTitle}>
+              Round {k + 1}
+            </Text>
+            {round.flatMap(({ lift, set }) => {
+              const m = byKey.get(occurrenceKey(lift));
+              return m ? [setRow(m.lift, m.plan, set)] : [];
+            })}
+          </Fragment>
+        ))}
+      </View>
+    );
   };
 
   return (
@@ -504,9 +754,10 @@ export default function WorkoutScreen() {
       ) : null}
       {/* Keyed by the workout too, so another workout's cards lay out afresh to open at (#3121). */}
       {workout.lifts.map((lift, i) => {
+        const key = `${id}-${lift.lift}-${i}`;
         if (lift.kind === 'web') {
           return (
-            <View key={`${id}-${lift.lift}-${i}`} style={styles.card}>
+            <View key={key} style={styles.card}>
               <Text accessibilityRole="header" style={styles.liftName}>
                 {lift.name}
               </Text>
@@ -515,13 +766,20 @@ export default function WorkoutScreen() {
             </View>
           );
         }
-        const { shown, opts, planOf, toInput } = planLift(lift);
-        const warmUps = opts.planned.warmUpSets;
-        const weightText = (record: LoggedSet) => (weight: number) =>
-          formatLoggedWeight({ ...record, weight }, bodyWeight, lift.isBodyweightComponent, unit);
+        if (lift.kind === 'complex') {
+          // Keyed by its slot, so its unsaved rounds stay with it when a lift before it goes.
+          return <ComplexCard key={`${id}-complex-${lift.slot.ordinal}`} slot={lift.slot} workout={workout} client={client} readAgain={readAgain} />;
+        }
+        const group = groupOf.get(occurrenceKey(lift));
+        if (group) {
+          // A group is one card, at its first lift's place (#1744).
+          const first = group.members[0];
+          return first && occurrenceKey(first) === occurrenceKey(lift) ? groupCard(group, key) : null;
+        }
+        const plan = planLift(lift);
         return (
           <View
-            key={`${id}-${lift.lift}-${i}`}
+            key={key}
             testID={`lift-card-${lift.name}`}
             style={styles.card}
             onLayout={(e) => {
@@ -532,148 +790,8 @@ export default function WorkoutScreen() {
             <Text accessibilityRole="header" style={styles.liftName}>
               {lift.name}
             </Text>
-            <ModificationToggles
-              liftName={lift.name}
-              modifications={opts.listed}
-              active={opts.active}
-              onToggle={opts.toggle}
-              amounts={opts.amounts}
-              onAmountChange={opts.setAmount}
-              note={opts.note}
-              onAdd={opts.add}
-            />
-            {warmUps.length > 0 ? (
-              <View style={styles.warmUps}>
-                <Text style={styles.label}>
-                  Warm-up{lift.warmUpImplement !== undefined ? `, on the ${lift.warmUpImplement}` : ''}
-                </Text>
-                {warmUps.map((w, j) => (
-                  <Text key={j} style={styles.body}>
-                    {w.reps} × {formatWarmUpWeight(w.totalLoad, bodyWeight, lift.isBodyweightComponent, unit)}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
-            {lift.workingSets.length === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
-            {shown.map((shownSet) => {
-              const set = planOf(shownSet);
-              const { key, offered, record, edit, entry } = setEntryOf(lift, set);
-              const label = `Set ${set.setNum}`;
-              const setName = `${lift.name} ${label.toLowerCase()}`;
-              const sending = logger.sendOf(key).status === 'sending';
-              const stages = options.stagesOf(key, set.stagePlan, toInput);
-              const changing = record && edit !== undefined ? options.editOf(record, opts.listed) : undefined;
-              // A bodyweight lift with no weigh-in for the day shows here only once fully logged; one
-              // removed would log again with no body weight, so changing it is the web's (#1613).
-              const changeable = !(lift.isBodyweightComponent && bodyWeight === null);
-              return (
-                <SetRow
-                  key={key}
-                  label={label}
-                  liftName={lift.name}
-                  planned={`${set.reps}${set.amrap ? '+' : ''} × ${offered.display}`}
-                  amrap={set.amrap}
-                  // A bodyweight set stored as the total, with no body weight beside it, is edited as
-                  // the total, as the web edits it.
-                  addsLoad={lift.isBodyweightComponent && !(edit !== undefined && record?.loggedBodyWeight === undefined)}
-                  {...(record && {
-                    // Its modifications and later stages too, as the web's row reads (#1152, #1741).
-                    logged: `${record.reps} × ${formatLoggedWeight(record, bodyWeight, lift.isBodyweightComponent, unit)}${modificationSuffix(record)}${stagesSummary(record, weightText(record))}`,
-                  })}
-                  editing={edit !== undefined}
-                  weight={entry.weight}
-                  reps={entry.reps}
-                  onChange={(field, value) => {
-                    if (edit && record) setEditing((e) => ({ ...e, [record.id]: { ...entry, [field]: value } }));
-                    else setEntries((e) => ({ ...e, [key]: { ...(e[key] ?? entry), [field]: value } }));
-                    logger.clearFailure(key);
-                  }}
-                  onLog={() =>
-                    void logger.logSet(workout, lift, set, offered.value, entry, logOptionsOf(lift, set.setNum)).then((done) => {
-                      if (done) options.logged(key);
-                    })
-                  }
-                  {...(record &&
-                    changeable && {
-                    // The form opens at the set as logged, as the web's Edit does.
-                    onEdit: () => {
-                      setEditing((e) => ({ ...e, [record.id]: { weight: String(record.weight), reps: String(record.reps) } }));
-                    },
-                    onSave: () =>
-                      void logger.editSet(workout, key, record, entry, changing?.options()).then((outcome) => {
-                        if (outcome === 'failed') return;
-                        setEditing(({ [record.id]: _closed, ...rest }) => rest);
-                        options.closeEdit(record);
-                        // Removed elsewhere: the values typed stay, to log the set again with them, as
-                        // the Log field takes them: a total edited for a set stored as the total becomes
-                        // the load added to the day's body weight, which Log sends beside it (#1613).
-                        if (outcome !== 'removed') return;
-                        // A set past the plan goes with its record, and only the web logger adds one.
-                        if (pastPlan(lift, set)) {
-                          Alert.alert(
-                            'Set removed',
-                            `${lift.lift} set ${set.setNum} was removed elsewhere. Only the web logger adds a set past the plan, so log it there to keep these values.`,
-                          );
-                          return;
-                        }
-                        const asLog = (weight: string, reps: string) => asLogEntry({ weight, reps }, lift.isBodyweightComponent, record, bodyWeight);
-                        setEntries((e) => ({ ...e, [key]: asLog(entry.weight, entry.reps) }));
-                        // Its stages stay too, a drop's weight as the Log field takes it.
-                        if (changing) {
-                          const { stages: edited } = changing;
-                          options.setStages(key, {
-                            ...edited,
-                            stages: edited.stages.map((s) => (s.weight === '' ? s : { ...s, weight: asLog(s.weight, s.reps).weight })),
-                          });
-                          // Modifications log with the lift's toggles, so say when that isn't what was saved.
-                          const sameMods =
-                            changing.chosen.length === opts.active.length && changing.chosen.every((id) => opts.active.includes(id));
-                          if (!sameMods) {
-                            Alert.alert(
-                              'Set removed',
-                              `${lift.name} set ${set.setNum} was removed elsewhere. Its weight, reps and stages are back to log again, with the modifications turned on for ${lift.name}: check them first.`,
-                            );
-                          }
-                        }
-                      }),
-                    onCancel: () => {
-                      setEditing(({ [record.id]: _closed, ...rest }) => rest);
-                      options.closeEdit(record);
-                      logger.clearFailure(key);
-                    },
-                    onRemove: () => confirmRemove(workout, key, setName, record),
-                  })}
-                  send={logger.sendOf(key)}
-                  onLayout={(e) => {
-                    rowY.current[key] = e.nativeEvent.layout.y;
-                    openAtNext();
-                  }}
-                >
-                  {changing && changing.choices.length > 0 ? (
-                    <View style={styles.editMods} accessibilityLabel={`${setName} modifications`}>
-                      <Text style={styles.label}>Modifications on this set</Text>
-                      <View style={styles.chips}>
-                        {changing.choices.map((m) => (
-                          <Chip key={m.id} label={m.name} on={changing.chosen.includes(m.id)} onPress={() => !sending && changing.toggle(m.id)} />
-                        ))}
-                      </View>
-                    </View>
-                  ) : null}
-                  <StageRows
-                    setName={setName}
-                    entries={changing ? changing.stages : stages}
-                    setWeight={entry.weight}
-                    increment={lift.increment}
-                    disabled={sending}
-                    onChange={(next) => {
-                      if (changing) changing.setStages(next);
-                      else options.setStages(key, next);
-                      logger.clearFailure(key);
-                    }}
-                  />
-                </SetRow>
-              );
-            })}
+            {liftHeader(lift, plan)}
+            {plan.shown.map((shownSet) => setRow(lift, plan, shownSet))}
           </View>
         );
       })}
@@ -681,6 +799,7 @@ export default function WorkoutScreen() {
         {canFinish || canEnd ? (
           <Text style={styles.body} accessibilityLiveRegion="polite">
             {count.logged} of {setsText(count.planned)} logged
+            {roundsSaved ? ', complex rounds saved' : ''}
             {webLifts > 0 ? `, ${webLifts === 1 ? '1 lift' : `${webLifts} lifts`} for the web` : ''}.
           </Text>
         ) : null}
@@ -722,6 +841,9 @@ function makeStyles(theme: Theme) {
     muted: { fontSize: 14, color: theme.colorTextMuted },
     label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
     liftName: { fontSize: 20, fontWeight: '600', color: theme.colorTextHeading },
+    memberName: { fontSize: 18, fontWeight: '600', color: theme.colorTextHeading },
+    member: { gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: theme.colorBorder },
+    roundTitle: { fontSize: 16, fontWeight: '700', color: theme.colorTextHeading, marginTop: 8 },
     card: {
       backgroundColor: theme.colorSurface,
       borderColor: theme.colorBorder,
