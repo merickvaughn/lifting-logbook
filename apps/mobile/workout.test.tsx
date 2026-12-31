@@ -8,6 +8,7 @@ import AuthedLayout from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
+import { NoMaxCard } from './components/NoMaxCard';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { pressWhenReady } from './pressWhenReady';
@@ -622,6 +623,20 @@ describe('guidance after a program switch (#3169)', () => {
     fireEvent.press(card.getByRole('button', { name: 'Set Squat training max' }));
     await waitFor(() => expect(api.maxWrites).toEqual([{ maxes: [{ lift: 'Squat', weight: 250, unit: 'lbs' }] }]));
     await waitFor(() => expect(screen.queryByTestId('no-max-card') === null).toBe(true));
+  });
+
+  // The usability run found nothing changed after Set until the slow re-read ended (#3169).
+  it('says the max is saved while the workout is planned again', async () => {
+    const onSaved = jest.fn();
+    render(
+      <ThemeProvider>
+        <NoMaxCard program={PROGRAM} lifts={[{ lift: 'Squat', name: 'Squat' }]} unit="lbs" onSaved={onSaved} />
+      </ThemeProvider>,
+    );
+    fireEvent.changeText(screen.getByLabelText('Squat training max (lbs)'), '250');
+    fireEvent.press(screen.getByRole('button', { name: 'Set Squat training max' }));
+    expect(await screen.findByText('Saved. Planning Squat’s sets…')).toBeTruthy();
+    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it('says nothing about maxes when every lift has one', async () => {

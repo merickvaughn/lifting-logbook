@@ -1,7 +1,7 @@
 import type { WeightUnit } from '@lifting-logbook/types';
 import { parseWeight } from '@lifting-logbook/view-models/trainingMaxes';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Keyboard, Text, View } from 'react-native';
 
 import { useApiClient } from '../api';
 import { useTheme } from '../theme';
@@ -28,7 +28,8 @@ export function NoMaxCard({ program, lifts, unit, onSaved }: Props) {
   const { theme } = useTheme();
   const names = lifts.map((l) => l.name).join(', ');
   return (
-    <Card testID="no-max-card">
+    // The screen's own cards sit 16 below what comes before them; Card has no margin of its own.
+    <Card testID="no-max-card" style={{ marginTop: 16 }}>
       <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600', color: theme.colorTextHeading }}>
         Training max needed
       </Text>
@@ -45,9 +46,12 @@ export function NoMaxCard({ program, lifts, unit, onSaved }: Props) {
 
 function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lift: { lift: string; name: string } }) {
   const client = useApiClient();
+  const { theme } = useTheme();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Saved, while the workout is read again: that read can take a while, so the row says so.
+  const [saved, setSaved] = useState(false);
 
   async function save() {
     const weight = parseWeight(value);
@@ -55,10 +59,13 @@ function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lif
       setError('Enter a positive number');
       return;
     }
+    Keyboard.dismiss();
     setBusy(true);
     setError(null);
+    setSaved(false);
     try {
       await client.updateTrainingMaxes(program, { maxes: [{ lift: lift.lift, weight, unit }] });
+      setSaved(true);
       onSaved();
     } catch {
       setError("Couldn't save the training max. Try again.");
@@ -77,10 +84,16 @@ function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lif
           // A comma-decimal keypad types "102,5"; parseWeight reads a point.
           setValue(text.replace(',', '.'));
           setError(null);
+          setSaved(false);
         }}
         keyboardType="decimal-pad"
         error={error}
       />
+      {saved ? (
+        <Text accessibilityLiveRegion="polite" style={{ fontSize: 16, color: theme.colorText }}>
+          Saved. Planning {lift.name}’s sets…
+        </Text>
+      ) : null}
       <Button label={busy ? 'Saving…' : 'Set'} onPress={save} disabled={busy} accessibilityLabel={`Set ${lift.name} training max`} />
     </View>
   );
