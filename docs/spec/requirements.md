@@ -832,6 +832,19 @@ behind it, and puts the focus in that reps field when the sheet closes. It moves
 lifter's Log ends the set, when a run is read back on load, when the lifter comes back to the lift
 later, or when the timer goes back (which also drops reps waiting for the sheet to close).
 
+### requirement-333
+
+**Status:** accepted · **Authority:** owner request, [#3394][i-3394] (2026-12-30)
+
+When the timed run ends, the logger asks "Finish the workout now, or later?" with Finish now and
+Later. Finish now finishes the workout as Finish workout does, or, with sets still unlogged, goes
+through End workout's confirmation. Later, or Escape, leaves the workout open with only the timer
+ended. End timer, on the bar or the sheet, asks at once; behind the open sheet the question waits
+until it closes. A run that runs out ends on its last set's own time, when that set's reps are due
+(requirement-331), so it asks once the lifter logs a set or saves a complex round, or at once if
+every set is already logged. It doesn't ask on a read-only workout, or with nothing logged, where End workout isn't
+offered either.
+
 ## Training maxes
 
 ### requirement-60
@@ -2807,6 +2820,7 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
+[i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
