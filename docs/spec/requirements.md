@@ -2467,6 +2467,20 @@ default; and the equipment is "I have everything" (no saved list) or the ticked 
 checklist's order, after which the app says how many lifts in the current program the list can't
 do.
 
+### requirement-340
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3420][i-3420]
+
+The mobile app has a workout detail screen for any workout of the current macrocycle, opened by
+Details on the Today tab's Up next card and on each macrocycle grid card. It shows what the web's
+workout detail page shows from the same reads and plan: the workout's day (saying when it was
+rescheduled), week and program day, the diet and training phases that day, its status and a skipped
+workout's reason; a summary of its lifts and its sets planned, or logged against planned; and each
+planned lift with its training max, activation, warm-up and working sets, a logged working set
+marked Logged. It offers Manage Lifts, and Start or Continue Logging for the Workout tab's workout
+while it can still be logged. A lift's history opens on the web until the app has its own lift
+page.
+
 ## Operations
 
 ### requirement-204
@@ -2824,3 +2838,4 @@ rest of that proposal does.
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
+[i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420

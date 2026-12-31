@@ -156,7 +156,7 @@ function unplannedReason(wl: WorkoutLiftResponse, hasRow: boolean): WebOnlyReaso
  * since the workout's own reads are what a write changes. A failed first read leaves each complex
  * slot unplanned, named as unknown, as on the web.
  */
-function readComplexes(
+export function readComplexes(
   client: ApiClient,
   lifts: readonly WorkoutLiftResponse[],
   known: readonly BarbellComplexResponse[] | undefined,
@@ -427,7 +427,7 @@ export function loggedState(
  * The weigh-in on the workout's own day in lbs, as the web logger reads it: "latest" would be a
  * later day's once one exists. A failed read is no weigh-in, which sends the lift to the web.
  */
-function dayBodyWeight(client: ApiClient, date: string): Promise<number | null> {
+export function dayBodyWeight(client: ApiClient, date: string): Promise<number | null> {
   return client.fetchBodyWeights({ from: date, to: date }).then(
     (entries) => {
       const entry = entries[0];
