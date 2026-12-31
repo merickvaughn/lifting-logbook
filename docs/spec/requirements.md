@@ -2542,6 +2542,38 @@ marked Logged. It offers Manage Lifts, and Start or Continue Logging for the Wor
 while it can still be logged. A lift's history opens on the web until the app has its own lift
 page.
 
+### requirement-342
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
+lift, every working set at 0), it says which lifts have none and that their weights show 0, with a
+field to set each one's max there. Saving it reads the workout again, so its sets plan from the new
+max.
+
+### requirement-343
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+The mobile Workout tab names the active program in a "Program:" line under its date, as History
+names it. A custom program whose name can't be read is left unnamed rather than shown by its id.
+
+### requirement-344
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the workout the mobile Workout tab shows isn't today's, it says why in a line under its date:
+an upcoming one that nothing is due today and the day it is planned for, a missed one the day it
+was due, and one under way the day it was started.
+
+### requirement-345
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+A lift the day plans more than once (such as 5/3/1 Boring But Big's 5×10 after the main sets) is
+named "<lift>, block 2" (3, …) on the mobile Workout tab from its second slot on: in its card title,
+its set labels and its buttons.
+
 ## Operations
 
 ### requirement-204
@@ -2903,3 +2935,4 @@ rest of that proposal does.
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
+[i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
