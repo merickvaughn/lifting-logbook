@@ -13,9 +13,9 @@ import {
   Put,
 } from '@nestjs/common';
 import { programLengthWeeks } from '@lifting-logbook/core';
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
-import type { SkipWorkoutRequest } from '@lifting-logbook/types';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { MACROCYCLE_ID_HEADER, SKIP_REASONS } from '@lifting-logbook/types/values';
+import type { SkipReason, SkipWorkoutRequest } from '@lifting-logbook/types';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
@@ -28,6 +28,10 @@ class SkipWorkoutDto implements SkipWorkoutRequest {
   @IsString()
   @MaxLength(500)
   reason?: string;
+
+  @IsOptional()
+  @IsIn(SKIP_REASONS)
+  reasonCode?: SkipReason;
 }
 
 import { macrocycleProgramSpec } from './macrocycle-spec.util';
@@ -65,7 +69,7 @@ export class WorkoutSkipController {
     const repos = await this.factory.forUser(user);
     const { workoutSkipOverride } = repos;
     await this.assertActiveInBoundsTarget(program, macrocycleNum, workoutNum, repos, macrocycleId, 'POST skip');
-    await workoutSkipOverride.skipWorkout(program, macrocycleNum, workoutNum, dto.reason);
+    await workoutSkipOverride.skipWorkout(program, macrocycleNum, workoutNum, dto.reason, dto.reasonCode);
   }
 
   @Delete('macrocycles/:macrocycleNum/workouts/:workoutNum/skip')

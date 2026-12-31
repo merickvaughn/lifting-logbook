@@ -36,7 +36,7 @@ import { IUserSettingsRepository } from './IUserSettingsRepository';
 import { IWorkoutDateOverrideRepository } from './IWorkoutDateOverrideRepository';
 import { IWorkoutLiftOverrideRepository } from './IWorkoutLiftOverrideRepository';
 import { IWorkoutRepository } from './IWorkoutRepository';
-import { IWorkoutSkipOverrideRepository } from './IWorkoutSkipOverrideRepository';
+import { IWorkoutSkipOverrideRepository, WorkoutSkip } from './IWorkoutSkipOverrideRepository';
 import { IWorkoutEndMarkRepository } from './IWorkoutEndMarkRepository';
 import { IImportBatchRepository } from './IImportBatchRepository';
 
@@ -254,7 +254,8 @@ const _macrocycleScheduledWorkoutRepo: IMacrocycleScheduledWorkoutRepository = {
 
 const _workoutSkipOverrideRepo: IWorkoutSkipOverrideRepository = {
   getSkipsForMacrocycle: () => Promise.resolve(new Set<number>()),
-  getSkipReasonsForMacrocycle: () => Promise.resolve(new Map<number, string | null>()),
+  getSkipReasonsForMacrocycle: () => Promise.resolve(new Map<number, WorkoutSkip>()),
+  listAllSkips: () => Promise.resolve([]),
   skipWorkout: () => Promise.resolve(),
   unskipWorkout: () => Promise.resolve(),
   unskipWorkouts: () => Promise.resolve(),
@@ -279,6 +280,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     }),
   upsertSettings: () =>
     Promise.resolve({
@@ -291,6 +293,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     }),
   getTimerSettings: () => Promise.resolve(null),
   setTimerSettings: () => Promise.resolve(),
@@ -309,6 +312,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
         bodyFatFormula: null,
         midThighDistanceCm: 15.24,
         phaseSuggestionDays: 14,
+        complianceGoal: 90,
       },
       physique: { age: null, ageSetOn: null, settings: null, maintenanceRange: null },
     }),

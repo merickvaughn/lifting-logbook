@@ -47,6 +47,7 @@ const settings = (activeProgram: string | null): UserSettingsResponse => ({
   bodyFatFormula: null,
   midThighDistanceCm: 15.24,
   phaseSuggestionDays: 14,
+  complianceGoal: 90,
 });
 
 describe('readNonCycleMaxReset (#1719)', () => {
