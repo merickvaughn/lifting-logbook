@@ -91,3 +91,23 @@ export function statusOf(
 export function pickUpNext<T extends { status: WorkoutStatus }>(workouts: readonly T[]): T | undefined {
   return workouts.find((w) => w.status === 'upcoming') ?? workouts.find((w) => w.status === 'missed');
 }
+
+const SHORT_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** "Fri, Jan 1" for a calendar day. */
+function shortDay(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number) as [number, number, number];
+  return SHORT_DAY.format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+/**
+ * Why the workout shown isn't today's, in words the lifter can act on (#3169), or `null` when it
+ * is today's. `date` is the day its sets log under (`sessionDateOf`).
+ */
+export function notTodayLine(status: WorkoutStatus, date: string, today: string): string | null {
+  if (date === today) return null;
+  if (status === 'partial') return `You started this workout on ${shortDay(date)}. Finish it below to move on to the next one.`;
+  if (status === 'missed') return `This workout was due on ${shortDay(date)} and isn’t logged yet. Log it now to catch up.`;
+  if (status === 'upcoming' && date > today) return `Nothing is due today. This is your next workout, planned for ${shortDay(date)}.`;
+  return null;
+}
