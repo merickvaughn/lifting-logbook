@@ -8,7 +8,9 @@ import { LiftPicker } from '../../../../../../../components/LiftPicker';
 import { LoadState } from '../../../../../../../components/LoadState';
 import { Screen } from '../../../../../../../components/Screen';
 import { forgetIdempotencyKey, idempotencyKeyFor } from '../../../../../../../lib/idempotencyKeys';
-import { loadLiftCatalog, macrocycleChanged, readProgram, type LiftCatalog } from '../../../../../../../lib/manageLifts';
+import { macrocycleChanged } from '../../../../../../../lib/macrocycleChanged';
+import { loadLiftCatalog, type LiftCatalog } from '../../../../../../../lib/manageLifts';
+import { readProgram } from '../../../../../../../lib/program';
 import { useLatestRequest } from '../../../../../../../lib/useLatestRequest';
 
 type Params = {

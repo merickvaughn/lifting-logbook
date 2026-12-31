@@ -13,7 +13,7 @@ import { SettingsForm, saveErrorMessage } from '../../../components/SettingsForm
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { useOpenWeb } from '../../../open-web';
 import { useTheme } from '../../../theme';
-import { DEFAULT_PROGRAM } from '../../../workout';
+import { programOf } from '../../../lib/program';
 
 /** The current program's web page and the lifts it plans, for the count after a save (#2534). */
 type ProgramLifts = { path: string; lifts: string[] };
@@ -40,7 +40,7 @@ export default function EquipmentScreen() {
     (async (): Promise<ProgramLifts | null> => {
       try {
         const [settings, customLifts] = await Promise.all([client.fetchUserSettings(), client.fetchCustomLifts()]);
-        const name = settings.activeProgram ?? DEFAULT_PROGRAM;
+        const name = programOf(settings);
         const [dashboard, specs] = await Promise.all([client.fetchMacrocycleDashboard(name), client.fetchProgramSpec(name)]);
         if (!dashboard) return null;
         // The program page never marks a custom lift, even one named like a built-in, so neither does the count.
