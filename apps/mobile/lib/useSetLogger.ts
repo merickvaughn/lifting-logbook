@@ -113,7 +113,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
 
   /** Drops the key a failed Log of set `key` holds, for the workout `identity` (default: the one shown). */
   const forgetKey = useCallback((key: string, identity = showing.current) => {
-    const sets = identity === undefined ? undefined : heldLogs.get(identity);
+    const sets = heldLogs.get(identity ?? '');
     const request = sets?.get(key);
     if (request === undefined) return;
     forgetIdempotencyKey(request);
