@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { SKIP_REASON_LABELS } from '@lifting-logbook/core';
+import type { SkipReason } from '@lifting-logbook/types';
+import { SKIP_REASONS, isSkipReason } from '@lifting-logbook/types/values';
 import { skipWorkout, unskipWorkout } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -21,6 +24,7 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [reasonCode, setReasonCode] = useState<SkipReason | ''>('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -30,9 +34,17 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
     setLoading(true);
     setError(null);
     try {
-      await skipWorkout(program, macrocycleNum, workoutNum, reason.trim() || undefined, macrocycleId);
+      const note = reason.trim();
+      await skipWorkout(
+        program,
+        macrocycleNum,
+        workoutNum,
+        { ...(note ? { reason: note } : {}), ...(reasonCode ? { reasonCode } : {}) },
+        macrocycleId,
+      );
       setOpen(false);
       setReason('');
+      setReasonCode('');
       setMessage('Workout skipped.');
       router.refresh();
     } catch (e) {
@@ -75,8 +87,30 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
                 The dashboard will show this workout as skipped. It won’t count as done in your progress.
               </p>
               <div className={styles.field}>
-                <label className={styles.label} htmlFor="skip-reason">
+                <label className={styles.label} htmlFor="skip-reason-code">
                   Reason <span className={styles.optional}>(optional)</span>
+                </label>
+                <select
+                  id="skip-reason-code"
+                  value={reasonCode}
+                  onChange={(e) => setReasonCode(isSkipReason(e.target.value) ? e.target.value : '')}
+                  className={styles.input}
+                  aria-describedby="skip-reason-hint"
+                >
+                  <option value="">No reason</option>
+                  {SKIP_REASONS.map((code) => (
+                    <option key={code} value={code}>
+                      {SKIP_REASON_LABELS[code]}
+                    </option>
+                  ))}
+                </select>
+                <p id="skip-reason-hint" className={styles.hint}>
+                  Injury, excessive fatigue and illness still count as missed, but History shows them apart.
+                </p>
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="skip-reason">
+                  Note <span className={styles.optional}>(optional)</span>
                 </label>
                 <input
                   id="skip-reason"
@@ -84,7 +118,7 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   className={styles.input}
-                  placeholder="e.g. Travel, illness, rest day"
+                  placeholder="e.g. Tweaked a knee warming up"
                   maxLength={500}
                   aria-describedby={error ? 'skip-error' : undefined}
                 />
@@ -103,6 +137,7 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
               onClick={() => {
                 setOpen(false);
                 setReason('');
+                setReasonCode('');
                 setError(null);
               }}
               disabled={loading}

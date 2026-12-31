@@ -11,6 +11,17 @@ jest.mock('@/lib/api', () => ({
   fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
   fetchCustomPrograms: jest.fn().mockResolvedValue([]),
+  fetchCompliance: jest.fn().mockResolvedValue({
+    windowStart: '2025-10-07',
+    windowEnd: '2026-01-05',
+    due: 7,
+    done: 6,
+    missed: 1,
+    legitimateMisses: 0,
+    percent: 86,
+    goal: 90,
+    reasons: [],
+  }),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -58,13 +69,18 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('./MacrocycleDashboardGrid', () => ({
   __esModule: true,
-  default: ({ weeks, unlistedLogged }: { weeks: WeekRow[]; unlistedLogged?: unknown }) => (
-    <div data-weeks={JSON.stringify(weeks)} data-unlisted={JSON.stringify(unlistedLogged ?? [])} />
+  default: ({ weeks, unlistedLogged, compliance }: { weeks: WeekRow[]; unlistedLogged?: unknown; compliance?: unknown }) => (
+    <div
+      data-weeks={JSON.stringify(weeks)}
+      data-unlisted={JSON.stringify(unlistedLogged ?? [])}
+      data-compliance={JSON.stringify(compliance ?? null)}
+    />
   ),
 }));
 
 import {
   fetchBarbellComplexes,
+  fetchCompliance,
   fetchCustomLifts,
   fetchCustomPrograms,
   fetchMacrocycleDashboard,
@@ -130,6 +146,31 @@ describe('MacrocycleDashboardPage: the next-macrocycle card (#2317)', () => {
     expect(attr(html, 'data-schedule')).toBeNull();
     expect(error).toHaveBeenCalledWith(
       '[MacrocycleDashboardPage] settings fetch failed, showing no schedule',
+      expect.any(Error),
+    );
+  });
+
+  // spec: requirement-322
+  it("hands the grid the quarter's compliance line, read for the lifter's day (#3339)", async () => {
+    const html = await renderCard();
+    expect(fetchCompliance).toHaveBeenCalledWith('2026-01-05');
+    expect(attr(html, 'data-compliance')).toEqual({
+      text: '86% of workouts done · goal 90%',
+      meetsGoal: false,
+      verdict: 'Below your goal',
+    });
+  });
+
+  it('still renders, with no compliance line, when compliance cannot be read', async () => {
+    (fetchCompliance as unknown as jest.Mock).mockRejectedValueOnce(new Error('down'));
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const html = await renderCard();
+
+    // A value the success path above can't produce.
+    expect(attr(html, 'data-compliance')).toBeNull();
+    expect(error).toHaveBeenCalledWith(
+      '[MacrocycleDashboardPage] compliance fetch failed, showing no compliance line',
       expect.any(Error),
     );
   });
