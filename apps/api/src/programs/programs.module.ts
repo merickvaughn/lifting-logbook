@@ -4,6 +4,7 @@ import { macrocyclePlanningAgentProvider } from '../adapters/llm/macrocycle-plan
 import { SuggestionLlmClientModule } from '../adapters/llm/suggestion-llm-client.module';
 import { importSuggestionUsageProvider } from '../import-suggestions/import-suggestion-usage';
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
+import { ComplianceController } from './compliance.controller';
 import { MacrocycleDashboardController } from './macrocycle-dashboard.controller';
 import { MacrocycleGenerationController } from './macrocycle-generation.controller';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
@@ -31,6 +32,7 @@ import { WorkoutsController } from './workouts.controller';
 @Module({
   imports: [SuggestionLlmClientModule],
   controllers: [
+    ComplianceController,
     MacrocycleDashboardController,
     MacrocycleGenerationController,
     MacrocyclePlanController,

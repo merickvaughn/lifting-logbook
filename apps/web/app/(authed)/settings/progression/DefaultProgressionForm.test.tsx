@@ -25,6 +25,7 @@ const settings = (defaultProgression: UserSettingsResponse['defaultProgression']
   bodyFatFormula: null,
   midThighDistanceCm: 15.24,
   phaseSuggestionDays: 14,
+  complianceGoal: 90,
 });
 
 describe('DefaultProgressionForm (#1210)', () => {

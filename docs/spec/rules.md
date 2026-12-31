@@ -3318,7 +3318,13 @@ logged; an upcoming workout never counts. A due workout is done when it has sets
 or partly; every other due workout is missed, skipped or not. Compliance is done ÷ due, rounded to
 a whole percent. With nothing due there is no figure.
 
-Code: `packages/core/src/compliance/index.ts` (`computeCompliance`)
+A macrocycle that has ended has no workouts due after its end: its end date, or, for one left
+unended that reads as abandoned (no session for 14 days), its last session. The active program's
+current macrocycle never reads as abandoned, so a long break there still counts as missed. A
+workout with sets is done whenever it falls.
+
+Code: `packages/core/src/compliance/index.ts` (`computeCompliance`),
+`apps/api/src/programs/compliance.controller.ts` (`ComplianceController`)
 
 ### rule-332
 
@@ -3339,7 +3345,8 @@ A legitimate skip reason ([rule-332](#rule-332)) recurs when skips with that rea
 more different macrocycles, of any program, over all the lifter's history. The rolling quarter
 doesn't limit it.
 
-Code: `packages/core/src/compliance/index.ts` (`skipReasonCounts`)
+Code: `packages/core/src/compliance/index.ts` (`skipReasonCounts`),
+`apps/api/src/programs/compliance.controller.ts` (`ComplianceController`)
 
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md

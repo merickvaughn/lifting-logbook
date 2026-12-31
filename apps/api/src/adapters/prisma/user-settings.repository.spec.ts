@@ -17,6 +17,7 @@ type Row = {
   defaultProgressionRepsHigh?: number | null;
   bodyFatFormula?: string | null;
   phaseSuggestionDays?: number | null;
+  complianceGoal?: number | null;
 };
 
 function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
@@ -52,6 +53,7 @@ function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
                 defaultProgressionRepsHigh: create.defaultProgressionRepsHigh ?? null,
                 bodyFatFormula: create.bodyFatFormula ?? null,
                 phaseSuggestionDays: create.phaseSuggestionDays ?? null,
+                complianceGoal: create.complianceGoal ?? null,
               };
           store.set(where.userId, next);
           return next;
@@ -83,6 +85,7 @@ describe('PrismaUserSettingsRepository', () => {
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     });
   });
 
@@ -101,6 +104,17 @@ describe('PrismaUserSettingsRepository', () => {
     expect((await repo.getSettings()).phaseSuggestionDays).toBe(60);
     expect((await repo.upsertSettings({ phaseSuggestionDays: null })).phaseSuggestionDays).toBe(14);
     expect(mock.store.get(USER_ID)?.phaseSuggestionDays).toBeNull();
+  });
+
+  // spec: requirement-321
+  it('reads an unset compliance goal as 90, stores 1 and 100, keeps it, and clears it (#3339)', async () => {
+    expect((await repo.getSettings()).complianceGoal).toBe(90);
+    expect((await repo.upsertSettings({ complianceGoal: 1 })).complianceGoal).toBe(1);
+    expect((await repo.upsertSettings({ unit: 'kg' })).complianceGoal).toBe(1);
+    expect((await repo.upsertSettings({ complianceGoal: 100 })).complianceGoal).toBe(100);
+    expect((await repo.getSettings()).complianceGoal).toBe(100);
+    expect((await repo.upsertSettings({ complianceGoal: null })).complianceGoal).toBe(90);
+    expect(mock.store.get(USER_ID)?.complianceGoal).toBeNull();
   });
 
   // #1210: the lifter's default progression is written as four columns, together.
@@ -242,6 +256,7 @@ describe('PrismaUserSettingsRepository', () => {
       bodyFatFormula: null,
       midThighDistanceCm: 15,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     });
   });
 
