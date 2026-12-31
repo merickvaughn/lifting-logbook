@@ -130,7 +130,7 @@ The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environmen
   cd apps/mobile && npx expo start --dev-client --port <port>   # in the background
   adb -s <serial> reverse tcp:8081 tcp:<port>
   adb -s <serial> reverse tcp:<port> tcp:<port>   # only when <port> isn't 8081
-  curl -s -o /dev/null --max-time 300 "http://127.0.0.1:<port>/node_modules/expo-router/entry.bundle?platform=android&dev=true"
+  curl -s -o /dev/null --max-time 300 --retry 30 --retry-delay 2 --retry-connrefused "http://127.0.0.1:<port>/node_modules/expo-router/entry.bundle?platform=android&dev=true"
   adb -s <serial> shell monkey -p com.merickvaughn.liftinglogbook -c android.intent.category.LAUNCHER 1
   ```
   When `<port>` isn't 8081, the first forward only lets the build reach Metro's manifest. The bundle
