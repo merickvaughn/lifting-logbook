@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, clickOnceHydrated, type Locator, type Page } from './fixtures';
+import { test, expect, clickOnceHydrated, expectMovedOn, type Locator, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -305,7 +305,7 @@ test('a focus lift logged at the top of its range plans more weight in the next 
     expect((await posted).postDataJSON()).toMatchObject({ lift: 'Lateral Raise', weight: 25, reps: 12, date: session });
     await (await reloaded).finished();
   }
-  await expect(log).toHaveCount(0);
+  await expectMovedOn(page, 'Lateral Raise');
 
   // The next workout plans the program's 5 lb increment on top, and its details page says why.
   await openLateralRaise(2);

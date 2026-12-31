@@ -105,6 +105,14 @@ function setRow(n: number): HTMLElement {
 async function logSet(user: ReturnType<typeof userEvent.setup>, n: number) {
   mockCreateLiftRecord.mockResolvedValueOnce(record(n));
   await user.click(within(setRow(n)).getByRole('button', { name: /^Log set \d+$/ }));
+  // Logging the lift's last set opens the overview and finish view (#3393); these tests stay on
+  // the lift, so they go back to it, as a lifter would with ✕.
+  const back = await waitFor(() => {
+    const button = screen.queryByRole('button', { name: 'Switch to per-lift view' });
+    if (!button) expect(within(setRow(n)).getByText('✓')).toBeInTheDocument();
+    return button;
+  });
+  if (back) await user.click(back);
   await waitFor(() => expect(within(setRow(n)).getByText('✓')).toBeInTheDocument());
 }
 
