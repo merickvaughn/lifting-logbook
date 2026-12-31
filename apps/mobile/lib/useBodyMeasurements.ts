@@ -1,4 +1,5 @@
 import { isCalculatedBodyFatMethod } from '@lifting-logbook/core';
+import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
 import type { BodyFatMethod, BodyMeasurementResponse } from '@lifting-logbook/types';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -103,5 +104,24 @@ export function useBodyMeasurements(active: boolean) {
     }, []),
   );
 
-  return { state, refresh };
+  // A value deleted in the chart's list (#3367) goes at once, as on the web; then a read, so an answer
+  // already on its way can't bring it back, and calculated body fat is worked out again without it.
+  const deleted = useCallback(
+    (gone: BodyMeasurementResponse) => {
+      setState((s) =>
+        s.status !== 'loaded'
+          ? s
+          : {
+              ...s,
+              entries: s.entries.filter(
+                (e) => !(e.date === gone.date && e.kind === gone.kind && e.side === gone.side && bodyFatMethodOf(e) === bodyFatMethodOf(gone)),
+              ),
+            },
+      );
+      refresh();
+    },
+    [refresh],
+  );
+
+  return { state, refresh, deleted };
 }

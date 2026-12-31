@@ -68,7 +68,8 @@ const itemKey = (item: Item) => item.key;
  * again, since PRs and % of TM come from every set.
  *
  * Measurements shows the weigh-in chart and list, with an Edit and a Delete for each (#3284), then
- * a chart of one body measurement at a time and its values by date (#3353).
+ * a chart of one body measurement at a time and its values by date (#3353), each recorded value
+ * with a Delete (#3367).
  */
 export default function HistoryScreen() {
   const { theme, scheme } = useTheme();
@@ -422,7 +423,14 @@ function HistoryList({
     return (
       <WeighInsView
         header={header}
-        footer={<MeasurementCharts state={measurements.state} lengthUnit={data.lengthUnit} onRetry={measurements.refresh} />}
+        footer={
+          <MeasurementCharts
+            state={measurements.state}
+            lengthUnit={data.lengthUnit}
+            onRetry={measurements.refresh}
+            onDeleted={measurements.deleted}
+          />
+        }
         footerRefreshing={measurements.state.status === 'loaded' && measurements.state.refreshing}
         unit={unit}
         state={weighIns.state}

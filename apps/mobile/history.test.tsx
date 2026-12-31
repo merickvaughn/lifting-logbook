@@ -687,6 +687,68 @@ describe('finding body measurements in Measurements (#3367)', () => {
   });
 });
 
+// spec: requirement-339
+describe('deleting a body measurement value (#3367)', () => {
+  const m = (date: string, kind: string, value: number, side: BodyMeasurementResponse['side'] = 'none', unit: BodyMeasurementResponse['unit'] = 'in'): BodyMeasurementResponse => ({
+    date,
+    kind,
+    side,
+    value,
+    unit,
+  });
+  const byDate = () => screen.getAllByTestId(/^measurement-\d/).map((v) => v.props.children as string);
+  const arms = [m('2026-12-01', 'upper_arm', 14, 'left'), m('2026-12-11', 'upper_arm', 15, 'left'), m('2026-12-11', 'upper_arm', 36.83, 'right', 'cm')];
+
+  beforeEach(() => {
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    measurements = arms;
+  });
+
+  it('deletes one side’s value only once the confirmation’s Delete is pressed', async () => {
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Upper arm (right) of 2026-12-11' }));
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.slice(0, 2)).toEqual(['Delete Upper arm (right) of 2026-12-11?', '14.5 in. This can’t be undone.']);
+    expect(writes).toEqual([]);
+    // Each side of a date has its own Delete, named by side.
+    expect(screen.getAllByText(/^Delete (left|right)$/).map((t) => [t.props.children].flat().join(''))).toEqual(['Delete left', 'Delete right', 'Delete left']);
+    measurements = arms.slice(0, 2);
+    confirmAlert();
+    expect(await screen.findByText('Deleted Upper arm (right) of 2026-12-11.')).toBeTruthy();
+    expect(writes).toEqual([{ method: 'DELETE', url: expect.stringMatching(/\/measurements\/2026-12-11\/upper_arm\?side=right$/), body: undefined }]);
+    expect(byDate()).toEqual(['2026-12-11: Left 15 in', '2026-12-01: Left 14 in']);
+  });
+
+  it('names a recorded body-fat method in what it deletes, and offers no Delete for a calculated one', async () => {
+    measurements = [{ ...m('2026-12-01', 'body_fat', 20, 'none', '%'), method: 'dexa' }];
+    bodyFat = {
+      formula: null,
+      methods: ['dexa', 'us_navy'],
+      method: null,
+      byMethod: { us_navy: [{ date: '2026-12-02', method: 'us_navy', percent: 18, calculated: true }] },
+    };
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Body fat: DEXA (dual-energy X-ray absorptiometry) of 2026-12-01' }));
+    confirmAlert();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.url).toMatch(/\/measurements\/2026-12-01\/body_fat\?side=none&method=dexa$/);
+    measurements = [{ ...m('2026-12-01', 'body_fat', 20, 'none', '%'), method: 'dexa' }];
+    fireEvent.press(await screen.findByRole('button', { name: /^Body-fat method/ }));
+    fireEvent.press(screen.getByRole('radio', { name: 'US Navy tape method (calculated)' }));
+    expect(await screen.findByText('2026-12-02: 18 %')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Delete Body fat/ })).toBeNull();
+  });
+
+  it('says so when a delete fails, and keeps the value', async () => {
+    writeFailure = { status: 500, body: { code: 'internal-error', message: 'x' } };
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }));
+    confirmAlert();
+    expect(await screen.findByText('Deleting the measurement failed. Try again in a moment.')).toBeTruthy();
+    expect(byDate()).toEqual(['2026-12-11: Left 15 in, Right 14.5 in', '2026-12-01: Left 14 in']);
+    expect(screen.getByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }).props.accessibilityState?.disabled).toBeFalsy();
+  });
+});
+
 /** Presses the destructive button of the confirmation `Alert.alert` was last called with. */
 function confirmAlert() {
   const call = jest.mocked(Alert.alert).mock.calls.at(-1);
