@@ -107,6 +107,16 @@ describe('UnfinishedWorkoutBanner (#3395)', () => {
     expect(screen.queryByRole('complementary', BANNER)).not.toBeInTheDocument();
   });
 
+  it('waits for the server’s switch before showing, so it never shows and then goes', async () => {
+    let answer: (value: ReturnType<typeof settings>) => void = () => undefined;
+    sync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<UnfinishedWorkoutBanner workout={WORKOUT} />);
+    await act(async () => {});
+    expect(screen.queryByRole('complementary', BANNER)).not.toBeInTheDocument();
+    await act(async () => answer(settings(true)));
+    expect(await screen.findByRole('complementary', BANNER)).toBeInTheDocument();
+  });
+
   it('shows nothing on the workout’s own pages', async () => {
     for (const page of ['/macrocycle/2/workout/5', '/macrocycle/2/workout/5/detail']) {
       pathname = page;

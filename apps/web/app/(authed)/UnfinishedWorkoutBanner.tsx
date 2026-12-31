@@ -23,13 +23,14 @@ export default function UnfinishedWorkoutBanner({ workout }: { workout: Unfinish
   const inProgressVersion = useWorkoutInProgressVersion();
   // Shown only once storage is read: the server has none, and the first render must match it.
   const [show, setShow] = useState(false);
-  // The switch as the server has it, once read: off on another device hides the banner here too.
-  // Unknown (offline, or no server copy) leaves this browser's copy to decide.
-  const [serverOn, setServerOn] = useState<boolean | null>(null);
+  // The switch as the server has it: off on another device hides the banner here too. Undefined
+  // until read, so a banner the server switch hides never shows first; null (offline, or no server
+  // copy) leaves this browser's copy to decide.
+  const [serverOn, setServerOn] = useState<boolean | null | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
     void syncTimerSettings().then((server) => {
-      if (!cancelled && server) setServerOn(server.reminders.on);
+      if (!cancelled) setServerOn(server ? server.reminders.on : null);
     });
     return () => {
       cancelled = true;
@@ -40,7 +41,7 @@ export default function UnfinishedWorkoutBanner({ workout }: { workout: Unfinish
   useEffect(() => {
     let cancelled = false;
     const decide = async (): Promise<boolean> => {
-      if (isReminderDismissed(workout)) return false;
+      if (serverOn === undefined || isReminderDismissed(workout)) return false;
       const settings = await timerStorage.loadSettings();
       if (!settings.reminders.on || serverOn === false) return false;
       // The bar already links back to a workout whose timer is running.
