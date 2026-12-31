@@ -1,5 +1,6 @@
 import type { LiftingProgramSpecResponse, NextMacrocycleResponse } from '@lifting-logbook/types';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
@@ -299,8 +300,7 @@ describe('each row opens its step and comes back (#3450)', () => {
     await screen.findByText('Length of the macrocycle');
     act(() => {
       // Android's back, through the stack.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports -- the router the screen uses
-      (require('expo-router') as typeof import('expo-router')).router.back();
+      router.back();
     });
     expect(await screen.findByText('Next macrocycle')).toBeTruthy();
     expect(rendered.getPathname()).toBe('/next-macrocycle');
