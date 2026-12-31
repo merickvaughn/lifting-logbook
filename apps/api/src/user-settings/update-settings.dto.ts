@@ -22,6 +22,7 @@ import {
 } from 'class-validator';
 import {
   BODY_FAT_FORMULAS,
+  COMPLIANCE_GOAL_LIMITS,
   LENGTH_UNIT_OPTIONS,
   MID_THIGH_DISTANCE_LIMITS,
   PHASE_SUGGESTION_DAYS_LIMITS,
@@ -182,6 +183,15 @@ export class UpdateSettingsDto implements UpdateUserSettingsRequest {
   @Min(PHASE_SUGGESTION_DAYS_LIMITS.MIN)
   @Max(PHASE_SUGGESTION_DAYS_LIMITS.MAX)
   phaseSuggestionDays?: number | null;
+
+  // The compliance goal (#3339), a whole percent; null clears it so the default (90) applies;
+  // undefined leaves it unchanged. The column's CHECK holds the same limits.
+  @IsOptional()
+  @ValidateIf((o: UpdateSettingsDto) => o.complianceGoal !== null)
+  @IsInt()
+  @Min(COMPLIANCE_GOAL_LIMITS.MIN)
+  @Max(COMPLIANCE_GOAL_LIMITS.MAX)
+  complianceGoal?: number | null;
 
   // null clears the default so each lift's catalog default applies; undefined leaves it
   // unchanged. The object check rejects a primitive the nested validation would skip.

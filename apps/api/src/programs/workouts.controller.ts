@@ -192,11 +192,12 @@ export class WorkoutsController {
         return standingSwap ? { ...l, standingSwap } : l;
       });
     }
-    const skipReason = skipReasons.get(workoutNum);
+    const skip = skipReasons.get(workoutNum);
     return {
       ...response,
       ...(macrocycleId && { macrocycleId }),
-      ...(skipReason && { skipReason }),
+      ...(skip?.reason && { skipReason: skip.reason }),
+      ...(skip?.reasonCode && { skipReasonCode: skip.reasonCode }),
       ended: ended.has(workoutNum),
     };
   }

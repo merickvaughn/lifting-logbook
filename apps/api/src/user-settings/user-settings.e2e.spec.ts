@@ -55,6 +55,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     });
   });
 
@@ -79,6 +80,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       bodyFatFormula: null,
       midThighDistanceCm: 15,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     });
 
     const fetched = await get('/users/me/settings', token);
@@ -153,6 +155,26 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
     it('refuses a distance outside 5 to 30 cm, or not a number', async () => {
       for (const midThighDistanceCm of [4.9, 30.1, '15']) {
         expect((await patchJson('/users/me/settings', 'settings-mid-thigh-bad', { midThighDistanceCm })).statusCode).toBe(400);
+      }
+    });
+  });
+
+  // spec: requirement-321
+  describe('complianceGoal (#3339)', () => {
+    it('reads 90 while unset, returns a chosen goal from 1 to 100, and clears back to 90', async () => {
+      const token = 'settings-compliance-goal';
+      expect((await get('/users/me/settings', token)).json().complianceGoal).toBe(90);
+      for (const complianceGoal of [1, 100, 75]) {
+        expect((await patchJson('/users/me/settings', token, { complianceGoal })).json().complianceGoal).toBe(complianceGoal);
+      }
+      expect((await get('/users/me/settings', token)).json().complianceGoal).toBe(75);
+      await patchJson('/users/me/settings', token, { complianceGoal: null });
+      expect((await get('/users/me/settings', token)).json().complianceGoal).toBe(90);
+    });
+
+    it('refuses a goal outside 1 to 100, a fraction, or not a number', async () => {
+      for (const complianceGoal of [0, 101, 50.5, '90']) {
+        expect((await patchJson('/users/me/settings', 'settings-compliance-goal-bad', { complianceGoal })).statusCode).toBe(400);
       }
     });
   });
