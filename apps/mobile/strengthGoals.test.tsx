@@ -184,7 +184,7 @@ describe('Settings → Strength Goals (#3165)', () => {
     fireEvent.press(card('Bench Press').getByRole('button', { name: 'Remove goal for Bench Press' }));
     await waitFor(() => expect(writes()).toHaveLength(2));
     expect(writes()[1]?.path).toBe('/programs/5-3-1/strength-goals/bench-press');
-    await waitFor(() => expect(card('Bench Press').queryByRole('button', { name: 'Remove goal for Bench Press' })).toBeNull());
+    await waitFor(() => expect(card('Bench Press').queryByRole('button', { name: 'Remove goal for Bench Press' }) === null).toBe(true));
   });
 
   it('removes a goal no card reaches from Other goals, and says so when that fails', async () => {
@@ -199,7 +199,7 @@ describe('Settings → Strength Goals (#3165)', () => {
 
     failWrites = false;
     fireEvent.press(other.getByRole('button', { name: 'Remove goal for Deadlift' }));
-    await waitFor(() => expect(other.queryByText('Goal: 500 lbs')).toBeNull());
+    await waitFor(() => expect(other.queryByText('Goal: 500 lbs') === null).toBe(true));
     expect(writes().at(-1)).toEqual({ method: 'DELETE', path: '/programs/5-3-1/strength-goals/Deadlift', body: undefined });
     expect(other.getByText('Goal: 250 lbs')).toBeTruthy();
   });

@@ -12,7 +12,8 @@ import {
 import { currentWorkoutCandidates, isUnderWay } from '@lifting-logbook/view-models/logger';
 import type { Href } from 'expo-router';
 
-import { DEFAULT_PROGRAM, workoutWebPath } from '../workout';
+import { workoutWebPath } from '../workout';
+import { programOf } from './program';
 import { inTime } from './useVolumeInputs';
 
 /** "Day N · " for a workout the program numbers by day, else nothing: how a card leads its date. */
@@ -86,7 +87,7 @@ export type DashboardResult =
 export async function loadDashboard(client: ApiClient): Promise<DashboardResult> {
   const today = localToday();
   const settings = await client.fetchUserSettings();
-  const program = settings.activeProgram ?? DEFAULT_PROGRAM;
+  const program = programOf(settings);
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
   // Started with the dashboard, and the spec and complexes awaited only once there is a macrocycle,
   // so with none a deleted program's failed spec read isn't this read's failure. The maxes are

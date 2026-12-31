@@ -107,7 +107,7 @@ describe('modifications (#1152)', () => {
 
   it('adds a modification by name and turns it on', async () => {
     await show();
-    fireEvent.press(squatCard().getByRole('button', { name: 'Add a Squat modification' }));
+    fireEvent.press(squatCard().getByRole('button', { name: 'Add a modification to Squat' }));
     fireEvent.press(squatCard().getByRole('button', { name: 'Save modification' }));
     expect(squatCard().getByText('Enter a name.')).toBeTruthy();
     fireEvent.changeText(squatCard().getByLabelText('New Squat modification'), 'Tempo');
@@ -118,6 +118,14 @@ describe('modifications (#1152)', () => {
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
     await squatSet(1).findByText('✓ Logged 5 × 300 lbs · Tempo');
     expect(lastLog()).toMatchObject({ modifications: ['new-1'] });
+  });
+
+  it('names the add button with the lift last, so no article comes before it (#3323)', async () => {
+    api.specs = [...SPECS, row('Overhead Press', 0, { order: 3 })];
+    api.extraLifts = [{ lift: 'Overhead Press', sets: [], planned: true }];
+    await show();
+    const press = within(screen.getByTestId('lift-card-Overhead Press'));
+    expect(press.getByRole('button', { name: 'Add a modification to Overhead Press' })).toBeTruthy();
   });
 
   it('says so when the modifications can’t be read, and sets log without them', async () => {
@@ -153,7 +161,7 @@ describe('modifications (#1152)', () => {
 
   it('drops one added on the phone once a later read leaves it out', async () => {
     await show();
-    fireEvent.press(squatCard().getByRole('button', { name: 'Add a Squat modification' }));
+    fireEvent.press(squatCard().getByRole('button', { name: 'Add a modification to Squat' }));
     fireEvent.changeText(squatCard().getByLabelText('New Squat modification'), 'Tempo');
     fireEvent.press(squatCard().getByRole('button', { name: 'Save modification' }));
     // On, so the Log below sends it.

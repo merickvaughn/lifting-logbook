@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Request } from './fixtures';
+import { test, expect, expectMovedOn, type Page, type Request } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -24,7 +24,8 @@ async function finishWithAHeavierSquat(page: Page) {
     await expect(log).toHaveCount(left);
     await log.first().click();
   }
-  await expect(log).toHaveCount(0);
+  // The last set's Log moves on to the next lift (#3393).
+  await expectMovedOn(page, 'Squat');
 
   // Deadlift as planned: no reset for it.
   await page.getByRole('button', { name: 'Go to deadlift' }).click();
@@ -32,7 +33,7 @@ async function finishWithAHeavierSquat(page: Page) {
     await expect(log).toHaveCount(left);
     await log.first().click();
   }
-  await expect(log).toHaveCount(0);
+  await expectMovedOn(page, 'deadlift');
 
   await page.getByRole('button', { name: 'Finish workout' }).first().click();
 }
