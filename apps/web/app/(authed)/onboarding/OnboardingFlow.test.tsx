@@ -228,6 +228,7 @@ describe('OnboardingFlow — undo a removal, and check an implausible entry (#33
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(rowOrder()).toEqual(before);
     expect(weightInput(lift)).toHaveValue(315);
+    expect(weightInput(lift)).toHaveFocus();
     expect(screen.getByLabelText(`${lift} reps`)).toHaveValue(3);
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });

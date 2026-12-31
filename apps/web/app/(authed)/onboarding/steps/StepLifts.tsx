@@ -34,6 +34,15 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove, r
   useEffect(() => {
     if (removed) undoRef.current?.focus();
   }, [removed]);
+  // Undo goes too, so focus moves to the restored lift's weight once it is back.
+  const weightInputs = useRef(new Map<string, HTMLInputElement>());
+  const [restoring, setRestoring] = useState<string | null>(null);
+  useEffect(() => {
+    const input = restoring ? weightInputs.current.get(restoring) : undefined;
+    if (!input) return;
+    input.focus();
+    setRestoring(null);
+  }, [restoring, lifts]);
 
   const selected = new Set(lifts.map((row) => row.lift));
   // Any spelling matches, so an alias finds its catalog lift rather than offering a custom one (#2117).
@@ -68,6 +77,10 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove, r
           <div key={row.lift} className={styles.dataRow}>
             <span className={styles.dataRowLabel}>{row.lift}</span>
             <input
+              ref={(el) => {
+                if (el) weightInputs.current.set(row.lift, el);
+                else weightInputs.current.delete(row.lift);
+              }}
               aria-describedby={describedBy}
               type="number"
               inputMode="decimal"
@@ -118,7 +131,10 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove, r
       {removed && (
         <p role="status" className={styles.undoNote}>
           Removed {removed}.{' '}
-          <button ref={undoRef} type="button" className={styles.undoBtn} onClick={onUndo}>
+          <button ref={undoRef} type="button" className={styles.undoBtn} onClick={() => {
+              setRestoring(removed);
+              onUndo();
+            }}>
             Undo
           </button>
         </p>
