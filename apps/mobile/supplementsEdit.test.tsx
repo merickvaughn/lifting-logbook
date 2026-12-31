@@ -348,7 +348,7 @@ describe('Confirm, Keep and Split on an item’s details (#3306)', () => {
     expect(warn).toHaveBeenCalledWith('[supplements] keepLink failed', { itemId: 'glycine' }, expect.anything());
     failing.clear();
     fireEvent.press(screen.getByRole('button', { name: 'Keep the Amazon search' }));
-    await waitFor(() => expect(screen.queryByText('Couldn’t save the link. Try again.')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Couldn’t save the link. Try again.') === null).toBe(true));
     expect(writes().at(-1)?.body).toEqual({ links: [{ label: '', url: expect.stringContaining('amazon.com') }] });
   });
 

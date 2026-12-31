@@ -3,32 +3,46 @@ import { useEffect, useId, useState } from 'react';
 import {
   MAX_TIMER_COUNTDOWN_SECONDS,
   MAX_TIMER_DURATION_SECONDS,
-  STANDARD_DURATIONS,
   TIMER_FIELD_COPY,
   TIMER_PHASE_KINDS,
   TIMER_SOUNDS,
   LIFT_CHANGE_NAME,
   TIMER_SOUND_LABELS,
   formatDuration,
-  hasTimedSets,
   parseDuration,
-  liftLabel,
-  resolveDurationEntry,
-  timerOverrideKey,
 } from '@lifting-logbook/core';
 import type {
-  TimerAlertMode,
   TimerAudioSession,
   TimerDurationField,
-  TimerDurationSource,
   TimerLiftPlan,
   TimerPhaseKind,
   TimerPhaseSound,
-  TimerPresetDurations,
   TimerSettings,
   TimerSound,
   TimerSpeech,
 } from '@lifting-logbook/core';
+import {
+  REST_END_COUNT,
+  REST_END_LABEL,
+  REST_END_NEXT,
+  REST_END_OPTIONS,
+  TIMER_ALERT_MODES as ALERT_MODES,
+  TIMER_SETTINGS_COPY as COPY,
+  changedSetting as changed,
+  cloneTimerSettings as clone,
+  groupedOverrideNote,
+  restEndHint,
+  savedSettingMessage,
+  timerContextValue,
+  timerOverrideRows,
+  withBehavior,
+  withContextField,
+  withContextOn,
+  withOverrides,
+  withoutOverrides,
+  withPreset,
+  withPresetField,
+} from '@lifting-logbook/view-models/timer';
 import { Field } from '@/components/form/Field';
 import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
@@ -87,88 +101,8 @@ function notificationHint(permission: TimerNotificationPermission): string {
   return (permission === 'default' ? 'Your browser asks to allow it when you next press Start. ' : '') + what;
 }
 
-const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
-
-/** A changed setting, as the Saved message names it: "Alert: Beep" (#2188). */
-const changed = (name: string, value: string) => `${name}: ${value}`;
-
-/** `behavior.countUp`, said as what happens when a rest runs out (#2497). */
-const REST_END_LABEL = 'When a rest ends';
-const REST_END_NEXT = 'Start the next set';
-const REST_END_COUNT = 'Keep counting';
-const REST_END_OPTIONS = [
-  ['next', REST_END_NEXT],
-  ['count', REST_END_COUNT],
-] as const;
-
-/** Structural clone — every value in the settings tree is a plain number, string or boolean. */
-function clone(settings: TimerSettings): TimerSettings {
-  return {
-    preset: settings.preset,
-    presets: Object.fromEntries(
-      Object.entries(settings.presets).map(([name, durations]) => [name, { ...durations }]),
-    ),
-    overrides: Object.fromEntries(
-      Object.entries(settings.overrides).map(([lift, fields]) => [lift, { ...fields }]),
-    ),
-    // Enumerated, not spread, because `setDeloadField`/`setAccessoryField` mutate
-    // the nested duration objects in place: a spread would alias them back to the
-    // caller's settings and edit state the panel does not own. Completeness of the
-    // *required* fields is enforced by the `TimerSettings` return type, not by the
-    // enumeration — but an optional field added to TimerContext later would be
-    // dropped here silently, which the type cannot catch.
-    context: {
-      deloadOn: settings.context.deloadOn,
-      deload: { ...settings.context.deload },
-      accessoryOn: settings.context.accessoryOn,
-      accessory: { ...settings.context.accessory },
-    },
-    // `sounds` holds an object per phase kind, cloned for the same reason as `context`.
-    behavior: {
-      ...settings.behavior,
-      sounds: {
-        prep: { ...settings.behavior.sounds.prep },
-        set: { ...settings.behavior.sounds.set },
-        rest: { ...settings.behavior.sounds.rest },
-        activation: { ...settings.behavior.sounds.activation },
-        liftChange: { ...settings.behavior.sounds.liftChange },
-      },
-    },
-  };
-}
-
-/**
- * What a duration row says it is following, given the rung that actually supplied
- * it.
- *
- * `standard` is defense-in-depth for a `TimerSettings` that did not come through
- * `normalizeTimerSettings` — no app path reaches it, because normalization
- * re-points a stale `preset` at a live key and rebuilds every preset field-by-field,
- * so the preset rung always hits for settings loaded from storage.
- *
- * The `default` branch is unreachable today and exists for its error message: a
- * sixth `TimerDurationSource` would otherwise surface as TS2366 ("function lacks
- * ending return statement"), which reads as a missing `return` rather than a
- * missing case.
- */
-function sourceLabel(source: TimerDurationSource, presetName: string): string {
-  switch (source) {
-    case 'override':
-      return 'Overridden';
-    case 'deload':
-      return 'Deload';
-    case 'accessory':
-      return 'Accessory';
-    case 'preset':
-      return presetName;
-    case 'standard':
-      return 'Standard';
-    default: {
-      const unhandled: never = source;
-      return unhandled;
-    }
-  }
-}
+// The editing rules (the clone, the override rows, what each row follows and the Saved message) are
+// in view-models, shared with the phone's timer settings (#3374).
 
 // ---------------------------------------------------------------------------
 // Primitives
@@ -327,16 +261,6 @@ function ToggleRow({
   );
 }
 
-/**
- * What a saved change did to the phase in progress: "Rest in progress now ends in 2:52", or, cut
- * below the time already spent, "Rest in progress is now over by 0:14".
- */
-export function runningPhaseMessage({ label, remaining }: RunningPhaseChange): string {
-  return remaining > 0 ?
-      `${label} in progress now ends in ${formatDuration(remaining)}`
-    : `${label} in progress is now over by ${formatDuration(remaining)}`;
-}
-
 // ---------------------------------------------------------------------------
 // Panel
 // ---------------------------------------------------------------------------
@@ -350,84 +274,34 @@ export default function TimerSettingsPanel({
   workoutAutoNextSet,
   notification,
 }: Props) {
-  const restEndsHere =
-    workoutAutoNextSet === !settings.behavior.countUp ? ''
-    : `. This workout: ${workoutAutoNextSet ? REST_END_NEXT : REST_END_COUNT}, from Auto next set on the timer bar`;
   // Every change saves at once; a polite message says so (#2030), naming what changed (#2188). It
   // alternates a trailing full stop so each save is a new message for a screen reader, without
   // remounting the live region. A change that alters the running phase applies to it at once, so
   // the message says what is left of it (#2633).
   const [saved, setSaved] = useState({ count: 0, what: '' });
   function onChange(next: TimerSettings, what: string) {
-    const running = onSettingsChange(next);
-    const message = running ? `${what}, saved. ${runningPhaseMessage(running)}` : `${what}, saved`;
+    const message = savedSettingMessage(what, onSettingsChange(next));
     setSaved(({ count }) => ({ count: count + 1, what: message }));
   }
-  const activePreset: TimerPresetDurations | undefined = settings.presets[settings.preset];
+  const activePreset = settings.presets[settings.preset];
 
   function setPresetField(field: TimerDurationField, value: number, what: string) {
-    const next = clone(settings);
-    const preset = next.presets[next.preset];
-    if (preset) preset[field] = value;
-    onChange(next, what);
-  }
-
-  // A row can cover one lift stored two ways (#1837), so both writers take every spelling and
-  // look each key up in `next`: spellings that share a key resolve to the one already written.
-  function setOverrides(stored: readonly string[], durations: Partial<TimerPresetDurations>, what: string) {
-    const next = clone(settings);
-    for (const lift of stored) next.overrides[timerOverrideKey(next, lift)] = { ...durations };
-    onChange(next, what);
+    onChange(withPresetField(settings, field, value), what);
   }
 
   function clearOverrides(stored: readonly string[], name: string) {
-    const next = clone(settings);
-    for (const lift of stored) delete next.overrides[timerOverrideKey(next, lift)];
-    onChange(next, changed(`Overrides for ${name}`, 'cleared'));
+    onChange(withoutOverrides(settings, stored), changed(`Overrides for ${name}`, 'cleared'));
   }
 
-  // Lifts timed in a superset or circuit (#1886): a group label two or more of the plan's lifts share.
-  const groupSizes = new Map<string, number>();
-  for (const lift of lifts) if (lift.group) groupSizes.set(lift.group, (groupSizes.get(lift.group) ?? 0) + 1);
-  const isGrouped = (lift: TimerLiftPlan) => lift.group !== undefined && (groupSizes.get(lift.group) ?? 0) > 1;
-
-  // One override row per name shown (#1837), over the lifts an override can control:
-  // - one with no planned sets (no training max yet) has nothing to override; the plan keeps
-  //   such entries only to hold each lift's position (see `toTimerLiftPlans`);
-  // - a focus lift runs on its focus block's own timer, which outranks any override (#1060).
-  const overrideRows = new Map<string, [TimerLiftPlan, ...TimerLiftPlan[]]>();
-  for (const lift of lifts) {
-    if (!hasTimedSets(lift) || lift.durations !== undefined) continue;
-    const name = liftLabel(lift);
-    const row = overrideRows.get(name);
-    if (row) row.push(lift);
-    else overrideRows.set(name, [lift]);
-  }
+  // One override row per name shown (#1837), over the lifts an override can control.
+  const overrideRows = timerOverrideRows(settings, lifts);
 
   function setDeloadField(field: TimerDurationField, value: number, what: string) {
-    const next = clone(settings);
-    next.context.deload[field] = value;
-    onChange(next, what);
+    onChange(withContextField(settings, 'deload', field, value), what);
   }
 
   function setAccessoryField(field: TimerDurationField, value: number, what: string) {
-    const next = clone(settings);
-    next.context.accessory[field] = value;
-    onChange(next, what);
-  }
-
-  /**
-   * What a context row shows for a field that context does not set.
-   *
-   * Must be the rung the resolver actually falls through to — the active preset,
-   * then Standard — not `STANDARD_DURATIONS` alone. A persisted context section
-   * can carry a subset of fields (`normalizeTimerSettings` only replaces one that
-   * narrowed to *nothing*), and showing Standard's 1:00 while the timer runs
-   * "Light day"'s 0:45 makes the row disagree with the countdown — and writes the
-   * wrong baseline back the moment a stepper is clicked.
-   */
-  function contextFallback(field: TimerDurationField): number {
-    return activePreset?.[field] ?? STANDARD_DURATIONS[field];
+    onChange(withContextField(settings, 'accessory', field, value), what);
   }
 
   function durationRow(field: TimerDurationField) {
@@ -467,7 +341,7 @@ export default function TimerSettingsPanel({
             aria-checked={settings.preset === name}
             tabIndex={settings.preset === name || (index === 0 && !activePreset) ? 0 : -1}
             className={`${styles.preset} ${settings.preset === name ? styles.presetActive : ''} focus-ring`}
-            onClick={() => onChange({ ...clone(settings), preset: name }, changed('Preset', name))}
+            onClick={() => onChange(withPreset(settings, name), changed('Preset', name))}
           >
             {name}
           </button>
@@ -486,119 +360,61 @@ export default function TimerSettingsPanel({
         {durationRow('restWork')}
         {/* Said as the two choices, by what happens at 0:00: "Count up past zero" read backwards
             to lifters, and sat far down the page among other switches (#2497). */}
-        <Field label={REST_END_LABEL} hint={`When a rest reaches 0:00${restEndsHere}`}>
+        <Field label={REST_END_LABEL} hint={restEndHint(settings, workoutAutoNextSet)}>
           <Seg
             label={REST_END_LABEL}
             options={REST_END_OPTIONS}
             value={settings.behavior.countUp ? 'count' : 'next'}
             onChange={(value) => {
-              const next = clone(settings);
-              next.behavior.countUp = value === 'count';
-              onChange(next, changed(REST_END_LABEL, value === 'count' ? REST_END_COUNT : REST_END_NEXT));
+              onChange(withBehavior(settings, { countUp: value === 'count' }), changed(REST_END_LABEL, value === 'count' ? REST_END_COUNT : REST_END_NEXT));
             }}
           />
         </Field>
       </div>
-      <p className={styles.footNote}>
-        Deload weeks and accessory lifts set their own working-set and rest times, under Deload
-        defaults and Accessory lifts below. A change here doesn’t reach them while those switches
-        are on; with a switch off, its lifts use the times here.
-      </p>
+      <p className={styles.footNote}>{COPY.restNote}</p>
 
       <h2 className={styles.sectionTitle}>Supersets and circuits</h2>
       <div className={styles.card}>
         <DurationRow
           label="Between lifts"
-          hint="Time to move to the next lift in a round"
+          hint={COPY.betweenLiftsHint}
           step={5}
           value={settings.behavior.groupGap}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.groupGap = value;
-            onChange(next, what);
+            onChange(withBehavior(settings, { groupGap: value }), what);
           }}
         />
       </div>
-      <p className={styles.footNote}>
-        At 0:00 the next lift’s setup starts straight away. After a round’s last lift, the round
-        rests once, for the longest “Between working sets” rest among its lifts: the one under Rest
-        above, or a lift’s own override below.
-      </p>
+      <p className={styles.footNote}>{COPY.betweenLiftsNote}</p>
 
       <h2 className={styles.sectionTitle}>Before every set</h2>
       <div className={styles.card}>{durationRow('prep')}</div>
 
       <h2 className={styles.sectionTitle}>Activation</h2>
       <div className={styles.card}>{durationRow('activation')}</div>
-      <p className={styles.footNote}>
-        The movement itself comes from the program — a lift only gets an activation phase when its
-        program spec names one. A duration of 0:00, here or as a per-lift override below, skips the
-        phase — mid-session, the timer moves straight on to the next one.
-      </p>
+      <p className={styles.footNote}>{COPY.activationNote}</p>
 
       <h2 className={styles.sectionTitle}>{LIFT_CHANGE_NAME}</h2>
       <div className={styles.card}>
         {durationRow('liftChange')}
         <ToggleRow
-          label="Wait for me after the lift change"
-          hint="At 0:00 keep counting until you tap, instead of going on to the set. Turning it off while one is waiting goes on at once."
+          label={COPY.liftChangeWaitsLabel}
+          hint={COPY.liftChangeWaitsHint}
           checked={settings.behavior.liftChangeWaits}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.liftChangeWaits = value;
-            onChange(next, what);
+            onChange(withBehavior(settings, { liftChangeWaits: value }), what);
           }}
         />
       </div>
-      <p className={styles.footNote}>
-        Time to load the bar before each lift’s first set, after its activation. A duration of 0:00
-        turns it off.
-      </p>
+      <p className={styles.footNote}>{COPY.liftChangeNote}</p>
 
       <h2 id="per-lift-overrides" className={`${styles.sectionTitle} ${styles.linkTarget}`}>
         Per-lift overrides
       </h2>
       <ul className={styles.overrideList}>
-        {[...overrideRows].map(([name, slots]) => {
-            const [lift] = slots;
-            const stored = slots.map((slot) => slot.lift);
-            // The first spelling wins where two hold different values; any edit writes this to all.
-            const overrides = stored.reduceRight<Partial<TimerPresetDurations>>(
-              (all, spelling) => ({ ...all, ...settings.overrides[timerOverrideKey(settings, spelling)] }),
-              {},
-            );
-            const count = Object.keys(overrides).length;
+        {overrideRows.map(({ name, stored, overrides, count, state, fields, grouped }) => {
             const isOpen = openLift === name;
             const panelId = `override-${encodeURIComponent(name)}`;
-            const hasWarmups = slots.some((slot) => slot.sets.some((s) => s.type === 'warmup'));
-            // Activation only where the program actually names a movement — a row
-            // for a lift with none would control nothing, which is the defect that
-            // kept this field out of #959 in the first place.
-            const fields: TimerDurationField[] = [
-              ...(slots.some((slot) => slot.activation) ? (['activation'] as const) : []),
-              'liftChange',
-              ...(hasWarmups ?
-                (['warmupSet', 'workSet', 'restWarmup', 'restWork', 'prep'] as const)
-              : (['workSet', 'restWork', 'prep'] as const)),
-            ];
-            // What this lift's REST follows when it has no overrides of its own —
-            // one field, not the whole lift. Read off the rung that actually
-            // resolves `restWork` rather than assuming the preset, which stopped
-            // being true once the deload and accessory contexts existed.
-            //
-            // Deliberately a one-field summary: neither context sets `warmupSet`,
-            // `restWarmup`, `prep` or `activation`, so a label claiming to describe
-            // the whole lift would be wrong for every duration but this one and
-            // `workSet` — four of the six rows a lift with an activation shows, and
-            // three of five without one. The copy says "Rest
-            // follows …" so the collapsed row does not overstate its scope; the
-            // per-field `From <rung>` hints inside give the exact answer. It leads with
-            // "No overrides" so it reads as a status, not a choice the lifter made (#2497).
-            const restFollows = sourceLabel(
-              resolveDurationEntry(settings, lift.lift, 'restWork', lift.classification).source,
-              settings.preset,
-            );
-
             return (
               <li key={name} className={styles.overrideItem}>
                 <button
@@ -618,44 +434,27 @@ export default function TimerSettingsPanel({
                   <span
                     className={`${styles.overrideState} ${count > 0 ? styles.overrideStateSet : ''}`}
                   >
-                    {count > 0 ?
-                      `${count} override${count > 1 ? 's' : ''}`
-                    : `No overrides · rest from ${restFollows}`}
+                    {state}
                   </span>
                 </button>
 
                 <div id={panelId} className={styles.overrideBody} hidden={!isOpen}>
-                  {fields.map((field) => {
-                    const copy = TIMER_FIELD_COPY[field];
-                    const entry = resolveDurationEntry(
-                      settings,
-                      lift.lift,
-                      field,
-                      lift.classification,
-                    );
-                    const override = overrides[field];
-                    return (
-                      <DurationRow
-                        key={field}
-                        label={copy.label}
-                        hint={
-                          override !== undefined ?
-                            'Overridden'
-                          : `From ${sourceLabel(entry.source, settings.preset)}`
-                        }
-                        context={name}
-                        step={copy.step}
-                        value={override ?? entry.seconds}
-                        onChange={(value, what) => setOverrides(stored, { ...overrides, [field]: value }, what)}
-                      />
-                    );
-                  })}
-                  {slots.some(isGrouped) && (
+                  {fields.map(({ field, label, hint, step, value }) => (
+                    <DurationRow
+                      key={field}
+                      label={label}
+                      hint={hint}
+                      context={name}
+                      step={step}
+                      value={value}
+                      onChange={(next, what) =>
+                        onChange(withOverrides(settings, stored, { ...overrides, [field]: next }), what)
+                      }
+                    />
+                  ))}
+                  {grouped && (
                     // Said where the rest is set, since shortening it alone may change nothing (#1886).
-                    <p className={styles.footNote}>
-                      {name} is in a superset or circuit: its round rests for the longest “Between working
-                      sets” rest among the round’s lifts, so shortening this one alone may change nothing.
-                    </p>
+                    <p className={styles.footNote}>{groupedOverrideNote(name)}</p>
                   )}
                   {count > 0 && (
                     <button
@@ -671,25 +470,20 @@ export default function TimerSettingsPanel({
             );
           })}
       </ul>
-      <p className={styles.footNote}>
-        An override wins over everything else, for that lift only. Anything left alone follows the
-        deload and accessory rules below, then the preset above.
-      </p>
+      <p className={styles.footNote}>{COPY.overridesNote}</p>
 
       <h2 className={styles.sectionTitle}>Deload defaults</h2>
       <div className={styles.card}>
         <ToggleRow
-          label="Deload week"
-          hint="Turn on for a deload week. While on, every lift uses the times below; while off, they aren’t used"
+          label={COPY.deloadLabel}
+          hint={COPY.deloadHint}
           checked={settings.context.deloadOn}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.context.deloadOn = value;
-            onChange(next, what);
+            onChange(withContextOn(settings, 'deload', value), what);
           }}
         />
         {/*
-          The fallback is contextFallback, not TIMER_FIELD_COPY[field].step —
+          The fallback is timerContextValue's, not TIMER_FIELD_COPY[field].step —
           `step` is the stepper *increment* (5s), so a persisted blob whose
           deload section narrowed to only `restWork` used to render "Working set"
           as 0:05 and write that back on the next edit.
@@ -699,7 +493,7 @@ export default function TimerSettingsPanel({
           hint="Deload"
           context="Deload"
           step={TIMER_FIELD_COPY.workSet.step}
-          value={settings.context.deload.workSet ?? contextFallback('workSet')}
+          value={timerContextValue(settings, 'deload', 'workSet')}
           onChange={(value, what) => setDeloadField('workSet', value, what)}
         />
         <DurationRow
@@ -707,7 +501,7 @@ export default function TimerSettingsPanel({
           hint="Deload"
           context="Deload"
           step={TIMER_FIELD_COPY.restWork.step}
-          value={settings.context.deload.restWork ?? contextFallback('restWork')}
+          value={timerContextValue(settings, 'deload', 'restWork')}
           onChange={(value, what) => setDeloadField('restWork', value, what)}
         />
       </div>
@@ -721,13 +515,11 @@ export default function TimerSettingsPanel({
           by default, so every existing user gets both.
         */}
         <ToggleRow
-          label="Shorter durations for accessories"
-          hint="Working set and rest, for lifts the catalog classes as accessories"
+          label={COPY.accessoryLabel}
+          hint={COPY.accessoryHint}
           checked={settings.context.accessoryOn}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.context.accessoryOn = value;
-            onChange(next, what);
+            onChange(withContextOn(settings, 'accessory', value), what);
           }}
         />
         <DurationRow
@@ -735,7 +527,7 @@ export default function TimerSettingsPanel({
           hint="Accessory"
           context="Accessory"
           step={TIMER_FIELD_COPY.workSet.step}
-          value={settings.context.accessory.workSet ?? contextFallback('workSet')}
+          value={timerContextValue(settings, 'accessory', 'workSet')}
           onChange={(value, what) => setAccessoryField('workSet', value, what)}
         />
         <DurationRow
@@ -743,33 +535,29 @@ export default function TimerSettingsPanel({
           hint="Accessory"
           context="Accessory"
           step={TIMER_FIELD_COPY.restWork.step}
-          value={settings.context.accessory.restWork ?? contextFallback('restWork')}
+          value={timerContextValue(settings, 'accessory', 'restWork')}
           onChange={(value, what) => setAccessoryField('restWork', value, what)}
         />
       </div>
 
       <h2 className={styles.sectionTitle}>Alerts &amp; behavior</h2>
       <div className={styles.card}>
-        <Field label="Alert" hint="Fires at the end of every phase">
+        <Field label="Alert" hint={COPY.alertHint}>
           <Seg
             label="Alert"
             options={ALERT_MODES.map((mode) => [mode, mode] as const)}
             value={settings.behavior.alert}
             onChange={(value) => {
-              const next = clone(settings);
-              next.behavior.alert = value;
-              onChange(next, changed('Alert', value));
+              onChange(withBehavior(settings, { alert: value }), changed('Alert', value));
             }}
           />
         </Field>
         <ToggleRow
-          label="Keep screen awake"
-          hint="While a timer is running"
+          label={COPY.awakeLabel}
+          hint={COPY.awakeHint}
           checked={settings.behavior.awake}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.awake = value;
-            onChange(next, what);
+            onChange(withBehavior(settings, { awake: value }), what);
           }}
         />
         <ToggleRow
@@ -788,13 +576,11 @@ export default function TimerSettingsPanel({
           }}
         />
         <ToggleRow
-          label="Skip warm-up timers"
-          hint="Warm-ups run untimed — no setup, set, or rest countdown"
+          label={COPY.skipWarmupsLabel}
+          hint={COPY.skipWarmupsHint}
           checked={settings.behavior.skipWarmups}
           onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.skipWarmups = value;
-            onChange(next, what);
+            onChange(withBehavior(settings, { skipWarmups: value }), what);
           }}
         />
       </div>
@@ -871,9 +657,7 @@ function SoundSettings({
   }
 
   function setBehavior(patch: Partial<TimerSettings['behavior']>, what: string) {
-    const next = clone(settings);
-    Object.assign(next.behavior, patch);
-    onChange(next, what);
+    onChange(withBehavior(settings, patch), what);
   }
 
   function setPhaseSound(kind: TimerPhaseKind, patch: Partial<TimerPhaseSound>, what: string) {

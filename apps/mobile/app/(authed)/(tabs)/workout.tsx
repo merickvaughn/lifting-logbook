@@ -35,7 +35,8 @@ import { StageRows } from '../../../components/StageRows';
 import { WorkoutTimerEntry, type LoggedSetRef } from '../../../components/timer/WorkoutTimerEntry';
 import { openWeb } from '../../../lib/openWeb';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
-import { macrocycleChanged, refusal, useSetLogger, type SetEntryText, type SetOptions } from '../../../lib/useSetLogger';
+import { macrocycleChanged } from '../../../lib/macrocycleChanged';
+import { refusal, useSetLogger, type SetEntryText, type SetOptions } from '../../../lib/useSetLogger';
 import { useSetOptions } from '../../../lib/useSetOptions';
 import { useTheme, type Theme } from '../../../theme';
 import {

@@ -38,12 +38,7 @@ import {
   type WorkoutStatus,
 } from '@lifting-logbook/view-models/logger';
 
-/**
- * The program a lifter with none chosen runs. The web's `getActiveProgram`
- * (`apps/web/lib/active-program.ts`) falls back to the same, unless its server sets
- * `DEFAULT_PROGRAM`, which a phone build can't read; change both together.
- */
-export const DEFAULT_PROGRAM = '5-3-1';
+import { programOf } from './lib/program';
 
 /**
  * Why the phone can't log a lift yet (#3054, "core sets first"): its card links to the workout on
@@ -209,7 +204,7 @@ export async function loadCurrentWorkout(
 ): Promise<CurrentWorkoutResult> {
   const today = localToday();
   const settings = await client.fetchUserSettings();
-  const program = settings.activeProgram ?? DEFAULT_PROGRAM;
+  const program = programOf(settings);
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
   // The reads that need only the program start with the dashboard. They're awaited once there is a
   // workout to plan, so with no macrocycle their failure (a deleted program's spec, say) isn't this
