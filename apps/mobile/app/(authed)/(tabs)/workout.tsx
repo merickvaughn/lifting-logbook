@@ -13,6 +13,7 @@ import {
   loggedSetCount,
   modificationSuffix,
   nextAddedSet,
+  notTodayLine,
   occurrenceKey,
   setKey,
   stagesSummary,
@@ -31,6 +32,7 @@ import { Button } from '../../../components/Button';
 import { Chip } from '../../../components/Chip';
 import { ComplexCard } from '../../../components/ComplexCard';
 import { ModificationToggles } from '../../../components/ModificationToggles';
+import { NoMaxCard } from '../../../components/NoMaxCard';
 import { Screen } from '../../../components/Screen';
 import { SetRow } from '../../../components/SetRow';
 import { StageRows } from '../../../components/StageRows';
@@ -376,6 +378,14 @@ export default function WorkoutScreen() {
   const today = localToday();
   const when =
     workout.status === 'partial' ? 'Under way' : workout.status === 'missed' ? 'Missed' : workout.date === today ? 'Today' : 'Upcoming';
+  const notToday = notTodayLine(workout.status, workout.date, today);
+  // Each lift planned at 0 for want of a training max, once (#3169): a repeated slot is the same
+  // lift, named as its first slot is, without its block.
+  const noMaxLifts = workout.lifts.flatMap((l, i, all) => {
+    if (l.kind !== 'sets' || !l.noMax) return [];
+    if (all.findIndex((o) => o.kind === 'sets' && o.noMax === true && o.lift === l.lift) !== i) return [];
+    return [{ lift: l.lift, name: all.find((o) => o.lift === l.lift)?.name ?? l.name }];
+  });
   const id = identity(result);
   // Lifts only the web logs, which finishing waits on as the web does. An extra lift outside the
   // program doesn't: the web logger counts no focus lift either (`loggedSetCount`).
@@ -740,6 +750,8 @@ export default function WorkoutScreen() {
         {workout.dayNumber !== undefined ? `Day ${workout.dayNumber} · ` : ''}
         {when} · {workout.date}
       </Text>
+      {notToday ? <Text style={styles.body}>{notToday}</Text> : null}
+      {workout.programName !== undefined ? <Text style={styles.muted}>Program: {workout.programName}</Text> : null}
       {/* Replace, remove or add a lift for this workout, as the web workout page's Manage Lifts
           does (#3190). Coming back to /workout reads the workout again (the effect above). */}
       <View style={styles.goToFinish}>
@@ -793,6 +805,7 @@ export default function WorkoutScreen() {
       {bodyWeight !== null ? (
         <Text style={styles.muted}>Body weight for the day: {formatWeight(bodyWeight, 'lbs', unit)}</Text>
       ) : null}
+      {noMaxLifts.length > 0 ? <NoMaxCard program={workout.program} lifts={noMaxLifts} unit={unit} onSaved={readAgain} /> : null}
       {/* Keyed by the workout too, so another workout's cards lay out afresh to open at (#3121). */}
       {workout.lifts.map((lift, i) => {
         const key = `${id}-${lift.lift}-${i}`;

@@ -1793,7 +1793,7 @@ choose a program, and with every workout logged or skipped it says so.
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
 
 A web page the mobile app opens in the phone's browser for its signed-in user (the physique page's
-measurement form, Physique settings, and starting or opening a focus block) opens signed in as that
+measurement form, Physique settings, and a focus block's lifts) opens signed in as that
 user, with no second sign-in. When the app can't get a sign-in for the browser, it opens the page
 anyway, and the page asks the lifter to sign in.
 
@@ -2166,6 +2166,20 @@ Each program shows its details, and the lifter can switch to an available one af
 the screen then says the switch went through and, when the lifter has a workout schedule, the
 schedule the workouts were spread by.
 
+### requirement-329
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377]
+
+The mobile app has a Focus work screen, opened from Programs, that sets up focus blocks as the
+web's Focus work page does: the running blocks by priority, which the lifter can raise and lower;
+adding a block; each block's area, period, start, selection, overlap, deload, progression, timer and
+what happens when it ends, saved as each changes; removing a block after a confirmation; the
+renewal prompt for a block about to end (renew it, queue another area, or let it end); the block a
+coming training phase suggests, added or turned down for good; Up next; the daily focus guide; and
+this week's focus work. A Physique finding's Start and Open focus block buttons, and Settings →
+Phases' linked block, open this screen in the app, filled in with the area or on that block. A
+change that didn't save says so, and the screen then shows what was saved.
+
 ### requirement-286
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (mobile parity); [#3148][i-3148]
@@ -2525,6 +2539,38 @@ unit converts the typed edges and switching back restores them exactly, and Rest
 no settings; Lift Aliases lists each remembered import spelling with the lift it means and removes
 one, keeping it when the remove fails.
 
+### requirement-342
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
+lift, every working set at 0), it says which lifts have none and that their weights show 0, with a
+field to set each one's max there. Saving it reads the workout again, so its sets plan from the new
+max.
+
+### requirement-343
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+The mobile Workout tab names the active program in a "Program:" line under its date, as History
+names it. A custom program whose name can't be read is left unnamed rather than shown by its id.
+
+### requirement-344
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the workout the mobile Workout tab shows isn't today's, it says why in a line under its date:
+an upcoming one that nothing is due today and the day it is planned for, a missed one the day it
+was due, and one under way the day it was started.
+
+### requirement-345
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+A lift the day plans more than once (such as 5/3/1 Boring But Big's 5×10 after the main sets) is
+named "<lift>, block 2" (3, …) on the mobile Workout tab from its second slot on: in its card title,
+its set labels and its buttons.
+
 ## Operations
 
 ### requirement-204
@@ -2879,6 +2925,7 @@ rest of that proposal does.
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
@@ -2886,3 +2933,4 @@ rest of that proposal does.
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
+[i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
