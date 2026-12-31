@@ -3347,7 +3347,8 @@ Code: `packages/core/src/compliance/index.ts` (`skipReasonCounts`)
 
 Physique shows a length in the lifter's unit to one decimal, or to two when it was recorded to two
 in that unit, so it reads as History does. An area's newest size that is the mean of its left and
-right sizes on one date says "(average of left and right)". A body-map region's sizes name their
+right sizes on one date says "(average of left and right)", and one that is a single side, the only
+side recorded on its date, says "(left only)" or "(right only)". A body-map region's sizes name their
 side. A check that is on but missing an input reads "On, no findings so far", without claiming it
 compared anything, and a missing item names the checks it is "Needed for". On the web and in the
 app.

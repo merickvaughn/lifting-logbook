@@ -423,17 +423,27 @@ export function physiqueRegions(
   });
 }
 
-/** The all-areas table, every figure with its date; a newest size worked out from both sides says so (#3366). */
+/**
+ * What a newest size is, when it comes from the sides: their average when both were recorded on its
+ * date (#3366), or the one side recorded then, so it isn't read as the whole area (#3366 usability run).
+ */
+function newestNote(area: PhysiqueResponse['areas'][number], res: PhysiqueResponse): string {
+  const newest = area.newest;
+  if (newest === null) return '';
+  if (isSideAverage(res, area.kind, newest.date)) return ' (average of left and right)';
+  if (area.left?.date === newest.date) return ' (left only)';
+  if (area.right?.date === newest.date) return ' (right only)';
+  return '';
+}
+
+/** The all-areas table, every figure with its date; a newest size worked out from the sides says so (#3366). */
 export function physiqueTableRows(res: PhysiqueResponse, unit: LengthUnit): PhysiqueTableRowView[] {
   const dated = (figure: { date: string; cm: number } | null) =>
     figure === null ? null : `${formatLength(figure.cm, unit)}, ${figure.date}`;
   return res.areas.map((area) => ({
     kind: area.kind,
     label: kindLabel(area.kind),
-    newest:
-      area.newest !== null && isSideAverage(res, area.kind, area.newest.date)
-        ? `${dated(area.newest)} (average of left and right)`
-        : dated(area.newest),
+    newest: area.newest === null ? null : `${dated(area.newest)}${newestNote(area, res)}`,
     left: dated(area.left),
     right: dated(area.right),
     frame:

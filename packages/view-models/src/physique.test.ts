@@ -380,6 +380,19 @@ describe('physiqueTableRows (#2275)', () => {
     expect(rows[1]?.ratios).toEqual(['Shoulders to waist 1.50, 2026-11-02']);
     expect(rows[2]?.frame).toBe('88.0% of 40.0 cm, 2026-11-02');
   });
+
+  // spec: rule-335
+  it('says a newest size is one side when only that side was recorded on its date (#3366)', () => {
+    const base = response();
+    const [upperArm] = base.areas;
+    if (upperArm === undefined) throw new Error('the fixture has no area');
+    const arm = (left: { date: string; cm: number } | null, right: { date: string; cm: number } | null) =>
+      physiqueTableRows({ ...base, areas: [{ ...upperArm, newest: { date: '2026-12-31', cm: 38.735 }, left, right }] }, 'in')[0]?.newest;
+    expect(arm({ date: '2026-12-31', cm: 38.735 }, null)).toBe('15.25 in, 2026-12-31 (left only)');
+    expect(arm({ date: '2026-12-01', cm: 38 }, { date: '2026-12-31', cm: 38.735 })).toBe('15.25 in, 2026-12-31 (right only)');
+    // Neither side on that date: one value for the whole arm, as recorded.
+    expect(arm({ date: '2026-12-01', cm: 38 }, { date: '2026-12-01', cm: 38.1 })).toBe('15.25 in, 2026-12-31');
+  });
 });
 
 describe('physiqueMissing (#2275)', () => {
