@@ -803,6 +803,13 @@ name and the time left, says when it is paused, and links back to the workout.
 The workout-in-progress bar is hidden on a page that already shows the timer, and disappears when
 the run ends.
 
+### requirement-335
+
+**Status:** accepted · **Authority:** owner request, [#3403][i-3403] (2026-12-30)
+
+When the timer says a rest aloud in full, the set it names as up next comes with its weight and
+reps, as the screen shows them ("Rest, 2 minutes. Up next: Bench Press, Set 1, 200 lbs for 5").
+
 ### requirement-278
 
 **Status:** accepted · **Authority:** owner decisions on [#3067][i-3067] (2026-12-27)
@@ -2788,5 +2795,6 @@ rest of that proposal does.
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
-[i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
+[i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
+[i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
