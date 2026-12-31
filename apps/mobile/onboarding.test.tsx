@@ -1,7 +1,7 @@
 import type { TrainingMaxResponse } from '@lifting-logbook/types';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { AppState, Linking, ScrollView } from 'react-native';
+import { AccessibilityInfo, AppState, Linking, ScrollView } from 'react-native';
 
 import OnboardingScreen from './app/(authed)/onboarding';
 import { ThemeProvider } from './theme';
@@ -408,10 +408,15 @@ describe('who Get Started is for (#1550)', () => {
     fireEvent.changeText(screen.getByLabelText(new RegExp(`^${second} weight`)), '185');
     fireEvent.changeText(screen.getByLabelText(`${second} reps`), '4');
 
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
     press(`Remove ${second}`);
     expect(screen.queryByLabelText(`${second} reps`)).toBeNull();
     expect(screen.getByText(`Removed ${second}.`)).toBeTruthy();
+    // The pressed button is gone, so a screen reader moves to Undo, then back to the lift.
+    expect(focus).toHaveBeenLastCalledWith(expect.anything(), 'focus');
+    focus.mockClear();
     press('Undo');
+    expect(focus).toHaveBeenCalledTimes(1);
     expect(order()).toEqual(before);
     expect(screen.getByLabelText(new RegExp(`^${second} weight`)).props.value).toBe('185');
     expect(screen.getByLabelText(`${second} reps`).props.value).toBe('4');

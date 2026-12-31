@@ -29,7 +29,7 @@ import {
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
@@ -201,8 +201,24 @@ export default function OnboardingScreen() {
   function undoRemove() {
     if (!removed) return;
     setLifts((rows) => restoreLiftRow(rows, removed));
+    setRestoring(removed.row.lift);
     setRemoved(null);
   }
+
+  // A pressed button leaves the screen on both Remove and Undo, so a screen reader's focus moves to
+  // Undo after a removal, and to the restored lift's Remove after an Undo (#3322).
+  const undoButton = useRef<View>(null);
+  const removeButtons = useRef(new Map<string, View>());
+  const [restoring, setRestoring] = useState<string | null>(null);
+  useEffect(() => {
+    if (removed && undoButton.current) AccessibilityInfo.sendAccessibilityEvent(undoButton.current, 'focus');
+  }, [removed]);
+  useEffect(() => {
+    const target = restoring ? removeButtons.current.get(restoring) : undefined;
+    if (!target) return;
+    AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+    setRestoring(null);
+  }, [restoring, lifts]);
 
   async function start() {
     if (!programId || startingNow.current) return;
@@ -405,14 +421,22 @@ export default function OnboardingScreen() {
                       {note}
                     </Text>
                   ) : null}
-                  <Button label={`Remove ${row.lift}`} variant="secondary" onPress={() => removeLift(row.lift)} />
+                  <Button
+                    ref={(el) => {
+                      if (el) removeButtons.current.set(row.lift, el);
+                      else removeButtons.current.delete(row.lift);
+                    }}
+                    label={`Remove ${row.lift}`}
+                    variant="secondary"
+                    onPress={() => removeLift(row.lift)}
+                  />
                 </Card>
               );
             })}
             {removed ? (
               <View accessibilityLiveRegion="polite" style={styles.undoRow}>
                 <Text style={styles.text}>Removed {removed.row.lift}.</Text>
-                <Button label="Undo" variant="secondary" onPress={undoRemove} />
+                <Button ref={undoButton} label="Undo" variant="secondary" onPress={undoRemove} />
               </View>
             ) : null}
             {adding ? (
