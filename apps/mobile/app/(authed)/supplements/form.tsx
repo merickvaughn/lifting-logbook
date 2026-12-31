@@ -5,11 +5,10 @@ import { Text } from 'react-native';
 import { LoadState } from '../../../components/LoadState';
 import { Screen } from '../../../components/Screen';
 import { SupplementForm, type FormMode } from '../../../components/supplements/SupplementForm';
+import { one } from '../../../lib/routeParam';
 import { supplementsChanged } from '../../../lib/supplementsChanged';
 import { useSupplements } from '../../../lib/useSupplements';
 import { useTheme } from '../../../theme';
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
  * The link's day type, if the stack just read still has it; else the first. A stale list or an old

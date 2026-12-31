@@ -2405,6 +2405,20 @@ mix) save there, each with the web's failure message. Remove asks for a second t
 sends the lifter's date; a save goes back to the list, which reads the stack again and says what
 the save did; and a failed write or lookup logs a `[supplements] <operation> failed` line.
 
+### requirement-299
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3306][i-3306]
+
+On the phone, Supplements has Edit stack and History, as the web page does. Edit stack makes each
+row a tick box, opens Pending, offers Select all on each card and Start on a pending row, and keeps
+a bar of what's ticked above the list with Move to…, Combine into mix…, Mark active, Mark pending,
+Remove (asked for a second tap) and Clear. Move and Combine ask what the web's dialogs ask, with
+their checks and messages; a failed write keeps the selection and says so. History shows the stack
+at the end of a chosen day and every change newest first, a page at a time, with Restore on a
+removal that can still be undone; `/supplements?history=YYYY-MM-DD` opens it at that day. Every
+write sends the lifter's date, the list reads the stack again and says what the write did, and a
+failure logs a `[supplements] <operation> failed` line.
+
 ### requirement-315
 
 **Status:** superseded by [requirement-325](#requirement-325) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
@@ -2419,7 +2433,7 @@ assigned, and a Google Sheet, are finished on the web page for now.
 
 ### requirement-325
 
-**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3290][i-3290]
+**Status:** superseded by [requirement-338](#requirement-338) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3290][i-3290]
 
 The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
 runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
@@ -2432,6 +2446,25 @@ question, sending nothing before a yes; a refused grouping or changed counts sho
 The first step says an import's lift history can be undone later from History → Macrocycles and its
 training maxes from Settings → Training Maxes, and links to both. A Google Sheet is finished on the
 web page for now.
+
+### requirement-338
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3291][i-3291]
+
+The mobile app's More → Import picks a CSV on the phone, or reads a Google Sheet from its link, and
+the program to import it into, then runs the web wizard's steps with the same requests and
+messages: what the file holds, its columns, Review (leave a row out, pick or create a row's lift,
+map unknown lift names, edit a training max), Assign for a lift-history file that needs grouping
+into macrocycles, Preview, and Done, which shows what was written and has Undo, asked first. Assign
+loads the grouping the web's does and lets the lifter change each macrocycle's program, status,
+lifts and boundaries, file lone workouts, continue the last run, replace stored history once its
+counts are confirmed, and answer the AI suggestions question, sending nothing before a yes; a
+refused grouping or changed counts show the web's notices. A Google Sheet lists its importable tabs
+with what each was detected as, checks the web's defaults, previews each checked tab, and imports
+the checked tabs one at a time in the listed order; Done names the tab and offers the next, and
+keeps an Undo, asked first, for each tab imported earlier. The first step says an import's lift
+history can be undone later from History → Macrocycles and its training maxes from Settings →
+Training Maxes, and links to both.
 
 ### requirement-318
 
@@ -2470,6 +2503,16 @@ default progression is checked as the web checks it, and clearing it leaves each
 default; and the equipment is "I have everything" (no saved list) or the ticked items in the
 checklist's order, after which the app says how many lifts in the current program the list can't
 do.
+### requirement-328
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Physique and Lift Aliases in the app, with the web's rules: one Save
+sends the Physique settings whole and the age and maintenance range only when they changed, a bad
+value is refused with the web's message naming its field and nothing is sent, changing the range's
+unit converts the typed edges and switching back restores them exactly, and Restore defaults sends
+no settings; Lift Aliases lists each remembered import spelling with the lift it means and removes
+one, keeping it when the remove fails.
 
 ## Operations
 
@@ -2820,6 +2863,7 @@ rest of that proposal does.
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
 [i-3290]: https://github.com/merickvaughn/lifting-logbook/issues/3290
+[i-3291]: https://github.com/merickvaughn/lifting-logbook/issues/3291
 [i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
