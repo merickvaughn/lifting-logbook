@@ -497,6 +497,24 @@ describe('editing or removing, when the answer isn’t the one hoped for (#3109)
     expect(api.logs[0]?.body).toMatchObject({ setNum: 4, reps: 7, holdsMax: true });
   });
 
+  it('keeps one row for a set added here, logged, then removed elsewhere while being edited (#3330)', async () => {
+    api.pullUp = false;
+    api.squatSets = [1, 2, 3].map((n) => done(n));
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Add a set to Squat' }));
+    fireEvent.press(await squatSet(4).findByRole('button', { name: 'Log Squat set 4' }));
+    await waitFor(() => expect(api.logs).toHaveLength(1));
+    api.squatSets = [1, 2, 3, 4].map((n) => done(n));
+    await backAndForth();
+    fireEvent.press(await squatSet(4).findByRole('button', { name: 'Edit Squat set 4' }));
+    api.changeAnswer = 'gone';
+    api.squatSets = [1, 2, 3].map((n) => done(n));
+    fireEvent.press(squatSet(4).getByRole('button', { name: 'Save Squat set 4' }));
+    expect(await screen.findByText('3 of 4 sets logged.')).toBeTruthy();
+    expect(screen.getAllByTestId('set-row-Squat-Set 4')).toHaveLength(1);
+    expect(screen.queryByTestId('set-row-Squat-Set 5')).toBeNull();
+  });
+
   it('says the workout changed when an edit is refused for its macrocycle', async () => {
     api.changeAnswer = 'macrocycle-moved';
     await show();

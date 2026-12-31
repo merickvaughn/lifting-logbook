@@ -413,9 +413,10 @@ export default function WorkoutScreen() {
   // from what was logged, else what was planned; empty for a lift with no set before it.
   const addedSetOf = (lift: LoggableLift, { shown, planOf }: LiftPlan) =>
     nextAddedSet(liftDataOf(lift), liftDataOf(lift, shown.map(planOf)), state.loggedSets, bodyWeight);
+  // Once per set number: a set added here, logged, then removed elsewhere is already listed.
   const addSet = (lift: LoggableLift, set: AddedSet) => {
     const k = occurrenceKey(lift);
-    setAdded((a) => ({ ...a, [k]: [...(a[k] ?? []), set] }));
+    setAdded((a) => ((a[k] ?? []).some((s) => s.setNum === set.setNum) ? a : { ...a, [k]: [...(a[k] ?? []), set] }));
   };
   // An added set not logged goes again, as the web's Drop takes one off the day's list.
   const removeAdded = (lift: LoggableLift, setNum: number) => {
