@@ -1374,7 +1374,7 @@ describe('WorkoutTimerSheet', () => {
     });
   });
 
-  // spec: rule-330
+  // spec: rule-334
   // #3081: the phone notification, on by default, asked for at the first Start, and its limits.
   describe('the notification (#3081)', () => {
     let permission: NotificationPermission;

@@ -57,7 +57,7 @@ describe('modifications (#1152)', () => {
     api.specs = [row('Squat', 0, { amrap: true, modifications: ['m1'] }), ...SPECS.slice(1)];
     api.modifications = { Squat: [PAUSED] };
     await show();
-    // No "on the web" note: the phone logs it (only the stub's grouped Pull-up has one).
+    // No "on the web" note: the phone logs it (only the stub's capped Pull-up has one).
     expect(screen.getAllByText(/Log it on the web for now/)).toHaveLength(1);
     expect(screen.queryByRole('link', { name: 'Log Squat on the web' })).toBeNull();
     expect(squatCard().getByRole('togglebutton', { name: 'Paused' }).props.accessibilityState).toMatchObject({ checked: true });

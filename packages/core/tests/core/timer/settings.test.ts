@@ -411,7 +411,7 @@ describe('normalizeTimerSettings', () => {
     expect(behavior.awake).toBe(true);
   });
 
-  // spec: rule-330
+  // spec: rule-334
   it('turns the phone notification on by default, and keeps it off once turned off (#3081)', () => {
     expect(defaultTimerSettings().behavior.notify).toBe(true);
     expect(normalizeTimerSettings({ behavior: {} }).behavior.notify).toBe(true);

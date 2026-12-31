@@ -2409,6 +2409,22 @@ the lifter picks one; the mid-thigh distance is entered in the length unit, with
 the rounding increment is one of the web's; and the color mode (Auto, Light or Dark) applies at
 once and is kept on that phone only.
 
+### requirement-319
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
+
+On the mobile Workout tab a superset or circuit is one card, as on the web: a group the program's
+rows or a program day plan, or lifts paired for the workout on the web by the group their logged
+sets carry. The card names the group and where it comes from, says an interval or work/rest
+group's timing, shows each lift's modifications and warm-ups, then the sets round by round, and a
+set logged on it carries the group. A complex is a card of its own: its lifts and reps, its
+planned rounds and the max they come from, one weight in lbs, rounds added with each lift's reps
+to change, saved as one set per lift per round, and a logged round removed after a confirm. A
+saved round lets the workout be ended early, as on the web. A group with a time cap, and a group
+with any lift the phone sends to the web, are still logged on the web, and their cards say so.
+Finishing on the phone doesn't offer the web's reset of a complex's own training max (#1594),
+since training-max changes after a workout are on the web for now.
+
 ### requirement-327
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
