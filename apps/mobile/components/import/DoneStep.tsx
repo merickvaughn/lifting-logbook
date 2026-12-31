@@ -39,9 +39,12 @@ export function recordsAt(kind: ImportKind): Where {
   }
 }
 
-/** The commit's result, where to see it, and its undo, which asks first as History's does (#3267). */
+/**
+ * The commit's result, where to see it, and its undo, which asks first as History's does (#3267),
+ * then the Google Sheets tabs imported earlier in this run, each with its own Undo (#3291).
+ */
 export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitResult: ImportCommitResponse }) {
-  const { state, props, commit, model } = w;
+  const { state, props, commit, model, source } = w;
   const { undoResult, busy } = state;
   const asking = useRef(false);
   const openWeb = useOpenWeb();
@@ -51,14 +54,15 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
   const flaggedProgram = commitResult.destination === 'program-spec' ? programName : undefined;
   const skipped = commitResult.skippedDetail ?? [];
 
-  function confirmUndo() {
+  // An undo asks first, as History's does (#3267); a tab imported earlier in the run asks too.
+  function confirmUndo(title: string, undo: () => Promise<void>) {
     if (asking.current) return;
     asking.current = true;
     const answered = () => {
       asking.current = false;
     };
     Alert.alert(
-      'Undo this import?',
+      title,
       'Everything it added goes, and what it changed goes back as it was.',
       [
         { text: 'Cancel', style: 'cancel', onPress: answered },
@@ -67,7 +71,7 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
           style: 'destructive',
           onPress: () => {
             answered();
-            void commit.handleUndo();
+            void undo();
           },
         },
       ],
@@ -122,7 +126,7 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
 
       {state.batchId !== null && undoResult === null ? (
         <View style={{ gap: 8 }}>
-          <Button label={busy ? 'Undoing…' : 'Undo this import'} variant="secondary" disabled={busy} onPress={confirmUndo} />
+          <Button label={busy ? 'Undoing…' : 'Undo this import'} variant="secondary" disabled={busy} onPress={() => confirmUndo('Undo this import?', commit.handleUndo)} />
           {commitResult.destination === 'lift-records' ? <Hint>You can also undo it later from History → Macrocycles.</Hint> : null}
         </View>
       ) : null}
@@ -139,6 +143,33 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
             </>
           ) : null}
         </Note>
+      ) : null}
+
+      {state.sourceMode === 'sheet' && state.completedTabs.length > 0 ? (
+        // Every tab imported this run, including from an earlier fetch, so each keeps its Undo.
+        <View style={{ gap: 8 }} testID="import-completed-tabs">
+          <Hint>Tabs imported earlier</Hint>
+          {state.completedTabs.map((t, i) => (
+            // A tab can be imported again after an undo, so the name alone isn't unique.
+            <View key={`${t.name}:${t.kind}:${i}`} style={{ gap: 8 }}>
+              <Hint>
+                {`${t.name} — ${IMPORT_KIND_LABEL[t.result.destination]}: ${t.result.created} created, ${t.result.updated} updated, ${t.result.skipped} skipped.${
+                  t.undo
+                    ? ` Undone (${t.undo.restored} restored${t.undo.flagged.length > 0 ? `, ${t.undo.flagged.length} flagged: ${flaggedReasons(t.undo).map((f) => f.reason).join('; ')}` : ''}).`
+                    : ''
+                }`}
+              </Hint>
+              {!t.undo && t.batchId ? (
+                <Button
+                  label={`Undo ${t.name}`}
+                  variant="secondary"
+                  disabled={busy}
+                  onPress={() => confirmUndo(`Undo ${t.name}?`, () => source.handleUndoCompletedTab(t))}
+                />
+              ) : null}
+            </View>
+          ))}
+        </View>
       ) : null}
 
       {state.error ? (
