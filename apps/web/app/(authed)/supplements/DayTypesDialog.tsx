@@ -6,19 +6,21 @@ import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import { localToday } from '@/lib/calendarDay';
 import { updateSupplementSettings } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import type { Stack } from '@lifting-logbook/view-models/supplements';
+import {
+  NEW_DAY_NAME,
+  dayLabel,
+  dayRowsOf,
+  daySaveFailure,
+  daySettingsBody,
+  daySettingsProblem,
+  type DayRow,
+  type DaySettings,
+  type Stack,
+} from '@lifting-logbook/view-models/supplements';
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';
 
-interface Row {
-  id: string;
-  name: string;
-  /** 24-hour `HH:MM`, or empty for a day with no session. */
-  sessionTime: string;
-}
-
-/** What a save sends, and so what the stack has once it succeeds. */
-export type DaySettings = Pick<Stack, 'dayTypes' | 'caffeineCutoff'>;
+export type { DaySettings };
 
 interface Props {
   stack: Stack;
@@ -27,10 +29,6 @@ interface Props {
   onDone: (saved: DaySettings) => void;
 }
 
-/** A status the API gives a reason for (a workout dose left with no day type) is shown as it says it. */
-const reasonOf = (err: unknown): string | undefined =>
-  err instanceof Error && 'status' in err && err.status === 400 ? err.message : undefined;
-
 /**
  * `Edit days`: add, rename and remove day types, set their session times and the caffeine cutoff,
  * saved together by one `PUT /supplements/settings`. Nothing is sent until Save, so × on a row only
@@ -38,7 +36,7 @@ const reasonOf = (err: unknown): string | undefined =>
  */
 export function DayTypesDialog({ stack, onCancel, onDone }: Props) {
   const router = useRouter();
-  const [rows, setRows] = useState<Row[]>(() => stack.dayTypes.map((d) => ({ id: d.id, name: d.name, sessionTime: d.sessionTime ?? '' })));
+  const [rows, setRows] = useState<DayRow[]>(() => dayRowsOf(stack));
   const [cutoff, setCutoff] = useState(stack.caffeineCutoff);
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -54,14 +52,14 @@ export function DayTypesDialog({ stack, onCancel, onDone }: Props) {
     setFocusAfterRemove(undefined);
   }, [focusAfterRemove]);
 
-  const patch = (id: string, change: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...change } : r)));
+  const patch = (id: string, change: Partial<DayRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...change } : r)));
   // A new day type's id is never one used before: the API keeps doses on a day type by id, so an
   // id reused from a removed day type would carry that day's doses onto the new one, and a removed
   // item restored later would come back on it.
   const add = () => {
     const id = crypto.randomUUID();
     setAddedId(id);
-    setRows((rs) => [...rs, { id, name: 'New day', sessionTime: '' }]);
+    setRows((rs) => [...rs, { id, name: NEW_DAY_NAME, sessionTime: '' }]);
   };
   const remove = (i: number) => {
     setFocusAfterRemove(rows[i + 1]?.id ?? rows[i - 1]?.id ?? 'add');
@@ -71,21 +69,18 @@ export function DayTypesDialog({ stack, onCancel, onDone }: Props) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (rows.some((r) => r.name.trim() === '')) return setError('Every day type needs a name.');
-    if (cutoff === '') return setError('Set a caffeine cutoff time.');
+    const problem = daySettingsProblem(rows, cutoff);
+    if (problem) return setError(problem);
     setBusy(true);
     setError(undefined);
-    const saved: DaySettings = {
-      dayTypes: rows.map((r) => ({ id: r.id, name: r.name.trim(), ...(r.sessionTime ? { sessionTime: r.sessionTime } : {}) })),
-      caffeineCutoff: cutoff,
-    };
+    const saved = daySettingsBody(rows, cutoff);
     try {
       await updateSupplementSettings(saved, localToday());
       router.refresh();
       onDone(saved);
     } catch (err) {
       logClientError('supplements.editDays', err, { dayTypes: rows.length });
-      setError(reasonOf(err) ?? 'Couldn’t save the day types. What you entered is still here; try again.');
+      setError(daySaveFailure(err));
       setBusy(false);
     }
   }
@@ -101,7 +96,7 @@ export function DayTypesDialog({ stack, onCancel, onDone }: Props) {
       <form className={styles.form} onSubmit={submit}>
         {rows.map((r, i) => {
           // Every row has a Name and a Session time, so each says which day type it belongs to.
-          const day = r.name.trim() || `day type ${i + 1}`;
+          const day = dayLabel(r, i);
           return (
             <div key={r.id} className={styles.dayRow}>
               <label>
@@ -112,7 +107,7 @@ export function DayTypesDialog({ stack, onCancel, onDone }: Props) {
                   maxLength={SUPPLEMENT_TEXT_MAX.name}
                   value={r.name}
                   autoFocus={r.id === addedId}
-                  onFocus={(e) => e.currentTarget.value === 'New day' && e.currentTarget.select()}
+                  onFocus={(e) => e.currentTarget.value === NEW_DAY_NAME && e.currentTarget.select()}
                   onChange={(e) => patch(r.id, { name: e.target.value })}
                 />
               </label>
