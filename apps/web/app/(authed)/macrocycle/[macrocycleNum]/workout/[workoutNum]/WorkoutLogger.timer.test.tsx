@@ -621,7 +621,7 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
     expect(screen.getByRole('button', { name: 'End set' })).toBeInTheDocument();
   }
 
-  it('asks when End timer is tapped on the bar, focusing Finish now; Later leaves the workout open', async () => {
+  it('asks when End timer is tapped on the bar, focusing Later while sets are left; Later leaves the workout open', async () => {
     const user = userEvent.setup();
     await renderLogger({ setOneLogged: true });
     await onSet(user, 2);
@@ -630,14 +630,14 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
 
     const dialog = screen.getByRole('dialog', { name: QUESTION });
     expect(dialog).toHaveAccessibleDescription('The timer has ended. 2 sets are still unlogged. Later keeps the workout open to log them.');
-    expect(within(dialog).getByRole('button', { name: 'Finish now' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Later' })).toHaveFocus();
     expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Later' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    // End timer has left the page, so focus lands where the bar's End timer sends it.
-    expect(screen.getByRole('button', { name: /Start timed workout/ })).toHaveFocus();
+    // End timer has left the page, so focus lands on the first set left to log.
+    expect(within(setRow(2)).getByLabelText('Set 2 weight in lbs')).toHaveFocus();
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(endWorkout).not.toHaveBeenCalled();
     expect(within(setRow(2)).getByRole('button', { name: 'Log set 2' })).toBeInTheDocument();
@@ -666,7 +666,7 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
     await user.keyboard('{Escape}');
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Start timed workout/ })).toHaveFocus();
+    expect(within(setRow(2)).getByLabelText('Set 2 weight in lbs')).toHaveFocus();
     expect(endWorkout).not.toHaveBeenCalled();
   });
 
@@ -680,10 +680,23 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
 
     const dialog = await screen.findByRole('dialog', { name: QUESTION });
     expect(dialog).toHaveAccessibleDescription('The timer has ended. Every set is logged. Later keeps the workout open.');
+    expect(within(dialog).getByRole('button', { name: 'Finish now' })).toHaveFocus();
     await user.click(within(dialog).getByRole('button', { name: 'Finish now' }));
 
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(endWorkout).toHaveBeenCalled();
+  });
+
+  it('hands focus to Start timed workout on Later when no set is left to log', async () => {
+    const user = userEvent.setup();
+    await renderWith([TWO_SETS]);
+    await onSet(user, 2);
+    mockCreateLiftRecord.mockResolvedValueOnce(record(2));
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Log set 2' }));
+
+    await user.click(within(await screen.findByRole('dialog', { name: QUESTION })).getByRole('button', { name: 'Later' }));
+
+    expect(screen.getByRole('button', { name: /Start timed workout/ })).toHaveFocus();
   });
 
   it('waits, when the run runs out on the last set’s time, until that set is logged', async () => {

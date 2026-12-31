@@ -10,7 +10,8 @@ import styles from './FinishDialog.module.css';
  * ended.
  *
  * A hand-written modal with `useFocusTrap`, like the app's other dialogs. Focus starts on Finish
- * now, the answer the question is there for.
+ * now when every set is logged, and on Later while sets are left, so a reflex Enter keeps the
+ * workout open (usability test).
  */
 export default function FinishPromptDialog({
   open,
@@ -31,14 +32,17 @@ export default function FinishPromptDialog({
   const id = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const finishRef = useRef<HTMLButtonElement>(null);
-  // End timer, which opened the question, has left the page by the time it closes, so focus goes
-  // where the bar's own End timer sends it: Start timed workout.
+  const laterRef = useRef<HTMLButtonElement>(null);
+  // Whatever opened it (End timer has left the page; the bar has moved focus to Start timed
+  // workout, which restarts the run), focus goes to the first set left to log on the lift shown,
+  // where the lifter carries on, or else to Start timed workout.
   useFocusTrap(dialogRef, {
     active: open,
     onEscape: onLater,
-    initialFocusRef: finishRef,
-    returnFocus: (opener) =>
-      opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-timer-start]'),
+    initialFocusRef: setsLeft > 0 ? laterRef : finishRef,
+    returnFocus: () =>
+      document.querySelector<HTMLElement>('[data-open-set] [data-row-focus="weight"]') ??
+      document.querySelector<HTMLElement>('[data-timer-start]'),
   });
   if (!open) return null;
   const left = setsLeft === 1 ? '1 set is' : `${setsLeft} sets are`;
@@ -62,7 +66,7 @@ export default function FinishPromptDialog({
           : 'Every set is logged. Later keeps the workout open.'}
         </p>
         <div className={styles.footer}>
-          <button type="button" className={styles.secondary} onClick={onLater}>
+          <button ref={laterRef} type="button" className={styles.secondary} onClick={onLater}>
             Later
           </button>
           <button ref={finishRef} type="button" className={styles.primary} onClick={onFinish}>
