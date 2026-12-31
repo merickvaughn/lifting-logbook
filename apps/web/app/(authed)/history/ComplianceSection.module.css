@@ -1,0 +1,86 @@
+/* Program compliance on History (#3339). globals.css removes every margin, so the section spaces
+   its own parts. Meeting the goal or not is said in words; the color only repeats it. */
+
+.section {
+  /* The dashboard line links here (#compliance): clear of the sticky app header, as #2277 does. */
+  scroll-margin-top: 10rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.section h3 {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.met,
+.below {
+  font-size: var(--font-size-sm);
+}
+
+.met {
+  color: var(--color-success-text);
+}
+
+.below {
+  color: var(--color-warn-text);
+}
+
+/* globals.css takes links' color and underline away, so this one puts them back. */
+.goalLink a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.reasons li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.reason {
+  font-weight: 600;
+}
+
+.legitimate {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.note {
+  flex-basis: 100%;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--color-warn-text);
+}
+
+.loadError {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-md);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}

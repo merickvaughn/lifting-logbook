@@ -10,6 +10,7 @@ import * as z from 'zod/mini';
 import { SET_STYLES, STAGE_RULES } from './domain';
 import { SKIP_REASONS } from './api';
 import type {
+  ComplianceResponse,
   LiftModificationRef,
   LiftRecordResponse,
   SetResponse,
@@ -152,6 +153,26 @@ export const workoutResponseSchema = z.object({
   bodyWeightEntry: z.exactOptional(z.object({ weight: z.number(), unit: weightUnit })),
 });
 
+// Program compliance (#3339): the dashboard, Today and History read it.
+export const complianceResponseSchema = z.object({
+  windowStart: z.string(),
+  windowEnd: z.string(),
+  due: z.number(),
+  done: z.number(),
+  missed: z.number(),
+  legitimateMisses: z.number(),
+  percent: z.nullable(z.number()),
+  goal: z.number(),
+  reasons: z.array(
+    z.object({
+      reason: z.nullable(z.enum(SKIP_REASONS)),
+      count: z.number(),
+      macrocycles: z.number(),
+      recurring: z.boolean(),
+    }),
+  ),
+});
+
 /**
  * Where a response first differs from its schema: the field, as a path such as
  * `lifts[0].sets[2].reps`, and what is wrong with it. Names types, never values, so it's safe to
@@ -229,4 +250,5 @@ type _ResponseSchemasMatchTypes = [
   Assert<Same<z.infer<typeof setResponseSchema>, SetResponse>>,
   Assert<Same<z.infer<typeof workoutLiftResponseSchema>, WorkoutLiftResponse>>,
   Assert<Same<z.infer<typeof workoutResponseSchema>, WorkoutResponse>>,
+  Assert<Same<z.infer<typeof complianceResponseSchema>, ComplianceResponse>>,
 ];

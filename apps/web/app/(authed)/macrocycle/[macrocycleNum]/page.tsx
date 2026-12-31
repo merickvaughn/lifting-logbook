@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation';
 import {
+  fetchCompliance,
   fetchProgramSpec,
   fetchTrainingMaxes,
 } from '@/lib/api';
 import { readMacrocycleDashboard } from '@/lib/currentDashboard';
+import { complianceSummary } from '@lifting-logbook/view-models';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { programChoices } from '@/lib/programChoices';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
@@ -40,12 +42,13 @@ export default async function MacrocycleDashboardPage({
   const requestedMacrocycleNum = Number(macrocycleNumParam);
   const program = await getActiveProgram();
 
-  const [dashboard, programSpecs, maxes, unit, today, volumeInputs, schedule] = await Promise.all([
+  const todayRead = getUserToday();
+  const [dashboard, programSpecs, maxes, unit, today, volumeInputs, schedule, compliance] = await Promise.all([
     readMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
     getPreferredUnit(),
-    getUserToday(),
+    todayRead,
     loadVolumeResolvers('MacrocycleDashboardPage'),
     // The next-macrocycle form shows the schedule (#2317). The dashboard still renders when the
     // settings can't be read; the form then shows no training days, and the macrocycle it starts
@@ -58,6 +61,15 @@ export default async function MacrocycleDashboardPage({
         return null;
       },
     ),
+    // One line of compliance over the quarter (#3339, requirement-322). The dashboard still
+    // renders without it; the line is left out.
+    todayRead
+      .then((day) => fetchCompliance(day))
+      .then(complianceSummary, (err: unknown) => {
+        // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/page.test.tsx
+        console.error('[MacrocycleDashboardPage] compliance fetch failed, showing no compliance line', err);
+        return null;
+      }),
   ]);
 
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
@@ -125,6 +137,7 @@ export default async function MacrocycleDashboardPage({
         unlistedLogged={unlistedLogged}
         today={today}
         finishedWorkoutNum={finished}
+        compliance={compliance}
         volumeNotes={{
           muscleSettingsFailed: volumeInputs.overridesFailed,
           customLiftsFailed: volumeInputs.customLiftsFailed,

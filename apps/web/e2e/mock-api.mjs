@@ -6,6 +6,13 @@ import { createServer } from 'node:http';
 
 /** Javorek's Barbell Complex 1 and 2 (#1818): `COMPLEX_CATALOG` in packages/core, as the API lists them. */
 const JAVOREK_LIFTS = ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'];
+// Compliance (#3339), copied because this file imports no packages: keep them in step with
+// DEFAULT_COMPLIANCE_GOAL and SKIP_REASONS in packages/types, and isLegitimateSkipReason and the
+// two-macrocycle recurrence rule (rule-333) in packages/core/src/compliance.
+const DEFAULT_COMPLIANCE_GOAL = 90;
+const SKIP_REASONS = ['injury', 'excessive_fatigue', 'illness', 'travel', 'schedule_conflict', 'other'];
+const LEGITIMATE_SKIP_REASONS = new Set(['injury', 'excessive_fatigue', 'illness']);
+const RECURRING_MACROCYCLES = 2;
 const BUILT_IN_COMPLEXES = [
   ['javorek-1', 'Javorek Complex 1', 6],
   ['javorek-2', 'Javorek Complex 2', 3],
@@ -322,7 +329,11 @@ function createInitialState() {
     missingMaxes: [],
     missingMaxDismissals: new Set(),
     strengthGoals: [],
-    skippedWorkouts: new Map(), // workoutNum → the reason given, else null
+    skippedWorkouts: new Map(), // workoutNum → { reason, reasonCode }, each as given, else undefined
+    // The compliance goal (#3339), and whether GET /compliance has anything due:
+    // /__reset?withNothingDue=true serves the empty quarter, which shows no dashboard line.
+    complianceGoal: DEFAULT_COMPLIANCE_GOAL,
+    nothingDue: false,
     // Workouts Finish workout or End workout marked ended (#2850, #2851).
     endedWorkouts: new Set(),
     // Dates workouts were rescheduled to, by workoutNum.
@@ -1638,6 +1649,9 @@ const server = createServer(async (req, res) => {
     if (url.searchParams.get('withClearError') === 'true') {
       state.clearError = true;
     }
+    if (url.searchParams.get('withNothingDue') === 'true') {
+      state.nothingDue = true;
+    }
     const googleSheet = url.searchParams.get('googleSheet');
     if (googleSheet === 'linked') state.sheetLink = { ...GOOGLE_SHEET_LINKED };
     if (googleSheet === 'failed') state.sheetLink = { ...GOOGLE_SHEET_LINKED, syncFailed: true };
@@ -2921,7 +2935,45 @@ const server = createServer(async (req, res) => {
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
       phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
+      complianceGoal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL,
     });
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET /compliance?today= (#3339): a fixed quarter, against the saved goal. The skip reasons are
+  // two from past macrocycles, so Excessive fatigue recurs, plus a reason on each workout skipped
+  // here with one, counted as in a third macrocycle.
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/compliance') {
+    const today = url.searchParams.get('today') ?? '2026-12-31';
+    const windowStart = new Date(Date.parse(`${today}T00:00:00Z`) - 90 * 86_400_000).toISOString().slice(0, 10);
+    if (state.nothingDue) {
+      json(res, { windowStart, windowEnd: today, due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, goal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL, reasons: [] });
+      return;
+    }
+    const counts = new Map([
+      ['excessive_fatigue', { count: 2, macrocycles: 2 }],
+      ['travel', { count: 1, macrocycles: 1 }],
+    ]);
+    // The mock's skips are all in macrocycle 1, so a reason gains one macrocycle however many
+    // workouts it skipped there; the API counts distinct macrocycles (rule-333).
+    const skippedFor = new Set();
+    for (const { reasonCode } of state.skippedWorkouts.values()) {
+      if (!reasonCode) continue;
+      const entry = counts.get(reasonCode) ?? { count: 0, macrocycles: 0 };
+      const macrocycles = entry.macrocycles + (skippedFor.has(reasonCode) ? 0 : 1);
+      skippedFor.add(reasonCode);
+      counts.set(reasonCode, { count: entry.count + 1, macrocycles });
+    }
+    const reasons = SKIP_REASONS
+      .filter((r) => counts.has(r))
+      .map((r) => ({
+        reason: r,
+        ...counts.get(r),
+        recurring: LEGITIMATE_SKIP_REASONS.has(r) && counts.get(r).macrocycles >= RECURRING_MACROCYCLES,
+      }));
+    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL, reasons });
     return;
   }
 
@@ -2938,6 +2990,8 @@ const server = createServer(async (req, res) => {
     if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
     if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
     if ('phaseSuggestionDays' in body) state.phaseSuggestionDays = body.phaseSuggestionDays;
+    // null clears the goal, which is then served as the default 90, as the API's resolveComplianceGoal does.
+    if ('complianceGoal' in body) state.complianceGoal = body.complianceGoal;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -2958,6 +3012,7 @@ const server = createServer(async (req, res) => {
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
       phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
+      complianceGoal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL,
     });
     return;
   }
@@ -3562,7 +3617,10 @@ const server = createServer(async (req, res) => {
         ...(overrideDate !== undefined && { overrideDate }),
         lifts,
         skipped: state.skippedWorkouts.has(workoutNum),
-        ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
+        ...(state.skippedWorkouts.get(workoutNum)?.reason && { skipReason: state.skippedWorkouts.get(workoutNum).reason }),
+        ...(state.skippedWorkouts.get(workoutNum)?.reasonCode && {
+          skipReasonCode: state.skippedWorkouts.get(workoutNum).reasonCode,
+        }),
         // As the API (#2850): a workout with sets and no mark reads as partly logged (#2851).
         ended: state.endedWorkouts.has(workoutNum),
       });
@@ -3628,8 +3686,8 @@ const server = createServer(async (req, res) => {
     // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/skip
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'skip') {
       const workoutNum = Number(rest[3]);
-      const { reason } = await readBody(req);
-      state.skippedWorkouts.set(workoutNum, reason ?? null);
+      const { reason, reasonCode } = await readBody(req);
+      state.skippedWorkouts.set(workoutNum, { reason, reasonCode });
       noContent(res);
       return;
     }

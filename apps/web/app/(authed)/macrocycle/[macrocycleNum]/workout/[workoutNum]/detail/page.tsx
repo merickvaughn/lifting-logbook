@@ -8,7 +8,7 @@ import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { plannedLiftName, toCustomLiftName } from '@/lib/liftNames';
 import { timerGrouping } from '@lifting-logbook/view-models/timer';
-import { hasLoggedSets, isTimeable, liftDisplayName, slotName } from '@lifting-logbook/view-models';
+import { hasLoggedSets, isTimeable, liftDisplayName, skipReasonText, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
 import { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
@@ -114,6 +114,7 @@ export default async function WorkoutDetailPage({
   const loggedSets = actualSets < plannedWork ? `${actualSets} of ${plannedWork}` : actualSets;
   const logged = hasLoggedSets(status);
   const displaySets = logged ? loggedSets : plannedSets;
+  const skipText = skipReasonText(workout.skipReasonCode, workout.skipReason);
 
   const statusLabel =
     status === 'completed' ? '✓ Done'
@@ -147,9 +148,7 @@ export default async function WorkoutDetailPage({
             {dayNumber !== undefined && `, Day ${dayNumber}`}
           </span>
           <PhaseTag tag={tag} />
-          {status === 'skipped' && workout.skipReason && (
-            <p className={styles.skipReason}>Reason for skipping: {workout.skipReason}</p>
-          )}
+          {status === 'skipped' && skipText && <p className={styles.skipReason}>Reason for skipping: {skipText}</p>}
         </div>
         <span className={`${styles.badge} ${styles[`badge_${status}`]}`}>
           {statusLabel}
