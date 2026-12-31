@@ -7,6 +7,7 @@ import {
   physiqueView,
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Keyboard, Linking, ScrollView, Text, View } from 'react-native';
 
@@ -348,20 +349,20 @@ describe('the Physique screen (#2277)', () => {
   });
 
   // spec: requirement-279
-  it('opens focus setup on the web for an area, pre-filled, and the block an area already has, signed in', async () => {
+  // spec: requirement-329
+  it('opens Focus work in the app for an area, pre-filled, and on the block an area already has (#3377)', async () => {
+    const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Start a Forearms focus block on the web' }));
-    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/programs/focus?area=Forearms')));
-    expect(screen.getByRole('link', { name: 'Start a Forearms focus block on the web' }).props.accessibilityHint).toBe('Opens in your browser');
+    fireEvent.press(screen.getByRole('button', { name: 'Start a Forearms focus block' }));
+    expect(push).toHaveBeenLastCalledWith({ pathname: '/programs/focus', params: { area: 'Forearms' } });
 
     expect(screen.getByText('Biceps already has a focus block, running Dec 1 – Dec 31, 2026.')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Start a Biceps focus block on the web' })).toBeNull();
-    fireEvent.press(screen.getByRole('link', { name: 'Open the Biceps focus block on the web' }));
-    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/programs/focus?block=block-1')));
-    // Nothing on this screen writes: the only requests are reads, and the sign-in token for each link.
-    for (const [url, init] of jest.mocked(global.fetch).mock.calls) {
-      expect(init?.method ?? 'GET').toBe(String(url).endsWith('/web-sign-in-tokens') ? 'POST' : 'GET');
-    }
+    expect(screen.queryByRole('button', { name: 'Start a Biceps focus block' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Open the Biceps focus block' }));
+    expect(push).toHaveBeenLastCalledWith({ pathname: '/programs/focus', params: { block: 'block-1' } });
+    // Neither opens the browser, and nothing on this screen writes: the only requests are reads.
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    for (const [, init] of jest.mocked(global.fetch).mock.calls) expect(init?.method ?? 'GET').toBe('GET');
   });
 
   // spec: requirement-279
