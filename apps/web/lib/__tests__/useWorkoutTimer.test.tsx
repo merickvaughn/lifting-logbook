@@ -900,7 +900,7 @@ describe('saying the phase aloud (#2712)', () => {
     act(() => result.current.next());
     expect(said()).toEqual([
       ['Bench Press, Warm-up 1, 135 lbs for 5', 0],
-      ['Rest, 1 minute 30 seconds. Up next: Bench Press, Set 1', 0],
+      ['Rest, 1 minute 30 seconds. Up next: Bench Press, Set 1, 200 lbs for 5', 0],
     ]);
   });
 
@@ -975,7 +975,7 @@ describe('saying the phase aloud (#2712)', () => {
     expect(speak).not.toHaveBeenCalled();
 
     act(() => result.current.skipStayPaused());
-    expect(said()).toEqual([['Paused. Rest, 1 minute 30 seconds. Up next: Bench Press, Set 1', 0]]);
+    expect(said()).toEqual([['Paused. Rest, 1 minute 30 seconds. Up next: Bench Press, Set 1, 200 lbs for 5', 0]]);
   });
 
   it('says a phase once when Reset restarts it, and not again later', async () => {
