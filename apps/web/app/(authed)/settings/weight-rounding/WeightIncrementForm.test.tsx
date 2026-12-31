@@ -42,6 +42,7 @@ describe('WeightIncrementForm', () => {
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     });
 
     render(<WeightIncrementForm initialIncrement={1.25} />);

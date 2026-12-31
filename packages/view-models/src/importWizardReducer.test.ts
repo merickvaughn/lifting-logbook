@@ -65,6 +65,20 @@ describe('importWizardReducer', () => {
     expect(state.previewedColumnOverrides).toBe(NO_COLUMN_OVERRIDES);
   });
 
+  it('records a Google Sheets tab once when its commit is reported twice (#3415 review)', () => {
+    const tab = (batchId: string | null) => ({
+      name: 'Maxes',
+      workbookId: 1,
+      kind: 'training-maxes' as const,
+      programId: 'p1',
+      result: { destination: 'training-maxes' as const, created: 1, updated: 0, skipped: 0, batchId },
+      batchId,
+      undo: null,
+    });
+    const state = reduce(start(), { type: 'tabCompleted', tab: tab('b1') }, { type: 'tabCompleted', tab: tab('b1') }, { type: 'tabCompleted', tab: tab('b2') });
+    expect(state.completedTabs.map((t) => t.batchId)).toEqual(['b1', 'b2']);
+  });
+
   describe('clearing per-preview row state', () => {
     it('clears every row-keyed edit when a new preview loads, and the column overrides with them', () => {
       const before = edited();

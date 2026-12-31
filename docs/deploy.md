@@ -1464,6 +1464,28 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261224160000_maintenance_range'"
 ```
 
+#### The compliance migration (#3436)
+
+`20261231120000_compliance_skip_reason_and_goal` adds two nullable columns:
+`workout_skip_override.reasonCode`, with a CHECK holding it to the six skip reasons, and
+`user_settings.complianceGoal`, with a CHECK holding it from 1 to 100. Every existing skip keeps a
+null code and its note. The old API revision never reads or writes either column, so it keeps
+working while the new one starts. It locks both tables briefly, waiting up to 40 seconds, and runs
+in one transaction, so a failure changes nothing: mark it rolled back as above, naming this
+migration, and re-run the failed deploy jobs.
+
+To reverse it after it succeeded, deploy an API revision from before #3436 first, since the
+current one reads the new columns, then run `down.sql` as the migrator and delete the migration's
+row from `_prisma_migrations` in one transaction. `down.sql` drops every skip's reason code and
+every lifter's goal; the notes stay. From the `infra/terraform` directory the migrator block runs
+in:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f ../../apps/api/prisma/migrations/20261231120000_compliance_skip_reason_and_goal/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261231120000_compliance_skip_reason_and_goal'"
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

@@ -3,11 +3,12 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { useOpenWeb } from '../../open-web';
 import type { MobileImportWizard } from '../../lib/useImportWizard';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
-import { Hint, Note, NoteText, StepTitle } from './parts';
+import { TextField } from '../TextField';
+import { Hint, Note, NoteText, RadioRow, StepTitle } from './parts';
+import { SheetTabs } from './SheetTabs';
 
 /**
  * The types a CSV can come with on Android: providers name it differently, and a file saved by a
@@ -15,11 +16,10 @@ import { Hint, Note, NoteText, StepTitle } from './parts';
  */
 export const CSV_TYPES = ['text/csv', 'text/comma-separated-values', 'application/csv', 'text/plain', 'application/vnd.ms-excel'];
 
-/** Choosing the program, and the CSV to import into it, as the web's Source step (#3281). */
+/** Choosing the program, and the CSV or Google Sheet to import into it, as the web's Source step (#3281, #3291). */
 export function SourceStep({ w }: { w: MobileImportWizard }) {
   const { state, dispatch, props, source } = w;
   const { programs, programsLoadFailed, onRetryLoad } = props;
-  const openWeb = useOpenWeb();
   const [pickError, setPickError] = useState<string | null>(null);
 
   async function pick() {
@@ -38,8 +38,17 @@ export function SourceStep({ w }: { w: MobileImportWizard }) {
 
   return (
     <View style={{ gap: 16 }}>
-      <StepTitle>Choose a file and program</StepTitle>
-      <Hint>Pick any CSV — lift history, training maxes, strength goals, or a program. We’ll figure out what it is.</Hint>
+      {state.sourceMode === 'sheet' ? (
+        <>
+          <StepTitle>Choose a sheet and program</StepTitle>
+          <Hint>Paste a Google Sheets link. We’ll list its tabs and figure out what each one holds.</Hint>
+        </>
+      ) : (
+        <>
+          <StepTitle>Choose a file and program</StepTitle>
+          <Hint>Pick any CSV — lift history, training maxes, strength goals, or a program. We’ll figure out what it is.</Hint>
+        </>
+      )}
       {programsLoadFailed ? (
         <Note tone="warn" testID="import-programs-failed">
           <NoteText tone="warn">We couldn’t load all of your programs, so this list may be incomplete.</NoteText>
@@ -64,18 +73,46 @@ export function SourceStep({ w }: { w: MobileImportWizard }) {
           onChange={source.selectProgram}
         />
       )}
-      <View style={{ gap: 8 }}>
-        <Button
-          label={state.file ? 'Choose another file' : 'Choose a CSV file'}
-          variant={state.file ? 'secondary' : 'primary'}
-          disabled={state.busy}
-          onPress={() => void pick()}
-        />
-        {state.file ? (
-          <Hint>{`File: ${state.file.name}`}</Hint>
-        ) : null}
-        {pickError ? <Note tone="error" alert>{pickError}</Note> : null}
-      </View>
+      <RadioRow
+        label="Import from"
+        options={[
+          { value: 'file', label: 'Upload a CSV' },
+          { value: 'sheet', label: 'Google Sheets' },
+        ]}
+        value={state.sourceMode}
+        onChange={(mode) => dispatch({ type: 'sourceModeSet', mode })}
+      />
+      {state.sourceMode === 'file' ? (
+        <View style={{ gap: 8 }}>
+          <Button
+            label={state.file ? 'Choose another file' : 'Choose a CSV file'}
+            variant={state.file ? 'secondary' : 'primary'}
+            disabled={state.busy}
+            onPress={() => void pick()}
+          />
+          {state.file ? (
+            <Hint>{`File: ${state.file.name}`}</Hint>
+          ) : null}
+          {pickError ? <Note tone="error" alert>{pickError}</Note> : null}
+        </View>
+      ) : (
+        <View style={{ gap: 8 }}>
+          <TextField
+            label="Google Sheets link"
+            value={state.sheetUrl}
+            editable={!state.busy}
+            onChangeText={(url) => dispatch({ type: 'sheetUrlChanged', url })}
+            placeholder="https://docs.google.com/spreadsheets/d/…"
+            keyboardType="url"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <Hint>
+            The sheet must be shared as “Anyone with the link” (Viewer) so we can read it. Anyone holding the link can then view it — you can turn sharing back off after importing.
+          </Hint>
+        </View>
+      )}
+      {state.sourceMode === 'sheet' && state.sheetTabs ? <SheetTabs w={w} /> : null}
       {/* Where an import is taken back, so a lifter who imported by mistake finds it (#3276). */}
       <Note testID="import-undo-note">
         <NoteText>
@@ -87,10 +124,6 @@ export function SourceStep({ w }: { w: MobileImportWizard }) {
           onPress={() => router.push({ pathname: '/history', params: { tab: 'macrocycles' } })}
         />
         <Button label="Open Training Maxes" variant="secondary" onPress={() => router.push('/settings/training-maxes')} />
-      </Note>
-      <Note>
-        <NoteText>Importing from a Google Sheet is on the web for now.</NoteText>
-        <Button label="Import a Google Sheet on the web" variant="secondary" opensBrowser onPress={() => openWeb('/import')} />
       </Note>
       {state.error ? <Note tone="error" alert>{state.error}</Note> : null}
     </View>
