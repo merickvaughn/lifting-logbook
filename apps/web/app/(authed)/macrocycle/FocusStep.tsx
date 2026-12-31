@@ -1,11 +1,28 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { rangeLabel } from '@lifting-logbook/core';
-import type { CreateFocusBlockRequest, EquipmentResponse, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
-import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting-logbook/view-models';
+import type { EquipmentResponse, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
+import {
+  CHOOSE_START_DATE_FIRST,
+  FOCUS_FORM_INTRO,
+  FOCUS_STEP_INTRO,
+  NO_FOCUS_BLOCKS,
+  focusBlockLines,
+  focusBlockRequest,
+  focusListHeading,
+  focusNotSavedText,
+  focusSaveAgainText,
+  focusSavedText,
+  focusStartOptions,
+  focusUnconfirmedText,
+  prefilledFocusBlock,
+  suggestedArea,
+  triedBlockStored,
+  type FocusLength,
+  type UnconfirmedBlock,
+} from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
-import NewFocusBlockForm, { type FocusLength, type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
+import NewFocusBlockForm from '@/app/(authed)/programs/focus/NewFocusBlockForm';
 import { createFocusBlock, fetchFocusBlocks } from '@/lib/client-api';
 import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import { formatDay } from '@/lib/formatSchedule';
@@ -24,30 +41,21 @@ export function FocusBlockList({
   startDate: string;
   lastDay: string | null;
 }) {
-  const during = focusBlocksBetween(blocks, startDate, lastDay);
-  if (during.length === 0) return <>None during this macrocycle</>;
+  const lines = focusBlockLines(blocks, startDate, lastDay, formatDay);
+  if (lines.length === 0) return <>{NO_FOCUS_BLOCKS}</>;
   return (
     <ul className={styles.maxList}>
-      {during.map((block) => (
-        <li key={block.id}>
-          {block.area}, {rangeLabel(block)}
-          <span className={styles.muted}>
-            {' '}
-            ({block.rangeStart <= startDate ? 'active at the start' : `starts ${formatDay(block.rangeStart)}`})
-          </span>
+      {lines.map((line) => (
+        <li key={line.id}>
+          {line.text}
+          <span className={styles.muted}> ({line.when})</span>
         </li>
       ))}
     </ul>
   );
 }
 
-/** A block whose save got no answer: it may be stored, so another isn't sent until the list says. */
-export interface UnconfirmedBlock {
-  area: FocusTarget;
-  start: string;
-  /** The blocks there were before it, so an older one like it isn't taken for it. */
-  knownIds: readonly string[];
-}
+export type { UnconfirmedBlock };
 
 /**
  * Lists the focus blocks that run during the macrocycle and adds one (#2318), with the new-block
@@ -130,8 +138,7 @@ export default function FocusStep({
     setNotSaved(false);
   }
 
-  const savedText = (chosen: FocusTarget, start: string) =>
-    `Saved the ${chosen} focus block, starting ${formatDay(start)}.`;
+  const savedText = (chosen: FocusTarget, start: string) => focusSavedText(chosen, start, formatDay);
 
   /** Reads the blocks again to see whether `tried` was stored, before another can be sent. */
   async function check(tried: UnconfirmedBlock) {
@@ -140,11 +147,11 @@ export default function FocusStep({
       const fresh = await fetchFocusBlocks(today);
       read.setData(fresh);
       onUnconfirmed(null);
-      if (fresh.some((b) => b.area === tried.area && b.rangeStart === tried.start && !tried.knownIds.includes(b.id))) {
+      if (triedBlockStored(fresh, tried)) {
         setStatus(savedText(tried.area, tried.start));
         close();
       } else if (area === null) {
-        setStatus(`The ${tried.area} focus block wasn’t saved.`);
+        setStatus(focusNotSavedText(tried.area));
         focusNext.current = 'add';
       } else {
         setNotSaved(true);
@@ -163,13 +170,7 @@ export default function FocusStep({
     setSaving(true);
     setNotSaved(false);
     setStatus('');
-    const prefilled = prefilledFocusBlock(chosen, start, today, owned);
-    // A macrocycle block lasts for the macrocycle starting on `startDate`; the API keeps its end
-    // in step with that macrocycle once it starts (#2672).
-    const request: CreateFocusBlockRequest =
-      length.period === 'macrocycle'
-        ? { ...prefilled, period: 'macrocycle', macrocycleStart: startDate, end: length.end }
-        : { ...prefilled, period: length.period };
+    const request = focusBlockRequest(prefilledFocusBlock(chosen, start, today, owned), length, startDate);
     try {
       const created = await createFocusBlock(request, today);
       // A repeat of a create that was stored without an answer returns the block already listed (#2404).
@@ -186,28 +187,20 @@ export default function FocusStep({
     }
   }
 
-  // The macrocycle's start comes first, as the likeliest; a past one can't start a block.
-  const todayOption: FocusStartOption = { label: 'Today', date: today };
-  const starts: [FocusStartOption, ...FocusStartOption[]] =
-    startDate > today ? [{ label: 'With the macrocycle', date: startDate }, todayOption] : [todayOption];
+  const starts = focusStartOptions(startDate, today);
 
   return (
     <StepCard title="Focus blocks" headingLevel={headingLevel} onBack={onBack} unsaved={area !== null} saving={saving || checking}>
-      <p className={styles.text}>
-        A focus block adds extra work for one area or strength quality, on top of your program. It is saved as soon as you
-        save it here, not when you start the macrocycle.
-      </p>
+      <p className={styles.text}>{FOCUS_STEP_INTRO}</p>
       {startDate === '' ? (
-        <p className={styles.text}>Choose a start date for the macrocycle first.</p>
+        <p className={styles.text}>{CHOOSE_START_DATE_FIRST}</p>
       ) : (
         <div className={styles.text}>
           <WhenLoaded read={blocksAndEquipment} what="Your focus blocks">
             {(blocks) => (
               <div className={styles.stack}>
                 <p className={styles.current} ref={listHeading} tabIndex={-1}>
-                  {lastDay === null
-                    ? `Focus blocks from ${formatDay(startDate)} on:`
-                    : `Focus blocks between ${formatDay(startDate)} and ${formatDay(lastDay)}, the macrocycle’s last workout:`}
+                  {focusListHeading(startDate, lastDay, formatDay)}
                 </p>
                 <div className={styles.current}>
                   <FocusBlockList blocks={blocks} startDate={startDate} lastDay={lastDay} />
@@ -234,14 +227,14 @@ export default function FocusStep({
                     owned={owned}
                     starts={starts}
                     lengths={{ macrocycleEnd: lastDay }}
-                    intro="Filled in for this macrocycle and not saved yet. Check it, then press Save focus block."
+                    intro={FOCUS_FORM_INTRO}
                     headingLevel={headingLevel === 'h2' ? 'h3' : 'h4'}
                     focusOnOpen
                     disabled={saving || unconfirmed !== null}
                     checking={checking}
                     holdCancel={saving || checking}
                     failure={
-                      notSaved ? () => `The ${area} focus block wasn’t saved. Press Save focus block to try again.` : null
+                      notSaved ? () => focusSaveAgainText(area) : null
                     }
                     onArea={(next) => {
                       setArea(next);
@@ -255,8 +248,7 @@ export default function FocusStep({
                   <>
                     {!checking && (
                       <p className={styles.error} role="alert">
-                        Couldn’t confirm the {unconfirmed.area} focus block was saved. Press Check again to see
-                        whether it was.
+                        {focusUnconfirmedText(unconfirmed.area)}
                       </p>
                     )}
                     <div className={styles.actions}>

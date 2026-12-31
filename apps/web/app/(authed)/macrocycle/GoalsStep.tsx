@@ -1,21 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { formatWeight, lookupByStoredId } from '@lifting-logbook/core';
 import type { BodyWeightResponse, StrengthGoalResponse, WeightUnit } from '@lifting-logbook/types';
-import { goalText } from '@lifting-logbook/view-models/strengthGoals';
+import { GOALS_STEP_INTRO, NO_GOALS, goalLines, type StartingMax } from '@lifting-logbook/view-models';
 import StrengthGoalsForm from '@/app/(authed)/settings/strength-goals/StrengthGoalsForm';
 import { deleteStrengthGoal, upsertStrengthGoal } from '@/lib/client-api';
 import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
 import { SettingsLink, StepCard, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
-/** A lift of the chosen program and the training max it would start from, in lbs. */
-export interface StartingMax {
-  lift: string;
-  name: string;
-  weight: number | null;
-}
+export type { StartingMax };
 
 /** The latest weigh-in, if any. It only adds hints to the cards, so they don't wait for it. */
 export interface WeighIn {
@@ -32,21 +26,14 @@ export function GoalList({
   maxes: StartingMax[];
   unit: WeightUnit;
 }) {
-  const goalFor = lookupByStoredId(goals.map((goal) => [goal.lift, goal] as const));
-  const rows = maxes.flatMap((max) => {
-    const goal = goalFor(max.lift);
-    return goal ? [{ max, goal }] : [];
-  });
-  if (rows.length === 0) return <>No goals set for this program’s lifts</>;
+  const rows = goalLines(goals, maxes, unit);
+  if (rows.length === 0) return <>{NO_GOALS}</>;
   return (
     <ul className={styles.maxList}>
-      {rows.map(({ max, goal }) => (
-        <li key={max.lift}>
-          {max.name}: {goalText(goal, unit)}
-          <span className={styles.muted}>
-            {' '}
-            ({max.weight === null ? 'no max yet' : `starting from ${formatWeight(max.weight, 'lbs', unit)}`})
-          </span>
+      {rows.map((row) => (
+        <li key={row.lift}>
+          {row.name}: {row.goal}
+          <span className={styles.muted}> ({row.from})</span>
         </li>
       ))}
     </ul>
@@ -89,10 +76,7 @@ export default function GoalsStep({
       unsaved={unsaved}
       saving={saving}
     >
-      <p className={styles.text}>
-        Goals are kept per program. Each one is saved when you press its Save, not when you start the
-        macrocycle.
-      </p>
+      <p className={styles.text}>{GOALS_STEP_INTRO}</p>
       {maxes === null ? (
         <p className={styles.text}>Your goals show here once your training maxes have loaded.</p>
       ) : maxes.length === 0 ? (

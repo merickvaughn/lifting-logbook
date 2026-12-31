@@ -37,10 +37,12 @@ import {
   nextStartBlocked,
   overlapText as overlapNotice,
   overlappingWorkouts,
+  phaseText,
   previewErrorText,
   startLabel as startButtonLabel,
   switchTexts,
   targetChangedText,
+  trainingPhaseOn,
   whichIsStale,
   type LoggedProgress,
   type NextMacrocycleRow,
@@ -71,7 +73,7 @@ import { useLoaded } from '@/lib/useLoaded';
 import { isCustomProgramId } from '@/lib/user-programs';
 import FocusStep, { FocusBlockList, type UnconfirmedBlock } from './FocusStep';
 import GoalsStep, { GoalList, type StartingMax, type WeighIn } from './GoalsStep';
-import PhaseStep, { phaseText, trainingPhaseOn } from './PhaseStep';
+import PhaseStep from './PhaseStep';
 import { LoadedStatus, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
@@ -800,7 +802,7 @@ export default function NextMacrocycleForm({
                 <WhenLoaded read={phases} what="Your training phases">
                   {(stretches) => {
                     const current = trainingPhaseOn(stretches, startDay);
-                    return current ? phaseText(current) : 'None set';
+                    return current ? phaseText(current, formatDay) : 'None set';
                   }}
                 </WhenLoaded>
               )}
