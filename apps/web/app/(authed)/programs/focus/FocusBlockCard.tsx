@@ -283,7 +283,7 @@ export default function FocusBlockCard({
           <>
             {/* Every setting saves as it changes, which nothing else on the page says (#2629). At the
                 top, where a new block's card is brought into view. */}
-            <p className={`${styles.muted} ${styles.saveNote}`}>Changes save as you make them. Done, at the end, closes the block.</p>
+            <p className={`${styles.muted} ${styles.saveNote}`}>Changes save as you make them. Done, at the end, closes these settings.</p>
             <Field label="Area or quality">
               <Select<FocusTarget>
                 label="Area or quality"

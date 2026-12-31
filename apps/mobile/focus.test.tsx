@@ -223,7 +223,11 @@ describe('Focus work on the phone (#3377)', () => {
 
   it('moves a block down a priority', async () => {
     const shoulders = await open();
-    expect(shoulders.getByRole('button', { name: 'Raise priority of Shoulders' }).props.accessibilityState).toMatchObject({ disabled: true });
+    const raise = shoulders.getByRole('button', { name: 'Raise priority of Shoulders' });
+    expect(raise.props.accessibilityState).toMatchObject({ disabled: true });
+    // The top block's raise button is filled grey, so it doesn't look like the live lower button.
+    expect(raise).not.toHaveStyle({ backgroundColor: 'transparent' });
+    expect(shoulders.getByRole('button', { name: 'Lower priority of Shoulders' })).toHaveStyle({ backgroundColor: 'transparent' });
     fireEvent.press(shoulders.getByRole('button', { name: 'Lower priority of Shoulders' }));
     expect(await status().findByText('Moved Shoulders to priority 2.')).toBeTruthy();
     expect(writes()).toContainEqual({ method: 'PUT', path: '/focus/blocks/order', body: { ids: ['b-biceps', 'b-shoulders'] } });

@@ -167,7 +167,7 @@ export function FocusBlockCard({
 
       {open ? (
         <View style={{ gap: 16 }}>
-          <Text style={muted}>Changes save as you make them. Done, at the end, closes the block.</Text>
+          <Text style={muted}>Changes save as you make them. Done, at the end, closes these settings.</Text>
           <Field label="Area or quality">
             <TargetChoice
               label="Area or quality"
@@ -348,7 +348,8 @@ function PriorityButton({ label, symbol, disabled, onPress }: { label: string; s
         borderWidth: 1,
         borderRadius: 8,
         borderColor: theme.colorBorderStrong,
-        backgroundColor: pressed ? theme.colorSurfaceAlt : 'transparent',
+        // Disabled is drawn like Button's: the alternate surface behind muted text.
+        backgroundColor: disabled || pressed ? theme.colorSurfaceAlt : 'transparent',
       })}
     >
       <Text style={{ fontSize: 18, fontWeight: '700', color: disabled ? theme.colorTextMuted : theme.colorText }}>{symbol}</Text>
