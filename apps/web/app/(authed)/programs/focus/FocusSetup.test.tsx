@@ -599,7 +599,7 @@ describe('FocusSetup', () => {
     await user.click(await screen.findByRole('button', { name: /^›?\s*Shoulders/ }));
     expect(
       await screen.findByRole('group', { name: 'When planned work trains shoulders' }),
-    ).toHaveAccessibleDescription(/This week, Overhead Press train shoulders\./);
+    ).toHaveAccessibleDescription(/This week, Overhead Press trains shoulders\./);
   });
 
   it('numbers the running blocks from 1, whatever numbers queued and ended blocks hold (#2454)', async () => {
