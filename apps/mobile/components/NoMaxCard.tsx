@@ -1,0 +1,85 @@
+import type { WeightUnit } from '@lifting-logbook/types';
+import { parseWeight } from '@lifting-logbook/view-models/trainingMaxes';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+
+import { useApiClient } from '../api';
+import { useTheme } from '../theme';
+import { Button } from './Button';
+import { Card } from './Card';
+import { TextField } from './TextField';
+
+type Props = {
+  program: string;
+  /** The lifts the workout planned at 0 because they have no training max, each once. */
+  lifts: readonly { lift: string; name: string }[];
+  /** The lifter's unit, which a max set here is saved in. */
+  unit: WeightUnit;
+  /** After a saved max: the workout is read again, so its sets plan from it. */
+  onSaved: () => void;
+};
+
+/**
+ * Lifts with no training max, whose weights would read 0 (#3169): says so, with a field to set
+ * each one's max here. Neither Training Maxes screen can set a first max for a lift with no logged
+ * sets, so the workout is where it gets set.
+ */
+export function NoMaxCard({ program, lifts, unit, onSaved }: Props) {
+  const { theme } = useTheme();
+  const names = lifts.map((l) => l.name).join(', ');
+  return (
+    <Card testID="no-max-card">
+      <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600', color: theme.colorTextHeading }}>
+        Training max needed
+      </Text>
+      <Text style={{ fontSize: 16, color: theme.colorText }}>
+        {lifts.length === 1 ? `${names} has` : `${names} have`} no training max in this program yet, so {lifts.length === 1 ? 'its' : 'their'}{' '}
+        weights show 0 {unit}. Set {lifts.length === 1 ? 'it' : 'each'} here to plan {lifts.length === 1 ? 'its' : 'their'} sets.
+      </Text>
+      {lifts.map((l) => (
+        <NoMaxRow key={l.lift} program={program} lift={l} unit={unit} onSaved={onSaved} />
+      ))}
+    </Card>
+  );
+}
+
+function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lift: { lift: string; name: string } }) {
+  const client = useApiClient();
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    const weight = parseWeight(value);
+    if (weight === null) {
+      setError('Enter a positive number');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await client.updateTrainingMaxes(program, { maxes: [{ lift: lift.lift, weight, unit }] });
+      onSaved();
+    } catch {
+      setError("Couldn't save the training max. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <TextField
+        label={`${lift.name} training max (${unit})`}
+        value={value}
+        onChangeText={(text) => {
+          // A comma-decimal keypad types "102,5"; parseWeight reads a point.
+          setValue(text.replace(',', '.'));
+          setError(null);
+        }}
+        keyboardType="decimal-pad"
+        error={error}
+      />
+      <Button label={busy ? 'Saving…' : 'Set'} onPress={save} disabled={busy} accessibilityLabel={`Set ${lift.name} training max`} />
+    </View>
+  );
+}

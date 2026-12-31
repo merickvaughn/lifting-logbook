@@ -2,6 +2,7 @@ import {
   effectiveDateOf,
   hasLoggedSets,
   isTimeable,
+  notTodayLine,
   pickUpNext,
   sessionDateOf,
   statusOf,
@@ -81,5 +82,25 @@ describe('pickUpNext', () => {
 
   it('picks none when every workout is done or skipped', () => {
     expect(pickUpNext([at(1, 'completed'), at(2, 'skipped')])).toBeUndefined();
+  });
+});
+
+// spec: requirement-344
+describe('notTodayLine (#3169)', () => {
+  it('says nothing for today’s workout', () => {
+    expect(notTodayLine('upcoming', TODAY, TODAY)).toBeNull();
+    expect(notTodayLine('partial', TODAY, TODAY)).toBeNull();
+  });
+
+  it('says a later workout is the next one and when it is planned', () => {
+    expect(notTodayLine('upcoming', '2026-12-28', TODAY)).toBe('Nothing is due today. This is your next workout, planned for Mon, Dec 28.');
+  });
+
+  it('says when a missed workout was due', () => {
+    expect(notTodayLine('missed', '2026-12-24', TODAY)).toBe('This workout was due on Thu, Dec 24 and isn’t logged yet. Log it now to catch up.');
+  });
+
+  it('says when a workout under way was started', () => {
+    expect(notTodayLine('partial', '2026-12-25', TODAY)).toBe('You started this workout on Fri, Dec 25. Finish it, or end it below.');
   });
 });
