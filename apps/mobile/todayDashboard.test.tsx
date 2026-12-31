@@ -284,7 +284,7 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     api.dashboardFails = false;
     fireEvent.press(stale.getByRole('button', { name: 'Retry' }));
     // The read behind what is shown takes the loader's few round trips; under a full run that can pass a second.
-    await waitFor(() => expect(screen.queryByTestId('dashboard-stale')).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByTestId('dashboard-stale') === null).toBe(true), { timeout: 5000 });
     expect(screen.getByTestId('up-next-card')).toBeTruthy();
   });
 

@@ -584,7 +584,7 @@ describe('WorkoutTimerEntry (#3110)', () => {
       await act(async () => {
         jest.advanceTimersByTime(30_000);
       });
-      await waitFor(() => expect(screen.queryByText(TIMER_PLAN_STUCK)).toBeNull());
+      await waitFor(() => expect(screen.queryByText(TIMER_PLAN_STUCK) === null).toBe(true));
       expect(fetchWorkout.mock.calls.length).toBeGreaterThan(1);
     } finally {
       jest.useRealTimers();

@@ -192,7 +192,9 @@ describe('My Programs (#3251)', () => {
     expect(saves()).toEqual([]);
     fireEvent.press(within(card).getByRole('button', { name: 'Delete My Squat Plan' }));
     answer('Delete');
-    await waitFor(() => expect(screen.queryByTestId('my-program-custom-1')).toBeNull());
+    // A boolean, not `toBeNull()`: each failed check of the latter prints the card it found, which
+    // took 1.9 s here locally and ran this test past its 15 s limit on a loaded CI runner (#3433).
+    await waitFor(() => expect(screen.queryByTestId('my-program-custom-1') === null).toBe(true));
     expect(saves()).toEqual([{ method: 'DELETE', path: '/programs/custom/custom-1', body: undefined }]);
     expect(screen.getByText(/No programs of your own yet/)).toBeTruthy();
   });
@@ -438,7 +440,7 @@ describe('the program editor (#3251)', () => {
     // The days are still there under the picker, so closing it doesn't move them.
     expect(screen.getByTestId('day-1-lift-1')).toBeTruthy();
     fireEvent.press(within(screen.getByTestId('lift-picker-sheet')).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' }) === null).toBe(true));
   });
 
   it('refuses a back-off past its bound before sending anything', async () => {
@@ -680,7 +682,7 @@ describe('the program editor (#3251)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
     await screen.findByRole('header', { name: 'Add a lift to Day 1' });
     act(() => screen.UNSAFE_getByProps({ testID: 'lift-picker-modal' }).props.onRequestClose());
-    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' }) === null).toBe(true));
     expect(screen.queryByTestId('day-1-lift-2')).toBeNull();
   });
 
