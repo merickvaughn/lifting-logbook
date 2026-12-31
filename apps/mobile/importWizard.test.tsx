@@ -748,6 +748,16 @@ describe('Mobile import wizard: a Google Sheet (#3291)', () => {
     expect(screen.queryByText('Import a Google Sheet on the web')).toBeNull();
   });
 
+  it('asks for a sheet, not a CSV, once Google Sheets is chosen (#3415 usability)', async () => {
+    await openImport();
+    expect(screen.getByText('Choose a file and program')).toBeTruthy();
+    fireEvent.press(screen.getByRole('radio', { name: 'Google Sheets' }));
+    expect(screen.getByText('Choose a sheet and program')).toBeTruthy();
+    expect(screen.queryByText(/Pick any CSV/)).toBeNull();
+    fireEvent.press(screen.getByRole('radio', { name: 'Upload a CSV' }));
+    expect(screen.getByText(/Pick any CSV/)).toBeTruthy();
+  });
+
   it('fetches the workbook through the shared handlers and lists each tab with its kind', async () => {
     await fetchSheet();
     const fetches = jest.mocked(global.fetch).mock.calls.filter(([u]) => String(u).includes('/import/google-sheet'));

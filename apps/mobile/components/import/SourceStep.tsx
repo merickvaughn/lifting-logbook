@@ -38,8 +38,17 @@ export function SourceStep({ w }: { w: MobileImportWizard }) {
 
   return (
     <View style={{ gap: 16 }}>
-      <StepTitle>Choose a file and program</StepTitle>
-      <Hint>Pick any CSV — lift history, training maxes, strength goals, or a program. We’ll figure out what it is.</Hint>
+      {state.sourceMode === 'sheet' ? (
+        <>
+          <StepTitle>Choose a sheet and program</StepTitle>
+          <Hint>Paste a Google Sheets link. We’ll list its tabs and figure out what each one holds.</Hint>
+        </>
+      ) : (
+        <>
+          <StepTitle>Choose a file and program</StepTitle>
+          <Hint>Pick any CSV — lift history, training maxes, strength goals, or a program. We’ll figure out what it is.</Hint>
+        </>
+      )}
       {programsLoadFailed ? (
         <Note tone="warn" testID="import-programs-failed">
           <NoteText tone="warn">We couldn’t load all of your programs, so this list may be incomplete.</NoteText>
