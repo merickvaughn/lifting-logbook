@@ -2405,6 +2405,20 @@ mix) save there, each with the web's failure message. Remove asks for a second t
 sends the lifter's date; a save goes back to the list, which reads the stack again and says what
 the save did; and a failed write or lookup logs a `[supplements] <operation> failed` line.
 
+### requirement-299
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3306][i-3306]
+
+On the phone, Supplements has Edit stack and History, as the web page does. Edit stack makes each
+row a tick box, opens Pending, offers Select all on each card and Start on a pending row, and keeps
+a bar of what's ticked above the list with Move to…, Combine into mix…, Mark active, Mark pending,
+Remove (asked for a second tap) and Clear. Move and Combine ask what the web's dialogs ask, with
+their checks and messages; a failed write keeps the selection and says so. History shows the stack
+at the end of a chosen day and every change newest first, a page at a time, with Restore on a
+removal that can still be undone; `/supplements?history=YYYY-MM-DD` opens it at that day. Every
+write sends the lifter's date, the list reads the stack again and says what the write did, and a
+failure logs a `[supplements] <operation> failed` line.
+
 ### requirement-315
 
 **Status:** superseded by [requirement-325](#requirement-325) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
