@@ -211,7 +211,7 @@ describe('WorkoutLogger — what a screen reader is told (#1877)', () => {
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     // Its only set: the overview and finish view says it (#3393).
-    const said = await screen.findByText('Logged Back Squat, set 1. Every lift is logged: Overview and finish.');
+    const said = await screen.findByText('Logged Back Squat, set 1. Every lift is logged, ready to finish.');
     expect(said.closest('[aria-live]')).not.toBeNull();
     await backToLift(user);
     // The row's text a screen reader reads, the check mark hidden: "Set 1 Logged: 225 lbs × 5".
@@ -3385,8 +3385,11 @@ describe('WorkoutLogger: a lift’s last set moves to the next lift (#3393)', ()
     await user.click(screen.getByRole('button', { name: 'Log set 1' }));
 
     expect(await screen.findByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
-    const said = await screen.findByText('Logged Bench Press, set 1. Every lift is logged: Overview and finish.');
+    const said = await screen.findByText('Logged Bench Press, set 1. Every lift is logged, ready to finish.');
     expect(said.closest('[aria-live]')).not.toBeNull();
+    // Shown on screen too, and the focus on the title, not on ✕, which one more Enter would press.
+    expect(said).not.toHaveClass('srOnly');
+    expect(screen.getByRole('heading', { level: 1, name: /^Workout 1/ })).toHaveFocus();
   });
 
   it('shows a complex with no round saved before the overview, as → does after the last lift', async () => {

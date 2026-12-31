@@ -464,8 +464,9 @@ export default function WorkoutLogger({
         goToComplex(complexAt);
         return { say: `Next: ${complex.complex.name}, complex`, toOverview: false };
       }
+      setOverviewByMove(true);
       setViewMode('overview');
-      return { say: 'Every lift is logged: Overview and finish', toOverview: true };
+      return { say: 'Every lift is logged, ready to finish', toOverview: true };
     }
     focus.toPosition(next.i);
     const name = next.p.kind === 'group' ? groupTitle(next.p.group) : liftName(lifts[next.p.index]?.lift ?? '');
@@ -475,9 +476,13 @@ export default function WorkoutLogger({
   // region must be in the page, empty, before its text arrives to be read (#1838).
   const sayInOverview = useRef<string | null>(null);
   const [overviewStatus, setOverviewStatus] = useState('');
+  // Opened by the move, the overview puts focus on its title, not on ✕, where one more Enter from a
+  // lifter logging with Enter would leave it.
+  const [overviewByMove, setOverviewByMove] = useState(false);
   useEffect(() => {
     if (viewMode !== 'overview') {
       setOverviewStatus('');
+      setOverviewByMove(false);
       return;
     }
     if (sayInOverview.current === null) return;
@@ -790,6 +795,7 @@ export default function WorkoutLogger({
     return (
       <WorkoutOverview
         workoutNum={workoutNum}
+        focusTitle={overviewByMove}
         backLink={backLink}
         {...(dayLabel && { dayLabel })}
         lifts={lifts.map((lift) => withoutDropped(lift, shown(lift), state))}
@@ -806,7 +812,8 @@ export default function WorkoutLogger({
           setViewMode('per-lift');
         }}
       >
-        <LiveStatus className={styles.srOnly}>{overviewStatus}</LiveStatus>
+        {/* Shown as well as said: the view changed by itself, so a sighted lifter is told why too. */}
+        <LiveStatus className={styles.overviewNote}>{overviewStatus}</LiveStatus>
         {finishButton}
         {canEndEarly && (
           <p id={endEarlyNoteId} className={styles.setsLeftNote}>
