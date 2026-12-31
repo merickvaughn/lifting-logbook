@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
@@ -16,7 +16,7 @@ test.beforeEach(async ({ request }) => {
   expect(logged.status()).toBe(201);
 });
 
-const banner = (page: import('@playwright/test').Page) => page.getByRole('complementary', { name: 'Unfinished workout' });
+const banner = (page: Page) => page.getByRole('complementary', { name: 'Unfinished workout' });
 
 // spec: requirement-334
 test('shows on the next visit, links to the workout, and stays gone once dismissed', async ({ page }) => {
