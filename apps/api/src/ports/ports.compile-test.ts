@@ -280,6 +280,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     }),
   upsertSettings: () =>
     Promise.resolve({
@@ -292,6 +293,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     }),
   getTimerSettings: () => Promise.resolve(null),
   setTimerSettings: () => Promise.resolve(),
@@ -310,6 +312,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
         bodyFatFormula: null,
         midThighDistanceCm: 15.24,
         phaseSuggestionDays: 14,
+        complianceGoal: 90,
       },
       physique: { age: null, ageSetOn: null, settings: null, maintenanceRange: null },
     }),

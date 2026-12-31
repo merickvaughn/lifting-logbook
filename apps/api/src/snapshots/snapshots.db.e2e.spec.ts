@@ -223,7 +223,9 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'userId',
     'workoutNum',
   ],
-  WorkoutSkipOverride: ['id', 'macrocycleNum', 'program', 'reason', 'skippedAt', 'userId', 'workoutNum'],
+  // `reasonCode` is new in #3436, after payload version 1. It's nullable, so a row from an older
+  // snapshot restores with no code and keeps its note, as every skip stored before the list reads.
+  WorkoutSkipOverride: ['id', 'macrocycleNum', 'program', 'reason', 'reasonCode', 'skippedAt', 'userId', 'workoutNum'],
   // New in #2850, after payload version 1: a snapshot taken before it has no rows for the table,
   // and decodeSnapshotRows marks each workout its sets were logged in as ended.
   WorkoutEndMark: ['endedAt', 'id', 'macrocycleNum', 'program', 'userId', 'workoutNum'],
