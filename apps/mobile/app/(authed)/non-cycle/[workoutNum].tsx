@@ -75,7 +75,7 @@ import {
 import { openWeb } from "../../../lib/openWeb";
 import { useLatestRequest } from "../../../lib/useLatestRequest";
 import { useTheme, type Theme } from "../../../theme";
-import { DEFAULT_PROGRAM } from "../../../workout";
+import { programOf } from "../../../lib/program";
 
 /** What the screen reads before it can show the form. */
 type Loaded = {
@@ -208,7 +208,7 @@ export default function NonCycleWorkoutScreen() {
     setLoad({ status: "loading" });
     (async (): Promise<Load> => {
       const settings = await client.fetchUserSettings();
-      const program = settings.activeProgram ?? DEFAULT_PROGRAM;
+      const program = programOf(settings);
       const [workout, catalog, owned, customLifts] = await Promise.all([
         readFor === null || !Number.isInteger(readFor) || readFor < 1
           ? null
