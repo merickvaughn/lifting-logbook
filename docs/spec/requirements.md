@@ -2227,7 +2227,7 @@ Remove.
 
 ### requirement-293
 
-**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [#3374][i-3374] (2026-12-30); [ADR-050][adr-050] decision 6
+**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [#3374][i-3374] (2026-12-30); [#3082][i-3082] (2026-12-31); [ADR-050][adr-050] decision 6
 
 The mobile app's Workout tab runs the workout timer for the workout it shows, with the web timer's
 phases, lengths, words and controls, and a dial in the web's phase colours. A work set logs from the
@@ -2237,8 +2237,23 @@ closes and opens again, and the screen stays on while it runs. The timer's setti
 sheet, with the web's duration and behaviour settings: the preset, set and rest durations, when a
 rest ends, between lifts, setup, activation, lift change, per-lift overrides, deload and accessory
 defaults, the alert, keeping the screen awake and skipping warm-up timers. A change saves on the
-phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds,
-voice cues and the phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
+phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds
+and voice cues are on the web until the app has them ([#3082][i-3082]). On Android a run also shows
+an ongoing notification ([requirement-350](#requirement-350)).
+
+### requirement-350
+
+**Status:** accepted · **Authority:** [#3082][i-3082] and [#3068][i-3068], under mobile parity [#3127][i-3127] (2026-12-31)
+
+On Android, while the mobile app's workout timer runs, an ongoing notification shows the phase, when
+it ends, a live countdown, and the lift and set, in the web notification's words. It carries Pause or
+Resume and Skip, and +30s on a rest or lift change; a button acts on the run as of the tap, and
+Pause or Resume acts only from the state it names. It stays until the run ends, the Notification
+setting is turned off or the timer's screen closes, and comes back if swiped away. While it shows,
+the run keeps moving on and vibrating with the app in the background and the screen off. Android's
+notification permission is asked at the first Start or when the setting is turned on, never on
+opening a screen; refused, the timer still keeps going and vibrating in the background, and the
+setting says it is blocked, with a way to Android's settings.
 
 ### requirement-300
 

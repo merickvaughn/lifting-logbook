@@ -1,4 +1,4 @@
-import { formatDuration, phaseEndedAt, phaseRemaining, phaseSubLabel, phaseSubject } from '@lifting-logbook/core';
+import { formatDuration, nudgeable, phaseEndedAt, phaseRemaining, phaseSubLabel, phaseSubject } from '@lifting-logbook/core';
 import type { TimerPhase, TimerRunState } from '@lifting-logbook/core';
 
 /**
@@ -87,5 +87,48 @@ export function timerNotificationContent(
       ],
       data: { url },
     },
+  };
+}
+
+/**
+ * The phone app's buttons (#3082): the web's two, and +30s on a rest or lift change, since an
+ * Android notification holds three.
+ */
+export type PhoneTimerAction = TimerNotificationAction | 'add30';
+
+export const PHONE_TIMER_ACTIONS: readonly PhoneTimerAction[] = [...TIMER_NOTIFICATION_ACTIONS, 'add30'];
+
+export function isPhoneTimerAction(value: unknown): value is PhoneTimerAction {
+  return typeof value === 'string' && (PHONE_TIMER_ACTIONS as readonly string[]).includes(value);
+}
+
+/** The phone app's ongoing notification: the web's words, a live countdown and its buttons. */
+export interface PhoneTimerNotification {
+  title: string;
+  body: string;
+  /** When the phase ends (epoch ms), counted down live by Android; null while paused. */
+  endsAt: number | null;
+  actions: { id: PhoneTimerAction; label: string }[];
+}
+
+/**
+ * The notification the phone app shows for `phase` of `run` at `now` (#3082). Its title and body
+ * are the web's (`timerNotificationContent`); Android also counts down to `endsAt` by itself.
+ */
+export function phoneTimerNotification(
+  phase: TimerPhase,
+  run: TimerRunState,
+  now: number,
+  { formatClock = clockTime }: { formatClock?: (epochMs: number) => string } = {},
+): PhoneTimerNotification {
+  const { title, options } = timerNotificationContent(phase, run, now, { url: '', alert: false, formatClock });
+  return {
+    title,
+    body: options.body,
+    endsAt: run.pausedAt !== null ? null : phaseEndedAt(phase, run),
+    actions: [
+      ...options.actions.map(({ action, title: label }) => ({ id: action, label })),
+      ...(nudgeable(phase) ? [{ id: 'add30' as const, label: '+30s' }] : []),
+    ],
   };
 }

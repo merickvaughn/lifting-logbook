@@ -191,6 +191,7 @@ describe.each([
     nudge: noop,
     reset: noop,
     end: noop,
+    notification: { permission: 'unsupported', askPermission: noop },
   } satisfies WorkoutTimer;
 
   it('keeps the phase, time, lift and notes readable, and the plan’s error', () => {

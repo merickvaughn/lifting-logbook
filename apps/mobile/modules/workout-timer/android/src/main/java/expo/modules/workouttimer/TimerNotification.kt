@@ -1,0 +1,106 @@
+package expo.modules.workouttimer
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import androidx.core.app.NotificationCompat
+
+/** What the notification shows, as JS sends it (view-models' `phoneTimerNotification`). */
+data class TimerContent(
+  val title: String,
+  val body: String,
+  /** Epoch ms the phase ends, for the live countdown; null while paused. */
+  val endsAt: Long?,
+  /** Button ids in order, each with its label: "pause" to "Pause". */
+  val actions: List<Pair<String, String>>,
+) {
+  fun toBundle(): Bundle = Bundle().apply {
+    putString("title", title)
+    putString("body", body)
+    if (endsAt != null) putLong("endsAt", endsAt)
+    putStringArray("actionIds", actions.map { it.first }.toTypedArray())
+    putStringArray("actionLabels", actions.map { it.second }.toTypedArray())
+  }
+
+  companion object {
+    fun fromBundle(bundle: Bundle?): TimerContent? {
+      if (bundle == null) return null
+      val title = bundle.getString("title") ?: return null
+      val ids = bundle.getStringArray("actionIds") ?: emptyArray()
+      val labels = bundle.getStringArray("actionLabels") ?: emptyArray()
+      return TimerContent(
+        title = title,
+        body = bundle.getString("body") ?: "",
+        endsAt = if (bundle.containsKey("endsAt")) bundle.getLong("endsAt") else null,
+        actions = ids.zip(labels),
+      )
+    }
+  }
+}
+
+/** Builds and posts the one timer notification; shared by the service and the module. */
+object TimerNotification {
+  const val ID = 30820
+  private const val CHANNEL_ID = "workout-timer"
+
+  /** Low importance: the notification updates at every phase without a sound of its own. */
+  fun ensureChannel(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+    val channel = NotificationChannel(CHANNEL_ID, "Workout timer", NotificationManager.IMPORTANCE_LOW).apply {
+      description = "The phase and its time left while a workout timer runs"
+      setShowBadge(false)
+      lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+    }
+    manager.createNotificationChannel(channel)
+  }
+
+  fun build(context: Context, content: TimerContent): Notification {
+    ensureChannel(context)
+    val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+      .setSmallIcon(R.drawable.workout_timer_notification)
+      .setContentTitle(content.title)
+      .setContentText(content.body)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+      .setContentIntent(openAppIntent(context))
+      // Android 14 lets a lifter swipe even this away: the service posts it again (#3082).
+      .setDeleteIntent(serviceIntent(context, WorkoutTimerService.ACTION_DISMISSED, null, 1))
+    if (content.endsAt != null) {
+      builder.setWhen(content.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+    } else {
+      builder.setShowWhen(false)
+    }
+    content.actions.forEachIndexed { index, (id, label) ->
+      builder.addAction(0, label, serviceIntent(context, WorkoutTimerService.ACTION_BUTTON, id, 10 + index))
+    }
+    return builder.build()
+  }
+
+  fun post(context: Context, content: TimerContent) {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    manager.notify(ID, build(context, content))
+  }
+
+  /** A tap on the notification brings the app back as the lifter left it. */
+  private fun openAppIntent(context: Context): PendingIntent? {
+    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+    return PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
+
+  private fun serviceIntent(context: Context, action: String, button: String?, requestCode: Int): PendingIntent {
+    val intent = Intent(context, WorkoutTimerService::class.java).setAction(action)
+    if (button != null) intent.putExtra(WorkoutTimerService.EXTRA_BUTTON, button)
+    return PendingIntent.getService(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
+}

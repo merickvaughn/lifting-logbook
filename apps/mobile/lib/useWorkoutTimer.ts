@@ -3,9 +3,11 @@
 // functions (`reduceTimerRun`, `timerTickCue`, `buildTimerQueue`), so the phone times a workout as
 // the web does; this hook only owns the clock, the storage and the alerts.
 //
-// Not yet here, each its own follow-up of #3127: sounds and the spoken phase (they need expo-audio
-// and expo-speech), and the phone notification with its buttons (#3082, #3068). Until then a tick alerts by vibrating, and a run left in the background
-// catches up when the app comes back, as a hidden web tab does.
+// On Android, a run shows an ongoing notification with its buttons (`useTimerNotification`,
+// #3082), whose service sends a heartbeat that keeps the run ticking and vibrating in the
+// background. Without it (iOS, the notification turned off), a run left in the background catches
+// up when the app comes back, as a hidden web tab does. Not yet here: sounds and the spoken phase
+// (#3082's sound criterion), so a tick alerts by vibrating.
 import type { ApiClient } from '@lifting-logbook/api-client';
 import {
   activeTimerPhase,
@@ -37,6 +39,7 @@ import {
   RESUMED_ANNOUNCEMENT,
   WORKOUT_FINISHED_LABEL,
   runningPhaseChange,
+  type PhoneTimerAction,
   type RunningPhaseChange,
 } from '@lifting-logbook/view-models/timer';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -44,6 +47,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Vibration } from 'react-native';
 
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerStorage';
+import { useTimerNotification, type TimerNotificationControls } from './useTimerNotification';
 
 /** How often the dial re-renders. Every value is recomputed from `Date.now()`, so this is smoothness only. */
 const TICK_MS = 200;
@@ -89,6 +93,8 @@ export interface WorkoutTimer {
   nudge: (seconds: number) => void;
   reset: () => void;
   end: () => void;
+  /** The ongoing notification's permission, and its ask (#3082). */
+  notification: TimerNotificationControls;
 }
 
 /** Says `text` to a screen reader, as the web's polite live region does. */
@@ -129,6 +135,8 @@ export function useWorkoutTimer(
   const settingsTouchedRef = useRef(false);
   // Last whole second an alert fired for, so a 200 ms tick alerts once a second.
   const alertedAtRef = useRef(-1);
+  // The tick's work, set below; the notification's heartbeat calls it in the background too.
+  const advanceRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -251,8 +259,52 @@ export function useWorkoutTimer(
     announce(`${paused ? `${PAUSED_ANNOUNCEMENT}: ` : ''}${phase.label}, ${phaseSubject(phase)}`);
   }, [phase]);
 
-  const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
-  const startAtSet = useCallback((setIndex: number) => dispatch({ type: 'startAtSet', setIndex }), [dispatch]);
+  // A button on the notification (#3082), as of the tap: first the run is settled up to that
+  // moment, every phase that ran out on the way, as the web does (#3081). The tap time is held
+  // between the run's latest change and now. Pause and Resume each act only from the state they
+  // name, so a tap on a notification that was out of date does nothing.
+  const applyNotificationAction = useCallback(
+    (action: PhoneTimerAction, tappedAt: number) => {
+      const now = Date.now();
+      const current = runRef.current;
+      if (!current) return;
+      const at = Math.min(now, Math.max(tappedAt, current.startedAt + current.pausedMs, current.pausedAt ?? 0));
+      for (let i = 0; i <= queue.length && runRef.current; i += 1) {
+        if (!dispatch({ type: 'tick' }, at)) break;
+      }
+      if (!runRef.current) return;
+      const paused = runRef.current.pausedAt != null;
+      if (action === 'skip') dispatch({ type: 'next' }, at);
+      else if (action === 'add30') dispatch({ type: 'nudge', seconds: 30 }, at);
+      else if ((action === 'pause') !== paused) dispatch({ type: 'togglePause' }, at);
+    },
+    [dispatch, queue.length],
+  );
+  const notification = useTimerNotification({
+    enabled: settings.behavior.notify,
+    run,
+    phase,
+    apply: applyNotificationAction,
+    onHeartbeat: () => advanceRef.current(),
+  });
+  // A run starting is a tap, where Android may ask; asked once, never on opening the screen.
+  const { askPermission } = notification;
+  const notifyOn = settings.behavior.notify;
+  const askAtStart = useCallback(() => {
+    if (notifyOn && runRef.current === null) askPermission({ once: true });
+  }, [notifyOn, askPermission]);
+
+  const next = useCallback(() => {
+    askAtStart();
+    return dispatch({ type: 'next', paused: false });
+  }, [dispatch, askAtStart]);
+  const startAtSet = useCallback(
+    (setIndex: number) => {
+      askAtStart();
+      return dispatch({ type: 'startAtSet', setIndex });
+    },
+    [dispatch, askAtStart],
+  );
   const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
   const restartSet = useCallback(() => dispatch({ type: 'restartSet' }), [dispatch]);
@@ -282,7 +334,6 @@ export function useWorkoutTimer(
 
   // The tick: settles a phase that ran out and alerts its last seconds. Held in a ref so the
   // interval depends only on whether a run is going.
-  const advanceRef = useRef<() => void>(() => {});
   useEffect(() => {
     advanceRef.current = () => {
       const current = runRef.current;
@@ -305,8 +356,8 @@ export function useWorkoutTimer(
   }, [queue, dispatch]);
 
   // The screen redraws only while it can be seen. In the background the phone may pause this
-  // interval, so nothing is sure to buzz there until the notification work (#3082, #3068); a
-  // phase that ran out meanwhile is settled on coming back (the AppState listener below).
+  // interval: the notification's heartbeat moves the run on there (#3082). Without it, a phase
+  // that ran out meanwhile is settled on coming back (the AppState listener below).
   const active = run !== null && run.pausedAt === null && lifts !== null;
   useEffect(() => {
     if (!active) return;
@@ -386,5 +437,6 @@ export function useWorkoutTimer(
     nudge,
     reset,
     end,
+    notification,
   };
 }
