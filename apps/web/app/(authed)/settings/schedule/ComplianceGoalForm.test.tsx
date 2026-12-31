@@ -70,4 +70,17 @@ describe('ComplianceGoalForm (#3339)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('API 500');
     expect(screen.queryByText(/^Saved at /)).toBeNull();
   });
+
+  // spec: requirement-321
+  it('says the saved goal couldn’t be loaded, and offers no field that could save over it', () => {
+    render(<ComplianceGoalForm initialGoal={null} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('We couldn’t load your saved goal just now.');
+    expect(screen.queryByLabelText(/Goal, in percent/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save goal' })).toBeNull();
+  });
+
+  it('names the window the dashboard and History measure', () => {
+    render(<ComplianceGoalForm initialGoal={90} />);
+    expect(screen.getByText(/measure the last 91 days against it/)).toBeInTheDocument();
+  });
 });

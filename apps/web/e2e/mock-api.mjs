@@ -6,6 +6,13 @@ import { createServer } from 'node:http';
 
 /** Javorek's Barbell Complex 1 and 2 (#1818): `COMPLEX_CATALOG` in packages/core, as the API lists them. */
 const JAVOREK_LIFTS = ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'];
+// Compliance (#3339), copied because this file imports no packages: keep them in step with
+// DEFAULT_COMPLIANCE_GOAL and SKIP_REASONS in packages/types, and isLegitimateSkipReason and the
+// two-macrocycle recurrence rule (rule-333) in packages/core/src/compliance.
+const DEFAULT_COMPLIANCE_GOAL = 90;
+const SKIP_REASONS = ['injury', 'excessive_fatigue', 'illness', 'travel', 'schedule_conflict', 'other'];
+const LEGITIMATE_SKIP_REASONS = new Set(['injury', 'excessive_fatigue', 'illness']);
+const RECURRING_MACROCYCLES = 2;
 const BUILT_IN_COMPLEXES = [
   ['javorek-1', 'Javorek Complex 1', 6],
   ['javorek-2', 'Javorek Complex 2', 3],
@@ -325,7 +332,7 @@ function createInitialState() {
     skippedWorkouts: new Map(), // workoutNum → { reason, reasonCode }, each as given, else undefined
     // The compliance goal (#3339), and whether GET /compliance has anything due:
     // /__reset?withNothingDue=true serves the empty quarter, which shows no dashboard line.
-    complianceGoal: 90,
+    complianceGoal: DEFAULT_COMPLIANCE_GOAL,
     nothingDue: false,
     // Workouts Finish workout or End workout marked ended (#2850, #2851).
     endedWorkouts: new Set(),
@@ -2928,7 +2935,7 @@ const server = createServer(async (req, res) => {
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
       phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
-      complianceGoal: state.complianceGoal ?? 90,
+      complianceGoal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL,
     });
     return;
   }
@@ -2942,7 +2949,7 @@ const server = createServer(async (req, res) => {
     const today = url.searchParams.get('today') ?? '2026-12-31';
     const windowStart = new Date(Date.parse(`${today}T00:00:00Z`) - 90 * 86_400_000).toISOString().slice(0, 10);
     if (state.nothingDue) {
-      json(res, { windowStart, windowEnd: today, due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, goal: state.complianceGoal ?? 90, reasons: [] });
+      json(res, { windowStart, windowEnd: today, due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, goal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL, reasons: [] });
       return;
     }
     const counts = new Map([
@@ -2959,12 +2966,14 @@ const server = createServer(async (req, res) => {
       skippedFor.add(reasonCode);
       counts.set(reasonCode, { count: entry.count + 1, macrocycles });
     }
-    const order = ['injury', 'excessive_fatigue', 'illness', 'travel', 'schedule_conflict', 'other'];
-    const legitimate = new Set(['injury', 'excessive_fatigue', 'illness']);
-    const reasons = order
+    const reasons = SKIP_REASONS
       .filter((r) => counts.has(r))
-      .map((r) => ({ reason: r, ...counts.get(r), recurring: legitimate.has(r) && counts.get(r).macrocycles >= 2 }));
-    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal ?? 90, reasons });
+      .map((r) => ({
+        reason: r,
+        ...counts.get(r),
+        recurring: LEGITIMATE_SKIP_REASONS.has(r) && counts.get(r).macrocycles >= RECURRING_MACROCYCLES,
+      }));
+    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL, reasons });
     return;
   }
 
@@ -3003,7 +3012,7 @@ const server = createServer(async (req, res) => {
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
       phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
-      complianceGoal: state.complianceGoal ?? 90,
+      complianceGoal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL,
     });
     return;
   }

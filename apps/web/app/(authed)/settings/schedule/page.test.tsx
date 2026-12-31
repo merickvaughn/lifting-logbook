@@ -18,7 +18,9 @@ jest.mock('./ScheduleForm', () => ({
 
 jest.mock('./ComplianceGoalForm', () => ({
   __esModule: true,
-  default: ({ initialGoal }: { initialGoal: number }) => <div data-goal={initialGoal}>goal-form</div>,
+  default: ({ initialGoal }: { initialGoal: number | null }) => (
+    <div data-goal={JSON.stringify(initialGoal)}>goal-form</div>
+  ),
 }));
 
 import { fetchUserSettings } from '@/lib/api';
@@ -57,6 +59,7 @@ describe('SchedulePage — fetch fallback', () => {
     expect(html).toContain('schedule-form');
     // The fallback passes workoutSchedule: null — distinct from any fetched value.
     expect(html).toContain('data-schedule="null"');
-    expect(html).toContain('data-goal="90"');
+    // No goal rather than the default, which the lifter could take for their own (#3474 review).
+    expect(html).toContain('data-goal="null"');
   });
 });
