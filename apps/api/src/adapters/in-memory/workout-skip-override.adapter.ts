@@ -1,4 +1,6 @@
-import { IWorkoutSkipOverrideRepository } from '../../ports/IWorkoutSkipOverrideRepository';
+import type { SkipReason } from '@lifting-logbook/types';
+import { isSkipReason } from '@lifting-logbook/types/values';
+import { IWorkoutSkipOverrideRepository, SkippedWorkout, WorkoutSkip } from '../../ports/IWorkoutSkipOverrideRepository';
 import { TrainingRow } from '../../ports/ITrainingDataRepository';
 import { NumberedStore, colonKey, dropFromMap, numbersInMap, rekeyMap } from './renumber';
 import { TrainingStore, numberOf } from './training-data.adapter';
@@ -6,15 +8,15 @@ import { TrainingStore, numberOf } from './training-data.adapter';
 export class InMemoryWorkoutSkipOverrideRepository
   implements IWorkoutSkipOverrideRepository, NumberedStore, TrainingStore
 {
-  /** Each macrocycle's skipped workouts, with the reason given, else null. */
-  private readonly store = new Map<string, Map<number, string | null>>();
+  /** Each macrocycle's skipped workouts, with the note and reason given. */
+  private readonly store = new Map<string, Map<number, WorkoutSkip>>();
 
   readonly trainingTable = 'workoutSkipOverrides';
 
   trainingRows(): TrainingRow[] {
     return [...this.store].flatMap(([key, skipped]) => {
       const { program, macrocycleNum } = colonKey.numberOf(key);
-      return [...skipped].map(([workoutNum, reason]) => ({ program, macrocycleNum, workoutNum, reason }));
+      return [...skipped].map(([workoutNum, { reason, reasonCode }]) => ({ program, macrocycleNum, workoutNum, reason, reasonCode }));
     });
   }
 
@@ -26,9 +28,13 @@ export class InMemoryWorkoutSkipOverrideRepository
     let added = 0;
     for (const row of rows) {
       const key = this.key(row.program, numberOf(row, 'macrocycleNum'));
-      const skipped = this.store.get(key) ?? new Map<number, string | null>();
+      const skipped = this.store.get(key) ?? new Map<number, WorkoutSkip>();
       if (skipped.has(numberOf(row, 'workoutNum'))) continue;
-      skipped.set(numberOf(row, 'workoutNum'), typeof row['reason'] === 'string' ? row['reason'] : null);
+      skipped.set(numberOf(row, 'workoutNum'), {
+        reason: typeof row['reason'] === 'string' ? row['reason'] : null,
+        // A snapshot taken before the list (#3339) has no code.
+        reasonCode: isSkipReason(row['reasonCode']) ? row['reasonCode'] : null,
+      });
       this.store.set(key, skipped);
       added++;
     }
@@ -57,14 +63,27 @@ export class InMemoryWorkoutSkipOverrideRepository
     return new Set(this.store.get(this.key(program, macrocycleNum))?.keys() ?? []);
   }
 
-  async getSkipReasonsForMacrocycle(program: string, macrocycleNum: number): Promise<Map<number, string | null>> {
+  async getSkipReasonsForMacrocycle(program: string, macrocycleNum: number): Promise<Map<number, WorkoutSkip>> {
     return new Map(this.store.get(this.key(program, macrocycleNum)) ?? []);
   }
 
-  async skipWorkout(program: string, macrocycleNum: number, workoutNum: number, reason?: string): Promise<void> {
+  async listAllSkips(): Promise<SkippedWorkout[]> {
+    return [...this.store].flatMap(([key, skipped]) => {
+      const { program, macrocycleNum } = colonKey.numberOf(key);
+      return [...skipped.values()].map(({ reasonCode }) => ({ program, macrocycleNum, reasonCode }));
+    });
+  }
+
+  async skipWorkout(
+    program: string,
+    macrocycleNum: number,
+    workoutNum: number,
+    reason?: string,
+    reasonCode?: SkipReason,
+  ): Promise<void> {
     const k = this.key(program, macrocycleNum);
-    const skipped = this.store.get(k) ?? new Map<number, string | null>();
-    skipped.set(workoutNum, reason ?? null);
+    const skipped = this.store.get(k) ?? new Map<number, WorkoutSkip>();
+    skipped.set(workoutNum, { reason: reason ?? null, reasonCode: reasonCode ?? null });
     this.store.set(k, skipped);
   }
 
