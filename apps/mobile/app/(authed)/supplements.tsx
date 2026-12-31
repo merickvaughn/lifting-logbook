@@ -34,7 +34,6 @@ import { onSupplementsChanged, supplementsChanged, takeSupplementsDone } from '.
 import type { SupplementsState } from '../../lib/useSupplements';
 import { useSupplements } from '../../lib/useSupplements';
 import { useSingleFlight } from '../../lib/useSingleFlight';
-import { useOpenWeb } from '../../open-web';
 import { useTheme } from '../../theme';
 
 const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
@@ -43,7 +42,7 @@ const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
  * More → Supplements (#3305), as the web page `/supplements` reads: what the lifter takes on the
  * chosen day type, by workout slot and time of day, then what isn't scheduled and what's pending.
  * Tapping an item opens its details; each card's Add button opens the Add form, and Edit stack
- * and History work as on the web (#3306). Day types, export and import are on the web until #3307.
+ * and History work as on the web (#3306). Edit days, Import and Export open their screens (#3307).
  *
  * `?history=YYYY-MM-DD`, the web's link from a lift or PR, opens History at that day.
  */
@@ -79,7 +78,6 @@ export default function SupplementsScreen() {
 function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { status: 'loaded' }>['stack']; statusBar: ReactNode }) {
   const { theme } = useTheme();
   const client = useApiClient();
-  const openWeb = useOpenWeb();
   const [dayTypeId, setDayTypeId] = useState(stack.dayTypes[0]?.id ?? '');
   const [pendingOpen, setPendingOpen] = useState(false);
   const view = useMemo(() => buildView(stack, dayTypeId), [stack, dayTypeId]);
@@ -357,6 +355,11 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
             onChange={setDayTypeId}
           />
         : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <CompactButton label="Edit days" onPress={() => router.push('/supplements/days')} />
+          <CompactButton label="Import" onPress={() => router.push('/supplements/import')} />
+          <CompactButton label="Export" onPress={() => router.push('/supplements/export')} />
+        </View>
 
         {editing ?
           <View style={{ backgroundColor: theme.colorInfoBg, borderRadius: 8, padding: 12 }}>
@@ -443,13 +446,6 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
           {pendingShown ? selectAll('Pending', view.pending) : null}
           {pendingShown ? rows(view.pending) : null}
           {add('pending', '+ Add a pending item')}
-        </Card>
-
-        <Card>
-          <Text style={{ fontSize: 16, color: theme.colorText }}>Day types, export and import are on the web for now.</Text>
-          <View>
-            <Button label="Open Supplements on the web" variant="secondary" opensBrowser onPress={() => openWeb('/supplements')} />
-          </View>
         </Card>
 
         <Text style={muted}>Not medical advice.</Text>
