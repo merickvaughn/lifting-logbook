@@ -591,6 +591,7 @@ describe('WorkoutLogger as the one workout screen (#3067)', () => {
   });
 });
 
+// spec: requirement-333
 describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', () => {
   const QUESTION = 'Finish the workout now, or later?';
   /** Squat with only the two sets the timer queues, set 1 logged. */
