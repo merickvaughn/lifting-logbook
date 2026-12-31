@@ -148,7 +148,8 @@ describe('Manage Lifts on the phone (#3168)', () => {
     // A lift planned twice says which one each button acts on (#1868).
     expect(screen.getByRole('button', { name: 'Replace Bench Press (2 of 2)' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove Bench Press (1 of 2) from this workout' })).toBeTruthy();
-    expect(screen.getAllByText('planned')).toHaveLength(3);
+    // Each row with no set logged says so, in words that don't claim its sets are planned (#3330).
+    expect(screen.getAllByText('not started')).toHaveLength(3);
   });
 
   it('removes only the row pressed, by its occurrence, and says so', async () => {

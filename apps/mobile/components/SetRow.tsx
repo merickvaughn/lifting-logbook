@@ -14,8 +14,11 @@ type Props = {
    * name has scrolled away (#3121).
    */
   liftName: string;
-  /** What the plan asks for, e.g. "5 × 225 lbs", or "5+ × 225 lbs" on an AMRAP set. */
-  planned: string;
+  /**
+   * What the plan asks for, e.g. "5 × 225 lbs", or "5+ × 225 lbs" on an AMRAP set; absent for a set
+   * added past the plan (#3330), which says so instead.
+   */
+  planned?: string;
   amrap: boolean;
   /** Whether the weight is the load added to the body weight, as on a bodyweight lift (#1613). */
   addsLoad: boolean;
@@ -81,7 +84,7 @@ export function SetRow({
         <Text style={styles.lift}> · {liftName}</Text>
         {amrap ? <Text style={styles.amrap}> · AMRAP, as many reps as possible</Text> : null}
       </Text>
-      <Text style={styles.planned}>Planned: {planned}</Text>
+      <Text style={styles.planned}>{planned !== undefined ? `Planned: ${planned}` : 'Added past the plan'}</Text>
       {logged !== undefined && !editing ? (
         <>
           <Text style={styles.logged} accessibilityLiveRegion="polite">

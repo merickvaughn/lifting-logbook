@@ -28,6 +28,7 @@ import {
   sessionDateOf,
   setKey,
   toCustomLiftName,
+  type AddedSet,
   type ComplexSlot,
   type DayState,
   type LiftData,
@@ -63,10 +64,12 @@ export interface LoggableLift {
   warmUpSets: WarmUpSetData[];
   workingSets: WorkingSetData[];
   /**
-   * How many of `workingSets` the plan has; those after them are sets logged past the plan (on the
-   * web, #1579), which show only while logged: the phone can't add one, so one removed goes.
+   * How many of `workingSets` the plan has; those after them are sets logged past the plan (#1579),
+   * which show only while logged, or while added on this screen (`dayAdded`).
    */
   plannedSets: number;
+  /** The set numbers added past the plan on this screen (#3330), shown until the screen leaves the workout. */
+  dayAdded?: readonly number[];
   /** Added for the day (#1578): its sets log with `holdsMax`, so they move no max (#1579). */
   added: boolean;
   /** The planned slot a swapped lift stands in, which its first set records (#2288, #2533). */
@@ -349,14 +352,35 @@ export async function loadCurrentWorkout(
 /** How a set stands on screen: its stored record, from a write here or else the read (`useSetLogger`). */
 export type RecordOf = (key: string, existing: LoggedSet | undefined) => LoggedSet | undefined;
 
-/** Whether `set` was logged past the lift's plan, which only the web logger adds (#1579). */
+/** Whether `set` is past the lift's plan: added with + Set on the web or Add a set here (#1579, #3330). */
 export function pastPlan(lift: Pick<LoggableLift, 'workingSets' | 'plannedSets'>, set: Pick<WorkingSetData, 'setNum'>): boolean {
   return lift.workingSets.findIndex((s) => s.setNum === set.setNum) >= lift.plannedSets;
 }
 
-/** A lift's sets the screen shows: the planned ones, and those past the plan while still logged. */
+/**
+ * A lift's sets the screen shows: the planned ones, those added on this screen, and those past the
+ * plan while still logged.
+ */
 export function shownSets(lift: LoggableLift, recordOf: RecordOf): WorkingSetData[] {
-  return lift.workingSets.filter((s, i) => i < lift.plannedSets || recordOf(setKey(lift, s.setNum), s.existing) !== undefined);
+  return lift.workingSets.filter(
+    (s, i) => i < lift.plannedSets || lift.dayAdded?.includes(s.setNum) === true || recordOf(setKey(lift, s.setNum), s.existing) !== undefined,
+  );
+}
+
+/**
+ * `lift` with the sets added on this screen (#3330), as the web logger adds them (`withAddedSets`):
+ * each after the lift's last, past its plan. One the read already has, logged, isn't added twice.
+ * A set added with nothing before it to prefill from opens with its fields empty.
+ */
+export function withDayAdded(lift: WorkoutLift, added: readonly AddedSet[] | undefined): WorkoutLift {
+  if (lift.kind !== 'sets' || added === undefined) return lift;
+  const fresh = added.filter((a) => !lift.workingSets.some((s) => s.setNum === a.setNum));
+  if (fresh.length === 0) return lift;
+  return {
+    ...lift,
+    workingSets: [...lift.workingSets, ...fresh.map((a) => ({ ...a, amrap: false, ...(a.reps === 0 && { blank: true as const }) }))],
+    dayAdded: fresh.map((a) => a.setNum),
+  };
 }
 
 /** The keys of the sets a read shows stored, whose held idempotency keys are spent (`useSetLogger`). */

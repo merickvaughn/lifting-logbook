@@ -12,9 +12,11 @@ import {
   initialSetEntry,
   loggedSetCount,
   modificationSuffix,
+  nextAddedSet,
   occurrenceKey,
   setKey,
   stagesSummary,
+  type AddedSet,
   type LoggedSet,
   type LoggerGroup,
   type WorkingSetData,
@@ -46,6 +48,7 @@ import {
   pastPlan,
   shownSets,
   storedKeys,
+  withDayAdded,
   workoutWebPath,
   type CurrentWorkoutResult,
   type CurrentWorkoutView,
@@ -133,6 +136,8 @@ export default function WorkoutScreen() {
    * doesn't come back on a set removed and logged again under the same number.
    */
   const [editing, setEditing] = useState<Record<string, SetEntryText>>({});
+  /** Sets added past the plan with Add a set (#3330), by lift occurrence, as the web's + Set adds them. */
+  const [added, setAdded] = useState<Record<string, AddedSet[]>>({});
   const [finish, setFinish] = useState<Finish>({ status: 'idle' });
   const [finished, setFinished] = useState<Finished | null>(null);
   // Only the newest read may set state.
@@ -166,6 +171,7 @@ export default function WorkoutScreen() {
           // Another workout: what was typed, opened or said for the last one goes.
           setEntries({});
           setEditing({});
+          setAdded({});
           options.reset();
           setFinish((f) => (f.status === 'failed' && f.from !== undefined && f.from === before ? f : { status: 'idle' }));
           // The finished workout's banner shows on the workout after it, and goes with it.
@@ -186,7 +192,13 @@ export default function WorkoutScreen() {
   }, [read]);
 
   /** The sets as they stand, counted as the web logger counts them (`packages/view-models`). */
-  const shownLifts = load.status === 'loaded' && load.result.kind === 'workout' ? load.result.workout.lifts : NO_LIFTS;
+  // The workout with the sets added here (#3330); the timer plans from the workout as read.
+  const shownWorkout = useMemo(() => {
+    if (load.status !== 'loaded' || load.result.kind !== 'workout') return undefined;
+    const asRead = load.result.workout;
+    return { ...asRead, lifts: asRead.lifts.map((l) => (l.kind === 'sets' ? withDayAdded(l, added[occurrenceKey(l)]) : l)) };
+  }, [load, added]);
+  const shownLifts = shownWorkout?.lifts ?? NO_LIFTS;
   const day = useMemo(() => loggedState(shownLifts, logger.recordOf), [shownLifts, logger.recordOf]);
   // Whether the timer's Log can log a set: a set of a lift this tab logs, not one sent to the web.
   // Kept across renders, so typing in a field doesn't make the timer work out where Start begins again.
@@ -358,7 +370,8 @@ export default function WorkoutScreen() {
     );
   }
 
-  const { workout } = result;
+  // As shown, with the sets added here; the timer and a complex card take it as read.
+  const workout = shownWorkout ?? result.workout;
   const { unit, bodyWeight } = workout;
   const today = localToday();
   const when =
@@ -396,6 +409,21 @@ export default function WorkoutScreen() {
     return { shown, opts, planOf, toInput };
   };
   type LiftPlan = ReturnType<typeof planLift>;
+  // The set Add a set adds after the lift's last (#3330), prefilled as the web's + Set prefills it:
+  // from what was logged, else what was planned; empty for a lift with no set before it.
+  const addedSetOf = (lift: LoggableLift, { shown, planOf }: LiftPlan) =>
+    nextAddedSet(liftDataOf(lift), liftDataOf(lift, shown.map(planOf)), state.loggedSets, bodyWeight);
+  const addSet = (lift: LoggableLift, set: AddedSet) => {
+    const k = occurrenceKey(lift);
+    setAdded((a) => ({ ...a, [k]: [...(a[k] ?? []), set] }));
+  };
+  // An added set not logged goes again, as the web's Drop takes one off the day's list.
+  const removeAdded = (lift: LoggableLift, setNum: number) => {
+    const k = occurrenceKey(lift);
+    setAdded((a) => ({ ...a, [k]: (a[k] ?? []).filter((s) => s.setNum !== setNum) }));
+    setEntries(({ [setKey(lift, setNum)]: _gone, ...rest }) => rest);
+    logger.clearFailure(setKey(lift, setNum));
+  };
   // Each grouped lift's group, and each lift the phone logs by its occurrence and its place.
   const groupOf = new Map<string, LoggerGroup>();
   for (const group of groups) for (const member of group.members) groupOf.set(occurrenceKey(member), group);
@@ -498,7 +526,7 @@ export default function WorkoutScreen() {
             ))}
           </View>
         ) : null}
-        {lift.workingSets.length === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
+        {lift.plannedSets === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
       </>
     );
   };
@@ -522,7 +550,7 @@ export default function WorkoutScreen() {
         key={key}
         label={label}
         liftName={lift.name}
-        planned={`${set.reps}${set.amrap ? '+' : ''} × ${offered.display}`}
+        {...(!pastPlan(lift, set) && { planned: `${set.reps}${set.amrap ? '+' : ''} × ${offered.display}` })}
         amrap={set.amrap}
         // A bodyweight set stored as the total, with no body weight beside it, is edited as
         // the total, as the web edits it.
@@ -559,13 +587,9 @@ export default function WorkoutScreen() {
               // the Log field takes them: a total edited for a set stored as the total becomes
               // the load added to the day's body weight, which Log sends beside it (#1613).
               if (outcome !== 'removed') return;
-              // A set past the plan goes with its record, and only the web logger adds one.
-              if (pastPlan(lift, set)) {
-                Alert.alert(
-                  'Set removed',
-                  `${lift.lift} set ${set.setNum} was removed elsewhere. Only the web logger adds a set past the plan, so log it there to keep these values.`,
-                );
-                return;
+              // A set past the plan would go with its record, so it stays as a set added here (#3330).
+              if (pastPlan(lift, set) && lift.dayAdded?.includes(set.setNum) !== true) {
+                addSet(lift, { setNum: set.setNum, totalLoad: set.totalLoad, reps: set.reps });
               }
               const asLog = (weight: string, reps: string) => asLogEntry({ weight, reps }, lift.isBodyweightComponent, record, bodyWeight);
               setEntries((e) => ({ ...e, [key]: asLog(entry.weight, entry.reps) }));
@@ -622,6 +646,15 @@ export default function WorkoutScreen() {
             logger.clearFailure(key);
           }}
         />
+        {!record && lift.dayAdded?.includes(set.setNum) === true ? (
+          <Button
+            label="Remove this set"
+            accessibilityLabel={`Remove ${setName}, added past the plan`}
+            variant="secondary"
+            disabled={sending}
+            onPress={() => removeAdded(lift, set.setNum)}
+          />
+        ) : null}
       </SetRow>
     );
 
@@ -739,7 +772,7 @@ export default function WorkoutScreen() {
       ) : null}
       <WorkoutTimerEntry
         client={client}
-        workout={workout}
+        workout={result.workout}
         webPath={workoutWebPath(workout)}
         loggedSets={loggedSets}
         onLogSet={logFromTimer}
@@ -768,7 +801,7 @@ export default function WorkoutScreen() {
         }
         if (lift.kind === 'complex') {
           // Keyed by its slot, so its unsaved rounds stay with it when a lift before it goes.
-          return <ComplexCard key={`${id}-complex-${lift.slot.ordinal}`} slot={lift.slot} workout={workout} client={client} readAgain={readAgain} />;
+          return <ComplexCard key={`${id}-complex-${lift.slot.ordinal}`} slot={lift.slot} workout={result.workout} client={client} readAgain={readAgain} />;
         }
         const group = groupOf.get(occurrenceKey(lift));
         if (group) {
@@ -777,6 +810,7 @@ export default function WorkoutScreen() {
           return first && occurrenceKey(first) === occurrenceKey(lift) ? groupCard(group, key) : null;
         }
         const plan = planLift(lift);
+        const toAdd = addedSetOf(lift, plan);
         return (
           <View
             key={key}
@@ -792,6 +826,15 @@ export default function WorkoutScreen() {
             </Text>
             {liftHeader(lift, plan)}
             {plan.shown.map((shownSet) => setRow(lift, plan, shownSet))}
+            {/* A set past the plan, as the web's + Set adds one (#1579, #3330). */}
+            {toAdd ? (
+              <Button
+                label="Add a set"
+                accessibilityLabel={`Add a set to ${lift.name}`}
+                variant="secondary"
+                onPress={() => addSet(lift, toAdd)}
+              />
+            ) : null}
           </View>
         );
       })}
