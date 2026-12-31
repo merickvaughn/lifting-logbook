@@ -1,4 +1,5 @@
 export * from './bodyweightLoad';
+export * from './compliance';
 export * from './equipmentSwaps';
 export * from './focusLifts';
 export * from './focusSetup';
