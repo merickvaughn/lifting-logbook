@@ -442,8 +442,9 @@ export default function WorkoutLogger({
   /**
    * Once the shown lift or group has no set left to log (#3393): shows the next position that
    * still has one, as → does, looking past the end to the first; with none left, a complex with no
-   * round saved, as → does after the last lift, and then the overview and finish view. What to add to the logged message, or null where nothing moves: a set of another
-   * position, a position still with sets to log, or a complex's card.
+   * round saved, as → does after the last lift, and then the overview and finish view. What to add
+   * to the logged message, or null where nothing moves: a set of another position, a position
+   * still with sets to log, or a complex's card.
    */
   function moveOnIfDone(lift: LiftData, key: string, record: LoggedSet): { say: string; toOverview: boolean } | null {
     if (viewMode !== 'per-lift' || shownComplex !== null) return null;
