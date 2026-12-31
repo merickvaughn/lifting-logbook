@@ -583,7 +583,7 @@ describe('Import: continue a run as current (#1180, e2e, in-memory adapters)', (
       expect(before.dashboard?.macrocycleNum).toBe(2);
       expect(before.schedule.length).toBeGreaterThan(0);
       expect(before.dates).toEqual(new Map([[1, utc(-8)]]));
-      expect(before.skips).toEqual(new Map([[2, 'travelling']]));
+      expect(before.skips).toEqual(new Map([[2, { reason: 'travelling', reasonCode: null }]]));
       // The swap is stored with the occurrence its slot became (#1637).
       const storedSwap = { ...swap, replacedByOccurrence: 0 };
       expect(before.lifts).toEqual(new Map([[3, [storedSwap, { action: 'add', lift: 'Face Pull' }]]]));

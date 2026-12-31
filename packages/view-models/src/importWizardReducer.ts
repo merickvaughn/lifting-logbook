@@ -173,6 +173,9 @@ export function importWizardReducer<F, O>(state: S<F, O>, action: ImportWizardAc
         tabIndex: 0,
       };
     case 'tabCompleted':
+      // A second "Next tab" press before the first re-renders records the same commit again, and
+      // its duplicate would keep offering Undo after the first was undone (#3415 review).
+      if (action.tab.batchId !== null && state.completedTabs.some((t) => t.batchId === action.tab.batchId)) return state;
       return { ...state, completedTabs: [...state.completedTabs, action.tab] };
     case 'completedTabUndone':
       return {
