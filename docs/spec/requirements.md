@@ -658,7 +658,8 @@ the program.
 On the web logger, logging the last set left to log of the lift or group shown moves the logger
 to the next lift or group that still has a set to log, as Next does, looking past the last to the
 first, and says so on the status line ("Logged Squat, set 3. Next: Bench Press."). With none left,
-it opens the overview and finish view and says that. It stays where it is after a set that isn't
+it shows the first complex with no round saved, as Next does after the last lift, and with none of
+those, it opens the overview and finish view and says that. It stays where it is after a set that isn't
 the lift's last, after saving an edit, while the lifter has gone on to another set's field, for a
 set kept to send later (so "Not sent yet" stays in sight), and on a group whose time is up until
 its last set is logged.
