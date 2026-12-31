@@ -63,7 +63,7 @@ export interface SetContext {
   /** The id of the logger's one hint saying what a drop and a rest-pause are (#2673). */
   stageHint?: string;
   /** `setNum` names the set on the logger's status line (#1877). */
-  onLogged: (key: string, record: LoggedSet, setNum: number) => void;
+  onLogged: (key: string, record: LoggedSet, setNum: number, row: HTMLElement | null) => void;
   onEditStart: (key: string) => void;
   onEditSave: (key: string, record: LoggedSet, setNum: number) => void;
   /** The logged set was deleted (#1996); `setNum` names it on the status line, and `row` is its row. */
@@ -166,7 +166,7 @@ export function WorkingSetItem({
       activeModifications={mods.activeModifications}
       amounts={mods.amounts}
       onRefreshModifications={mods.onRefreshModifications}
-      onLogged={(record) => context.onLogged(key, record, ws.setNum)}
+      onLogged={(record, row) => context.onLogged(key, record, ws.setNum, row)}
       onEditStart={() => context.onEditStart(key)}
       onEditSave={(record) => context.onEditSave(key, record, ws.setNum)}
       onDeleted={(row, keptId) => context.onDeleted(key, ws.setNum, row, keptId)}

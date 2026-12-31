@@ -187,7 +187,8 @@ export default function WorkingSetRow({
   workoutNum: number;
   date: string;
   unit: WeightUnit;
-  onLogged: (record: LoggedSet) => void;
+  /** `row` is the set's row, so the logger can tell whether focus is still there (#3393). */
+  onLogged: (record: LoggedSet, row: HTMLElement | null) => void;
   onEditStart: () => void;
   onEditSave: (record: LoggedSet) => void;
 }) {
@@ -392,7 +393,7 @@ export default function WorkingSetRow({
     const logged = (record: LoggedSet) => {
       entry.clearDraft();
       focus.moveTo('edit');
-      onLogged(record);
+      onLogged(record, focus.row.current);
       // Logging the set the timer is on finishes it: the timer goes on to its rest (#2709).
       timer?.onLogged();
       // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
