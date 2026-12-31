@@ -290,27 +290,30 @@ function NextMacrocycleForm({ start, styles }: { start: NextMacrocycleStart; sty
       reloadSchedule();
     }, [reloadSchedule]),
   );
-  // The phase and goals steps send the lifter to Settings to change the rest; coming back reads
-  // their lists again, as the web steps do, so a step never works from a list changed there.
-  const toSettings = useRef(false);
+  // The steps send the lifter to Settings → Phases, Settings → Strength Goals or Programs → Focus to
+  // change the rest; coming back reads their lists again, as the web steps do, so a step never works
+  // from a list changed there.
+  const toOtherScreen = useRef(false);
   const { retry: rereadPhases } = phases;
+  const { retry: rereadFocusBlocks } = focusBlocks;
   const { retry: rereadGoals } = goals;
   const { retry: rereadWeighIn } = weighIn;
   useFocusEffect(
     useCallback(() => {
-      if (!toSettings.current) return;
-      toSettings.current = false;
+      if (!toOtherScreen.current) return;
+      toOtherScreen.current = false;
       rereadPhases();
+      rereadFocusBlocks();
       rereadGoals();
       rereadWeighIn();
-    }, [rereadPhases, rereadGoals, rereadWeighIn]),
+    }, [rereadPhases, rereadFocusBlocks, rereadGoals, rereadWeighIn]),
   );
   const nav: StepNav = {
     onBack: backToReview,
     busy: stepBusy,
     onBusyChange: setStepBusy,
-    toSettings: (path) => {
-      toSettings.current = true;
+    openScreen: (path) => {
+      toOtherScreen.current = true;
       router.push(path);
     },
   };

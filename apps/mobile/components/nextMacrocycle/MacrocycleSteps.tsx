@@ -55,7 +55,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useApiClient } from '../../api';
 import { type Read } from '../../lib/useRead';
 import { forgetIdempotencyKey, idempotencyKeyFor } from '../../lib/idempotencyKeys';
-import { openWeb } from '../../lib/openWeb';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
@@ -71,14 +70,14 @@ import { dateKeyboard } from '../../lib/dateKeyboard';
  */
 
 /** What every step gets from the screen (#3451 review): Back, the busy flag that holds Back while a
- * save runs, as the web's `StepCard` does, and the way to a Settings screen, after which the screen
- * reads the step's lists again. */
+ * save runs, as the web's `StepCard` does, and the way to the screen where the rest is changed,
+ * after which the screen reads the step's lists again. */
 export interface StepNav {
   onBack: () => void;
-  /** A save is running: Back and the Settings links wait, so no read starts under it. */
+  /** A save is running: Back and the links to other screens wait, so no read starts under it. */
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
-  toSettings: (path: '/settings/phases' | '/settings/strength-goals') => void;
+  openScreen: (path: '/settings/phases' | '/settings/strength-goals' | '/programs/focus') => void;
 }
 
 /** Tells the screen while `busy` holds, and that it no longer does when the step closes. */
@@ -174,7 +173,7 @@ export function PhaseStep({ read, startDate, nav }: { read: Read<PhaseStretchRes
             {status}
           </Text>
           <Text style={styles.body}>Change a phase’s dates or delete one on Settings → Phases.</Text>
-          <Button label="Open Settings → Phases" variant="secondary" disabled={nav.busy} onPress={() => nav.toSettings('/settings/phases')} />
+          <Button label="Open Settings → Phases" variant="secondary" disabled={nav.busy} onPress={() => nav.openScreen('/settings/phases')} />
         </>
       }
     >
@@ -333,8 +332,8 @@ export function FocusStep({
           <Text accessibilityLiveRegion="polite" style={styles.body}>
             {status}
           </Text>
-          <Text style={styles.body}>Change a block’s lifts, deload or priority on Programs → Focus, on the web.</Text>
-          <Button label="Open Programs → Focus on the web" variant="secondary" opensBrowser onPress={() => openWeb('/programs/focus')} />
+          <Text style={styles.body}>Change a block’s period, deload, progression or timer on Programs → Focus.</Text>
+          <Button label="Open Programs → Focus" variant="secondary" disabled={nav.busy} onPress={() => nav.openScreen('/programs/focus')} />
         </>
       }
     >
@@ -586,7 +585,7 @@ export function GoalsStep({
             label="Open Settings → Strength Goals"
             variant="secondary"
             disabled={nav.busy}
-            onPress={() => nav.toSettings('/settings/strength-goals')}
+            onPress={() => nav.openScreen('/settings/strength-goals')}
           />
         </>
       }

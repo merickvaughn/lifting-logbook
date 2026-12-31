@@ -188,6 +188,7 @@ async function show() {
       '(authed)/settings/schedule': () => null,
       '(authed)/settings/phases': () => null,
       '(authed)/settings/strength-goals': () => null,
+      '(authed)/programs/focus': () => null,
     },
     { initialUrl: '/next-macrocycle' },
   );
@@ -610,6 +611,21 @@ describe('the steps after review (#3451)', () => {
     expect(reads('/body-weight/latest')).toBe(weighInReads + 1);
     const deadlift = await screen.findByTestId('goal-card-Deadlift');
     await waitFor(() => expect(within(deadlift).getByLabelText('Body weight ratio for Deadlift').props.value).toBe('3'));
+  });
+
+
+  it('Focus blocks: Programs → Focus opens in the app, and coming back reads the blocks again', async () => {
+    const rendered = await show();
+    press('Change focus blocks');
+    await screen.findByRole('button', { name: 'Add a focus block' });
+    const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url, init]) => String(url).includes('/focus/blocks?') && (init?.method ?? 'GET') === 'GET').length;
+    const before = reads();
+    fireEvent.press(screen.getByRole('button', { name: 'Open Programs → Focus' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/programs/focus'));
+    act(() => {
+      router.back();
+    });
+    await waitFor(() => expect(reads()).toBe(before + 1));
   });
 
 });
