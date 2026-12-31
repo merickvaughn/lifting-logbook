@@ -30,3 +30,12 @@ export function idempotencyKeyFor(request: unknown, now = Date.now()): string {
 export function forgetIdempotencyKey(request: unknown): void {
   held.delete(JSON.stringify(request));
 }
+
+/**
+ * Drops the keys of every request whose first element is `first`, as web's does: deleting a focus
+ * block drops failed creates' keys, since one may have stored the block just deleted (#3377).
+ */
+export function forgetIdempotencyKeysOf(first: string): void {
+  const start = `[${JSON.stringify(first)},`;
+  for (const name of [...held.keys()]) if (name.startsWith(start)) held.delete(name);
+}

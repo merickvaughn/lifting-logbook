@@ -1108,8 +1108,8 @@ phone.
 - 2b. The address is refused: the sign-in view says why, and the lifter can try a different email.
 - 3a. The latest weigh-in can't be read: the app says so and asks the lifter to check their
   connection.
-- 4a. The lifter chooses something the mobile app doesn't have yet, such as setting up a focus
-  block: the app opens that page of the web app, and the physique findings are read again on return.
+- 4a. The lifter chooses something the mobile app doesn't have yet, such as Physique settings: the
+  app opens that page of the web app, and the physique findings are read again on return.
 
 **Exercises:** [requirement-145](requirements.md#requirement-145),
 [requirement-167](requirements.md#requirement-167),
