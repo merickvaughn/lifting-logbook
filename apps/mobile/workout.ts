@@ -37,6 +37,7 @@ import {
   type WorkingSetData,
   type WorkoutStatus,
 } from '@lifting-logbook/view-models/logger';
+import { isCustomProgramId, userPrograms } from '@lifting-logbook/view-models/userPrograms';
 
 import { programOf } from './lib/program';
 
@@ -81,6 +82,11 @@ export interface LoggableLift {
   startOn?: string[];
   /** The row's weight increment, which a drop added on the phone starts under the stage before by (#1741). */
   increment: number;
+  /**
+   * No training max plans its sets (#3169): it has none, isn't a bodyweight lift and every working
+   * set planned at 0, so the screen offers to set one.
+   */
+  noMax?: boolean;
   /** The group the workout plans it in, by letter (#1739, #1743): a superset or circuit (#3107). */
   group?: string;
   /** How the program's rows time that group (#2066). */
@@ -110,6 +116,8 @@ export type WorkoutLift = LoggableLift | ComplexLift | WebOnlyLift;
 /** The current workout as the screen shows and logs it. */
 export interface CurrentWorkoutView {
   program: string;
+  /** The program's name as History names it (#3169); absent when a custom program's read failed. */
+  programName?: string;
   macrocycleNum: number;
   macrocycleId?: string;
   workoutNum: number;
@@ -215,6 +223,12 @@ export async function loadCurrentWorkout(
   };
   const specsRead = later(client.fetchProgramSpec(program));
   const maxesRead = later(client.fetchTrainingMaxes(program));
+  // The program's name, as History names it (#3169). Only a custom program's needs a read; a
+  // failed one shows no name rather than an id.
+  const programNameRead = (isCustomProgramId(program) ? client.fetchCustomPrograms() : Promise.resolve([])).then(
+    (custom) => userPrograms(custom, program).find((p) => p.id === program)?.name,
+    () => undefined,
+  );
   // Deleted lifts too, so a planned or logged one keeps its name, as on the web (#1293).
   const customLiftsRead = later(client.fetchCustomLifts({ includeArchived: true }));
   // Modifications' own maxes, which a toggle re-plans from (#1153). A failed read plans every lift
@@ -275,7 +289,10 @@ export async function loadCurrentWorkout(
       const slot = complexSlot(wl, complex, complexCount++);
       return { kind: 'complex', lift: wl.lift, name: complex.complex.name, slot };
     }
-    const named = { lift: wl.lift, name: name(wl.lift) };
+    // A lift the day plans again is named by its block from the second on (#3169), so 5/3/1
+    // Boring But Big's 5×10 doesn't read as a second copy of the main sets.
+    const block = workout.lifts.slice(0, i + 1).filter((l) => l.lift === wl.lift).length;
+    const named = { lift: wl.lift, name: block > 1 ? `${name(wl.lift)}, block ${block}` : name(wl.lift) };
     const unplanned = unplannedReason(wl, spec !== undefined);
     if (unplanned) return { kind: 'web', ...named, reason: unplanned };
     const liftMax = maxFor(wl.lift)?.weight ?? 0;
@@ -290,6 +307,12 @@ export async function loadCurrentWorkout(
     });
     const allLogged = planned.workingSets.length > 0 && planned.workingSets.every((s) => s.existing);
     if (bodyweight !== undefined && bodyWeight === null && !allLogged) return { kind: 'web', ...named, reason: 'body-weight' };
+    const noMax =
+      spec !== undefined &&
+      bodyweight === undefined &&
+      maxFor(wl.lift) === undefined &&
+      planned.workingSets.length > 0 &&
+      planned.workingSets.every((s) => s.totalLoad === 0);
     return {
       kind: 'sets',
       ...named,
@@ -308,6 +331,7 @@ export async function loadCurrentWorkout(
       // A modification belongs to one lift, so a swap's replacement doesn't take the slot's (#1155).
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
       increment: spec?.increment ?? progression?.rule.increment ?? DEFAULT_WEIGHT_INCREMENT,
+      ...(noMax && { noMax: true }),
       ...(wl.group !== undefined && { group: wl.group }),
       ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
@@ -325,10 +349,12 @@ export async function loadCurrentWorkout(
   });
 
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
+  const programName = await programNameRead;
   return {
     kind: 'workout',
     workout: {
       program,
+      ...(programName !== undefined && { programName }),
       macrocycleNum: workout.macrocycleNum,
       ...(workout.macrocycleId !== undefined && { macrocycleId: workout.macrocycleId }),
       workoutNum: current.workoutNum,
