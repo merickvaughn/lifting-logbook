@@ -5,5 +5,5 @@ export * from './liftNames';
 export * from './maxResetAnswer';
 export * from './progressionPlans';
 export * from './workoutLogger';
-export { liftSpecsForWorkout, type ProgressionPlan } from './workoutPlan';
+export { describeInterval, liftSpecsForWorkout, planComplex, type ComplexPlan, type ProgressionPlan } from './workoutPlan';
 export * from './workoutStatus';
