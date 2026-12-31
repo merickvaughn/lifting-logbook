@@ -331,7 +331,10 @@ export default function WorkoutLogger({
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
   /** Every set of a position is logged in `st`; a capped group is done once its zone is over (#2066). */
   const isPositionLogged = (p: (typeof positions)[number], st: typeof state) => {
-    if (p.kind !== 'group') return lifts[p.index] !== undefined && isLiftLogged(lifts[p.index] as LiftData, st);
+    if (p.kind !== 'group') {
+      const lift = lifts[p.index];
+      return lift !== undefined && isLiftLogged(lift, st);
+    }
     const zone = zoneOf(p.group);
     if (zone) return zone.state.status === 'over';
     return p.group.members.every((m) => isLiftLogged(m, st));

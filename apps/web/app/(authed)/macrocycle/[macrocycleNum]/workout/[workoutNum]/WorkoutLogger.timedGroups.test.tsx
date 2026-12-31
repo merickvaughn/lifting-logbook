@@ -213,8 +213,8 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
   // spec: requirement-332
   it('stays on a group whose time is up until its last set is logged over time (#3393)', async () => {
     const user = setup();
-    const [bench, row, squat] = lifts(CAP) as [LiftData, LiftData, LiftData];
-    render(<WorkoutLogger {...makeProps({ lifts: [bench, { ...row, workingSets: sets(2, 150) }, squat] })} />);
+    const twoRows = lifts(CAP).map((l) => (l.lift === 'Barbell Row' ? { ...l, workingSets: sets(2, 150) } : l));
+    render(<WorkoutLogger {...makeProps({ lifts: twoRows })} />);
     await logSet(user, 'Bench Press', 1);
     await screen.findByRole('timer');
     act(() => {
