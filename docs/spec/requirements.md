@@ -2484,6 +2484,16 @@ default progression is checked as the web checks it, and clearing it leaves each
 default; and the equipment is "I have everything" (no saved list) or the ticked items in the
 checklist's order, after which the app says how many lifts in the current program the list can't
 do.
+### requirement-328
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Physique and Lift Aliases in the app, with the web's rules: one Save
+sends the Physique settings whole and the age and maintenance range only when they changed, a bad
+value is refused with the web's message naming its field and nothing is sent, changing the range's
+unit converts the typed edges and switching back restores them exactly, and Restore defaults sends
+no settings; Lift Aliases lists each remembered import spelling with the lift it means and removes
+one, keeping it when the remove fails.
 
 ## Operations
 

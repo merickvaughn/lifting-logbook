@@ -73,6 +73,7 @@ module.exports = {
     '^@lifting-logbook/view-models/scheduleSettings$': '<rootDir>/../../packages/view-models/src/scheduleSettings.ts',
     '^@lifting-logbook/view-models/dataExport$': '<rootDir>/../../packages/view-models/src/dataExport.ts',
     '^@lifting-logbook/view-models/supplements$': '<rootDir>/../../packages/view-models/src/supplements.ts',
+    '^@lifting-logbook/view-models/physiqueSettings$': '<rootDir>/../../packages/view-models/src/physiqueSettings.ts',
     '^@lifting-logbook/view-models/weighInNotes$': '<rootDir>/../../packages/view-models/src/weighInNotes.ts',
     '^@/(.*)$': '<rootDir>/$1',
     // `server-only` throws under Jest; stubbed so server-side lib modules
