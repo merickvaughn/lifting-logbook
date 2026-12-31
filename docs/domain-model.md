@@ -653,7 +653,8 @@ The logger writes the same overrides from inside the workout: `Swap`, `Remove`, 
 and what else it does is [below](#the-logger-logs-a-group-on-one-card)). Its `+ Set` and `Drop` change only the
 day's list, kept on the device: neither writes until a set is logged, and a dropped set is never
 stored, so the device keeps the dropped list after Finish workout. A set added past the plan is
-logged held.
+logged held. The phone's Workout tab has the same `+ Set` as **Add a set** on a lift's own card,
+held only while the screen shows the workout (#3330; keeping it on the device is #3437).
 An `add` stands for one occurrence of its lift (`occurrence`) and appends the lift unless an entry
 of the day already is that occurrence; the API numbers a new add so it always appends, even a
 planned lift, while a row stored before the column (occurrence 0) keeps its old meaning. When the day then lists a
