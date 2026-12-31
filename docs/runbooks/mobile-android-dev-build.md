@@ -129,8 +129,18 @@ The build talks to staging unless `EXPO_PUBLIC_APP_ENV` names another environmen
   npx turbo run build --filter=@lifting-logbook/mobile^...
   cd apps/mobile && npx expo start --dev-client --port <port>   # in the background
   adb -s <serial> reverse tcp:8081 tcp:<port>
+  adb -s <serial> reverse tcp:<port> tcp:<port>   # only when <port> isn't 8081
+  curl -s -o /dev/null --max-time 300 "http://127.0.0.1:<port>/node_modules/expo-router/entry.bundle?platform=android&dev=true"
   adb -s <serial> shell monkey -p com.merickvaughn.liftinglogbook -c android.intent.category.LAUNCHER 1
   ```
+  When `<port>` isn't 8081, the first forward only lets the build reach Metro's manifest. The bundle
+  links in that manifest name Metro's own port, so the device must reach that port too, or the app
+  shows "isn't responding" and then "Unable to load script". The second forward does that. Instead
+  of it, you can open `http://10.0.2.2:<port>` from the development launcher's server list: on an
+  emulator, `10.0.2.2` is the build machine, so it needs no forward. The `curl` line has Metro build
+  the bundle before the app asks for it, which keeps the first load from timing out when memory is
+  tight; `/index.bundle` returns 404 in this app, so use the `expo-router/entry.bundle` path
+  ([#3455](https://github.com/merickvaughn/lifting-logbook/issues/3455)).
   Use a port no other checkout's Metro holds, or the app loads that checkout's code; on a shared
   machine, use the emulator lane's port. A native build on ANGSTROM-B leaves a Gradle daemon (2.7 GB) and a Kotlin compile daemon (1.1 GB)
   running after it ends; the Kotlin one exits only after two idle hours
@@ -238,7 +248,7 @@ code to the account's email.
 | # | Symptom | Fix |
 |---|---|---|
 | 1 | `adb devices` lists nothing | Use a data cable, not a charge-only one; on the phone, set the USB mode to **File transfer**; re-accept USB debugging |
-| 2 | The app opens to a red "Unable to load script" screen | Metro isn't reachable: start it (`npx expo start` in `apps/mobile`) and run `adb reverse tcp:8081 tcp:8081` |
+| 2 | The app opens to a red "Unable to load script" screen | Metro isn't reachable: start it (`npx expo start` in `apps/mobile`) and run `adb reverse tcp:8081 tcp:8081`. For Metro on another port, run both `adb -s <serial> reverse tcp:8081 tcp:<port>` and `adb -s <serial> reverse tcp:<port> tcp:<port>`, since the bundle links name Metro's own port ([Day to day](#day-to-day)) |
 | 3 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | A build signed with another machine's debug key is installed. Uninstall it: `adb uninstall com.merickvaughn.liftinglogbook` |
 | 4 | Gradle fails with `SDK location not found` | Set `ANDROID_HOME` in the environment Gradle runs in, or add `sdk.dir=` with the SDK path to `apps/mobile/android/local.properties` |
 | 5 | A missing-module error for `@lifting-logbook/*` | Build the workspace libraries first (the turbo command above) |
