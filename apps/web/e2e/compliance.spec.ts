@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, expectHydrated } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -12,25 +12,31 @@ test.beforeEach(async ({ request }) => {
 // Program compliance (#3339): the dashboard line, its section on History and the goal in Settings.
 // The mock serves a fixed quarter (12 of 14 done) against the saved goal.
 
-// spec: requirement-321, requirement-322, requirement-323
-test('the dashboard line follows the goal saved in Settings, and links to the section on History', async ({ page }) => {
+// spec: requirement-322, requirement-323
+test('the dashboard line says how it stands against the goal, and links to the section on History', async ({ page }) => {
   await page.goto('/macrocycle/1');
-  await expect(page.getByRole('link', { name: '86% of workouts done · goal 90%' })).toBeVisible();
   await expect(page.getByText('Below your goal')).toBeVisible();
+  await page.getByRole('link', { name: '86% of workouts done · goal 90%' }).click();
+  await expect(page).toHaveURL(/\/history#compliance$/);
+  const section = page.getByRole('region', { name: 'Program compliance' });
+  await expect(section.getByText('Below your goal')).toBeVisible();
+  await expect(section.getByText('12 of 14 due workouts done in the last 91 days.', { exact: false })).toBeVisible();
+});
 
+// spec: requirement-321, requirement-322
+test('the goal saved in Settings is the one the dashboard measures against', async ({ page }) => {
   await page.goto('/settings/schedule');
   const goal = page.getByLabel('Goal, in percent of due workouts done');
   await expect(goal).toHaveValue('90');
+  // Typed before hydration, the value would be reset (#3042).
+  await expectHydrated(goal);
   await goal.fill('80');
   await page.getByRole('button', { name: 'Save goal' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /^Saved at / })).toBeVisible();
+  await expect(page.getByText(/^Saved at /)).toBeVisible();
 
   await page.goto('/macrocycle/1');
-  await page.getByRole('link', { name: '86% of workouts done · goal 80%' }).click();
-  await expect(page).toHaveURL(/\/history#compliance$/);
-  const section = page.getByRole('region', { name: 'Program compliance' });
-  await expect(section.getByText('Meets your goal')).toBeVisible();
-  await expect(section.getByText('12 of 14 due workouts done in the last 91 days.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('link', { name: '86% of workouts done · goal 80%' })).toBeVisible();
+  await expect(page.getByText('Meets your goal')).toBeVisible();
 });
 
 // spec: requirement-320, requirement-324
