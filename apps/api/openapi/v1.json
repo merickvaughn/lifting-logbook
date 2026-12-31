@@ -2717,6 +2717,45 @@
         }
       }
     },
+    "/v1/compliance": {
+      "get": {
+        "operationId": "ComplianceController_getCompliance",
+        "tags": [
+          "Compliance"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/macrocycles/current": {
       "get": {
         "operationId": "MacrocycleDashboardController_getCurrentMacrocycle",
@@ -8815,6 +8854,86 @@
           "workSeconds",
           "restSeconds",
           "rounds"
+        ]
+      },
+      "ComplianceReasonResponse": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "excessive_fatigue",
+              "illness",
+              "injury",
+              "other",
+              "schedule_conflict",
+              "travel",
+              null
+            ],
+            "nullable": true
+          },
+          "count": {
+            "type": "number"
+          },
+          "macrocycles": {
+            "type": "number"
+          },
+          "recurring": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason",
+          "count",
+          "macrocycles",
+          "recurring"
+        ]
+      },
+      "ComplianceResponse": {
+        "type": "object",
+        "properties": {
+          "windowStart": {
+            "type": "string"
+          },
+          "windowEnd": {
+            "type": "string"
+          },
+          "due": {
+            "type": "number"
+          },
+          "done": {
+            "type": "number"
+          },
+          "missed": {
+            "type": "number"
+          },
+          "legitimateMisses": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "number",
+            "nullable": true
+          },
+          "goal": {
+            "type": "number"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComplianceReasonResponse"
+            }
+          }
+        },
+        "required": [
+          "windowStart",
+          "windowEnd",
+          "due",
+          "done",
+          "missed",
+          "legitimateMisses",
+          "percent",
+          "goal",
+          "reasons"
         ]
       },
       "CreateBarbellComplexDto": {
@@ -15654,6 +15773,17 @@
         "properties": {
           "reason": {
             "type": "string"
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "excessive_fatigue",
+              "illness",
+              "injury",
+              "other",
+              "schedule_conflict",
+              "travel"
+            ]
           }
         }
       },
@@ -17777,6 +17907,10 @@
             "type": "number",
             "nullable": true
           },
+          "complianceGoal": {
+            "type": "number",
+            "nullable": true
+          },
           "defaultProgression": {
             "allOf": [
               {
@@ -17953,6 +18087,9 @@
           },
           "phaseSuggestionDays": {
             "type": "number"
+          },
+          "complianceGoal": {
+            "type": "number"
           }
         },
         "required": [
@@ -17964,7 +18101,8 @@
           "defaultProgression",
           "bodyFatFormula",
           "midThighDistanceCm",
-          "phaseSuggestionDays"
+          "phaseSuggestionDays",
+          "complianceGoal"
         ]
       },
       "UserWorkoutSchedule": {
@@ -18125,6 +18263,17 @@
           },
           "skipReason": {
             "type": "string"
+          },
+          "skipReasonCode": {
+            "type": "string",
+            "enum": [
+              "excessive_fatigue",
+              "illness",
+              "injury",
+              "other",
+              "schedule_conflict",
+              "travel"
+            ]
           },
           "ended": {
             "type": "boolean"
