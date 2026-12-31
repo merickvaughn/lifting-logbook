@@ -75,6 +75,7 @@ let loseAnswer: 'phase' | 'focus' | null;
 /** Holds the equipment read or the phase save until it is let go. */
 let holdEquipment: Promise<void> | null;
 let holdPhase: Promise<void> | null;
+let holdGoal: Promise<void> | null;
 const stretch = (phase: string, startDate: string, endDate: string | null): PhaseStretchResponse =>
   ({ id: `training-${phase}-${startDate}`, setting: 'training', phase, startDate, endDate, createdAt: '2026-11-01T00:00:00.000Z' }) as PhaseStretchResponse;
 /** What the start answers: a refusal when a code is given. */
@@ -100,6 +101,7 @@ beforeEach(() => {
   loseAnswer = null;
   holdEquipment = null;
   holdPhase = null;
+  holdGoal = null;
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/users/me/settings')) {
@@ -155,7 +157,7 @@ beforeEach(() => {
       const lift = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1));
       const goal = { ...(JSON.parse(String(init.body)) as object), lift, updatedAt: '2026-12-14T00:00:00.000Z' } as StrengthGoalResponse;
       goalList = [...goalList.filter((g) => g.lift !== lift), goal];
-      return json(goal);
+      return (holdGoal ?? Promise.resolve()).then(() => json(goal));
     }
     if (url.endsWith('/strength-goals')) return json(goalList);
     if (url.endsWith('/training-maxes')) {
@@ -526,6 +528,7 @@ describe('the steps after review (#3451)', () => {
     fireEvent.press(await screen.findByRole('radio', { name: 'Strength' }));
     press('Begin phase');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Back to review' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Open Settings → Phases' })).toBeDisabled();
     act(() => {
       router.back();
     });
@@ -574,4 +577,39 @@ describe('the steps after review (#3451)', () => {
     expect(posts()[1].body).toEqual(first.body);
     expect(posts()[1].key).not.toBe(first.key);
   });
+
+  it('Strength goals: Back and the Settings link wait while a goal saves', async () => {
+    const save = gate();
+    holdGoal = save.held;
+    await show();
+    press('Change strength goals');
+    const deadlift = await screen.findByTestId('goal-card-Deadlift');
+    fireEvent.changeText(within(deadlift).getByLabelText('Body weight ratio for Deadlift'), '2.5');
+    fireEvent.press(within(deadlift).getByRole('button', { name: 'Save goal for Deadlift' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back to review' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Open Settings → Strength Goals' })).toBeDisabled();
+    await act(async () => save.release());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back to review' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Open Settings → Strength Goals' })).toBeEnabled();
+  });
+
+  it('Strength goals: coming back from Settings → Strength Goals reads the goals and the weigh-in again', async () => {
+    const rendered = await show();
+    press('Change strength goals');
+    await screen.findByTestId('goal-card-Deadlift');
+    const reads = (path: string) => jest.mocked(global.fetch).mock.calls.filter(([url, init]) => String(url).endsWith(path) && (init?.method ?? 'GET') === 'GET').length;
+    const goalReads = reads('/strength-goals');
+    const weighInReads = reads('/body-weight/latest');
+    fireEvent.press(screen.getByRole('button', { name: 'Open Settings → Strength Goals' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/settings/strength-goals'));
+    goalList = [...goalList, { lift: 'Deadlift', goalType: 'relative', ratio: 3, unit: 'lbs', updatedAt: '2026-12-14T00:00:00.000Z' }];
+    act(() => {
+      router.back();
+    });
+    await waitFor(() => expect(reads('/strength-goals')).toBe(goalReads + 1));
+    expect(reads('/body-weight/latest')).toBe(weighInReads + 1);
+    const deadlift = await screen.findByTestId('goal-card-Deadlift');
+    await waitFor(() => expect(within(deadlift).getByLabelText('Body weight ratio for Deadlift').props.value).toBe('3'));
+  });
+
 });

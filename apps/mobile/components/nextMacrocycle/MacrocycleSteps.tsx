@@ -75,6 +75,7 @@ import { dateKeyboard } from '../../lib/dateKeyboard';
  * reads the step's lists again. */
 export interface StepNav {
   onBack: () => void;
+  /** A save is running: Back and the Settings links wait, so no read starts under it. */
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
   toSettings: (path: '/settings/phases' | '/settings/strength-goals') => void;
@@ -173,7 +174,7 @@ export function PhaseStep({ read, startDate, nav }: { read: Read<PhaseStretchRes
             {status}
           </Text>
           <Text style={styles.body}>Change a phase’s dates or delete one on Settings → Phases.</Text>
-          <Button label="Open Settings → Phases" variant="secondary" onPress={() => nav.toSettings('/settings/phases')} />
+          <Button label="Open Settings → Phases" variant="secondary" disabled={nav.busy} onPress={() => nav.toSettings('/settings/phases')} />
         </>
       }
     >
@@ -581,7 +582,12 @@ export function GoalsStep({
       more={
         <>
           <Text style={styles.body}>Record your body weight, or see goals for other lifts, on Settings → Strength Goals.</Text>
-          <Button label="Open Settings → Strength Goals" variant="secondary" onPress={() => nav.toSettings('/settings/strength-goals')} />
+          <Button
+            label="Open Settings → Strength Goals"
+            variant="secondary"
+            disabled={nav.busy}
+            onPress={() => nav.toSettings('/settings/strength-goals')}
+          />
         </>
       }
     >
