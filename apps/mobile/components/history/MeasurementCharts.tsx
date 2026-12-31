@@ -21,7 +21,7 @@ import {
   type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
@@ -60,12 +60,15 @@ export function MeasurementCharts({
   lengthUnit,
   onRetry,
   onDeleted,
+  headingRef,
 }: {
   state: BodyMeasurementsState;
   lengthUnit: LengthUnit;
   onRetry: () => void;
   /** Called once the API has deleted a value. */
   onDeleted: (entry: BodyMeasurementResponse) => void;
+  /** The heading, for a screen reader's focus after a jump to this section. */
+  headingRef?: RefObject<Text | null>;
 }) {
   const { theme } = useTheme();
   const client = useApiClient();
@@ -102,7 +105,7 @@ export function MeasurementCharts({
     [client, onDeleted],
   );
   const heading = (
-    <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600', color: theme.colorTextHeading }}>
+    <Text ref={headingRef} accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600', color: theme.colorTextHeading }}>
       Body measurements
     </Text>
   );

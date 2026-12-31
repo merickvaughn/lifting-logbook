@@ -12,7 +12,7 @@ import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
+import { AccessibilityInfo, Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
 import { Text as SvgText } from 'react-native-svg';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
@@ -669,6 +669,19 @@ describe('finding body measurements in Measurements (#3367)', () => {
     fireEvent(screen.getByTestId('weigh-ins-footer'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
     fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
     expect(offset).toHaveBeenCalledWith({ offset: 2000 - 16 - 600, animated: true });
+  });
+
+  it('takes a screen reader to the body measurements’ heading when it jumps', async () => {
+    jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => {});
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    await show('/history?tab=measurements');
+    await screen.findByTestId('weigh-in-2026-12-15');
+    // Other parts of the screen send focus events as they load: only the press's own call counts.
+    const before = focus.mock.calls.length;
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(focus.mock.calls.slice(before)).toEqual([
+      [expect.objectContaining({ props: expect.objectContaining({ children: 'Body measurements' }) }), 'focus'],
+    ]);
   });
 
   it('offers no jump when there are no weigh-ins to pass', async () => {

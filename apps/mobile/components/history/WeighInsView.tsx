@@ -1,8 +1,8 @@
 import { displayWeight, formatWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 import { bodyWeightError, weighInSave, weighInSavedMessage } from '@lifting-logbook/view-models/measurements';
-import { memo, useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
-import { Alert, FlatList, RefreshControl, ScrollView, Text, View, type ListRenderItem } from 'react-native';
+import { memo, useCallback, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { AccessibilityInfo, Alert, FlatList, RefreshControl, ScrollView, Text, View, type ListRenderItem } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { useScrollToEditedRow } from '../../lib/useScrollToEditedRow';
@@ -30,6 +30,7 @@ const PAD = 16;
 export function WeighInsView({
   header,
   footer,
+  footerHeading,
   footerRefreshing,
   unit,
   state,
@@ -41,6 +42,8 @@ export function WeighInsView({
   header: ReactElement;
   /** What follows the weigh-ins: the body measurement charts (#3353). */
   footer: ReactElement;
+  /** The footer's heading: Jump to body measurements moves a screen reader's focus there too. */
+  footerHeading?: RefObject<Text | null>;
   /** The footer is reading again, so pull-to-refresh keeps spinning until it has its answer too. */
   footerRefreshing: boolean;
   unit: WeightUnit;
@@ -136,9 +139,12 @@ export function WeighInsView({
   const contentHeight = useRef(0);
   const footerHeight = useRef(0);
   const jumpToFooter = useCallback(() => {
-    if (contentHeight.current === 0 || footerHeight.current === 0) return listRef.current?.scrollToEnd({ animated: true });
-    listRef.current?.scrollToOffset({ offset: Math.max(0, contentHeight.current - PAD - footerHeight.current), animated: true });
-  }, [listRef]);
+    if (contentHeight.current === 0 || footerHeight.current === 0) listRef.current?.scrollToEnd({ animated: true });
+    else listRef.current?.scrollToOffset({ offset: Math.max(0, contentHeight.current - PAD - footerHeight.current), animated: true });
+    // Scrolling alone leaves a screen reader on the button, at the top: take it to the section too.
+    const heading = footerHeading?.current;
+    if (heading) AccessibilityInfo.sendAccessibilityEvent(heading, 'focus');
+  }, [listRef, footerHeading]);
 
   const renderItem = useCallback<ListRenderItem<BodyWeightResponse>>(
     ({ item }) => (
