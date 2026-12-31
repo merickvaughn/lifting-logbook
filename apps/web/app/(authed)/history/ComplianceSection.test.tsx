@@ -23,7 +23,7 @@ describe('ComplianceSection (#3339)', () => {
     const section = screen.getByRole('region', { name: 'Program compliance' });
     expect(within(section).getByText('90% of workouts done · goal 90%')).toBeInTheDocument();
     expect(within(section).getByText('Meets your goal')).toBeInTheDocument();
-    expect(within(section).getByRole('link', { name: 'Change your goal' })).toHaveAttribute('href', '/settings/schedule');
+    expect(within(section).getByRole('link', { name: 'Change your goal' })).toHaveAttribute('href', '/settings/schedule#goal');
     // No skips, so no list of reasons.
     expect(within(section).queryByRole('list')).toBeNull();
   });
@@ -42,6 +42,10 @@ describe('ComplianceSection (#3339)', () => {
         )}
       />,
     );
+    // Says what "(legitimate)" means where it's used (the usability test, #3466).
+    expect(
+      screen.getByText('Injury, excessive fatigue and illness are legitimate reasons: they still count as missed, but are shown apart.'),
+    ).toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Injury (legitimate)3 workouts');
     expect(items[0]).toHaveTextContent('Injury has come up in 2 macrocycles. This can point at training intensity and volume.');

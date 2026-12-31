@@ -37,6 +37,15 @@ test('the goal saved in Settings is the one the dashboard measures against', asy
   await page.goto('/macrocycle/1');
   await expect(page.getByRole('link', { name: '86% of workouts done · goal 80%' })).toBeVisible();
   await expect(page.getByText('Meets your goal')).toBeVisible();
+
+  // An empty goal goes back to the default, which the field then shows (found by the usability test).
+  await page.goto('/settings/schedule');
+  await expectHydrated(goal);
+  await goal.fill('');
+  await page.getByRole('button', { name: 'Save goal' }).click();
+  await expect(goal).toHaveValue('90');
+  await page.goto('/macrocycle/1');
+  await expect(page.getByRole('link', { name: '86% of workouts done · goal 90%' })).toBeVisible();
 });
 
 // spec: requirement-320, requirement-324

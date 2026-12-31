@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ComplianceDetail } from '@lifting-logbook/view-models';
+import { LEGITIMATE_REASONS_NOTE, type ComplianceDetail } from '@lifting-logbook/view-models';
 import styles from './ComplianceSection.module.css';
 
 /**
@@ -25,11 +25,12 @@ export default function ComplianceSection({ detail }: { detail: ComplianceDetail
           )}
           <p>{detail.counts}</p>
           <p className={styles.goalLink}>
-            <Link href="/settings/schedule">Change your goal</Link>
+            <Link href="/settings/schedule#goal">Change your goal</Link>
           </p>
           {detail.reasons.length > 0 && (
             <>
               <h3>Why workouts were skipped, across all your programs</h3>
+              <p>{LEGITIMATE_REASONS_NOTE}</p>
               <ul className={styles.reasons}>
                 {detail.reasons.map((r) => (
                   <li key={r.reason ?? 'none'}>

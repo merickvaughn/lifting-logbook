@@ -45,7 +45,8 @@ export default function ComplianceGoalForm({ initialGoal }: { initialGoal: numbe
   }
 
   return (
-    <section className={styles.goal}>
+    // History's "Change your goal" links here, below the training days (#3466).
+    <section id="goal" className={styles.goal}>
       <h2>Compliance goal</h2>
       <p>
         The share of your due workouts you aim to do. The dashboard and History measure the last
@@ -70,14 +71,15 @@ export default function ComplianceGoalForm({ initialGoal }: { initialGoal: numbe
       <p id={hintId} className={styles.hint}>
         {MIN} to {MAX}. Leave it empty to use {DEFAULT_COMPLIANCE_GOAL}.
       </p>
-      <button type="button" className={buttons.primary} onClick={handleSave} disabled={saving}>
-        {saving ? 'Saving…' : 'Save goal'}
-      </button>
+      {/* Beside the field, above the button: below it, a phone's screen bottom cut it off (#3466). */}
       {error && (
         <p role="alert" id={errorId} className={styles.error}>
           {error}
         </p>
       )}
+      <button type="button" className={buttons.primary} onClick={handleSave} disabled={saving}>
+        {saving ? 'Saving…' : 'Save goal'}
+      </button>
       {/* Always present, so a screen reader announces the message when it appears (#1889). */}
       <div role="status">{savedAt && <p>Saved at {savedAt}.</p>}</div>
     </section>

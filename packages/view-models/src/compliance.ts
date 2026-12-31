@@ -12,6 +12,10 @@ import type { ComplianceResponse, SkipReason } from '@lifting-logbook/types';
 import { COMPLIANCE_GOAL_LIMITS } from '@lifting-logbook/types/values';
 
 /** What a recurring legitimate skip reason may point at, as a phrase (requirement-324). */
+/** What "(legitimate)" beside a skip reason means, said where the reasons are listed. */
+export const LEGITIMATE_REASONS_NOTE =
+  'Injury, excessive fatigue and illness are legitimate reasons: they still count as missed, but are shown apart.';
+
 export const RECURRENCE_CAUSE_LABELS: Readonly<Record<RecurrenceCause, string>> = {
   nutrition_and_recovery: 'nutrition and recovery',
   intensity_and_volume: 'training intensity and volume',

@@ -2928,7 +2928,7 @@ const server = createServer(async (req, res) => {
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
       phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
-      complianceGoal: state.complianceGoal,
+      complianceGoal: state.complianceGoal ?? 90,
     });
     return;
   }
@@ -2942,24 +2942,29 @@ const server = createServer(async (req, res) => {
     const today = url.searchParams.get('today') ?? '2026-12-31';
     const windowStart = new Date(Date.parse(`${today}T00:00:00Z`) - 90 * 86_400_000).toISOString().slice(0, 10);
     if (state.nothingDue) {
-      json(res, { windowStart, windowEnd: today, due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, goal: state.complianceGoal, reasons: [] });
+      json(res, { windowStart, windowEnd: today, due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, goal: state.complianceGoal ?? 90, reasons: [] });
       return;
     }
     const counts = new Map([
       ['excessive_fatigue', { count: 2, macrocycles: 2 }],
       ['travel', { count: 1, macrocycles: 1 }],
     ]);
+    // The mock's skips are all in macrocycle 1, so a reason gains one macrocycle however many
+    // workouts it skipped there; the API counts distinct macrocycles (rule-333).
+    const skippedFor = new Set();
     for (const { reasonCode } of state.skippedWorkouts.values()) {
       if (!reasonCode) continue;
       const entry = counts.get(reasonCode) ?? { count: 0, macrocycles: 0 };
-      counts.set(reasonCode, { count: entry.count + 1, macrocycles: entry.macrocycles + 1 });
+      const macrocycles = entry.macrocycles + (skippedFor.has(reasonCode) ? 0 : 1);
+      skippedFor.add(reasonCode);
+      counts.set(reasonCode, { count: entry.count + 1, macrocycles });
     }
     const order = ['injury', 'excessive_fatigue', 'illness', 'travel', 'schedule_conflict', 'other'];
     const legitimate = new Set(['injury', 'excessive_fatigue', 'illness']);
     const reasons = order
       .filter((r) => counts.has(r))
       .map((r) => ({ reason: r, ...counts.get(r), recurring: legitimate.has(r) && counts.get(r).macrocycles >= 2 }));
-    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal, reasons });
+    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal ?? 90, reasons });
     return;
   }
 
@@ -2976,6 +2981,7 @@ const server = createServer(async (req, res) => {
     if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
     if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
     if ('phaseSuggestionDays' in body) state.phaseSuggestionDays = body.phaseSuggestionDays;
+    // null clears the goal, which is then served as the default 90, as the API's resolveComplianceGoal does.
     if ('complianceGoal' in body) state.complianceGoal = body.complianceGoal;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
@@ -2997,7 +3003,7 @@ const server = createServer(async (req, res) => {
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
       phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
-      complianceGoal: state.complianceGoal,
+      complianceGoal: state.complianceGoal ?? 90,
     });
     return;
   }
