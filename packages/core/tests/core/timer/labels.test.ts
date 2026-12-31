@@ -203,10 +203,13 @@ describe('phaseSpeech (#2712)', () => {
     expect(set('5')).toBe('Squat, Set 2, 5');
   });
 
-  it('says a rest’s length and the set it leads to', () => {
+  // spec: requirement-335
+  it('says a rest’s length and the set it leads to, with its weight (#3396)', () => {
     const rest = { ...phase('rest', { lift: 'Bench Press', setLabel: 'Set 1', spec: '5 × 200 lbs' }), label: 'Rest', dur: 120 };
-    expect(phaseSpeech(rest, 'full')).toBe('Rest, 2 minutes. Up next: Bench Press, Set 1');
+    expect(phaseSpeech(rest, 'full')).toBe('Rest, 2 minutes. Up next: Bench Press, Set 1, 200 lbs for 5');
     expect(phaseSpeech({ ...rest, next: null }, 'full')).toBe('Rest, 2 minutes');
+    const unweighed = { ...phase('rest', { lift: 'Bench Press', setLabel: 'Set 1', spec: '' }), label: 'Rest', dur: 120 };
+    expect(phaseSpeech(unweighed, 'full')).toBe('Rest, 2 minutes. Up next: Bench Press, Set 1');
   });
 
   it('says a round’s rest as plain Rest, with no length when none is left', () => {
