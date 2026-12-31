@@ -84,14 +84,21 @@ describe('Import (#3307)', () => {
   it('says to check the stack only when the request may have reached the API', () => {
     const lost = new Error('Network request failed');
     const refused = Object.assign(new Error('Too many rows.'), { status: 400 });
-    expect(importSaveFailure(lost, false)).toBe('Couldn’t import. Nothing was saved.');
-    expect(importSaveFailure(refused, true)).toBe('Couldn’t import. Nothing was saved. Too many rows.');
+    expect(importSaveFailure(lost, false, false)).toBe('Couldn’t import. Nothing was saved.');
+    expect(importSaveFailure(refused, true, false)).toBe('Couldn’t import. Nothing was saved. Too many rows.');
     // The API names a gone item only by id: the lifter gets what happened and what to do instead.
     const gone = Object.assign(new Error('No supplement item eeed6592'), { status: 404 });
-    expect(importSaveFailure(gone, true)).toBe(ITEM_GONE);
-    expect(importSaveFailure(gone, true)).not.toContain('eeed6592');
+    expect(importSaveFailure(gone, true, true)).toBe(ITEM_GONE);
+    expect(importSaveFailure(gone, true, true)).not.toContain('eeed6592');
     expect(importMayHaveSaved(gone, true)).toBe(false);
-    expect(importSaveFailure(lost, true)).toBe(
+    // A 404 on an import that updates nothing (a sheet, or a wrong address) isn't a gone item.
+    expect(importSaveFailure(gone, true, false)).toBe('Couldn’t import. Nothing was saved. No supplement item eeed6592');
+    // A refusal with no message still saved nothing, so it doesn't say to check or keep Import off.
+    const bare404 = Object.assign(new Error(''), { status: 404 });
+    expect(importMayHaveSaved(bare404, true)).toBe(false);
+    expect(importSaveFailure(bare404, true, true)).toBe(ITEM_GONE);
+    expect(importSaveFailure(Object.assign(new Error(''), { status: 400 }), true, false)).toBe('Couldn’t import. Nothing was saved.');
+    expect(importSaveFailure(lost, true, false)).toBe(
       'Couldn’t tell whether the import saved: no answer came back. Check your supplements before importing again.',
     );
     // Only a request sent and not refused may have saved, so only it reloads the list and keeps Import off.

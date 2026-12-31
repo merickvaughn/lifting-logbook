@@ -177,19 +177,19 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
     setDecisions((prev) => decideSheetRow(prev, rows, i, d));
 
   /** What a failed import says; one that may have saved reloads the list and keeps Import off. */
-  const saveFailure = (err: unknown, sent: boolean) => {
+  const saveFailure = (err: unknown, sent: boolean, updating: boolean) => {
     if (importMayHaveSaved(err, sent)) {
       setLost(true);
       router.refresh();
     }
-    return importSaveFailure(err, sent);
+    return importSaveFailure(err, sent, updating);
   };
 
   const commit = (tab: string, rows: SupplementImportCandidate[]) => {
     if (busy) return;
     const reviewed = applyImportReview(rows, decisions);
     let sent = false;
-    return run('supplements.import', (err) => saveFailure(err, sent), { rows: rows.length, imported: reviewed.length }, async () => {
+    return run('supplements.import', (err) => saveFailure(err, sent, false), { rows: rows.length, imported: reviewed.length }, async () => {
       const skipped = decisions.filter((d) => d === 'skip').length;
       sent = true;
       await importSupplements({ source: tab, rows: reviewed, skipped }, localToday());
@@ -202,8 +202,10 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
     if (busy) return;
     // The body is built inside `run`, so a failure building it is reported like a failed request.
     let sent = false;
-    return run('supplements.importFile', (err) => saveFailure(err, sent), { rows: rows.length, decisions: fileDecisions.length, updates: fileDecisions.filter((d) => d === 'update').length }, async () => {
+    let updating = false;
+    return run('supplements.importFile', (err) => saveFailure(err, sent, updating), { rows: rows.length, decisions: fileDecisions.length, updates: fileDecisions.filter((d) => d === 'update').length }, async () => {
       const body = fileImportBody(rows, fileDecisions, source);
+      updating = (body.updates ?? []).length > 0;
       sent = true;
       await importSupplements(body, localToday());
       router.refresh();

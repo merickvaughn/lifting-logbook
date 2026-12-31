@@ -50,7 +50,11 @@ export function exportPreviewText(stack: Stack, columns: readonly SupplementExpo
       .slice(1)
       .flat()
       .filter((cell) => cell.trim() !== '').length;
-  const best = stack.items.reduce((b, item) => (filled(item) > filled(b) ? item : b));
+  // Each item's count once: the first with the most wins a tie.
+  const [best] = stack.items
+    .map((item) => ({ item, n: filled(item) }))
+    .reduce((b, c) => (c.n > b[1] ? [c.item, c.n] : b), [stack.items[0], -1] as [Stack['items'][number] | undefined, number]);
+  if (!best) throw new Error('exportPreviewText needs at least one item');
   return toReadableText(one(best), columns);
 }
 

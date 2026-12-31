@@ -9,7 +9,7 @@ import type {
 import type { SupplementDayType } from '@lifting-logbook/types';
 
 import { itemCount } from './supplementExport';
-import { refusalMessage } from './writeFailure';
+import { apiStatus, isRefusal, refusalMessage } from './writeFailure';
 
 /*
  * Import's rules (#1379, #2216, #3307), shared by the web dialog and the phone's screen: what each
@@ -30,21 +30,20 @@ export const importFailure = (err: unknown, fixed: string): string => {
   return why ? `${fixed} ${why}` : fixed;
 };
 
-/**
- * What a failed import says. Before the request was `sent` (building it failed), or when the API
- * refused it (a 4xx), nothing was saved. Otherwise (offline, a timeout, a 5xx) the rows may have
- * been saved before the answer was lost, and importing again would add them twice, so it says to
- * check first (#3307).
- */
 /** An import that updates an item no longer in the list: nothing saved, and how to go on. */
 export const ITEM_GONE =
   'Couldn’t import. Nothing was saved. An item this file updates isn’t in your supplements any more. Set its row to Add as new or Skip, or close Import and open it again to match your current list.';
 
-export function importSaveFailure(err: unknown, sent: boolean): string {
+/**
+ * What a failed import says. Before the request was `sent` (building it failed), or when the API
+ * refused it (a 4xx), nothing was saved. Otherwise (offline, a timeout, a 5xx) the rows may have
+ * been saved before the answer was lost, and importing again would add them twice, so it says to
+ * check first (#3307). An import `updating` items that gets a 404 names an item the review matched
+ * that has gone since (removed on another device); the API's message carries only its id.
+ */
+export function importSaveFailure(err: unknown, sent: boolean, updating: boolean): string {
   if (!importMayHaveSaved(err, sent)) {
-    // A 404 names an item the review matched that has gone since (removed on another device);
-    // the API's message carries only its id, which says nothing to the lifter.
-    if (err instanceof Error && 'status' in err && err.status === 404) return ITEM_GONE;
+    if (updating && apiStatus(err) === 404) return ITEM_GONE;
     const why = refusalMessage(err);
     return why ? `Couldn’t import. Nothing was saved. ${why}` : 'Couldn’t import. Nothing was saved.';
   }
@@ -55,7 +54,7 @@ export function importSaveFailure(err: unknown, sent: boolean): string {
  * Whether a failed import may have saved anyway: it was `sent` and the API didn't refuse it. Then
  * the list is read again, and Import stays off so the same rows aren't sent twice (#3307).
  */
-export const importMayHaveSaved = (err: unknown, sent: boolean): boolean => sent && refusalMessage(err) === undefined;
+export const importMayHaveSaved = (err: unknown, sent: boolean): boolean => sent && !isRefusal(err);
 
 export const rowCount = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`;
 

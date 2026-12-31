@@ -23,6 +23,8 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
 /** What each file holds, by its URI: files the app wrote, and files a test puts there to pick. */
 const mockFiles = new Map<string, string>();
+/** The files read into memory, by URI. */
+const mockTextReads: string[] = [];
 jest.mock('expo-file-system', () => ({
   Paths: { cache: 'file:///cache', document: 'file:///document' },
   File: jest.fn().mockImplementation((dir: string, name?: string) => {
@@ -32,10 +34,14 @@ jest.mock('expo-file-system', () => ({
       get exists() {
         return mockFiles.has(uri);
       },
+      get size() {
+        return mockFiles.get(uri)?.length ?? 0;
+      },
       create: () => mockFiles.set(uri, ''),
       delete: () => mockFiles.delete(uri),
       write: (content: string) => mockFiles.set(uri, content),
       text: () => {
+        mockTextReads.push(uri);
         const content = mockFiles.get(uri);
         return content === undefined ? Promise.reject(new Error(`No file at ${uri}`)) : Promise.resolve(content);
       },
@@ -83,6 +89,7 @@ beforeEach(() => {
   sheetRefusal = undefined;
   holdWrites = undefined;
   mockFiles.clear();
+  mockTextReads.length = 0;
   jest.mocked(Sharing.isAvailableAsync).mockResolvedValue(true);
   jest.mocked(Sharing.shareAsync).mockResolvedValue(undefined);
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
@@ -336,6 +343,18 @@ describe('Import on the phone (#3307)', () => {
     await openFileStep();
     press('Choose a CSV file');
     expect(await screen.findByRole('alert')).toHaveTextContent(/^That file is larger than 1 MB/);
+    // Measured on disk, so a big file never reaches memory, and its copy is deleted.
+    expect(mockTextReads).toEqual([]);
+    expect(mockFiles.has('file:///picked/list.csv')).toBe(false);
+  });
+
+  it('deletes the picked copy once it has been read', async () => {
+    pickFile(CSV);
+    await openFileStep();
+    press('Choose a CSV file');
+    expect(await screen.findByText('Zinc')).toBeTruthy();
+    expect(mockTextReads).toEqual(['file:///picked/list.csv']);
+    expect(mockFiles.has('file:///picked/list.csv')).toBe(false);
   });
 
   it('opens one file picker for a double tap', async () => {

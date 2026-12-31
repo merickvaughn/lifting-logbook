@@ -40,11 +40,16 @@ function base64Of(blob: Blob): Promise<string> {
  * instead is #3237.
  */
 export async function shareFile(blob: Blob, fileName: string, mimeType: string, dialogTitle: string): Promise<void> {
+  await writeAndShare(fileName, mimeType, dialogTitle, async (file) => file.write(await base64Of(blob), { encoding: 'base64' }));
+}
+
+/** Writes a fresh copy of `fileName` in the cache with `write`, then opens the share sheet on it. */
+async function writeAndShare(fileName: string, mimeType: string, dialogTitle: string, write: (file: File) => void | Promise<void>): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new SharingUnavailableError();
   const file = new File(Paths.cache, fileName);
   if (file.exists) file.delete();
   file.create();
-  file.write(await base64Of(blob), { encoding: 'base64' });
+  await write(file);
   await Sharing.shareAsync(file.uri, { mimeType, dialogTitle });
 }
 
@@ -53,10 +58,5 @@ export async function shareFile(blob: Blob, fileName: string, mimeType: string, 
  * written as UTF-8 straight from the string, with no blob to read back.
  */
 export async function shareTextFile(text: string, fileName: string, mimeType: string, dialogTitle: string): Promise<void> {
-  if (!(await Sharing.isAvailableAsync())) throw new SharingUnavailableError();
-  const file = new File(Paths.cache, fileName);
-  if (file.exists) file.delete();
-  file.create();
-  file.write(text);
-  await Sharing.shareAsync(file.uri, { mimeType, dialogTitle });
+  await writeAndShare(fileName, mimeType, dialogTitle, (file) => file.write(text));
 }

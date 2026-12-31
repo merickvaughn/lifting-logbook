@@ -12,7 +12,7 @@ import {
 } from '@lifting-logbook/view-models/supplements';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
 import { Button } from '../../../components/Button';
@@ -83,7 +83,9 @@ function ExportForm({
   const { busy, run } = useSingleFlight();
   const count = stack.items.length;
   const none = columns.length === 0;
-  const unfilled = unfilledExportColumns(stack, columns);
+  // Each builds the export, so once per change of list or columns, not on every render.
+  const unfilled = useMemo(() => unfilledExportColumns(stack, columns), [stack, columns]);
+  const preview = useMemo(() => (count === 0 ? '' : exportPreviewText(stack, columns)), [stack, columns, count]);
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
 
   const choose = (next: readonly SupplementExportColumn[]) => {
@@ -160,7 +162,7 @@ function ExportForm({
                 testID="supplement-export-preview"
                 style={{ borderWidth: 1, borderColor: theme.colorBorderStrong, borderRadius: 8, padding: 12, backgroundColor: theme.colorSurfaceAlt }}
               >
-                <Text style={{ fontSize: 14, color: theme.colorText }}>{exportPreviewText(stack, columns)}</Text>
+                <Text style={{ fontSize: 14, color: theme.colorText }}>{preview}</Text>
               </View>
               {unfilled.length > 0 ?
                 <Text style={muted}>{unfilledNote(unfilled, 'Share as text', 'the CSV file and the spreadsheet copy')}</Text>

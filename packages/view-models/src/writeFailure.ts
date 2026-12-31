@@ -46,6 +46,16 @@ export function writeFailureMessage(err: unknown, fallback: string): string {
  * shape, like {@link writeFailureMessage}.
  */
 export function refusalMessage(err: unknown): string | undefined {
-  if (!(err instanceof Error) || !('status' in err) || typeof err.status !== 'number') return undefined;
-  return err.status >= 400 && err.status < 500 && err.message !== '' ? err.message : undefined;
+  return isRefusal(err) && err instanceof Error && err.message !== '' ? err.message : undefined;
+}
+
+/** The HTTP status of a failed API call, read by shape; undefined when no answer came back. */
+export function apiStatus(err: unknown): number | undefined {
+  return err instanceof Error && 'status' in err && typeof err.status === 'number' ? err.status : undefined;
+}
+
+/** Whether the API refused the request (a 4xx), so it changed nothing, whatever its message says. */
+export function isRefusal(err: unknown): boolean {
+  const status = apiStatus(err);
+  return status !== undefined && status >= 400 && status < 500;
 }

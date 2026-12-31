@@ -95,10 +95,19 @@ export default function ImportScreen() {
   );
 }
 
+/** Deletes the picker's copy in the app's cache once it's been read, or turned away. */
+function dropCopy(file: File) {
+  try {
+    if (file.exists) file.delete();
+  } catch (err) {
+    logSupplementError('importDropCopy', err);
+  }
+}
+
 function ImportSteps({ stack }: { stack: SupplementStack }) {
   const { theme } = useTheme();
   const client = useApiClient();
-  const { busy, run } = useSingleFlight();
+  const { busy, run: runOnce } = useSingleFlight();
   const [step, setStep] = useState<Step>({ kind: 'source' });
   const [url, setUrl] = useState('');
   const [pasted, setPasted] = useState('');
@@ -107,7 +116,7 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
   const [error, setError] = useState<string>();
   // An import whose answer was lost may have saved, so Import stays off: sending again could add the rows twice.
   const [lost, setLost] = useState(false);
-  const { leave } = useStayWhileWriting(busy, 'Still reading or importing. Leaving now would hide how it went.');
+  const { run, leave } = useStayWhileWriting(runOnce, busy, 'Still reading or importing. Leaving now would hide how it went.');
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
 
   const go = (next: Step) => {
@@ -165,35 +174,47 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
         return setError('Couldn’t open the file picker. Try again.');
       }
       if (!asset) return;
-      if ((asset.size ?? 0) > MAX_IMPORT_FILE_BYTES) return setError(FILE_TOO_LARGE);
-      let text: string;
+      const file = new File(asset.uri);
       try {
-        text = await new File(asset.uri).text();
-      } catch (err) {
-        logSupplementError('importReadFile', err, { size: asset.size ?? -1 });
-        return setError('Couldn’t open that file. Try choosing it again.');
+        // Some providers don't report a size, so the copy on disk is measured before it's read into memory.
+        if ((asset.size ?? file.size) > MAX_IMPORT_FILE_BYTES) return setError(FILE_TOO_LARGE);
+        let text: string;
+        try {
+          text = await file.text();
+        } catch (err) {
+          logSupplementError('importReadFile', err, { size: asset.size ?? -1 });
+          return setError('Couldn’t open that file. Try choosing it again.');
+        }
+        // A second guard on what was read (a character is at least a byte).
+        if (text.length > MAX_IMPORT_FILE_BYTES) return setError(FILE_TOO_LARGE);
+        readText(text, asset.name);
+      } finally {
+        dropCopy(file);
       }
-      // Some providers don't report a size, so the text read is checked too (a character is at least a byte).
-      if (text.length > MAX_IMPORT_FILE_BYTES) return setError(FILE_TOO_LARGE);
-      readText(text, asset.name);
     });
 
   /**
    * Runs `send`, which calls `sending` just before its request, then goes back to the list, which
    * says what was imported. A failure before the request saved nothing; one after may have.
    */
-  const save = (op: string, ctx: Record<string, number>, send: (sending: () => void) => Promise<{ added: number; updated: number }>) => {
+  const save = (
+    op: string,
+    ctx: Record<string, number>,
+    send: (sending: (updates: number) => void) => Promise<{ added: number; updated: number }>,
+  ) => {
     setError(undefined);
     void run(async () => {
       let sent = false;
+      let updating = false;
       let done: { added: number; updated: number };
       try {
-        done = await send(() => {
+        done = await send((updates) => {
           sent = true;
+          updating = updates > 0;
         });
       } catch (err) {
         logSupplementError(op, err, ctx);
-        setError(importSaveFailure(err, sent));
+        setError(importSaveFailure(err, sent, updating));
         // A lost answer can hide an import that went through: the list reads the stack again.
         if (importMayHaveSaved(err, sent)) {
           setLost(true);
@@ -210,7 +231,7 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
     const reviewed = applyImportReview(rows, decisions);
     const skipped = decisions.filter((d) => d === 'skip').length;
     save('import', { rows: rows.length, imported: reviewed.length }, async (sending) => {
-      sending();
+      sending(0);
       await client.importSupplements({ source: tab, rows: reviewed, skipped }, localToday());
       return { added: reviewed.length, updated: 0 };
     });
@@ -221,7 +242,7 @@ function ImportSteps({ stack }: { stack: SupplementStack }) {
     // The body is built inside the save, so a failure building it is reported like a failed request.
     save('importFile', { rows: rows.length, decisions: fileDecisions.length, updates }, async (sending) => {
       const body = fileImportBody(rows, fileDecisions, source);
-      sending();
+      sending((body.updates ?? []).length);
       await client.importSupplements(body, localToday());
       return { added: body.rows.length, updated: (body.updates ?? []).length };
     });

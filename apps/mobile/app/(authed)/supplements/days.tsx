@@ -64,8 +64,8 @@ export default function EditDaysScreen() {
 function DaysForm({ stack }: { stack: SupplementStack }) {
   const { theme } = useTheme();
   const client = useApiClient();
-  const { busy, run } = useSingleFlight();
-  const { leave } = useStayWhileWriting(busy, 'The day types are still saving. Leaving now would hide whether they saved.');
+  const { busy, run: runOnce } = useSingleFlight();
+  const { run, leave } = useStayWhileWriting(runOnce, busy, 'The day types are still saving. Leaving now would hide whether they saved.');
   const [rows, setRows] = useState<DayRow[]>(() => dayRowsOf(stack));
   const [cutoff, setCutoff] = useState(stack.caffeineCutoff);
   const [error, setError] = useState<string | undefined>();
