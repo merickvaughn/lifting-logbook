@@ -211,7 +211,7 @@ describe('the Today tab’s Up next card (#3195)', () => {
   });
 });
 
-// spec: requirement-346
+// spec: requirement-347
 describe('the Today tab’s Length card (#3449)', () => {
   it('says how long the macrocycle runs and when it ends, and opens Change length', async () => {
     install();

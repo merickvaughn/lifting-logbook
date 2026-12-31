@@ -7,7 +7,7 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import LengthScreen from './app/(authed)/macrocycle/[macrocycleNum]/length';
 import RootLayout from './app/_layout';
 
-// spec: requirement-346
+// spec: requirement-347
 // The web dashboard's Change length card on the phone (#3449, from #2726).
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
