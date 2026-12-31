@@ -91,7 +91,8 @@ export default function ManageLiftsActions({
             <li key={rowKey} className={styles.liftItem}>
               <span className={styles.liftName}>
                 {name}
-                {planned && <span className={styles.plannedBadge}>planned</span>}
+                {/* No set logged yet: "planned" read as if its sets were planned (#3330). */}
+                {planned && <span className={styles.plannedBadge}>not started</span>}
               </span>
               <span className={styles.actions}>
                 {/* A complex has no lift metadata to edit; its lifts are edited in Settings. */}
