@@ -503,6 +503,32 @@ export function bodyFatSourcesKey(entries: readonly BodyMeasurementResponse[]): 
     .join(',');
 }
 
+/**
+ * A calculated body-fat method's readings as a chart holds them: the series read from the API for
+ * that method, `'failed'` when the read failed, or null before the answer (#3361).
+ */
+export type CalculatedReadings = { method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null;
+
+/** A calculated method's readings, as the API gives them, as the chart's one series, or none. */
+export function calculatedReadings(method: BodyFatMethod, readings: readonly { date: string; percent: number }[]): CalculatedReadings {
+  const points = readings.map((p) => ({ date: p.date, value: p.percent }));
+  return { method, series: points.length === 0 ? [] : [{ side: 'none', points }] };
+}
+
+/**
+ * What the chart shows for the calculated method picked: its readings, or a message in their place
+ * when the read failed, is still on its way (or answered for another method), or found none.
+ */
+export function calculatedReadingsShown(
+  fetched: CalculatedReadings,
+  method: BodyFatMethod,
+): { series: MeasurementSeries[] } | { message: string } {
+  if (fetched === 'failed') return { message: 'We couldn’t load this method’s readings just now. Try again in a moment.' };
+  if (fetched === null || fetched.method !== method) return { message: 'Loading…' };
+  if (fetched.series.length === 0) return { message: 'No readings for this method yet.' };
+  return { series: fetched.series };
+}
+
 // Weigh-ins and the time-chart layout their chart uses (#3284).
 export * from './timeChart';
 export * from './weighIns';
