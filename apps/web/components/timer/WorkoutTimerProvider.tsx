@@ -57,6 +57,18 @@ export interface TimerRowState {
   startSession: () => void;
   /** A set was logged (#2709): if the timer is on it, goes on to its rest. */
   finishSet: (setIndex: number) => void;
+  /**
+   * The set whose own time just ran out, or that End set ended, so its reps are due (#3392): the
+   * row focuses its reps field. `seq` grows at each such moment, so the same set's second time is
+   * a new one. `null` before any.
+   */
+  repsDue: { setIndex: number; seq: number } | null;
+  /**
+   * The run ended (#3394): it ran out after its last set (`ran-out`), or the lifter tapped End timer
+   * (`ended`). The logger asks then whether to finish the workout. `seq` grows at each end. Held
+   * while the timer sheet is open, until it closes. `null` before any.
+   */
+  runEnded: { how: 'ran-out' | 'ended'; seq: number } | null;
   /** Opens the timer sheet over the page (#3067), on its countdown or its settings. */
   openTimer: (tab?: TimerSheetTab) => void;
   /** "4 sets · 12:20 including rest", or `null` when nothing is timed. */
@@ -246,6 +258,70 @@ export default function WorkoutTimerProvider({
     return map;
   }, [effectiveLifts, settings.behavior.skipWarmups]);
 
+  // A set's reps are due when the timer leaves its own time for what follows (#3392): its time ran
+  // out, or End set ended it. Not on a run read back on load, and not going back. Behind the open
+  // sheet the reps wait until it closes, so the focus doesn't move under it. A set the lifter's Log
+  // moved on from is logged, so its row has no field to focus.
+  const [repsDue, setRepsDue] = useState<TimerRowState['repsDue']>(null);
+  const markDue = useCallback((setIndex: number) => {
+    setRepsDue((due) => ({ setIndex, seq: (due?.seq ?? 0) + 1 }));
+  }, []);
+  const sheetOpenRef = useRef(false);
+  // The set left behind the open sheet, and the phase it was at: going back to it or before drops it.
+  const dueBehindSheet = useRef<{ idx: number; setIndex: number } | null>(null);
+  useEffect(() => {
+    sheetOpenRef.current = sheet !== null;
+    if (sheet !== null || dueBehindSheet.current === null) return;
+    markDue(dueBehindSheet.current.setIndex);
+    dueBehindSheet.current = null;
+  }, [sheet, markDue]);
+  const onSet = useRef<{ idx: number; setIndex: number } | null>(null);
+  const runIdx = run?.idx ?? null;
+  useEffect(() => {
+    const held = dueBehindSheet.current;
+    if (held && runIdx !== null && runIdx <= held.idx) dueBehindSheet.current = null;
+    const was = onSet.current;
+    onSet.current = runIdx !== null && phase?.kind === 'set' ? { idx: runIdx, setIndex: phase.setIndex } : null;
+    if (was === null) return;
+    const movedOn = runIdx === null ? finished : runIdx > was.idx;
+    if (!movedOn) return;
+    if (sheetOpenRef.current) dueBehindSheet.current = was;
+    else markDue(was.setIndex);
+  }, [phase, runIdx, finished, markDue]);
+
+  // The run's end (#3394), for the logger's question. Behind the open sheet it waits for the sheet
+  // to close, as due reps do, so nothing opens under it.
+  const [runEnded, setRunEnded] = useState<TimerRowState['runEnded']>(null);
+  const endBehindSheet = useRef<'ran-out' | 'ended' | null>(null);
+  const markEnded = useCallback((how: 'ran-out' | 'ended') => {
+    if (sheetOpenRef.current) endBehindSheet.current = how;
+    else setRunEnded((was) => ({ how, seq: (was?.seq ?? 0) + 1 }));
+  }, []);
+  useEffect(() => {
+    if (sheet !== null || endBehindSheet.current === null) return;
+    const how = endBehindSheet.current;
+    endBehindSheet.current = null;
+    setRunEnded((was) => ({ how, seq: (was?.seq ?? 0) + 1 }));
+  }, [sheet]);
+  // Only a run that runs out while this page watches: a finished run read back on load isn't one.
+  const wasFinished = useRef(finished);
+  useEffect(() => {
+    const was = wasFinished.current;
+    wasFinished.current = finished;
+    if (finished && !was) markEnded('ran-out');
+  }, [finished, markEnded]);
+  // A start drops an end still held behind the sheet.
+  useEffect(() => {
+    if (running) endBehindSheet.current = null;
+  }, [running]);
+  // End timer, from the bar or the sheet, ends the run and then asks.
+  const end = timer.end;
+  const endAndAsk = useCallback(() => {
+    end();
+    markEnded('ended');
+  }, [end, markEnded]);
+  const shown = { ...timer, end: endAndAsk };
+
   const rowState = useMemo<TimerRowState>(
     () => ({
       running,
@@ -268,6 +344,8 @@ export default function WorkoutTimerProvider({
         startAt(0);
       },
       finishSet,
+      repsDue,
+      runEnded,
       openTimer,
       planSummary:
         summary.sets > 0 ?
@@ -275,7 +353,7 @@ export default function WorkoutTimerProvider({
         : null,
       setIndexOf: (liftIndex, setLabel) => setIndexes.get(setKey(liftIndex, setLabel)) ?? null,
     }),
-    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishSet, openTimer, settings, summary, setIndexes],
+    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishSet, repsDue, runEnded, openTimer, settings, summary, setIndexes],
   );
 
   return (
@@ -286,9 +364,9 @@ export default function WorkoutTimerProvider({
         </p>
       )}
       {children}
-      <WorkoutTimerDock timer={timer} onOpen={openTimer} sheetOpen={inSheet} says={pageSays} column={column} />
+      <WorkoutTimerDock timer={shown} onOpen={openTimer} sheetOpen={inSheet} says={pageSays} column={column} />
       {sheet !== null && (
-        <WorkoutTimerSheet timer={timer} title={name} tab={sheet} onTab={setSheet} onClose={closeSheet} says={sheetSays} />
+        <WorkoutTimerSheet timer={shown} title={name} tab={sheet} onTab={setSheet} onClose={closeSheet} says={sheetSays} />
       )}
     </TimerRowStateContext.Provider>
   );

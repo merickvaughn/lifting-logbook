@@ -251,7 +251,7 @@ describe('the Proposed additions screen (#2881)', () => {
     // A save in the program editor promoted it.
     entries = entries.filter((e) => e.id !== 'e');
     act(() => programsChanged());
-    await waitFor(() => expect(screen.queryByText('Incline Bench Press, Day 1')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Incline Bench Press, Day 1') === null).toBe(true));
   });
 
   it('adds an entry with a searched lift, a program, one of its saved days and a note, kept at once', async () => {

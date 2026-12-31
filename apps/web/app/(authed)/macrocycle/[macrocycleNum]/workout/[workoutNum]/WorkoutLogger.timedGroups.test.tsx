@@ -106,6 +106,14 @@ function setRow(name: string): HTMLElement {
 async function logSet(user: ReturnType<typeof userEvent.setup>, lift: string, setNum: number) {
   const name = `${lift}, set ${setNum}`;
   await user.click(within(setRow(name)).getByRole('button', { name: `Log ${name}` }));
+  // Logging the lift's last set opens the overview and finish view (#3393); these tests stay on
+  // the lift, so they go back to it, as a lifter would with ✕.
+  const back = await waitFor(() => {
+    const button = screen.queryByRole('button', { name: 'Switch to per-lift view' });
+    if (!button) expect(within(setRow(name)).getByText('✓')).toBeInTheDocument();
+    return button;
+  });
+  if (back) await user.click(back);
   await waitFor(() => expect(within(setRow(name)).getByText('✓')).toBeInTheDocument());
 }
 
@@ -188,13 +196,39 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     // The strip still says the time is up, for a lifter scrolled down to the lowest set.
     expect(screen.getByTestId('strip-zone-clock')).toHaveTextContent('Superset A: time’s up');
 
-    await logSet(user, 'Barbell Row', 1);
+    // The group's last set: the logger moves on to the next lift (#3393), and back is one tap.
+    await user.click(within(setRow('Barbell Row, set 1')).getByRole('button', { name: 'Log Barbell Row, set 1' }));
+    expect(await screen.findByText('Logged Barbell Row, set 1. Next: Back Squat.')).toBeInTheDocument();
     expect(mockCreateLiftRecord.mock.calls.at(-1)?.[1]).toMatchObject({ lift: 'Barbell Row', overTime: true });
+    await user.click(screen.getByRole('button', { name: 'Go to Superset A' }));
     expect(setRow('Barbell Row, set 1')).toHaveTextContent('(over time)');
 
-    // A whole round can still be added after time is up, its sets over time as well.
-    await user.click(within(card).getByRole('button', { name: 'Add a round' }));
-    expect(within(card).getByRole('region', { name: 'Superset A round 2' })).toBeInTheDocument();
+    // A whole round can still be added after time is up, its sets over time as well. The card is
+    // the one shown on coming back.
+    const cardAgain = screen.getByRole('region', { name: 'Superset A' });
+    await user.click(within(cardAgain).getByRole('button', { name: 'Add a round' }));
+    expect(within(cardAgain).getByRole('region', { name: 'Superset A round 2' })).toBeInTheDocument();
+  });
+
+  // spec: requirement-332
+  it('stays on a group whose time is up until its last set is logged over time (#3393)', async () => {
+    const user = setup();
+    const twoRows = lifts(CAP).map((l) => (l.lift === 'Barbell Row' ? { ...l, workingSets: sets(2, 150) } : l));
+    render(<WorkoutLogger {...makeProps({ lifts: twoRows })} />);
+    await logSet(user, 'Bench Press', 1);
+    await screen.findByRole('timer');
+    act(() => {
+      jest.advanceTimersByTime(600_000);
+    });
+    const current = () => screen.getByRole('button', { name: 'Go to Superset A' });
+    expect(current().className).toMatch(/dotDone/);
+
+    await user.click(within(setRow('Barbell Row, set 1')).getByRole('button', { name: 'Log Barbell Row, set 1' }));
+    expect(await screen.findByText('Logged Barbell Row, set 1.')).toBeInTheDocument();
+    expect(current()).toHaveAttribute('aria-current', 'true');
+
+    await user.click(within(setRow('Barbell Row, set 2')).getByRole('button', { name: 'Log Barbell Row, set 2' }));
+    expect(await screen.findByText('Logged Barbell Row, set 2. Next: Back Squat.')).toBeInTheDocument();
   });
 
   it('offers another round when the set left is dropped, not the dropped set', async () => {

@@ -77,6 +77,7 @@ export default function WorkoutOverview({
   onClose,
   onGoTo,
   backLink,
+  focusTitle = false,
   children,
 }: {
   workoutNum: number;
@@ -92,17 +93,27 @@ export default function WorkoutOverview({
   onGoTo: (liftIdx: number) => void;
   /** The way back to the workout's details page, above the title (#2514). */
   backLink: React.ReactNode;
+  /** Focus the title rather than ✕: the logger opened this by itself after the last set (#3393). */
+  focusTitle?: boolean;
   children?: React.ReactNode;
 }) {
   // The button that opened this is gone, and focus with it (#2512).
   const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => closeButton.current?.focus(), []);
+  const title = useRef<HTMLHeadingElement>(null);
+  // `focusTitle` holds while the view is open, so this runs once, as it opens.
+  useEffect(() => {
+    if (!focusTitle) return closeButton.current?.focus();
+    // Opened from low on the page, where the last set was: start at the top, so the header isn't left
+    // under the app bar.
+    document.scrollingElement?.scrollTo?.(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, [focusTitle]);
 
   return (
     <div className={styles.container}>
       {backLink}
       <header className={styles.header}>
-        <h1 className={styles.screenTitle}>
+        <h1 ref={title} className={styles.screenTitle} tabIndex={-1} data-overview-title>
           Workout {workoutNum}
           {dayLabel && <span className={styles.screenDay}> · {dayLabel}</span>}
         </h1>

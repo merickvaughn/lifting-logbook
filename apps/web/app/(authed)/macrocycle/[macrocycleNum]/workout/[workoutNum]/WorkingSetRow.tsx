@@ -114,7 +114,16 @@ export default function WorkingSetRow({
    * the timer is on, a ▶ that starts the timer here, and what a Log of it tells the timer. Absent
    * when the timer doesn't queue it.
    */
-  timer?: { current: boolean; onASet: boolean; onStart: () => void; onLogged: () => void } | undefined;
+  timer?:
+    | {
+        current: boolean;
+        onASet: boolean;
+        onStart: () => void;
+        onLogged: () => void;
+        /** Grows each time this set's own time runs out (#3392): its reps field takes the focus. */
+        repsDue?: number | null;
+      }
+    | undefined;
   lift: string;
   /**
    * No program plans the set (#1745, a non-cycle workout): it logs no `plannedWeight`, and its
@@ -187,7 +196,8 @@ export default function WorkingSetRow({
   workoutNum: number;
   date: string;
   unit: WeightUnit;
-  onLogged: (record: LoggedSet) => void;
+  /** `row` is the set's row, so the logger can tell whether focus is still there (#3393). */
+  onLogged: (record: LoggedSet, row: HTMLElement | null) => void;
   onEditStart: () => void;
   onEditSave: (record: LoggedSet) => void;
 }) {
@@ -284,6 +294,27 @@ export default function WorkingSetRow({
     }
     was.current = { isTimerSet, timerOnASet };
   }, [isTimerSet, timerOnASet, focus.row]);
+
+  // The set's own time ran out (#3392): its reps are due, so the reps field takes the focus, its
+  // text selected to type over. Not while the lifter is typing in another field, and not on a set
+  // already logged, which shows no field. Only a change seen while the row is on screen counts: a row
+  // mounting while its set's reps are due (coming back to the lift) leaves the focus alone.
+  const repsDue = timer?.repsDue ?? null;
+  const repsDueSeen = useRef(repsDue);
+  useEffect(() => {
+    if (repsDue === null || repsDue === repsDueSeen.current) return;
+    repsDueSeen.current = repsDue;
+    const field = repsInput.current;
+    if (!field || field.disabled) return;
+    const active = document.activeElement;
+    const typing =
+      active instanceof HTMLElement &&
+      active !== field &&
+      (active.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName));
+    if (typing) return;
+    field.focus();
+    field.select();
+  }, [repsDue]);
 
   function handleEditStart() {
     edited.current = false;
@@ -392,7 +423,7 @@ export default function WorkingSetRow({
     const logged = (record: LoggedSet) => {
       entry.clearDraft();
       focus.moveTo('edit');
-      onLogged(record);
+      onLogged(record, focus.row.current);
       // Logging the set the timer is on finishes it: the timer goes on to its rest (#2709).
       timer?.onLogged();
       // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
