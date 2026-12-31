@@ -1782,7 +1782,7 @@ choose a program, and with every workout logged or skipped it says so.
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
 
 A web page the mobile app opens in the phone's browser for its signed-in user (the physique page's
-measurement form, Physique settings, and starting or opening a focus block) opens signed in as that
+measurement form, Physique settings, and a focus block's lifts) opens signed in as that
 user, with no second sign-in. When the app can't get a sign-in for the browser, it opens the page
 anyway, and the page asks the lifter to sign in.
 
@@ -2154,6 +2154,20 @@ the lifter shows them, grouped by level when every level is shown, and an empty 
 Each program shows its details, and the lifter can switch to an available one after confirming;
 the screen then says the switch went through and, when the lifter has a workout schedule, the
 schedule the workouts were spread by.
+
+### requirement-329
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377]
+
+The mobile app has a Focus work screen, opened from Programs, that sets up focus blocks as the
+web's Focus work page does: the running blocks by priority, which the lifter can raise and lower;
+adding a block; each block's area, period, start, selection, overlap, deload, progression, timer and
+what happens when it ends, saved as each changes; removing a block after a confirmation; the
+renewal prompt for a block about to end (renew it, queue another area, or let it end); the block a
+coming training phase suggests, added or turned down for good; Up next; the daily focus guide; and
+this week's focus work. A Physique finding's Start and Open focus block buttons, and Settings →
+Phases' linked block, open this screen in the app, filled in with the area or on that block. A
+change that didn't save says so, and the screen then shows what was saved.
 
 ### requirement-286
 
@@ -2899,6 +2913,7 @@ rest of that proposal does.
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
