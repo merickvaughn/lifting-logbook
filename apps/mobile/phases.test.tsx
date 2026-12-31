@@ -3,8 +3,9 @@ import type { FocusBlockResponse, PhaseStretchResponse } from '@lifting-logbook/
 import { PHASE_SUGGESTION_DAYS_LIMITS } from '@lifting-logbook/types/values';
 import { PHASE_BLOCKS_TIMEOUT_MS } from '@lifting-logbook/view-models/phaseFocus';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { AppState, Linking } from 'react-native';
+import { Linking } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -229,21 +230,21 @@ describe('Settings → Phases (#3166)', () => {
       expect(screen.queryByTestId('phase-focus-offer')).toBeNull();
     });
 
-    it('reads the phases again on coming back from See it on Focus work (#3271 review)', async () => {
-      const listen = jest.spyOn(AppState, 'addEventListener');
+    it('opens See it on Focus work in the app, and reads the phases again on coming back (#3271 review, #3377)', async () => {
       jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-      const change = (state: string) =>
-        listen.mock.calls.forEach(([event, tell]) => event === 'change' && (tell as (s: string) => void)(state));
-      renderRouter(ROUTES, { initialUrl: '/settings/phases' });
+      const router = renderRouter({ ...ROUTES, '(authed)/programs/focus': () => null }, { initialUrl: '/settings/phases' });
       const offer = await saveStrength();
       fireEvent.press(offer.getByRole('button', { name: 'Start focus block' }));
       const training = within(screen.getByTestId('phases-training'));
-      fireEvent.press(await training.findByRole('link', { name: 'See it on Focus work' }));
-      // On the web the lifter deletes the phase just saved, then returns to the app.
+      fireEvent.press(await training.findByRole('button', { name: 'See it on Focus work' }));
+      expect(router.getPathname()).toBe('/programs/focus');
+      expect(router.getSearchParams()).toEqual({ block: 'block-1' });
+      expect(Linking.openURL).not.toHaveBeenCalled();
+      // On Focus work the lifter changes the phases, then comes back.
       stretches = [stretch('training', 'hypertrophy', '2026-02-01', null)];
-      act(() => ['background', 'active'].forEach(change));
-      expect(await training.findByText(/Hypertrophy/)).toBeTruthy();
-      expect(training.queryByText(/^Strength, /)).toBeNull();
+      act(() => appRouter.back());
+      expect(await within(screen.getByTestId('phases-training')).findByText(/Hypertrophy/)).toBeTruthy();
+      expect(within(screen.getByTestId('phases-training')).queryByText(/^Strength, /)).toBeNull();
     });
 
     it('creates nothing on Not now', async () => {
