@@ -664,6 +664,17 @@ the lift's last, after saving an edit, while the lifter has gone on to another s
 set kept to send later (so "Not sent yet" stays in sight), and on a group whose time is up until
 its last set is logged.
 
+### requirement-346
+
+**Status:** accepted · **Authority:** [#1579][i-1579] (web); [#3330][i-3330] (mobile, 2026-12-31)
+
+The workout logger lets the lifter add a set after a lift's last: **+ Set** on the web, **Add a
+set** on a lift's own card on the phone, so a lift with no sets planned can still be logged. The
+added set is filled in from the set before it, as logged or else as planned, and opens empty when
+there is none. It logs with the max held and no planned weight, so it moves no training max on its
+own. Until it is logged it can be taken off again, and a set past the plan that was removed
+elsewhere stays on the phone with its values to log again.
+
 ## Grouped and staged sets
 
 ### requirement-42
@@ -2970,4 +2981,6 @@ rest of that proposal does.
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
+[i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
+[i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169

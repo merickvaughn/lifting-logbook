@@ -13,7 +13,7 @@ import {
 } from '@lifting-logbook/view-models/logger';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import type { CurrentWorkoutView, LoggableLift } from '../workout';
+import { pastPlan, type CurrentWorkoutView, type LoggableLift } from '../workout';
 import { forgetIdempotencyKey, idempotencyKeyFor } from './idempotencyKeys';
 import { macrocycleChanged } from './macrocycleChanged';
 
@@ -209,8 +209,9 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         // A drop or rest-pause set is one set, its later stages on it (#1741).
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
         ...(setGroup !== undefined && { setGroup }),
-        // An added lift's sets move no max (#1579); a planned set says what it was offered at (#1609).
-        ...(lift.added ? { holdsMax: true } : { plannedWeight }),
+        // An added lift's sets, and a set added past the plan, move no max (#1579, #3330), as the
+        // web's held sets log; a planned set says what it was offered at (#1609).
+        ...(lift.added || pastPlan(lift, set) ? { holdsMax: true } : { plannedWeight }),
         // A bodyweight lift logs the added load with the body weight it took off (#1613).
         ...(lift.isBodyweightComponent && workout.bodyWeight !== null && { loggedBodyWeight: workout.bodyWeight }),
       };
