@@ -651,6 +651,19 @@ early after a confirmation, which leaves the unlogged sets unlogged.
 The lifter can add, replace or remove lifts in one workout through Manage Lifts, without changing
 the program.
 
+### requirement-332
+
+**Status:** accepted · **Authority:** owner request, [#3393][i-3393] (2026-12-30)
+
+On the web logger, logging the last set left to log of the lift or group shown moves the logger
+to the next lift or group that still has a set to log, as Next does, looking past the last to the
+first, and says so on the status line ("Logged Squat, set 3. Next: Bench Press."). With none left,
+it shows the first complex with no round saved, as Next does after the last lift, and with none of
+those, it opens the overview and finish view and says that. It stays where it is after a set that isn't
+the lift's last, after saving an edit, while the lifter has gone on to another set's field, for a
+set kept to send later (so "Not sent yet" stays in sight), and on a group whose time is up until
+its last set is logged.
+
 ## Grouped and staged sets
 
 ### requirement-42
@@ -2806,3 +2819,4 @@ rest of that proposal does.
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
+[i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
