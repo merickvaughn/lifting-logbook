@@ -19,13 +19,14 @@ import {
 import { LOG_YOUR_SETS_LABEL, TIMER_LOGS_NOTHING, WORKOUT_FINISHED_LABEL } from '@lifting-logbook/view-models/timer';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
 import type { SetLogState } from './WorkoutTimerEntry';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { TimerDial } from './TimerDial';
+import { TimerSettingsView } from './TimerSettingsView';
 
 interface Props {
   visible: boolean;
@@ -49,7 +50,7 @@ interface Props {
   /** The set just logged from here, said until the next set starts. */
   logged?: string | null;
   onClose: () => void;
-  /** Opens the timer's settings on the web, which has them for now. */
+  /** Opens the timer's settings on the web, for the sounds, voice and notification the phone lacks. */
   onOpenSettings: () => void;
 }
 
@@ -63,6 +64,12 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { phase, running, paused, overrun, remaining, queue, finished } = timer;
+  // The timer's settings show in the sheet, in place of the dial, until Back (#3374). Closed, the
+  // sheet opens on the dial again.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (!visible) setSettingsOpen(false);
+  }, [visible]);
 
   // Before a run, the phase Start begins at: the first set not logged. Starting at a set skips its
   // activation and lift change, as core's `startAtSet` does, so the preview does too.
@@ -85,12 +92,31 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
   const countdown = phase ? timer.settings.behavior.sounds[phase.kind].countdown : 0;
   const counting = running && remaining > 0 && remaining <= countdown;
 
+  if (settingsOpen) {
+    return (
+      // The same modal, so it doesn't slide again; Android's Back leaves the settings for the dial,
+      // as their own Back does.
+      <Modal visible={visible} animationType="slide" onRequestClose={() => setSettingsOpen(false)} statusBarTranslucent>
+        <SafeAreaView style={styles.sheet}>
+          <TimerSettingsView
+            settings={timer.settings}
+            effectiveLifts={timer.effectiveLifts}
+            updateSettings={timer.updateSettings}
+            settingsReady={timer.settingsReady}
+            onBack={() => setSettingsOpen(false)}
+            onOpenWebSettings={onOpenSettings}
+          />
+        </SafeAreaView>
+      </Modal>
+    );
+  }
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       {/* Under the screen's own status bar, whose icons follow the theme, and clear of it and the
           gesture bar. */}
       <SafeAreaView style={styles.sheet}>
-        <ScrollView style={styles.sheet} contentContainerStyle={styles.content} testID="workout-timer-sheet">
+        <ScrollView key="dial" style={styles.sheet} contentContainerStyle={styles.content} testID="workout-timer-sheet">
           <Button label="Back to workout" variant="secondary" onPress={onClose} />
           {plan === 'loading' ? (
             <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading the timer" style={styles.loading} />
@@ -205,10 +231,7 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
                 ))}
               </View>
 
-              <View style={styles.block}>
-                <Text style={styles.muted}>Sounds, voice cues and the timer’s settings are on the web for now.</Text>
-                <Button label="Timer settings on the web" variant="secondary" opensBrowser onPress={onOpenSettings} />
-              </View>
+              <Button label="Timer settings" variant="secondary" onPress={() => setSettingsOpen(true)} />
             </>
           )}
         </ScrollView>
