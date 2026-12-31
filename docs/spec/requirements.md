@@ -2642,6 +2642,17 @@ limits and words, a check of each new length before Save, the schedule choice wh
 and Keep or Move for workouts logged past a shorter end, with Shorten less when Move has no room. A save
 refused because what is logged past the end changed checks the length again.
 
+### requirement-348
+
+**Status:** accepted · **Authority:** [#3450][i-3450] (2026-12-31)
+
+The mobile app starts the next macrocycle where the web does ([requirement-20](#requirement-20),
+[requirement-23](#requirement-23), [requirement-235](#requirement-235)): from the Today tab while a
+macrocycle is in progress, and when none is and the lifter has training maxes. A Review screen shows
+the program, length, training maxes and start date with training days, each changed in its own step,
+with the web form's rules and words, and starts it with the request the web form sends. A switch to
+another program asks first, and a start refused because the macrocycle changed elsewhere says so.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -2840,3 +2851,4 @@ rest of that proposal does.
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
+[i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450

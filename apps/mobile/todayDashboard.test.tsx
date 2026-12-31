@@ -370,7 +370,7 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     jest.spyOn(AppState, 'addEventListener');
     const api = install({ completed: [1, 2, 3, 4], ended: [1, 2, 3, 4] });
     renderHome();
-    fireEvent.press(await screen.findByRole('link', { name: 'Start the next macrocycle' }));
+    expect(await screen.findByText('Every workout in Macrocycle 2 is logged or skipped.')).toBeTruthy();
     // On the web, the lifter starts the next macrocycle, so none is left to finish here.
     api.completed = [];
     api.ended = [];
@@ -399,10 +399,13 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
 });
 
 describe('the Today tab without a macrocycle to show (#3195)', () => {
-  it('offers to choose a program when none is under way and the lifter has training maxes', async () => {
+  it('offers the next macrocycle or a program when none is under way and the lifter has training maxes', async () => {
     install({ noMacrocycle: true });
     renderHome();
-    fireEvent.press(await screen.findByRole('button', { name: 'Choose a program' }));
+    // As the web's start page offers the next macrocycle (#3450).
+    fireEvent.press(await screen.findByRole('button', { name: 'Start your next macrocycle' }));
+    expect(router.push).toHaveBeenCalledWith('/next-macrocycle');
+    fireEvent.press(screen.getByRole('button', { name: 'Choose a program' }));
     expect(router.push).toHaveBeenCalledWith('/programs');
     expect(screen.queryByTestId('up-next-card')).toBeNull();
   });
@@ -426,11 +429,20 @@ describe('the Today tab without a macrocycle to show (#3195)', () => {
     expect(await screen.findByRole('button', { name: 'Get started' })).toBeTruthy();
   });
 
-  it('says so when every workout is done, and offers the next macrocycle on the web', async () => {
+  it('offers the next macrocycle while one runs, as the web dashboard does (#3450)', async () => {
+    install({});
+    renderHome();
+    expect(await screen.findByTestId('up-next-card')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Start next macrocycle…' }));
+    expect(router.push).toHaveBeenCalledWith('/next-macrocycle');
+  });
+
+  it('says so when every workout is done, and offers the next macrocycle on the phone (#3450)', async () => {
     install({ completed: [1, 2, 3, 4], ended: [1, 2, 3, 4] });
     renderHome();
     expect(await screen.findByText('Every workout in Macrocycle 2 is logged or skipped.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Start the next macrocycle' })).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Start the next macrocycle' }));
+    expect(router.push).toHaveBeenCalledWith('/next-macrocycle');
     expect(screen.queryByTestId('up-next-card')).toBeNull();
   });
 
