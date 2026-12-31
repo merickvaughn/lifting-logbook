@@ -325,7 +325,7 @@ describe('Focus work on the phone (#3377)', () => {
     fireEvent.press(suggestion.getByRole('button', { name: 'Add Maximal strength focus block' }));
     expect(await status().findByText(/^Added the Maximal strength focus block, /)).toBeTruthy();
     expect(writes().find((w) => w.method === 'POST')?.body).toMatchObject({ area: 'Maximal strength' });
-    await waitFor(() => expect(screen.queryByTestId('phase-suggestion-phase-strength')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('phase-suggestion-phase-strength') === null).toBe(true));
   });
 
   it('turns a phase’s suggestion down for good, and brings it back if that fails', async () => {

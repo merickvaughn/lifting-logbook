@@ -185,6 +185,20 @@ describe('the workout screen (#3054)', () => {
     expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
   });
 
+  it('sends a failed set’s key again after the Workout tab is closed and opened (#3183)', async () => {
+    api.logAnswer = 'offline';
+    await show();
+    fireEvent.press(squatSet(3).getByRole('button', { name: 'Log Squat set 3' }));
+    expect(await squatSet(3).findByText('Couldn’t log this set. Check your connection and try again.')).toBeTruthy();
+    screen.unmount();
+    api.logAnswer = 'ok';
+    await show();
+    fireEvent.press(squatSet(3).getByRole('button', { name: 'Log Squat set 3' }));
+    expect(await squatSet(3).findByText(/✓ Logged/)).toBeTruthy();
+    expect(api.logs).toHaveLength(2);
+    expect(api.logs[1]?.key).toBe(api.logs[0]?.key);
+  });
+
   it('shows the API’s words for a set it refuses, and a changed set gets a new key', async () => {
     api.logAnswer = 'refused';
     await show();
@@ -582,7 +596,7 @@ describe('Manage Lifts from the workout (#3190)', () => {
     // Manage Lifts removed the Pull-up from this workout.
     api.pullUp = false;
     fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(screen.queryByRole('header', { name: 'Pull-up' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Pull-up' }) === null).toBe(true));
     expect(at.getPathname()).toBe('/workout');
     expect(screen.getByRole('header', { name: 'Squat' })).toBeTruthy();
   });

@@ -3,12 +3,7 @@ import { builtInLiftFor, complexIdOf } from '@lifting-logbook/core';
 import type { BarbellComplexResponse, EquipmentItem, WorkoutResponse } from '@lifting-logbook/types';
 import { toCustomLiftName, type CustomLiftName } from '@lifting-logbook/view-models/logger';
 
-import { DEFAULT_PROGRAM } from '../workout';
-
-/** The lifter's program, as the workout screen reads it. */
-export async function readProgram(client: ApiClient): Promise<string> {
-  return (await client.fetchUserSettings()).activeProgram ?? DEFAULT_PROGRAM;
-}
+import { readProgram } from './program';
 
 /** A workout as Manage Lifts shows it: its lifts, and what names a complex or custom lift among them. */
 export type WorkoutLifts = {
@@ -53,25 +48,6 @@ export async function loadLiftCatalog(client: ApiClient, program: string): Promi
     client.fetchEquipment().then((r) => r.equipment ?? undefined, () => undefined),
   ]);
   return { catalog, owned };
-}
-
-/**
- * The API codes that say the workout's macrocycle changed since the screen read it (deleted,
- * renumbered, or no longer current): sending again can't help, and the API's text asks to reload a
- * page the phone doesn't have, so the screen reads the workout again and says so, as the workout
- * tab does.
- */
-export const MACROCYCLE_CHANGED: ReadonlySet<string> = new Set([
-  'macrocycle-id-required',
-  'macrocycle-not-found',
-  'macrocycle-moved',
-  'macrocycle-not-current',
-]);
-
-/** Whether `err` is the API saying the workout's macrocycle changed; see {@link MACROCYCLE_CHANGED}. */
-export function macrocycleChanged(err: unknown): boolean {
-  const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
-  return typeof code === 'string' && MACROCYCLE_CHANGED.has(code);
 }
 
 /** What the lifter is told after the workout was read again for a changed macrocycle. */

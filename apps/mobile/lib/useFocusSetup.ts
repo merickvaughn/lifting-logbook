@@ -41,9 +41,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { useApiClient } from '../api';
-import { DEFAULT_PROGRAM } from '../workout';
 import { readLetItEnd, writeLetItEnd } from './focusLetItEnd';
 import { forgetIdempotencyKey, forgetIdempotencyKeysOf, idempotencyKeyFor } from './idempotencyKeys';
+import { programOf } from './program';
 import { useLatestRequest } from './useLatestRequest';
 
 /** The first element of a create's idempotency request, as Settings → Phases' offer sends it. */
@@ -93,7 +93,7 @@ export function useFocusContext(): FocusContextState & { reload: () => void } {
 
 async function readContext(client: ApiClient): Promise<FocusScreenContext> {
   const settings = await client.fetchUserSettings();
-  const program = settings.activeProgram ?? DEFAULT_PROGRAM;
+  const program = programOf(settings);
   const [dashboard, programSpecs, customLifts, owned] = await Promise.all([
     client.fetchMacrocycleDashboard(program),
     client.fetchProgramSpec(program),
