@@ -172,14 +172,22 @@ function NextMacrocycleForm({ start, styles }: { start: NextMacrocycleStart; sty
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // The program's plan is read once the lifter is back on Review, as on the web.
   const [reviewed, setReviewed] = useState(fromProgram);
-  const [spec, setSpec] = useState<SpecRead>({ program: fromProgram, data: null, failed: false });
+  const [spec, setSpec] = useState<SpecRead>({ program: fromProgram, data: start.spec, failed: false });
   const [specAttempt, setSpecAttempt] = useState(0);
-  const [customRead, setCustomRead] = useState<'idle' | 'loading' | 'failed' | 'done'>('idle');
+  const [customRead, setCustomRead] = useState<'idle' | 'loading' | 'failed' | 'done'>(start.customLoaded ? 'done' : 'idle');
+  const [scheduleFailed, setScheduleFailed] = useState(false);
 
   // Back from a step goes to Review, not off the screen, as the web's "Back to review" does.
   usePreventRemove(step !== 'review' && outcome === null, () => backToReview());
 
+  // The loader already read the active program's plan; read a plan here for any other program, or
+  // again after a failed read.
+  const seededSpec = useRef(start.spec !== null);
   useEffect(() => {
+    if (seededSpec.current) {
+      seededSpec.current = false;
+      return;
+    }
     let cancelled = false;
     setSpec({ program: reviewed, data: null, failed: false });
     client.fetchProgramSpec(reviewed).then(
@@ -230,18 +238,34 @@ function NextMacrocycleForm({ start, styles }: { start: NextMacrocycleStart; sty
     if (step === 'program' && customRead === 'idle') loadCustomPrograms();
   }, [step, customRead, loadCustomPrograms]);
 
-  // Training days are changed on Settings → Schedule; coming back reads them again.
+  // Training days are changed on Settings → Schedule; coming back reads them again. A failed read
+  // says the days shown may be out of date and offers Try again.
+  const reloadSchedule = useCallback(() => {
+    client.fetchUserSettings().then(
+      (s) => {
+        setSchedule(s.workoutSchedule ?? null);
+        setScheduleFailed(false);
+      },
+      (err: unknown) => {
+        console.warn('[macrocycle] settings read failed', err);
+        setScheduleFailed(true);
+      },
+    );
+  }, [client]);
   const toSchedule = useRef(false);
   useFocusEffect(
     useCallback(() => {
       if (!toSchedule.current) return;
       toSchedule.current = false;
-      client.fetchUserSettings().then(
-        (s) => setSchedule(s.workoutSchedule ?? null),
-        (err: unknown) => console.warn('[macrocycle] settings read failed', err),
-      );
-    }, [client]),
+      reloadSchedule();
+    }, [reloadSchedule]),
   );
+  const scheduleNotice = scheduleFailed ? (
+    <View accessibilityRole="alert" style={styles.inline}>
+      <Text style={styles.error}>Your training days couldn’t be read again, so the ones shown may be out of date.</Text>
+      <Button label="Try again" variant="secondary" onPress={reloadSchedule} />
+    </View>
+  ) : null;
 
   const nameOf = (id: string) => programs.find((p) => p.id === id)?.name ?? (isCustomProgramId(id) ? 'Custom program' : id);
   const programName = nameOf(program);
@@ -548,6 +572,7 @@ function NextMacrocycleForm({ start, styles }: { start: NextMacrocycleStart; sty
           dated by them.
         </Text>
         <Text style={styles.body}>Training days: {schedule ? formatSchedule(schedule) : 'No set training days'}</Text>
+        {scheduleNotice}
         <Button
           label="Change training days"
           variant="secondary"
@@ -662,6 +687,7 @@ function NextMacrocycleForm({ start, styles }: { start: NextMacrocycleStart; sty
           {startDay ? formatDay(startDay) : 'No start date chosen'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
         </Text>
         {overlap ? <Text style={styles.notice}>{overlap}</Text> : null}
+        {scheduleNotice}
       </ReviewRow>
 
       <View testID="review-row-later" style={styles.row}>

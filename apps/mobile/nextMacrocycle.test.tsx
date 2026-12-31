@@ -306,3 +306,51 @@ describe('each row opens its step and comes back (#3450)', () => {
     expect(rendered.getPathname()).toBe('/next-macrocycle');
   });
 });
+
+describe('reads (#3450)', () => {
+  /** Answers the URLs `fails` matches with a server error, and the rest as before. */
+  function failing(fails: (url: string) => boolean) {
+    const base = global.fetch;
+    global.fetch = jest.fn((input: unknown, init?: RequestInit) =>
+      fails(String(input)) ? json({ code: 'internal-error', message: 'down' }, 500) : base(input as RequestInfo, init),
+    ) as typeof fetch;
+    return jest.mocked(base);
+  }
+  const callsTo = (fetchMock: jest.Mock, end: string) => fetchMock.mock.calls.filter(([url]) => String(url).endsWith(end)).length;
+
+  it('reads the plan and the custom programs once, not again when Review or Program opens', async () => {
+    await show();
+    press('Change program');
+    expect(await screen.findByRole('radio', { name: 'My Strength (your active program)' })).toBeTruthy();
+    const fetchMock = jest.mocked(global.fetch);
+    expect(callsTo(fetchMock, `/programs/${PROGRAM}/spec`)).toBe(1);
+    expect(callsTo(fetchMock, '/programs/custom')).toBe(1);
+  });
+
+  it('starts when the custom programs can’t be read, calling the program “Custom program”', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    failing((url) => url.endsWith('/programs/custom'));
+    await show();
+    expect(screen.getByText('Custom program')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeTruthy();
+  });
+
+  it('says the training days may be out of date when they can’t be read again, and reads them on Try again', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let settingsDown = false;
+    failing((url) => settingsDown && url.endsWith('/users/me/settings'));
+    const rendered = await show();
+    press('Change start date and training days');
+    fireEvent.press(await screen.findByRole('button', { name: 'Change training days' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/settings/schedule'));
+    settingsDown = true;
+    act(() => {
+      router.back();
+    });
+    const notice = 'Your training days couldn’t be read again, so the ones shown may be out of date.';
+    expect(await screen.findByText(notice)).toBeTruthy();
+    settingsDown = false;
+    press('Try again');
+    await waitFor(() => expect(screen.queryByText(notice) === null).toBe(true));
+  });
+});

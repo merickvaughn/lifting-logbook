@@ -16,15 +16,6 @@ import { lengthText, parseLength, type DayFormat } from './macrocycleLength';
 
 /** The rows of Review that open a step, in the order Review lists them. */
 export type NextMacrocycleRow = 'program' | 'length' | 'maxes' | 'dates' | 'phase' | 'focus' | 'goals';
-export const NEXT_MACROCYCLE_ROWS: readonly NextMacrocycleRow[] = [
-  'program',
-  'length',
-  'maxes',
-  'dates',
-  'phase',
-  'focus',
-  'goals',
-];
 
 /** A length typed in the Length step, for the program it was typed for: another program starts at its own. */
 export interface LengthEdit {

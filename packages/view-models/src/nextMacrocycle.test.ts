@@ -1,7 +1,6 @@
 // spec: requirement-348
 import type { LiftingProgramSpecResponse, NextMacrocycleMax, NextMacrocycleResponse } from '@lifting-logbook/types';
 import {
-  NEXT_MACROCYCLE_ROWS,
   chosenMax,
   endingText,
   fixMaxesText,
@@ -59,12 +58,6 @@ const PREVIEW: NextMacrocycleResponse = {
   alsoEnding: null,
   maxes: [SQUAT, BENCH, DEADLIFT, ROW],
 };
-
-describe('rows', () => {
-  it('lists Review’s rows in the web’s order', () => {
-    expect(NEXT_MACROCYCLE_ROWS).toEqual(['program', 'length', 'maxes', 'dates', 'phase', 'focus', 'goals']);
-  });
-});
 
 describe('maxes', () => {
   it('starts each lift from what was typed, else its suggestion', () => {

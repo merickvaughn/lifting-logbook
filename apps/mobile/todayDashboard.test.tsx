@@ -371,7 +371,8 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     const api = install({ completed: [1, 2, 3, 4], ended: [1, 2, 3, 4] });
     renderHome();
     expect(await screen.findByText('Every workout in Macrocycle 2 is logged or skipped.')).toBeTruthy();
-    // On the web, the lifter starts the next macrocycle, so none is left to finish here.
+    // While the app is in the background (a quick link or Details opened the browser), the next
+    // macrocycle starts elsewhere, so none is left to finish here.
     api.completed = [];
     api.ended = [];
     api.macrocycleNum = 3;

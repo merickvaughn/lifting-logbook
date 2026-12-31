@@ -42,6 +42,7 @@ import {
   switchTexts,
   targetChangedText,
   whichIsStale,
+  type LoggedProgress,
   type NextMacrocycleRow,
 } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
@@ -84,7 +85,7 @@ interface Props {
   /** The macrocycle the page shows as current, which Start ends; null when none is current. */
   endingMacrocycleNum: number | null;
   /** The ending macrocycle's logged and planned workouts, said in the warning. */
-  progress?: { completed: number; total: number };
+  progress?: LoggedProgress;
   /**
    * The days the ending macrocycle's workouts were logged on (YYYY-MM-DD), one per workout: those
    * on or after the chosen start date are counted in a notice (#2807).
@@ -292,6 +293,10 @@ export default function NextMacrocycleForm({
   // The lifter cleared the start date; before the browser's day is known it is empty too (#2759).
   const dateMissing = !startDate && today !== null;
   const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
+  const lengthReview =
+    lengthWeeks !== null && stepWeeks
+      ? lengthReviewText({ weeks: lengthWeeks, stepWeeks, ownWeeks, changed: changedLength, lastDay, programName }, formatDay)
+      : null;
   // The ending macrocycle's workouts on or after a past start date stay in it unless moved (#2807).
   const overlapText = overlapNotice(overlappingWorkouts(loggedDates, startDay, endingMacrocycleNum), endingMacrocycleNum);
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
@@ -723,20 +728,12 @@ export default function NextMacrocycleForm({
                 <span className={styles.hintError}>
                   {lengthInvalidText(typedLength ?? '', lengthUnit, programName, lengthRefusal)}
                 </span>
-              ) : (
-                (() => {
-                  const text = lengthReviewText(
-                    { weeks: lengthWeeks, stepWeeks, ownWeeks, changed: changedLength, lastDay, programName },
-                    formatDay,
-                  );
-                  return (
-                    <>
-                      {text.main}
-                      <span className={styles.muted}>{text.note}</span>
-                    </>
-                  );
-                })()
-              )}
+              ) : lengthReview ? (
+                <>
+                  {lengthReview.main}
+                  <span className={styles.muted}>{lengthReview.note}</span>
+                </>
+              ) : null}
             </dd>
           </div>
           {changeButton('length', 'length')}
