@@ -729,7 +729,7 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
     }
   });
 
-  it('hands focus to Start timed workout on Later when no set is left to log', async () => {
+  it('hands focus to the overview’s title on Later when the last set’s Log opened the overview', async () => {
     const user = userEvent.setup();
     await renderWith([TWO_SETS]);
     await onSet(user, 2);
@@ -738,7 +738,7 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
 
     await user.click(within(await screen.findByRole('dialog', { name: QUESTION })).getByRole('button', { name: 'Later' }));
 
-    expect(screen.getByRole('button', { name: /Start timed workout/ })).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   it('waits, when the run runs out on the last set’s time, until that set is logged', async () => {

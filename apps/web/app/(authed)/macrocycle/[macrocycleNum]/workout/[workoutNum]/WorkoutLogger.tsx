@@ -330,6 +330,16 @@ export default function WorkoutLogger({
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
   const focus = useLoggerFocus(positions, lifts, complexes, openLift, changes.refreshing);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
+  /** Every set of a position is logged in `st`; a capped group is done once its zone is over (#2066). */
+  const isPositionLogged = (p: (typeof positions)[number], st: typeof state) => {
+    if (p.kind !== 'group') {
+      const lift = lifts[p.index];
+      return lift !== undefined && isLiftLogged(lift, st);
+    }
+    const zone = zoneOf(p.group);
+    if (zone) return zone.state.status === 'over';
+    return p.group.members.every((m) => isLiftLogged(m, st));
+  };
   // Said once the logger has replaced the prompt: its status line must already be in the page,
   // empty, for the message to be read (#1838), so not from the prompt's submit. Focus goes to the
   // lift shown, the next thing to log, rather than falling to the page with the prompt's field.
@@ -421,16 +431,74 @@ export default function WorkoutLogger({
     askOnNextLog.current = false;
     setAskFinish(true);
   }
-  function handleLogged(lift: LiftData, key: string, record: LoggedSet, setNum: number) {
+  function handleLogged(lift: LiftData, key: string, record: LoggedSet, setNum: number, row: HTMLElement | null) {
     mods.logged(lift, record);
     sets.logged(key, record);
     askIfWaiting();
-    // Said on the status line, as the colour and check mark aren't (#1877).
     const queueId = queuedIdOf(record.id);
-    announceWrite(`Logged ${liftName(lift.lift)}, set ${setNum}`, queueId);
+    // Not from a lifter who went on to another set while this one saved (the rule `useRowFocus`
+    // keeps), and not a set kept to send later, which stays in sight, "Not sent yet" (#2878).
+    const active = document.activeElement;
+    const here = !active || active === document.body || !!row?.contains(active);
+    const moved = here && queueId === null ? moveOnIfDone(lift, key, record) : null;
+    // Said on the status line, as the colour and check mark aren't (#1877).
+    const said = announceWrite(`Logged ${liftName(lift.lift)}, set ${setNum}${moved ? `. ${moved.say}` : ''}`, queueId);
+    if (moved?.toOverview) sayInOverview.current = said;
     // A set kept to send later wrote nothing, and offline a refresh can't load (#2878).
     if (queueId === null) refreshAfterWrite();
   }
+
+  /**
+   * Once the shown lift or group has no set left to log (#3393): shows the next position that
+   * still has one, as → does, looking past the end to the first; with none left, a complex with no
+   * round saved, as → does after the last lift, and then the overview and finish view. What to add
+   * to the logged message, or null where nothing moves: a set of another position, a position
+   * still with sets to log, or a complex's card.
+   */
+  function moveOnIfDone(lift: LiftData, key: string, record: LoggedSet): { say: string; toOverview: boolean } | null {
+    if (viewMode !== 'per-lift' || shownComplex !== null) return null;
+    const at = Math.min(shownPosition, Math.max(positions.length - 1, 0));
+    const shownAt = positions[at];
+    if (!shownAt || positionOfLift(positions, lifts, occurrenceKey(lift)) !== at) return null;
+    const after = { loggedSets: new Map(loggedSets).set(key, record), dayEdits };
+    // Every set logged, too: a capped group whose time is up is done, but a lifter logging its sets
+    // over time isn't moved off it before the last.
+    const members = shownAt.kind === 'group' ? shownAt.group.members : [lift];
+    if (!isPositionLogged(shownAt, after) || !members.every((m) => isLiftLogged(m, after))) return null;
+    const indexed = positions.map((p, i) => ({ p, i }));
+    const next = [...indexed.slice(at + 1), ...indexed.slice(0, at)].find(({ p }) => !isPositionLogged(p, after));
+    if (!next) {
+      const complexAt = complexes.findIndex((slot) => (complexLogged.get(slot.ordinal) ?? slot.logged).length === 0);
+      const complex = complexes[complexAt];
+      if (complex) {
+        goToComplex(complexAt);
+        return { say: `Next: ${complex.complex.name}, complex`, toOverview: false };
+      }
+      setOverviewByMove(true);
+      setViewMode('overview');
+      return { say: 'Every lift is logged, ready to finish', toOverview: true };
+    }
+    focus.toPosition(next.i);
+    const name = next.p.kind === 'group' ? groupTitle(next.p.group) : liftName(lifts[next.p.index]?.lift ?? '');
+    return { say: `Next: ${name}`, toOverview: false };
+  }
+  // The logged message, for the overview's own status line: the logger's goes with its view, and a
+  // region must be in the page, empty, before its text arrives to be read (#1838).
+  const sayInOverview = useRef<string | null>(null);
+  const [overviewStatus, setOverviewStatus] = useState('');
+  // Opened by the move, the overview puts focus on its title, not on ✕, where one more Enter from a
+  // lifter logging with Enter would leave it.
+  const [overviewByMove, setOverviewByMove] = useState(false);
+  useEffect(() => {
+    if (viewMode !== 'overview') {
+      setOverviewStatus('');
+      setOverviewByMove(false);
+      return;
+    }
+    if (sayInOverview.current === null) return;
+    setOverviewStatus(sayInOverview.current);
+    sayInOverview.current = null;
+  }, [viewMode]);
 
   const onLift = shownComplex === null;
   const nextComplex = complexes[onLift ? 0 : shownComplex + 1];
@@ -770,6 +838,7 @@ export default function WorkoutLogger({
     return (
       <WorkoutOverview
         workoutNum={workoutNum}
+        focusTitle={overviewByMove}
         backLink={backLink}
         {...(dayLabel && { dayLabel })}
         lifts={lifts.map((lift) => withoutDropped(lift, shown(lift), state))}
@@ -786,6 +855,8 @@ export default function WorkoutLogger({
           setViewMode('per-lift');
         }}
       >
+        {/* Shown as well as said: the view changed by itself, so a sighted lifter is told why too. */}
+        <LiveStatus className={styles.overviewNote}>{overviewStatus}</LiveStatus>
         {finishButton}
         {canEndEarly && (
           <p id={endEarlyNoteId} className={styles.setsLeftNote}>
@@ -856,7 +927,7 @@ export default function WorkoutLogger({
       unit,
       ...(timerPositions?.[occurrenceKey(lift)] !== undefined && { timerIndex: timerPositions[occurrenceKey(lift)] }),
       ...(!isReadOnly && { stageHint: stageHintId }),
-      onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
+      onLogged: (key, record, setNum, row) => handleLogged(lift, key, record, setNum, row),
       onEditStart: (key) => {
         // Cleared, so saving the same set twice is announced twice.
         focus.announce('');
@@ -982,13 +1053,7 @@ export default function WorkoutLogger({
   const nextPlanned = onLift && nextLift ? mods.planned(nextLift) : undefined;
   const positionName = (p: (typeof positions)[number]) =>
     p.kind === 'group' ? groupTitle(p.group) : liftName(lifts[p.index]?.lift ?? '');
-  const positionLogged = (p: (typeof positions)[number]) => {
-    if (p.kind !== 'group') return lifts[p.index] !== undefined && isLiftLogged(lifts[p.index] as LiftData, state);
-    // A capped group is done when its zone is over, whatever the set count (#2066).
-    const zone = zoneOf(p.group);
-    if (zone) return zone.state.status === 'over';
-    return p.group.members.every((m) => isLiftLogged(m, state));
-  };
+  const positionLogged = (p: (typeof positions)[number]) => isPositionLogged(p, state);
 
   const shownName = onLift ? position && positionName(position) : complexes[shownComplex]?.complex.name;
   // What the bottom strip's button goes to: the next position, or after the last lift the complexes

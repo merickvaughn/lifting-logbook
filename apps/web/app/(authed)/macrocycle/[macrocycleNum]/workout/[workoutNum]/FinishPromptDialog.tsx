@@ -35,14 +35,16 @@ export default function FinishPromptDialog({
   const laterRef = useRef<HTMLButtonElement>(null);
   // Whatever opened it (End timer has left the page; the bar has moved focus to Start timed
   // workout, which restarts the run), focus goes to the first set left to log on the lift shown,
-  // where the lifter carries on, or else to Start timed workout.
+  // where the lifter carries on, or else to Start timed workout, or, in the overview the last
+  // set's Log opens (#3393), to its title.
   useFocusTrap(dialogRef, {
     active: open,
     onEscape: onLater,
     initialFocusRef: setsLeft > 0 ? laterRef : finishRef,
     returnFocus: () =>
       document.querySelector<HTMLElement>('[data-open-set] [data-row-focus="weight"]') ??
-      document.querySelector<HTMLElement>('[data-timer-start]'),
+      document.querySelector<HTMLElement>('[data-timer-start]') ??
+      document.querySelector<HTMLElement>('[data-overview-title]'),
   });
   if (!open) return null;
   const left = setsLeft === 1 ? '1 set is' : `${setsLeft} sets are`;
