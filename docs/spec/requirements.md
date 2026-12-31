@@ -845,6 +845,22 @@ until it closes. A run that runs out ends on its last set's own time, when that 
 every set is already logged. It doesn't ask on a read-only workout, or with nothing logged, where End workout isn't
 offered either.
 
+### requirement-334
+
+**Status:** accepted · **Authority:** owner request and decisions, [#3395][i-3395] (2026-12-30)
+
+A workout of the current macrocycle that has logged sets but isn't finished (no Finish workout or
+End workout) is reminded about. On the web, when the timed run ends with the workout unfinished
+while the page is away (hidden, or its window not focused), the tab shows a notification saying
+how many sets are left, or that only Finish workout is, if notifications are allowed; it opens the
+workout and is closed when the workout is finished. Every signed-in page shows a banner for the
+latest such workout, linking to it, until it is finished or dismissed for that workout; not on that
+workout's own pages, nor while the workout-in-progress bar shows it. A skipped workout is never
+reminded about. Settings → Reminders has a switch, on by default, and the times the phone reminds
+at, the next morning (08:00) and the evening before the next scheduled workout (19:00); they are
+kept with the timer settings, so both apps use the same ones. The phone's notifications are
+[#3440][i-3440].
+
 ## Training maxes
 
 ### requirement-60
@@ -2829,3 +2845,5 @@ rest of that proposal does.
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
+[i-3395]: https://github.com/merickvaughn/lifting-logbook/issues/3395
+[i-3440]: https://github.com/merickvaughn/lifting-logbook/issues/3440

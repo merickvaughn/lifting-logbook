@@ -393,6 +393,7 @@ describe('useTimerNotification (#3081)', () => {
   });
 });
 
+// spec: requirement-334
 describe('the unfinished-workout reminder (#3395)', () => {
   const content = { title: "Workout 3 isn't finished.", body: '2 sets are left to log.', url: '/macrocycle/1/workout/3' };
 

@@ -72,6 +72,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     description: 'Choose lbs or kg for how weights are displayed across the app.',
   },
   {
+    href: '/settings/reminders',
+    label: 'Reminders',
+    description: 'Turn reminders about an unfinished workout on or off, and set when the phone reminds you.',
+  },
+  {
     href: '/settings/physique',
     label: 'Physique',
     description: 'Set the thresholds of the Physique page’s checks, turn a check off, and enter your age.',

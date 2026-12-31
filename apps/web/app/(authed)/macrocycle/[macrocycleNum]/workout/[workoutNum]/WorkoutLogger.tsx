@@ -49,6 +49,7 @@ import MaxResetDialog from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
 import FinishPromptDialog from './FinishPromptDialog';
 import { closeUnfinishedNotification, showUnfinishedNotification } from '@/lib/useTimerNotification';
+import { dismissReminder } from '@/lib/unfinishedReminder';
 import { STAGE_HINT } from './StageRows';
 import SupersetCard from './SupersetCard';
 import type { WorkoutLoggerProps } from './types';
@@ -569,8 +570,9 @@ export default function WorkoutLogger({
       return;
     }
     for (const l of lifts) clearDrafts(l);
-    // Finished: a reminder that it wasn't goes (#3395).
+    // Finished: a reminder that it wasn't goes, the notification and the banner (#3395).
     void closeUnfinishedNotification(window.location.pathname);
+    dismissReminder({ program, macrocycleNum, workoutNum });
     day.finish();
     // A set not sent yet has no record to hold, so its lift's max waits for another day (#2878).
     // A send already going may store one first: it's waited for, briefly, and a set it sent is
