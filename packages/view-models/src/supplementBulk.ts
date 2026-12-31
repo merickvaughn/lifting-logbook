@@ -131,6 +131,10 @@ export function combineHeading(plan: CombinePlan): { title: string; subtitle: st
 export const anchorFirst = (items: readonly SupplementItem[], anchor: SupplementItem | undefined): SupplementItem[] =>
   [...items].sort((a, b) => Number(b === anchor) - Number(a === anchor));
 
+/** Which item a new mix takes its doses and times from: the first listed until the lifter picks another. */
+export const anchorText = (items: readonly SupplementItem[], anchor: SupplementItem | undefined): string =>
+  `The mix takes the doses and times of ${anchor?.name}, ${anchor === items[0] ? 'the first listed unless you choose another' : 'the one you chose'}.`;
+
 /** What Combine says it did. */
 export function combinedText(plan: CombinePlan): string {
   const { mode, target, joining, items } = plan;

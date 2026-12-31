@@ -1,5 +1,6 @@
 import {
   anchorFirst,
+  anchorText,
   combinedText,
   combineFailedText,
   combineHeading,
@@ -69,6 +70,9 @@ describe('supplement bulk rules (#3306)', () => {
       subtitle: 'Fish oil, Glycine become one row; totals and overlaps still count each one.',
     });
     expect(anchorFirst(plan.items, plan.items[1]).map((i) => i.id)).toEqual(['glycine', 'fish-oil']);
+    // It says "first listed" only while the first is the one taken (the #3382 tester read it as wrong after picking another).
+    expect(anchorText(plan.items, plan.items[0])).toBe('The mix takes the doses and times of Fish oil, the first listed unless you choose another.');
+    expect(anchorText(plan.items, plan.items[1])).toBe('The mix takes the doses and times of Glycine, the one you chose.');
     expect(combinedText(plan)).toBe('Combined 2 items into a mix.');
     expect(combineFailedText(plan, 'list')).toBe('Couldn’t combine them. The name is still here; check the list, then try again.');
   });

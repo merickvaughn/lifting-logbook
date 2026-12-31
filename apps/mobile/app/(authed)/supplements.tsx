@@ -265,7 +265,11 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
   // Above the list and outside its scrolling: what the last write did, and in Edit stack the bar
   // of what's ticked, so both are seen wherever the lifter has scrolled to. The text that changes
   // sits above the buttons, so no button moves under the lifter's finger as it changes (#2660).
-  const showBar = editing && (rowCount > 0 || writeError !== undefined);
+  // The bar shows for the whole of Edit stack, its buttons off until something is ticked: if it
+  // appeared on the first tick, the list below would drop by its height under the lifter's next
+  // tap (the #3382 usability run).
+  const showBar = editing;
+  const none = rowCount === 0;
   const top =
     done === undefined && !showBar ? undefined : (
       <View style={{ gap: 8, paddingHorizontal: 24, paddingVertical: 12, borderBottomWidth: 1, borderColor: theme.colorBorder, backgroundColor: theme.colorSurface }}>
@@ -276,34 +280,29 @@ function StackView({ stack, statusBar }: { stack: Extract<SupplementsState, { st
         )}
         {showBar ?
           <View testID="supplements-selection" style={{ gap: 8 }}>
-            {/* With nothing ticked the bar stays only for its message and Clear. */}
-            {rowCount > 0 ?
-              <Text style={{ fontSize: 16, fontWeight: '600', color: theme.colorText }}>{selectedText(rowCount, itemIds.length)}</Text>
-            : null}
-            {confirmRemove === removeKey && rowCount > 0 ?
+            <Text style={{ fontSize: 16, fontWeight: '600', color: theme.colorText }}>
+              {none ? 'Nothing ticked yet' : selectedText(rowCount, itemIds.length)}
+            </Text>
+            {confirmRemove === removeKey && !none ?
               <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, color: theme.colorText }}>
                 {removeAgainText(itemIds.length)}
               </Text>
             : null}
             <ErrorText text={writeError} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {rowCount > 0 ?
-                <>
-                  <CompactButton label="Move to…" disabled={writing} onPress={() => setSheet('move')} />
-                  <CompactButton label="Combine into mix…" disabled={writing} onPress={() => setSheet('combine')} />
-                  <CompactButton label="Mark active" disabled={writing} onPress={() => void markAll('active')} />
-                  <CompactButton label="Mark pending" disabled={writing} onPress={() => void markAll('pending')} />
-                  {/* Remove takes the whole item, every dose, so it counts items, not rows. */}
-                  <CompactButton
-                    label="Remove"
-                    armed={confirmRemove === removeKey}
-                    accessibilityLabel={confirmRemove === removeKey ? `Tap again to remove ${plural(itemIds.length)}` : 'Remove'}
-                    disabled={writing}
-                    onPress={() => void removeAll()}
-                  />
-                </>
-              : null}
-              <CompactButton label="Clear" disabled={writing} onPress={clearSelection} />
+              <CompactButton label="Move to…" disabled={writing || none} onPress={() => setSheet('move')} />
+              <CompactButton label="Combine into mix…" disabled={writing || none} onPress={() => setSheet('combine')} />
+              <CompactButton label="Mark active" disabled={writing || none} onPress={() => void markAll('active')} />
+              <CompactButton label="Mark pending" disabled={writing || none} onPress={() => void markAll('pending')} />
+              {/* Remove takes the whole item, every dose, so it counts items, not rows. */}
+              <CompactButton
+                label="Remove"
+                armed={confirmRemove === removeKey && !none}
+                accessibilityLabel={confirmRemove === removeKey && !none ? `Tap again to remove ${plural(itemIds.length)}` : 'Remove'}
+                disabled={writing || none}
+                onPress={() => void removeAll()}
+              />
+              <CompactButton label="Clear" disabled={writing || (none && writeError === undefined)} onPress={clearSelection} />
             </View>
           </View>
         : null}

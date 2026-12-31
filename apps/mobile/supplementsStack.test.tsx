@@ -85,6 +85,13 @@ async function openEditStack() {
 
 const tick = (name: RegExp) => fireEvent.press(screen.getByRole('checkbox', { name }));
 const bar = () => within(screen.getByTestId('supplements-selection'));
+// In Edit stack the bar stays with nothing ticked, its buttons off, so the first tick moves no row
+// under the lifter's next tap (the #3382 usability run).
+const expectNothingTicked = () => {
+  expect(bar().getByText('Nothing ticked yet')).toBeTruthy();
+  for (const name of ['Move to…', 'Combine into mix…', 'Mark active', 'Mark pending', 'Remove', 'Clear'])
+    expect(bar().getByRole('button', { name }).props.accessibilityState).toEqual({ disabled: true });
+};
 
 // spec: requirement-299
 describe('Edit stack on the phone (#3306)', () => {
@@ -95,7 +102,7 @@ describe('Edit stack on the phone (#3306)', () => {
     // Pending opens with Edit stack, its rows ticks like the rest, with Start.
     expect(screen.getByRole('checkbox', { name: 'Select Hydrolyzed collagen peptides' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' })).toBeTruthy();
-    expect(screen.queryByTestId('supplements-selection')).toBeNull();
+    expectNothingTicked();
 
     tick(/^Select Nutricost Pre-X/);
     expect(bar().getByText('1 selected')).toBeTruthy();
@@ -105,7 +112,7 @@ describe('Edit stack on the phone (#3306)', () => {
     tick(/^Select Creatine monohydrate, .*(day|throughout)/i);
     expect(bar().getByText('3 rows selected (2 items)')).toBeTruthy();
     fireEvent.press(bar().getByRole('button', { name: 'Clear' }));
-    expect(screen.queryByTestId('supplements-selection')).toBeNull();
+    expectNothingTicked();
 
     // Done leaves Edit stack: a row opens its details again.
     fireEvent.press(screen.getByRole('button', { name: 'Done' }));
@@ -119,7 +126,7 @@ describe('Edit stack on the phone (#3306)', () => {
     expect(bar().getByText(new RegExp(`^${daily} (rows )?selected`))).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Select all in Every day' }).props.accessibilityState).toEqual({ checked: true });
     fireEvent.press(screen.getByRole('checkbox', { name: 'Select all in Every day' }));
-    expect(screen.queryByTestId('supplements-selection')).toBeNull();
+    expectNothingTicked();
   });
 
   it('starts a pending item with the lifter’s date, keeping the selection', async () => {
@@ -142,7 +149,7 @@ describe('Edit stack on the phone (#3306)', () => {
     expect(writes()).toEqual([
       { method: 'POST', path: `/supplements/items/status?today=${today}`, body: { itemIds: ['fish-oil', 'glycine'], status: 'pending' } },
     ]);
-    expect(screen.queryByTestId('supplements-selection')).toBeNull();
+    expectNothingTicked();
     // The list read the stack again.
     await waitFor(() => expect(reads()).toBe(2));
   });
@@ -189,7 +196,7 @@ describe('Edit stack on the phone (#3306)', () => {
     tick(/^Select Fish oil/);
     fireEvent.press(bar().getByRole('button', { name: 'Mark pending' }));
     expect(await screen.findByText('Couldn’t confirm that saved. Check the list, then try again.')).toBeTruthy();
-    await waitFor(() => expect(bar().queryByText(/selected/)).toBeNull());
+    await waitFor(() => expect(bar().queryByText(/selected/) === null).toBe(true));
     expect(bar().getByRole('button', { name: 'Clear' })).toBeTruthy();
   });
 
@@ -428,7 +435,7 @@ describe('History on the phone (#3306)', () => {
     changes = Array.from({ length: 201 }, (_, n) => ({ type: 'started' as const, seq: n + 1, date: '2026-01-07', itemId: 'collagen' }));
     renderRouter(ROUTES, { initialUrl: '/supplements/history' });
     fireEvent.press(await screen.findByRole('button', { name: 'Show earlier changes' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /earlier changes/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /earlier changes/ }) === null).toBe(true));
     expect(calls.filter((c) => c.path.includes('/changes')).map((c) => c.path)).toEqual([
       '/supplements/changes?limit=200',
       '/supplements/changes?beforeSeq=2&limit=200',

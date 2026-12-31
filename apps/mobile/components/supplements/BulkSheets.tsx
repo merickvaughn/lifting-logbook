@@ -3,6 +3,7 @@ import type { SupplementSlot } from '@lifting-logbook/types';
 import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import {
   anchorFirst,
+  anchorText,
   combinedText,
   combineFailedText,
   combineHeading,
@@ -236,8 +237,7 @@ export function CombineSheet({ stack, rows, onCancel, onDone, onFailed }: Props)
             </View>
           </View>
           <Text style={muted}>
-            The mix takes the doses and times of {anchor?.name}, the first listed unless you choose another. Open the mix and choose Split to get
-            them back as separate items.
+            {anchorText(items, anchor)} Open the mix and choose Split to get them back as separate items.
           </Text>
         </>
       : null}

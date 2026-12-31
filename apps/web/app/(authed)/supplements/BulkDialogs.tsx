@@ -10,6 +10,7 @@ import { addToSupplementMix, createSupplementMix, moveSupplementDoses } from '@/
 import { logClientError } from '@/lib/log-client-error';
 import {
   anchorFirst,
+  anchorText,
   combinedText,
   combineFailedText,
   combineHeading,
@@ -312,8 +313,7 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               ))}
             </fieldset>
             <p className={styles.muted}>
-              The mix takes the doses and times of {anchor?.name}, the first listed unless you choose another. Open the mix and choose
-              Split to get them back as separate items.
+              {anchorText(items, anchor)} Open the mix and choose Split to get them back as separate items.
             </p>
           </>
         )}
