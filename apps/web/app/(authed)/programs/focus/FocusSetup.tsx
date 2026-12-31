@@ -60,11 +60,18 @@ import {
   type OwnLift,
   type PhaseFocusSuggestion,
 } from '@lifting-logbook/view-models';
+import {
+  detectedOverlap,
+  editVersion,
+  poolChange,
+  settingsChangedLift,
+  weekGuideLine,
+  type WaveIncrements,
+} from '@lifting-logbook/view-models/focus';
 import { localToday } from '@/lib/calendarDay';
 import { focusTargetOptions } from '@/lib/focusDisplay';
 import { logClientError } from '@/lib/log-client-error';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
-import type { WaveIncrements } from './FocusPoolRow';
 import NewFocusBlockForm from './NewFocusBlockForm';
 import PhaseSuggestion from './PhaseSuggestion';
 import styles from './focus.module.css';
@@ -90,16 +97,6 @@ function writeDismissed(ids: ReadonlySet<string>): void {
   }
 }
 
-/**
- * The version an edit was made against: the one the page showed when the edit was made, or
- * its own earlier save's answer when that is later, since versions only go up. None when the
- * API sent none (one from before #1287), so the save isn't checked.
- */
-function editVersion(shown: number | undefined, saved: number | undefined): number | undefined {
-  const known = [shown, saved].filter((version): version is number => Number.isInteger(version));
-  return known.length > 0 ? Math.max(...known) : undefined;
-}
-
 type WeekPlans = { status: 'loading' } | { status: 'error' } | { status: 'ready'; plans: FocusDayPlanResponse[] };
 
 /** What a save can change, and so what to re-read once the saves are done. */
@@ -111,31 +108,6 @@ interface Reread {
 const NOTHING: Reread = { blocks: false, week: false, guide: false };
 const EVERYTHING: Reread = { blocks: true, week: true, guide: true };
 const BLOCKS_AND_WEEK: Reread = { blocks: true, week: true, guide: false };
-
-/**
- * What an edit did to a block's lifts, for its announcement; null when it added or removed none.
- * A new area replaces them all, which its own control already says.
- */
-function poolChange(before: FocusBlock, patch: UpdateFocusBlockRequest): string | null {
-  if (!patch.pool || patch.area) return null;
-  const had = before.pool.map((entry) => entry.lift);
-  const has = patch.pool.map((entry) => entry.lift);
-  const added = has.find((lift) => !had.includes(lift));
-  if (added) return `Added ${added} to the ${before.area} pool.`;
-  const removed = had.find((lift) => !has.includes(lift));
-  return removed ? `Removed ${removed} from the ${before.area} pool.` : null;
-}
-
-/**
- * The lift whose settings an edit changed, for the block's saved confirmation (#2559); undefined
- * when it changed no lift's settings, or added or removed one, which `poolChange` announces.
- */
-function settingsChangedLift(before: FocusBlock, patch: UpdateFocusBlockRequest): string | undefined {
-  if (!patch.pool || patch.area || patch.pool.length !== before.pool.length) return undefined;
-  const pool = patch.pool;
-  const changed = before.pool.find((entry, i) => entry.lift === pool[i]?.lift && JSON.stringify(entry) !== JSON.stringify(pool[i]));
-  return changed?.lift;
-}
 
 /** Why the last saves failed: `stale` when one was refused because its block changed after the page read it. */
 type SaveFailure = 'failed' | 'stale';
@@ -762,15 +734,7 @@ export default function FocusSetup({
 
   const plans = week.status === 'ready' ? week.plans : null;
   /** This week's planned lifts that overlap a block's work, from the API's own overlap check. */
-  const detectedFor = (id: string): string[] | null =>
-    plans &&
-    [
-      ...new Set(
-        plans.flatMap((plan) =>
-          plan.groups.filter((group) => group.block.id === id).flatMap((group) => group.overlap?.lifts ?? []),
-        ),
-      ),
-    ];
+  const detectedFor = (id: string): string[] | null => plans && detectedOverlap(plans, id);
 
   return (
     <main className={styles.container}>
@@ -1075,14 +1039,9 @@ function ThisWeek({ workouts, week }: { workouts: FocusWeekWorkout[]; week: Week
       </p>
     );
   }
-  const overCount = week.plans.filter((plan) => plan.over).length;
   return (
     <div className={styles.card}>
-      <p className={styles.weekHead}>
-        {overCount > 0 ?
-          `${overCount} of ${week.plans.length} workouts over the guide`
-        : 'Every workout fits the guide'}
-      </p>
+      <p className={styles.weekHead}>{weekGuideLine(week.plans)}</p>
       {week.plans.map((plan) => {
         const workout = workouts.find((w) => w.workoutNum === plan.workoutNum);
         const lifts = plan.groups.flatMap((group) => group.items.map((item) => item.lift));
