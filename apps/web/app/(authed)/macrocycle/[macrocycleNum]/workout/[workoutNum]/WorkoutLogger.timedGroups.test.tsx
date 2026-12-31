@@ -210,6 +210,27 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     expect(within(cardAgain).getByRole('region', { name: 'Superset A round 2' })).toBeInTheDocument();
   });
 
+  // spec: requirement-332
+  it('stays on a group whose time is up until its last set is logged over time (#3393)', async () => {
+    const user = setup();
+    const [bench, row, squat] = lifts(CAP) as [LiftData, LiftData, LiftData];
+    render(<WorkoutLogger {...makeProps({ lifts: [bench, { ...row, workingSets: sets(2, 150) }, squat] })} />);
+    await logSet(user, 'Bench Press', 1);
+    await screen.findByRole('timer');
+    act(() => {
+      jest.advanceTimersByTime(600_000);
+    });
+    const current = () => screen.getByRole('button', { name: 'Go to Superset A' });
+    expect(current().className).toMatch(/dotDone/);
+
+    await user.click(within(setRow('Barbell Row, set 1')).getByRole('button', { name: 'Log Barbell Row, set 1' }));
+    expect(await screen.findByText('Logged Barbell Row, set 1.')).toBeInTheDocument();
+    expect(current()).toHaveAttribute('aria-current', 'true');
+
+    await user.click(within(setRow('Barbell Row, set 2')).getByRole('button', { name: 'Log Barbell Row, set 2' }));
+    expect(await screen.findByText('Logged Barbell Row, set 2. Next: Back Squat.')).toBeInTheDocument();
+  });
+
   it('offers another round when the set left is dropped, not the dropped set', async () => {
     const user = setup();
     render(<WorkoutLogger {...makeProps()} />);
