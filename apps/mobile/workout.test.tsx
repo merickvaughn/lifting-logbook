@@ -556,6 +556,7 @@ describe('the workout screen (#3054)', () => {
     });
   });
 
+  // spec: requirement-346
   describe('Add a set, past the plan (#3330)', () => {
     const squatDone = [1, 2, 3].map((setNum) => ({ id: `s${setNum}`, setNum, weight: 300, reps: 5, amrap: false, notes: '' }));
     const calf = () => within(screen.getByTestId('lift-card-Calf Raise'));
