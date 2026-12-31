@@ -3,7 +3,13 @@ import { buildTimerQueue, defaultTimerSettings } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { logClientError } from '../log-client-error';
 import { TIMER_ACTION_MESSAGE, TIMER_NOTIFICATION_TAG } from '@lifting-logbook/view-models/timer';
-import { NOTIFY_ASKED_KEY, useTimerNotification } from '../useTimerNotification';
+import {
+  NOTIFY_ASKED_KEY,
+  UNFINISHED_NOTIFICATION_TAG,
+  closeUnfinishedNotification,
+  showUnfinishedNotification,
+  useTimerNotification,
+} from '../useTimerNotification';
 import type { UseTimerNotificationArgs } from '../useTimerNotification';
 import { makeRun } from '@lifting-logbook/view-models/test-support/timerRunFixture';
 
@@ -384,5 +390,38 @@ describe('useTimerNotification (#3081)', () => {
     mount(args({ apply, run: null, phase: null }));
     expect(tap('skip')).toBe(false);
     expect(apply).not.toHaveBeenCalled();
+  });
+});
+
+describe('the unfinished-workout reminder (#3395)', () => {
+  const content = { title: "Workout 3 isn't finished.", body: '2 sets are left to log.', url: '/macrocycle/1/workout/3' };
+
+  it('shows under its own tag, opening the workout when tapped', async () => {
+    await showUnfinishedNotification(content);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]?.title).toBe(content.title);
+    expect(shown[0]?.options).toMatchObject({ body: content.body, tag: UNFINISHED_NOTIFICATION_TAG, data: { url: content.url } });
+    expect(shown[0]?.options.tag).not.toBe(TIMER_NOTIFICATION_TAG);
+  });
+
+  it('shows nothing, and asks nothing, without the permission', async () => {
+    permission = 'default';
+    await showUnfinishedNotification(content);
+    expect(shown).toHaveLength(0);
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed show', async () => {
+    registration.showNotification.mockRejectedValueOnce(new Error('blocked'));
+    await showUnfinishedNotification(content);
+    expect(logClientError).toHaveBeenCalledWith('unfinishedNotificationShow', expect.any(Error));
+  });
+
+  it('closes the finished workout’s reminder and leaves the timer’s and another workout’s', async () => {
+    await showUnfinishedNotification(content);
+    await showUnfinishedNotification({ ...content, url: '/macrocycle/1/workout/4' });
+    await registration.showNotification('Rest', { tag: TIMER_NOTIFICATION_TAG, data: { url: content.url } });
+    await closeUnfinishedNotification(content.url);
+    expect(shown.map((n) => n.close.mock.calls.length)).toEqual([1, 0, 0]);
   });
 });

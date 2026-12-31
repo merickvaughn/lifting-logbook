@@ -69,6 +69,8 @@ export interface TimerRowState {
    * while the timer sheet is open, until it closes. `null` before any.
    */
   runEnded: { how: 'ran-out' | 'ended'; seq: number } | null;
+  /** The reminders switch (#3395): the logger may remind about an unfinished workout at the run's end. */
+  remindersOn: boolean;
   /** Opens the timer sheet over the page (#3067), on its countdown or its settings. */
   openTimer: (tab?: TimerSheetTab) => void;
   /** "4 sets · 12:20 including rest", or `null` when nothing is timed. */
@@ -346,6 +348,7 @@ export default function WorkoutTimerProvider({
       finishSet,
       repsDue,
       runEnded,
+      remindersOn: settings.reminders.on,
       openTimer,
       planSummary:
         summary.sets > 0 ?

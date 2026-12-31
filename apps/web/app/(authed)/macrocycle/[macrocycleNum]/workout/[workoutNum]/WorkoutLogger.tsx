@@ -25,6 +25,7 @@ import {
   occurrenceKey,
   positionOfLift,
   setKey,
+  unfinishedNotificationContent,
   withAddedSets,
   withoutDropped,
   type ComplexSlot,
@@ -47,6 +48,7 @@ import LiftView, { WorkingSetItem, type LiftDayEdits, type LiftModificationsProp
 import MaxResetDialog from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
 import FinishPromptDialog from './FinishPromptDialog';
+import { closeUnfinishedNotification, showUnfinishedNotification } from '@/lib/useTimerNotification';
 import { STAGE_HINT } from './StageRows';
 import SupersetCard from './SupersetCard';
 import type { WorkoutLoggerProps } from './types';
@@ -567,6 +569,8 @@ export default function WorkoutLogger({
       return;
     }
     for (const l of lifts) clearDrafts(l);
+    // Finished: a reminder that it wasn't goes (#3395).
+    void closeUnfinishedNotification(window.location.pathname);
     day.finish();
     // A set not sent yet has no record to hold, so its lift's max waits for another day (#2878).
     // A send already going may store one first: it's waited for, briefly, and a set it sent is
@@ -658,6 +662,15 @@ export default function WorkoutLogger({
     seenEnd.current = runEnded.seq;
     askOnNextLog.current = runEnded.how === 'ran-out' && !isReadOnly && !allSetsLogged(lifts, state);
     if (!askOnNextLog.current && canFinish) setAskFinish(true);
+    // Away from the page, the question goes unseen: the tab's notification says the workout is
+    // still open (#3395). In front, the question does that job.
+    const away = document.visibilityState === 'hidden' || !document.hasFocus();
+    if (canFinish && away && timer?.remindersOn) {
+      void showUnfinishedNotification({
+        ...unfinishedNotificationContent(workoutNum, setsLeft),
+        url: window.location.pathname,
+      });
+    }
     // Once per end: the logged state is read as it is at that moment.
   }, [runEnded]);
   // A new run drops a question still waiting.

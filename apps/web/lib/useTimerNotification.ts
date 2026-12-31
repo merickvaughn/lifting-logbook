@@ -247,3 +247,59 @@ export function useTimerNotification({
 
   return useMemo(() => ({ permission, askPermission }), [permission, askPermission]);
 }
+
+// ---------------------------------------------------------------------------
+// The reminder for a workout left unfinished (#3395). Its own tag, so closing the timer's
+// notification at the run's end leaves it; tapping it opens `url`, the workout's page, through
+// `public/sw.js`'s plain click. Shown only with the permission already given: it never asks.
+// ---------------------------------------------------------------------------
+
+export const UNFINISHED_NOTIFICATION_TAG = 'll.workout.unfinished';
+
+async function readyRegistration(): Promise<ServiceWorkerRegistration | null> {
+  const existing = await navigator.serviceWorker.getRegistration();
+  if (existing?.active) return existing;
+  await navigator.serviceWorker.register('/sw.js');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('service worker not active')), READY_MS);
+  });
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Whether a reminder can show now: notifications supported and allowed. */
+export function canShowUnfinishedNotification(): boolean {
+  return supported() && Notification.permission === 'granted';
+}
+
+/** Shows the reminder for the workout at `url`; failures go to the client error log. */
+export function showUnfinishedNotification(content: { title: string; body: string; url: string }): Promise<void> {
+  if (!canShowUnfinishedNotification()) return Promise.resolve();
+  return readyRegistration()
+    .then((ready) =>
+      ready?.showNotification(content.title, {
+        body: content.body,
+        tag: UNFINISHED_NOTIFICATION_TAG,
+        data: { url: content.url },
+      }),
+    )
+    .catch((error: unknown) => logClientError('unfinishedNotificationShow', error));
+}
+
+/** Closes the reminder for the workout at `url`, once it is finished; another workout's stays. */
+export function closeUnfinishedNotification(url: string): Promise<void> {
+  if (!supported()) return Promise.resolve();
+  return navigator.serviceWorker
+    .getRegistration()
+    .then(async (ready) => {
+      const shown = (await ready?.getNotifications({ tag: UNFINISHED_NOTIFICATION_TAG })) ?? [];
+      shown
+        .filter((notification) => (notification.data as { url?: unknown } | null)?.url === url)
+        .forEach((notification) => notification.close());
+    })
+    .catch((error: unknown) => logClientError('unfinishedNotificationClose', error));
+}

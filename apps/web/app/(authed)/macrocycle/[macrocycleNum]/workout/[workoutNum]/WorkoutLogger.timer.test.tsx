@@ -6,6 +6,7 @@ import type { LiftRecordResponse } from '@lifting-logbook/types';
 import WorkoutTimerProvider, { START_REFUSED_EMPTY, START_REFUSED_LOGGED } from '@/components/timer/WorkoutTimerProvider';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { createLiftRecord, endWorkout, fetchLiftModificationsByLift, fetchMissingTrainingMaxes } from '@/lib/client-api';
+import { closeUnfinishedNotification, showUnfinishedNotification } from '@/lib/useTimerNotification';
 import WorkoutLogger from './WorkoutLogger';
 import type { LiftData, WorkoutLoggerProps } from './types';
 
@@ -30,6 +31,14 @@ jest.mock('@/lib/client-api', () => ({
 }));
 
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+
+// The reminder for an unfinished workout (#3395); the rest of the module, the timer's own
+// notification, runs as it is.
+jest.mock('@/lib/useTimerNotification', () => ({
+  ...jest.requireActual('@/lib/useTimerNotification'),
+  showUnfinishedNotification: jest.fn(() => Promise.resolve()),
+  closeUnfinishedNotification: jest.fn(() => Promise.resolve()),
+}));
 
 jest.mock('@/lib/timerAlerts', () => ({
   // How long a cue sounds; a phase change reads it when the clock runs out (#3392).
@@ -777,6 +786,57 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
 
     await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
     expect(screen.getByRole('dialog', { name: QUESTION })).toBeInTheDocument();
+  });
+
+  describe('away from the page, the tab’s notification says the workout isn’t finished (#3395)', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('shows it when the run ends with sets left and the window isn’t focused', async () => {
+      const user = userEvent.setup();
+      await renderLogger({ setOneLogged: true });
+      await onSet(user, 2);
+      jest.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+      await user.click(screen.getByRole('button', { name: 'End timer' }));
+
+      expect(showUnfinishedNotification).toHaveBeenCalledWith({
+        title: "Workout 1 isn't finished.",
+        body: '2 sets are left to log. Tap to go back to it.',
+        url: window.location.pathname,
+      });
+    });
+
+    it('shows nothing in front, where the question asks', async () => {
+      const user = userEvent.setup();
+      await renderLogger({ setOneLogged: true });
+      await onSet(user, 2);
+      jest.spyOn(document, 'hasFocus').mockReturnValue(true);
+      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      expect(screen.getByRole('dialog', { name: QUESTION })).toBeInTheDocument();
+      expect(showUnfinishedNotification).not.toHaveBeenCalled();
+    });
+
+    it('shows nothing with the reminders switched off', async () => {
+      localStorage.setItem(
+        TIMER_STORAGE_KEY,
+        JSON.stringify({ settings: { reminders: { on: false, morning: '08:00', evening: '19:00' } } }),
+      );
+      const user = userEvent.setup();
+      await renderLogger({ setOneLogged: true });
+      await onSet(user, 2);
+      jest.spyOn(document, 'hasFocus').mockReturnValue(false);
+      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      expect(showUnfinishedNotification).not.toHaveBeenCalled();
+    });
+
+    it('closes it when the workout is finished', async () => {
+      const user = userEvent.setup();
+      await renderLogger({ setOneLogged: true });
+      await onSet(user, 2);
+      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      await user.click(screen.getByRole('button', { name: 'Finish now' }));
+      expect(closeUnfinishedNotification).toHaveBeenCalledWith(window.location.pathname);
+    });
   });
 
   it('doesn’t ask with nothing logged', async () => {
