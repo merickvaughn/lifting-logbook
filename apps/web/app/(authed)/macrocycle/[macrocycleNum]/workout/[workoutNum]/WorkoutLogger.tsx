@@ -430,9 +430,8 @@ export default function WorkoutLogger({
     const here = !active || active === document.body || !!row?.contains(active);
     const moved = here && queueId === null ? moveOnIfDone(lift, key, record) : null;
     // Said on the status line, as the colour and check mark aren't (#1877).
-    const message = `Logged ${liftName(lift.lift)}, set ${setNum}${moved ? `. ${moved.say}` : ''}`;
-    announceWrite(message, queueId);
-    if (moved?.toOverview) sayInOverview.current = message;
+    const said = announceWrite(`Logged ${liftName(lift.lift)}, set ${setNum}${moved ? `. ${moved.say}` : ''}`, queueId);
+    if (moved?.toOverview) sayInOverview.current = said;
     // A set kept to send later wrote nothing, and offline a refresh can't load (#2878).
     if (queueId === null) refreshAfterWrite();
   }

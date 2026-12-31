@@ -196,13 +196,18 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     // The strip still says the time is up, for a lifter scrolled down to the lowest set.
     expect(screen.getByTestId('strip-zone-clock')).toHaveTextContent('Superset A: time’s up');
 
-    await logSet(user, 'Barbell Row', 1);
+    // The group's last set: the logger moves on to the next lift (#3393), and back is one tap.
+    await user.click(within(setRow('Barbell Row, set 1')).getByRole('button', { name: 'Log Barbell Row, set 1' }));
+    expect(await screen.findByText('Logged Barbell Row, set 1. Next: Back Squat.')).toBeInTheDocument();
     expect(mockCreateLiftRecord.mock.calls.at(-1)?.[1]).toMatchObject({ lift: 'Barbell Row', overTime: true });
+    await user.click(screen.getByRole('button', { name: 'Go to Superset A' }));
     expect(setRow('Barbell Row, set 1')).toHaveTextContent('(over time)');
 
-    // A whole round can still be added after time is up, its sets over time as well.
-    await user.click(within(card).getByRole('button', { name: 'Add a round' }));
-    expect(within(card).getByRole('region', { name: 'Superset A round 2' })).toBeInTheDocument();
+    // A whole round can still be added after time is up, its sets over time as well. The card is
+    // the one shown on coming back.
+    const cardAgain = screen.getByRole('region', { name: 'Superset A' });
+    await user.click(within(cardAgain).getByRole('button', { name: 'Add a round' }));
+    expect(within(cardAgain).getByRole('region', { name: 'Superset A round 2' })).toBeInTheDocument();
   });
 
   it('offers another round when the set left is dropped, not the dropped set', async () => {
