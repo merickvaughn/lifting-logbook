@@ -570,6 +570,10 @@ describe('the workout screen (#3054)', () => {
       fireEvent.press(calf().getByRole('button', { name: 'Add a set to Calf Raise' }));
       const set1 = within(await screen.findByTestId('set-row-Calf Raise-Set 1'));
       expect(set1.getByText('Added past the plan')).toBeTruthy();
+      // The card no longer says no sets once one is there, and Remove sits under Log, not above it.
+      expect(calf().queryByText('No sets planned.')).toBeNull();
+      const order = set1.getAllByRole('button').map((b) => b.props.accessibilityLabel as string);
+      expect(order.indexOf('Remove Calf Raise set 1, added past the plan')).toBeGreaterThan(order.indexOf('Log Calf Raise set 1'));
       // Nothing before it to prefill from, so its fields open empty.
       expect(set1.getByLabelText('Calf Raise set 1 weight (lbs)').props.value).toBe('');
       expect(set1.getByLabelText('Calf Raise set 1 reps').props.value).toBe('');

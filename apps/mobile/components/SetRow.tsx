@@ -40,6 +40,8 @@ type Props = {
   onLayout?: (e: LayoutChangeEvent) => void;
   /** Shown under the weight and reps while they are: a set's stages, and an edit's modifications (#3107). */
   children?: ReactNode;
+  /** Shown under the Log button while the set is unlogged: Remove for a set added past the plan (#3330). */
+  afterLog?: ReactNode;
 };
 
 /**
@@ -66,6 +68,7 @@ export function SetRow({
   send,
   onLayout,
   children,
+  afterLog,
 }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -156,6 +159,7 @@ export function SetRow({
               onPress={onLog}
             />
           )}
+          {editing ? null : afterLog}
         </>
       ) : null}
     </View>

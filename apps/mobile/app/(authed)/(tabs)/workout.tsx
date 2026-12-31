@@ -527,7 +527,10 @@ export default function WorkoutScreen() {
             ))}
           </View>
         ) : null}
-        {lift.plannedSets === 0 ? <Text style={styles.body}>No sets planned.</Text> : null}
+        {/* Until a set is added or logged: above one, it read as if that set weren't there (#3330). */}
+        {lift.plannedSets === 0 && shownSets(lift, logger.recordOf).length === 0 ? (
+          <Text style={styles.body}>No sets planned.</Text>
+        ) : null}
       </>
     );
   };
@@ -552,6 +555,19 @@ export default function WorkoutScreen() {
         label={label}
         liftName={lift.name}
         {...(!pastPlan(lift, set) && { planned: `${set.reps}${set.amrap ? '+' : ''} × ${offered.display}` })}
+        // Under Log, not beside the fields, so a tap meant for Log doesn't take the set off (#3330).
+        {...(!record &&
+          lift.dayAdded?.includes(set.setNum) === true && {
+          afterLog: (
+            <Button
+              label="Remove this set"
+              accessibilityLabel={`Remove ${setName}, added past the plan`}
+              variant="secondary"
+              disabled={sending}
+              onPress={() => removeAdded(lift, set.setNum)}
+            />
+          ),
+        })}
         amrap={set.amrap}
         // A bodyweight set stored as the total, with no body weight beside it, is edited as
         // the total, as the web edits it.
@@ -647,15 +663,6 @@ export default function WorkoutScreen() {
             logger.clearFailure(key);
           }}
         />
-        {!record && lift.dayAdded?.includes(set.setNum) === true ? (
-          <Button
-            label="Remove this set"
-            accessibilityLabel={`Remove ${setName}, added past the plan`}
-            variant="secondary"
-            disabled={sending}
-            onPress={() => removeAdded(lift, set.setNum)}
-          />
-        ) : null}
       </SetRow>
     );
 
