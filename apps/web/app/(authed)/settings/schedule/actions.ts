@@ -20,6 +20,18 @@ export async function saveSchedule(
 }
 
 /**
+ * Saves the compliance goal (#3339); `null` clears the lifter's choice so the default applies. The
+ * dashboard and History read it, so they are revalidated too.
+ */
+export async function saveComplianceGoal(complianceGoal: number | null): Promise<UserSettingsResponse> {
+  const result = await updateUserSettings({ complianceGoal });
+  revalidatePath('/settings/schedule');
+  revalidatePath('/history');
+  revalidatePath('/macrocycle', 'layout');
+  return result;
+}
+
+/**
  * Re-dates the program's current macrocycle by the schedule just saved (#1032). `today` is the
  * lifter's local date. `macrocycleNum` is null when the program has no current macrocycle.
  */

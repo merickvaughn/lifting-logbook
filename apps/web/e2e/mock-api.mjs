@@ -322,7 +322,11 @@ function createInitialState() {
     missingMaxes: [],
     missingMaxDismissals: new Set(),
     strengthGoals: [],
-    skippedWorkouts: new Map(), // workoutNum → the reason given, else null
+    skippedWorkouts: new Map(), // workoutNum → { reason, reasonCode }, each as given, else undefined
+    // The compliance goal (#3339), and whether GET /compliance has anything due:
+    // /__reset?withNothingDue=true serves the empty quarter, which shows no dashboard line.
+    complianceGoal: 90,
+    nothingDue: false,
     // Workouts Finish workout or End workout marked ended (#2850, #2851).
     endedWorkouts: new Set(),
     // Dates workouts were rescheduled to, by workoutNum.
@@ -1638,6 +1642,9 @@ const server = createServer(async (req, res) => {
     if (url.searchParams.get('withClearError') === 'true') {
       state.clearError = true;
     }
+    if (url.searchParams.get('withNothingDue') === 'true') {
+      state.nothingDue = true;
+    }
     const googleSheet = url.searchParams.get('googleSheet');
     if (googleSheet === 'linked') state.sheetLink = { ...GOOGLE_SHEET_LINKED };
     if (googleSheet === 'failed') state.sheetLink = { ...GOOGLE_SHEET_LINKED, syncFailed: true };
@@ -2921,7 +2928,38 @@ const server = createServer(async (req, res) => {
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
       phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
+      complianceGoal: state.complianceGoal,
     });
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET /compliance?today= (#3339): a fixed quarter, against the saved goal. The skip reasons are
+  // two from past macrocycles, so Excessive fatigue recurs, plus a reason on each workout skipped
+  // here with one, counted as in a third macrocycle.
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/compliance') {
+    const today = url.searchParams.get('today') ?? '2026-12-31';
+    const windowStart = new Date(Date.parse(`${today}T00:00:00Z`) - 90 * 86_400_000).toISOString().slice(0, 10);
+    if (state.nothingDue) {
+      json(res, { windowStart, windowEnd: today, due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, goal: state.complianceGoal, reasons: [] });
+      return;
+    }
+    const counts = new Map([
+      ['excessive_fatigue', { count: 2, macrocycles: 2 }],
+      ['travel', { count: 1, macrocycles: 1 }],
+    ]);
+    for (const { reasonCode } of state.skippedWorkouts.values()) {
+      if (!reasonCode) continue;
+      const entry = counts.get(reasonCode) ?? { count: 0, macrocycles: 0 };
+      counts.set(reasonCode, { count: entry.count + 1, macrocycles: entry.macrocycles + 1 });
+    }
+    const order = ['injury', 'excessive_fatigue', 'illness', 'travel', 'schedule_conflict', 'other'];
+    const legitimate = new Set(['injury', 'excessive_fatigue', 'illness']);
+    const reasons = order
+      .filter((r) => counts.has(r))
+      .map((r) => ({ reason: r, ...counts.get(r), recurring: legitimate.has(r) && counts.get(r).macrocycles >= 2 }));
+    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal, reasons });
     return;
   }
 
@@ -2938,6 +2976,7 @@ const server = createServer(async (req, res) => {
     if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
     if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
     if ('phaseSuggestionDays' in body) state.phaseSuggestionDays = body.phaseSuggestionDays;
+    if ('complianceGoal' in body) state.complianceGoal = body.complianceGoal;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -2958,6 +2997,7 @@ const server = createServer(async (req, res) => {
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
       phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
+      complianceGoal: state.complianceGoal,
     });
     return;
   }
@@ -3560,7 +3600,10 @@ const server = createServer(async (req, res) => {
         ...(overrideDate !== undefined && { overrideDate }),
         lifts,
         skipped: state.skippedWorkouts.has(workoutNum),
-        ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
+        ...(state.skippedWorkouts.get(workoutNum)?.reason && { skipReason: state.skippedWorkouts.get(workoutNum).reason }),
+        ...(state.skippedWorkouts.get(workoutNum)?.reasonCode && {
+          skipReasonCode: state.skippedWorkouts.get(workoutNum).reasonCode,
+        }),
         // As the API (#2850): a workout with sets and no mark reads as partly logged (#2851).
         ended: state.endedWorkouts.has(workoutNum),
       });
@@ -3626,8 +3669,8 @@ const server = createServer(async (req, res) => {
     // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/skip
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'skip') {
       const workoutNum = Number(rest[3]);
-      const { reason } = await readBody(req);
-      state.skippedWorkouts.set(workoutNum, reason ?? null);
+      const { reason, reasonCode } = await readBody(req);
+      state.skippedWorkouts.set(workoutNum, { reason, reasonCode });
       noContent(res);
       return;
     }

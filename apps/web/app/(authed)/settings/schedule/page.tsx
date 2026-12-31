@@ -1,6 +1,7 @@
 import { fetchUserSettings } from '@/lib/api';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
 import ScheduleForm from './ScheduleForm';
+import ComplianceGoalForm from './ComplianceGoalForm';
 import type { Metadata } from 'next';
 import { sectionTitle } from '../sections';
 
@@ -25,9 +26,12 @@ export default async function SchedulePage() {
   // fallback-covered-by: apps/web/app/(authed)/settings/schedule/page.test.tsx
   const settings = await fetchUserSettings().catch(() => DEFAULT_SETTINGS);
   return (
-    <ScheduleForm
-      initialSchedule={settings.workoutSchedule}
-      activeProgram={settings.activeProgram}
-    />
+    <>
+      <ScheduleForm
+        initialSchedule={settings.workoutSchedule}
+        activeProgram={settings.activeProgram}
+      />
+      <ComplianceGoalForm initialGoal={settings.complianceGoal} />
+    </>
   );
 }

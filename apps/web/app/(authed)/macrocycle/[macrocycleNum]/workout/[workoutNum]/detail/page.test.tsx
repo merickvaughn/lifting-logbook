@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import type { FocusDayPlanResponse } from '@lifting-logbook/types';
+import type { FocusDayPlanResponse, SkipReason } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { focusPlan } from '@lifting-logbook/view-models/test-support/focusPlanFixture';
 
@@ -409,7 +409,7 @@ describe('WorkoutDetailPage — skip reason (#2492)', () => {
     mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
   });
 
-  const skippedWith = async (extra: { skipReason?: string }) => {
+  const skippedWith = async (extra: { skipReason?: string; skipReasonCode?: SkipReason }) => {
     mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), skipped: true, ...extra });
     document.body.innerHTML = await renderPage();
   };
@@ -418,6 +418,14 @@ describe('WorkoutDetailPage — skip reason (#2492)', () => {
     await skippedWith({ skipReason: 'Travel' });
     expect(screen.getByText('⊘ Skipped')).toBeInTheDocument();
     expect(screen.getByText('Reason for skipping: Travel')).toBeInTheDocument();
+  });
+
+  // spec: requirement-320
+  it('shows the reason from the list beside the note, or alone (#3339)', async () => {
+    await skippedWith({ skipReasonCode: 'schedule_conflict' });
+    expect(screen.getByText('Reason for skipping: Schedule conflict')).toBeInTheDocument();
+    await skippedWith({ skipReason: 'Tweaked a knee', skipReasonCode: 'injury' });
+    expect(screen.getByText('Reason for skipping: Injury: Tweaked a knee')).toBeInTheDocument();
   });
 
   it('shows nothing extra when no reason was given', async () => {

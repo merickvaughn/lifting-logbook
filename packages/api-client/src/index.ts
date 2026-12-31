@@ -129,6 +129,7 @@ import type {
   AddToSupplementMixBody,
   GoogleSheetCallbackRequest,
   SkipWorkoutRequest,
+  ComplianceResponse,
   InitializeMacrocycleRequest,
   StartNewMacrocycleRequest,
   NextMacrocycleResponse,
@@ -821,15 +822,20 @@ export function createApiClient(config: ApiClientConfig) {
       program: string,
       macrocycleNum: number,
       workoutNum: number,
-      reason?: string,
+      // The note and the reason from the list (#3339), each sent only when given.
+      skip: SkipWorkoutRequest = {},
       macrocycleId?: string,
     ): Promise<void> {
+      const body: SkipWorkoutRequest = {
+        ...(skip.reason !== undefined ? { reason: skip.reason } : {}),
+        ...(skip.reasonCode !== undefined ? { reasonCode: skip.reasonCode } : {}),
+      };
       return request(
         `/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/skip`,
         {
           method: 'POST',
           headers: macrocycleHeaders(macrocycleId),
-          body: JSON.stringify((reason !== undefined ? { reason } : {}) satisfies SkipWorkoutRequest),
+          body: JSON.stringify(body),
           cache: 'no-store',
         },
       );
@@ -1909,6 +1915,10 @@ export function createApiClient(config: ApiClientConfig) {
     },
     fetchUserSettings(): Promise<UserSettingsResponse> {
       return request('/users/me/settings', { cache: 'no-store' });
+    },
+    /** Program compliance over the 91 days ending `today`, the lifter's local day (#3339). */
+    fetchCompliance(today: string): Promise<ComplianceResponse> {
+      return request(`/compliance?today=${enc(today)}`, { cache: 'no-store' });
     },
     updateUserSettings(body: UpdateUserSettingsRequest): Promise<UserSettingsResponse> {
       return request('/users/me/settings', {

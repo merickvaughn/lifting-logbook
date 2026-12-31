@@ -70,6 +70,24 @@ describe('MacrocycleDashboardGrid', () => {
     );
   });
 
+  // spec: requirement-322
+  it('shows the compliance line, linking to its section on History, and says in words whether it meets the goal (#3339)', () => {
+    const { unmount } = render(
+      <MacrocycleDashboardGrid
+        macrocycleNum={2}
+        weeks={weeksOf(1)}
+        unit="lbs"
+        compliance={{ text: '86% of workouts done · goal 90%', meetsGoal: false, verdict: 'Below your goal' }}
+      />,
+    );
+    expect(screen.getByRole('link', { name: '86% of workouts done · goal 90%' })).toHaveAttribute('href', '/history#compliance');
+    expect(screen.getByText('Below your goal')).toBeInTheDocument();
+    unmount();
+
+    render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
+    expect(screen.queryByText(/of workouts done/)).toBeNull();
+  });
+
   // #2556: Focus work was reachable only from Programs.
   it('links to Focus work in one click', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
