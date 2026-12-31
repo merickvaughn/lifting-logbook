@@ -89,6 +89,22 @@ export interface TimerNotificationControls {
   askPermission: (options?: { once?: boolean }) => void;
 }
 
+/**
+ * The registration once its service worker is active, or an error after `READY_MS`: a worker that
+ * registered but never activates would otherwise hold a show forever.
+ */
+async function activeWorker(): Promise<ServiceWorkerRegistration> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('service worker not active')), READY_MS);
+  });
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function useTimerNotification({
   enabled,
   run,
@@ -152,17 +168,11 @@ export function useTimerNotification({
     }
     // A worker that registered but never activates would hold the chain forever: give up, log
     // it, and register again at the next show.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('service worker not active')), READY_MS);
-    });
     try {
-      return await Promise.race([navigator.serviceWorker.ready, late]);
+      return await activeWorker();
     } catch (error) {
       registeredRef.current = false;
       throw error;
-    } finally {
-      clearTimeout(timer);
     }
   }, []);
 
@@ -260,19 +270,11 @@ async function readyRegistration(): Promise<ServiceWorkerRegistration | null> {
   const existing = await navigator.serviceWorker.getRegistration();
   if (existing?.active) return existing;
   await navigator.serviceWorker.register('/sw.js');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('service worker not active')), READY_MS);
-  });
-  try {
-    return await Promise.race([navigator.serviceWorker.ready, late]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return activeWorker();
 }
 
 /** Whether a reminder can show now: notifications supported and allowed. */
-export function canShowUnfinishedNotification(): boolean {
+function canShowUnfinishedNotification(): boolean {
   return supported() && Notification.permission === 'granted';
 }
 
@@ -290,7 +292,10 @@ export function showUnfinishedNotification(content: { title: string; body: strin
     .catch((error: unknown) => logClientError('unfinishedNotificationShow', error));
 }
 
-/** Closes the reminder for the workout at `url`, once it is finished; another workout's stays. */
+/**
+ * Closes the reminder for the workout at `url`, once it is finished. Reminders share one tag, so a
+ * newer workout's replaced this one's when it showed: that one is left showing.
+ */
 export function closeUnfinishedNotification(url: string): Promise<void> {
   if (!supported()) return Promise.resolve();
   return navigator.serviceWorker

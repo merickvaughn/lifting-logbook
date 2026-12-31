@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { isReminderTime } from '@lifting-logbook/core';
 import type { TimerReminders } from '@lifting-logbook/core';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from '@/lib/timerSettings';
@@ -12,8 +12,12 @@ import styles from './reminders.module.css';
  * so the phone uses the same ones.
  */
 export default function RemindersForm() {
-  // Unknown until read: the settings are in this browser's storage and on the server.
-  const [reminders, setReminders] = useState<TimerReminders | null>(null);
+  // What the form shows, unknown until read. A time being typed may not be a whole time yet.
+  const [shown, setShown] = useState<TimerReminders | null>(null);
+  // The last whole settings, what every save builds on: a half-typed time is never saved.
+  const saved = useRef<TimerReminders | null>(null);
+  // Once the lifter changes something, a server copy still on its way is older than the change.
+  const touched = useRef(false);
   const [status, setStatus] = useState('');
   const morningHint = useId();
   const eveningHint = useId();
@@ -23,9 +27,16 @@ export default function RemindersForm() {
   useEffect(() => {
     let cancelled = false;
     void timerStorage.loadSettings().then((local) => {
-      if (!cancelled) setReminders(local.reminders);
-      return syncTimerSettings().then((server) => {
-        if (!cancelled && server) setReminders(server.reminders);
+      if (cancelled || touched.current) return;
+      saved.current = local.reminders;
+      setShown(local.reminders);
+      // The server's copy is the lifter's, from any device: kept here too, as the timer keeps it
+      // (useWorkoutTimer), so the banner and a later save read it rather than this browser's older one.
+      return syncTimerSettings().then(async (server) => {
+        if (cancelled || touched.current || !server) return;
+        await timerStorage.saveSettings(server);
+        saved.current = server.reminders;
+        setShown(server.reminders);
       });
     });
     return () => {
@@ -34,47 +45,52 @@ export default function RemindersForm() {
   }, []);
 
   async function save(next: TimerReminders, what: string) {
-    setReminders(next);
+    touched.current = true;
+    saved.current = next;
     // Read again first, so a timer change made since this page loaded isn't undone.
     const current = await timerStorage.loadSettings();
     await saveTimerSettings({ ...current, reminders: next });
     setStatus(`${what}, saved`);
   }
 
+  function changeSwitch(on: boolean) {
+    if (!shown || !saved.current) return;
+    setShown({ ...shown, on });
+    void save({ ...saved.current, on }, on ? 'Reminders on' : 'Reminders off');
+  }
+
   function changeTime(field: 'morning' | 'evening', value: string) {
-    if (!reminders) return;
-    if (!isReminderTime(value)) {
-      setReminders({ ...reminders, [field]: value });
-      return;
+    if (!shown || !saved.current) return;
+    touched.current = true;
+    setShown({ ...shown, [field]: value });
+    if (isReminderTime(value)) {
+      void save({ ...saved.current, [field]: value }, field === 'morning' ? 'Morning time' : 'Evening time');
     }
-    void save({ ...reminders, [field]: value }, field === 'morning' ? 'Morning time' : 'Evening time');
   }
 
   return (
     <section>
       <h2>Reminders</h2>
-      <p>
-        When a workout has logged sets but isn’t finished (Finish workout or End workout not tapped), you’re
-        reminded: here, by a banner on your next visit and, if this tab may show notifications, when the timed
-        run ends while you’re away from the page; on the phone, by notifications at the times below.
-      </p>
+      <p>You’re reminded about a workout that has logged sets but that you haven’t finished:</p>
+      <ul>
+        <li>
+          here, by a banner on your next visit, and by a notification when the workout’s timer runs out while
+          you’re away from the page, if you’ve allowed the timer’s notifications;
+        </li>
+        <li>on the phone, by notifications at the times below.</li>
+      </ul>
 
-      {reminders === null ? (
+      {shown === null ? (
         <p>Loading…</p>
       ) : (
         <>
           <label className={styles.switch}>
-            <input
-              type="checkbox"
-              checked={reminders.on}
-              onChange={(event) =>
-                void save({ ...reminders, on: event.target.checked }, event.target.checked ? 'Reminders on' : 'Reminders off')
-              }
-            />
+            <input type="checkbox" checked={shown.on} onChange={(event) => changeSwitch(event.target.checked)} />
             <span className={styles.label}>Remind me about an unfinished workout</span>
           </label>
+          <p className={`${styles.hint} ${styles.switchHint}`}>Off also hides a reminder banner that’s showing.</p>
 
-          <fieldset className={styles.times} disabled={!reminders.on}>
+          <fieldset className={styles.times} disabled={!shown.on}>
             <legend className={styles.legend}>Phone notification times</legend>
             <div className={styles.time}>
               <label htmlFor={morningId} className={styles.label}>
@@ -83,7 +99,7 @@ export default function RemindersForm() {
               <input
                 id={morningId}
                 type="time"
-                value={reminders.morning}
+                value={shown.morning}
                 required
                 aria-describedby={morningHint}
                 onChange={(event) => changeTime('morning', event.target.value)}
@@ -99,7 +115,7 @@ export default function RemindersForm() {
               <input
                 id={eveningId}
                 type="time"
-                value={reminders.evening}
+                value={shown.evening}
                 required
                 aria-describedby={eveningHint}
                 onChange={(event) => changeTime('evening', event.target.value)}

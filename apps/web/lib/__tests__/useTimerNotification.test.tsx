@@ -418,11 +418,16 @@ describe('the unfinished-workout reminder (#3395)', () => {
     expect(logClientError).toHaveBeenCalledWith('unfinishedNotificationShow', expect.any(Error));
   });
 
-  it('closes the finished workout’s reminder and leaves the timer’s and another workout’s', async () => {
+  it('closes the finished workout’s reminder and leaves the timer’s', async () => {
     await showUnfinishedNotification(content);
-    await showUnfinishedNotification({ ...content, url: '/macrocycle/1/workout/4' });
     await registration.showNotification('Rest', { tag: TIMER_NOTIFICATION_TAG, data: { url: content.url } });
     await closeUnfinishedNotification(content.url);
-    expect(shown.map((n) => n.close.mock.calls.length)).toEqual([1, 0, 0]);
+    expect(shown.map((n) => n.close.mock.calls.length)).toEqual([1, 0]);
+  });
+
+  it('leaves the reminder for a newer workout, which replaced the finished one’s under the shared tag', async () => {
+    await showUnfinishedNotification({ ...content, url: '/macrocycle/1/workout/4' });
+    await closeUnfinishedNotification(content.url);
+    expect(shown.map((n) => n.close.mock.calls.length)).toEqual([0]);
   });
 });

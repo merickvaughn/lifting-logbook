@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { EquipmentResponse } from '@lifting-logbook/types';
-import { fetchCustomLifts, fetchEquipment, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { fetchCustomLifts, fetchEquipment, fetchProgramSpec } from '@/lib/api';
+import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { getActiveProgram } from '@/lib/active-program';
 import { sectionTitle } from '../sections';
 import EquipmentForm, { type ProgramLifts } from './EquipmentForm';
@@ -17,7 +18,7 @@ async function loadProgramLifts(): Promise<ProgramLifts | null> {
   try {
     const program = await getActiveProgram();
     const [dashboard, specs, customLifts] = await Promise.all([
-      fetchMacrocycleDashboard(program),
+      readMacrocycleDashboard(program),
       fetchProgramSpec(program),
       fetchCustomLifts(),
     ]);

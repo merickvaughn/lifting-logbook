@@ -49,7 +49,7 @@ import MaxResetDialog from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
 import FinishPromptDialog from './FinishPromptDialog';
 import { closeUnfinishedNotification, showUnfinishedNotification } from '@/lib/useTimerNotification';
-import { dismissReminder } from '@/lib/unfinishedReminder';
+import { markFinishedHere } from '@/lib/unfinishedReminder';
 import { STAGE_HINT } from './StageRows';
 import SupersetCard from './SupersetCard';
 import type { WorkoutLoggerProps } from './types';
@@ -324,7 +324,21 @@ export default function WorkoutLogger({
   );
 
   const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes, bodyWeight, pageLists: modifications });
-  const finish = useFinishWorkout({ program, macrocycleNum, macrocycleId, workoutNum, lifts, loggedSets });
+  // Once the end mark is saved, a reminder that the workout wasn't finished goes: the notification
+  // and the banner (#3395). A failed write leaves both, since the workout is still unfinished.
+  const finishedPath = useRef('');
+  const finish = useFinishWorkout({
+    program,
+    macrocycleNum,
+    macrocycleId,
+    workoutNum,
+    lifts,
+    loggedSets,
+    onEnded: () => {
+      void closeUnfinishedNotification(finishedPath.current);
+      markFinishedHere({ program, macrocycleNum, workoutNum });
+    },
+  });
   /** The set and toggle drafts of a lift, with today's added sets. */
   const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));
   const changes = useDayLiftChanges(workout, clearDrafts, liftName);
@@ -570,9 +584,7 @@ export default function WorkoutLogger({
       return;
     }
     for (const l of lifts) clearDrafts(l);
-    // Finished: a reminder that it wasn't goes, the notification and the banner (#3395).
-    void closeUnfinishedNotification(window.location.pathname);
-    dismissReminder({ program, macrocycleNum, workoutNum });
+    finishedPath.current = window.location.pathname;
     day.finish();
     // A set not sent yet has no record to hold, so its lift's max waits for another day (#2878).
     // A send already going may store one first: it's waited for, briefly, and a set it sent is
@@ -664,10 +676,9 @@ export default function WorkoutLogger({
     seenEnd.current = runEnded.seq;
     askOnNextLog.current = runEnded.how === 'ran-out' && !isReadOnly && !allSetsLogged(lifts, state);
     if (!askOnNextLog.current && canFinish) setAskFinish(true);
-    // Away from the page, the question goes unseen: the tab's notification says the workout is
-    // still open (#3395). In front, the question does that job.
-    const away = document.visibilityState === 'hidden' || !document.hasFocus();
-    if (canFinish && away && timer?.remindersOn) {
+    // Away from the page when the run ended, the question goes unseen: the tab's notification says
+    // the workout is still open (#3395). In front, the question does that job.
+    if (canFinish && runEnded.away && timer?.remindersOn) {
       void showUnfinishedNotification({
         ...unfinishedNotificationContent(workoutNum, setsLeft),
         url: window.location.pathname,

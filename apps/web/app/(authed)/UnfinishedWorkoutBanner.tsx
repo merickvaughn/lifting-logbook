@@ -5,9 +5,9 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { sameWorkout } from '@lifting-logbook/core';
 import { unfinishedWorkoutMessage } from '@lifting-logbook/view-models';
-import { timerStorage } from '@/lib/timerSettings';
+import { syncTimerSettings, timerStorage } from '@/lib/timerSettings';
 import { dismissReminder, isReminderDismissed, useReminderVersion } from '@/lib/unfinishedReminder';
-import type { ReminderWorkout } from '@/lib/unfinishedReminder';
+import type { UnfinishedReminderWorkout } from '@/lib/unfinishedReminder';
 import { readWorkoutInProgress, useWorkoutInProgressVersion } from '@/lib/workoutInProgress';
 import styles from './UnfinishedWorkoutBanner.module.css';
 
@@ -15,14 +15,26 @@ import styles from './UnfinishedWorkoutBanner.module.css';
  * A banner under the nav, on every signed-in page, for a workout of the current macrocycle that has
  * logged sets but isn't finished (#3395): a link to it and Dismiss. Hidden on that workout's own
  * pages, while the "workout in progress" bar shows it, after Dismiss or Finish workout here, and
- * with the reminders switched off (Settings → Reminders).
+ * with the reminders switched off (Settings → Reminders), in this browser or on the server.
  */
-export default function UnfinishedWorkoutBanner({ workout }: { workout: ReminderWorkout }) {
+export default function UnfinishedWorkoutBanner({ workout }: { workout: UnfinishedReminderWorkout }) {
   const pathname = usePathname();
   const dismissedVersion = useReminderVersion();
   const inProgressVersion = useWorkoutInProgressVersion();
   // Shown only once storage is read: the server has none, and the first render must match it.
   const [show, setShow] = useState(false);
+  // The switch as the server has it, once read: off on another device hides the banner here too.
+  // Unknown (offline, or no server copy) leaves this browser's copy to decide.
+  const [serverOn, setServerOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void syncTimerSettings().then((server) => {
+      if (!cancelled && server) setServerOn(server.reminders.on);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const href = `/macrocycle/${workout.macrocycleNum}/workout/${workout.workoutNum}`;
 
   useEffect(() => {
@@ -30,7 +42,7 @@ export default function UnfinishedWorkoutBanner({ workout }: { workout: Reminder
     const decide = async (): Promise<boolean> => {
       if (isReminderDismissed(workout)) return false;
       const settings = await timerStorage.loadSettings();
-      if (!settings.reminders.on) return false;
+      if (!settings.reminders.on || serverOn === false) return false;
       // The bar already links back to a workout whose timer is running.
       const inProgress = readWorkoutInProgress();
       const key = { program: workout.program, macrocycleNum: workout.macrocycleNum, workoutNum: workout.workoutNum };
@@ -45,7 +57,7 @@ export default function UnfinishedWorkoutBanner({ workout }: { workout: Reminder
     return () => {
       cancelled = true;
     };
-  }, [workout, dismissedVersion, inProgressVersion, pathname]);
+  }, [workout, dismissedVersion, inProgressVersion, pathname, serverOn]);
 
   const onOwnPage = pathname === href || pathname.startsWith(`${href}/`);
   if (!show || onOwnPage) return null;
@@ -65,6 +77,12 @@ export default function UnfinishedWorkoutBanner({ workout }: { workout: Reminder
         onClick={() => {
           setShow(false);
           dismissReminder(workout);
+          // The button goes with the banner: keep keyboard focus on the page, at its heading.
+          const heading = document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('h1');
+          if (heading) {
+            if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+            heading.focus();
+          }
         }}
       >
         Dismiss

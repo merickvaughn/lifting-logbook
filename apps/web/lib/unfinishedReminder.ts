@@ -1,10 +1,16 @@
 // The reminder banner for a workout left unfinished (#3395): which workouts this browser has
-// dismissed it for, or finished since the page loaded.
+// dismissed it for, and which were finished here since the page loaded.
 //
-// The banner's workout comes from the dashboard, read once per visit by the signed-in layout,
-// which client navigation keeps. Finishing a workout here doesn't load it again, so the logger
-// records the workout as done here, and the banner hides at once. Another device reads it from the
-// dashboard at its next visit.
+// A dismissal is kept in localStorage, keyed by the day the workout's sets were first logged as
+// well as its numbers: a macrocycle number is reused after the current macrocycle is deleted
+// (macrocycle-generation.service.ts), and the new macrocycle's workout 3 is started on another day
+// than the old one's, so dismissing one doesn't hide the other.
+//
+// A finish is kept in memory only. The banner's workout comes from the dashboard, read by the
+// signed-in layout, which client navigation keeps; finishing here doesn't read it again, so the
+// logger records the finish once the end mark is saved, and the banner hides at once. The next full
+// load reads the end mark from the dashboard, which stays the truth: a finish whose end mark failed
+// to save, or was cleared later, reminds again.
 //
 // Storage failures read as nothing dismissed, and a failed write only forgets, as the timer's own
 // storage does (see timerSettings.ts): no error log for a benign browser condition.
@@ -19,16 +25,29 @@ export interface ReminderWorkout {
   program: string;
   macrocycleNum: number;
   workoutNum: number;
-  /** The macrocycle's stable id where known, so a new macrocycle's workout 3 isn't the old one's. */
-  macrocycleId?: string | undefined;
 }
 
-export function reminderKey(workout: ReminderWorkout): string {
-  return [workout.program, workout.macrocycleId ?? workout.macrocycleNum, workout.workoutNum].join(':');
+/** The banner's workout: its numbers and the day its sets were first logged (ISO 8601), if known. */
+export interface UnfinishedReminderWorkout extends ReminderWorkout {
+  startedOn?: string | undefined;
+}
+
+function workoutKey(workout: ReminderWorkout): string {
+  return [workout.program, workout.macrocycleNum, workout.workoutNum].join(':');
+}
+
+export function reminderKey(workout: UnfinishedReminderWorkout): string {
+  return [workoutKey(workout), workout.startedOn ?? ''].join(':');
 }
 
 const listeners = new Set<() => void>();
 let version = 0;
+const finishedHere = new Set<string>();
+
+function changed(): void {
+  version += 1;
+  for (const listener of listeners) listener();
+}
 
 function readDismissed(): string[] {
   try {
@@ -39,13 +58,13 @@ function readDismissed(): string[] {
   }
 }
 
-/** Whether the banner was dismissed for `workout` here, or the workout finished here. */
-export function isReminderDismissed(workout: ReminderWorkout): boolean {
-  return readDismissed().includes(reminderKey(workout));
+/** Whether the banner was dismissed for `workout` here, or the workout was finished here. */
+export function isReminderDismissed(workout: UnfinishedReminderWorkout): boolean {
+  return finishedHere.has(workoutKey(workout)) || readDismissed().includes(reminderKey(workout));
 }
 
-/** Dismisses the banner for `workout`, or records it finished: either way the banner hides. */
-export function dismissReminder(workout: ReminderWorkout): void {
+/** Dismisses the banner for `workout`, in this browser, until another workout is left unfinished. */
+export function dismissReminder(workout: UnfinishedReminderWorkout): void {
   const key = reminderKey(workout);
   const kept = readDismissed().filter((entry) => entry !== key);
   try {
@@ -53,8 +72,18 @@ export function dismissReminder(workout: ReminderWorkout): void {
   } catch {
     // Blocked or full: the banner still hides for this page's life, below.
   }
-  version += 1;
-  for (const listener of listeners) listener();
+  changed();
+}
+
+/** Records that `workout`'s end mark was saved here, so the banner hides until the next load. */
+export function markFinishedHere(workout: ReminderWorkout): void {
+  finishedHere.add(workoutKey(workout));
+  changed();
+}
+
+/** Forgets every finish recorded here. For tests: a page load starts with none. */
+export function resetFinishedHere(): void {
+  finishedHere.clear();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -72,7 +101,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** Changes at each dismissal, here or in another tab, so the banner reads again. */
+/** Changes at each dismissal or finish, here or in another tab, so the banner reads again. */
 export function useReminderVersion(): number {
   return useSyncExternalStore(subscribe, () => version, () => 0);
 }

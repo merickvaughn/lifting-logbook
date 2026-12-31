@@ -2,19 +2,23 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { defaultTimerSettings } from '@lifting-logbook/core';
 import type { TimerRunState } from '@lifting-logbook/core';
-import { timerStorage } from '@/lib/timerSettings';
-import { REMINDER_DISMISSED_KEY, dismissReminder } from '@/lib/unfinishedReminder';
+import { syncTimerSettings, timerStorage } from '@/lib/timerSettings';
+import { REMINDER_DISMISSED_KEY, markFinishedHere, resetFinishedHere } from '@/lib/unfinishedReminder';
 import { writeWorkoutInProgress } from '@/lib/workoutInProgress';
 import UnfinishedWorkoutBanner from './UnfinishedWorkoutBanner';
 
 let pathname = '/history';
 jest.mock('next/navigation', () => ({ usePathname: () => pathname }));
-jest.mock('@/lib/timerSettings', () => ({ timerStorage: { loadRun: jest.fn(), loadSettings: jest.fn() } }));
+jest.mock('@/lib/timerSettings', () => ({
+  timerStorage: { loadRun: jest.fn(), loadSettings: jest.fn() },
+  syncTimerSettings: jest.fn(),
+}));
 
 const loadRun = timerStorage.loadRun as jest.Mock;
 const loadSettings = timerStorage.loadSettings as jest.Mock;
+const sync = jest.mocked(syncTimerSettings);
 
-const WORKOUT = { program: '5-3-1', macrocycleNum: 2, workoutNum: 5 };
+const WORKOUT = { program: '5-3-1', macrocycleNum: 2, workoutNum: 5, startedOn: '2026-12-29' };
 const BANNER = { name: 'Unfinished workout' };
 
 function settings(on: boolean) {
@@ -25,7 +29,9 @@ function settings(on: boolean) {
 
 beforeEach(() => {
   window.localStorage.clear();
+  resetFinishedHere();
   pathname = '/history';
+  sync.mockReset().mockResolvedValue(null);
   loadRun.mockReset().mockResolvedValue(null);
   loadSettings.mockReset().mockResolvedValue(settings(true));
 });
@@ -54,10 +60,34 @@ describe('UnfinishedWorkoutBanner (#3395)', () => {
     expect(await screen.findByRole('link', { name: 'Go to workout 6' })).toBeInTheDocument();
   });
 
+  it('shows again for the same numbers started on another day, as after the macrocycle is made again', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<UnfinishedWorkoutBanner workout={WORKOUT} />);
+    await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    unmount();
+
+    render(<UnfinishedWorkoutBanner workout={{ ...WORKOUT, startedOn: '2027-01-04' }} />);
+    expect(await screen.findByRole('complementary', BANNER)).toBeInTheDocument();
+  });
+
+  it('keeps keyboard focus on the page, at its heading, after Dismiss', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <UnfinishedWorkoutBanner workout={WORKOUT} />
+        <main>
+          <h1>Lift History</h1>
+        </main>
+      </>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    expect(screen.getByRole('heading', { name: 'Lift History' })).toHaveFocus();
+  });
+
   it('goes at once when the workout is finished here', async () => {
     render(<UnfinishedWorkoutBanner workout={WORKOUT} />);
     await screen.findByRole('complementary', BANNER);
-    act(() => dismissReminder(WORKOUT));
+    act(() => markFinishedHere(WORKOUT));
     await waitFor(() => expect(screen.queryByRole('complementary', BANNER)).not.toBeInTheDocument());
   });
 
@@ -66,6 +96,14 @@ describe('UnfinishedWorkoutBanner (#3395)', () => {
     render(<UnfinishedWorkoutBanner workout={WORKOUT} />);
     await act(async () => {});
     expect(loadSettings).toHaveBeenCalled();
+    expect(screen.queryByRole('complementary', BANNER)).not.toBeInTheDocument();
+  });
+
+  it('shows nothing with the reminders switched off on the server, from another device', async () => {
+    sync.mockResolvedValue(settings(false));
+    render(<UnfinishedWorkoutBanner workout={WORKOUT} />);
+    await waitFor(() => expect(sync).toHaveBeenCalled());
+    await act(async () => {});
     expect(screen.queryByRole('complementary', BANNER)).not.toBeInTheDocument();
   });
 

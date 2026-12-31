@@ -36,11 +36,12 @@ beforeEach(() => {
 
 describe('UnfinishedWorkoutReminder (#3395)', () => {
   it('hands the banner the latest started, unfinished workout of the current macrocycle', async () => {
-    fetchDashboard.mockResolvedValue(dashboard());
+    fetchDashboard.mockResolvedValue(dashboard({ loggedDates: { 1: '2026-12-01', 3: '2026-12-05' } }));
     const element = (await UnfinishedWorkoutReminder()) as React.ReactElement<{ workout: unknown }>;
     expect(fetchDashboard).toHaveBeenCalledWith('5-3-1');
     expect(element.type).toBe(UnfinishedWorkoutBanner);
-    expect(element.props.workout).toEqual({ program: '5-3-1', macrocycleNum: 2, workoutNum: 3 });
+    // The day it started tells it apart from a reused macrocycle number's workout 3.
+    expect(element.props.workout).toEqual({ program: '5-3-1', macrocycleNum: 2, workoutNum: 3, startedOn: '2026-12-05' });
   });
 
   it('renders nothing when every started workout is finished', async () => {

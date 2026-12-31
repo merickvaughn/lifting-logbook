@@ -4,7 +4,7 @@
   gap: var(--space-3);
   min-height: 44px;
   max-width: 420px;
-  margin: var(--space-4) 0;
+  margin: var(--space-4) 0 var(--space-1);
   cursor: pointer;
 }
 
@@ -63,4 +63,8 @@
 .status {
   min-height: 1.5em;
   color: var(--color-text-muted);
+}
+
+.switchHint {
+  margin: 0 0 var(--space-4);
 }

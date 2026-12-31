@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
@@ -7,6 +7,7 @@ import WorkoutTimerProvider, { START_REFUSED_EMPTY, START_REFUSED_LOGGED } from 
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { createLiftRecord, endWorkout, fetchLiftModificationsByLift, fetchMissingTrainingMaxes } from '@/lib/client-api';
 import { closeUnfinishedNotification, showUnfinishedNotification } from '@/lib/useTimerNotification';
+import { isReminderDismissed, resetFinishedHere } from '@/lib/unfinishedReminder';
 import WorkoutLogger from './WorkoutLogger';
 import type { LiftData, WorkoutLoggerProps } from './types';
 
@@ -806,6 +807,22 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
       });
     });
 
+    it('shows it when the run ended away behind the open sheet, though the page is in front by the time it closes', async () => {
+      const user = userEvent.setup();
+      await renderLogger({ setOneLogged: true });
+      await onSet(user, 2);
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = within(screen.getByRole('dialog', { name: 'Workout timer' }));
+      const focus = jest.spyOn(document, 'hasFocus').mockReturnValue(false);
+      await user.click(sheet.getByRole('button', { name: 'End timer' }));
+      expect(showUnfinishedNotification).not.toHaveBeenCalled();
+
+      focus.mockReturnValue(true);
+      await user.click(sheet.getByRole('button', { name: /Back to workout/ }));
+
+      expect(showUnfinishedNotification).toHaveBeenCalledTimes(1);
+    });
+
     it('shows nothing in front, where the question asks', async () => {
       const user = userEvent.setup();
       await renderLogger({ setOneLogged: true });
@@ -829,13 +846,33 @@ describe('WorkoutLogger: when the timed run ends, finish now or later (#3394)', 
       expect(showUnfinishedNotification).not.toHaveBeenCalled();
     });
 
-    it('closes it when the workout is finished', async () => {
+    const WORKOUT = { program: '5-3-1', macrocycleNum: 1, workoutNum: 1 };
+
+    it('closes it, and hides the banner here, once the workout’s end is saved', async () => {
+      resetFinishedHere();
       const user = userEvent.setup();
       await renderLogger({ setOneLogged: true });
       await onSet(user, 2);
       await user.click(screen.getByRole('button', { name: 'End timer' }));
       await user.click(screen.getByRole('button', { name: 'Finish now' }));
-      expect(closeUnfinishedNotification).toHaveBeenCalledWith(window.location.pathname);
+      await waitFor(() => expect(closeUnfinishedNotification).toHaveBeenCalledWith(window.location.pathname));
+      expect(isReminderDismissed(WORKOUT)).toBe(true);
+    });
+
+    it('leaves both when the end fails to save, since the workout is still unfinished', async () => {
+      resetFinishedHere();
+      jest.mocked(endWorkout).mockRejectedValueOnce(new Error('offline'));
+      const user = userEvent.setup();
+      await renderLogger({ setOneLogged: true });
+      await onSet(user, 2);
+      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      await user.click(screen.getByRole('button', { name: 'Finish now' }));
+      await waitFor(() => expect(endWorkout).toHaveBeenCalled());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(closeUnfinishedNotification).not.toHaveBeenCalled();
+      expect(isReminderDismissed(WORKOUT)).toBe(false);
     });
   });
 

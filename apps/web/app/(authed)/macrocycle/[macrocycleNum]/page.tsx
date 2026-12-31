@@ -1,9 +1,9 @@
 import { notFound } from 'next/navigation';
 import {
-  fetchMacrocycleDashboard,
   fetchProgramSpec,
   fetchTrainingMaxes,
 } from '@/lib/api';
+import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { programChoices } from '@/lib/programChoices';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
@@ -41,7 +41,7 @@ export default async function MacrocycleDashboardPage({
   const program = await getActiveProgram();
 
   const [dashboard, programSpecs, maxes, unit, today, volumeInputs, schedule] = await Promise.all([
-    fetchMacrocycleDashboard(program),
+    readMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
     getPreferredUnit(),
