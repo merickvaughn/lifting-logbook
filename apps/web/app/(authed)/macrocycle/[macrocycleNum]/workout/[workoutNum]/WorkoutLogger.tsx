@@ -580,7 +580,7 @@ export default function WorkoutLogger({
   // asks once a set is logged, unless every set already is. Not on a workout that can't be finished
   // from here: read-only, or with nothing logged yet.
   const [askFinish, setAskFinish] = useState(false);
-  const runEnded = timer?.runEnded ?? null;
+  const runEnded = timer?.runEnded;
   const seenEnd = useRef(runEnded?.seq ?? 0);
   const canFinish = !isReadOnly && (canEndEarly || allSetsLogged(lifts, state));
   useEffect(() => {
