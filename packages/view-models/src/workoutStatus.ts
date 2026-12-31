@@ -106,7 +106,7 @@ function shortDay(iso: string): string {
  */
 export function notTodayLine(status: WorkoutStatus, date: string, today: string): string | null {
   if (date === today) return null;
-  if (status === 'partial') return `You started this workout on ${shortDay(date)}. Finish it, or end it below.`;
+  if (status === 'partial') return `You started this workout on ${shortDay(date)}. Finish it below to move on to the next one.`;
   if (status === 'missed') return `This workout was due on ${shortDay(date)} and isn’t logged yet. Log it now to catch up.`;
   if (status === 'upcoming' && date > today) return `Nothing is due today. This is your next workout, planned for ${shortDay(date)}.`;
   return null;

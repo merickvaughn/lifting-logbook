@@ -101,6 +101,6 @@ describe('notTodayLine (#3169)', () => {
   });
 
   it('says when a workout under way was started', () => {
-    expect(notTodayLine('partial', '2026-12-25', TODAY)).toBe('You started this workout on Fri, Dec 25. Finish it, or end it below.');
+    expect(notTodayLine('partial', '2026-12-25', TODAY)).toBe('You started this workout on Fri, Dec 25. Finish it below to move on to the next one.');
   });
 });
