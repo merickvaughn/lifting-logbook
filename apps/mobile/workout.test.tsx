@@ -596,7 +596,7 @@ describe('Manage Lifts from the workout (#3190)', () => {
     // Manage Lifts removed the Pull-up from this workout.
     api.pullUp = false;
     fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(screen.queryByRole('header', { name: 'Pull-up' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Pull-up' }) === null).toBe(true));
     expect(at.getPathname()).toBe('/workout');
     expect(screen.getByRole('header', { name: 'Squat' })).toBeTruthy();
   });
