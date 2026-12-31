@@ -11,7 +11,7 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Twenty entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+Thirty-two entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
 `workoutPlan.ts`, `programs.ts`, `focusSetup.ts`, `glossary.ts`, `tmAtTime.ts`, `progression.ts`,
 `workoutLogger/`, `nonCycleMaxReset.ts`, `liftDemo.ts`, `phaseFocus.ts`, `focusLifts.ts`,
 `proposedAdditions.ts`, `workoutStatus.ts`, `progressionPlans.ts` and `liftNames.ts` from the table
@@ -73,6 +73,9 @@ web and mobile ([#3240](https://github.com/merickvaughn/lifting-logbook/issues/3
 `@lifting-logbook/view-models/supplements`, built from [`src/supplements.ts`](src/supplements.ts),
 re-exports `supplementsView.ts`, `supplementForm.ts` and `supplementHistory.ts`, for the Supplements page on web and mobile and the links into its history from
 the calendar, History and the macrocycle form ([#3202](https://github.com/merickvaughn/lifting-logbook/issues/3202)).
+`@lifting-logbook/view-models/physiqueSettings` is `physiqueSettings.ts` on its own, for Settings → Physique on
+web and mobile ([#3378](https://github.com/merickvaughn/lifting-logbook/issues/3378)); it is apart
+from `/physique`, the Physique page’s entry.
 `@lifting-logbook/view-models/dashboard` is `dashboard.ts` on its own, for the macrocycle dashboard on web
 and the mobile Today tab ([#3195](https://github.com/merickvaughn/lifting-logbook/issues/3195)), and re-exports the week rows and
 macrocycle progress from `workoutPlan.ts` that its callers need.
@@ -136,6 +139,7 @@ web History and the mobile Physique tab ([#3211](https://github.com/merickvaughn
 | [`weighInNotes.ts`](src/weighInNotes.ts) | Find weigh-ins in my notes ([#1630](https://github.com/merickvaughn/lifting-logbook/issues/1630)), moved from web's `WeighInNoteScan.tsx` for the phone ([#3211](https://github.com/merickvaughn/lifting-logbook/issues/3211)): which found weigh-ins start ticked, one weight per date, what Save sends, and the scan's words (`noteCandidateKey`, `initialNoteTicks`, `toggleNoteTick`, `tickedWeighIns`, `noteCandidateStatus`, `noteCandidateSources`, `noteCandidateTickLabel`, `noteScanFoundText`, `noteScanSaveLabel`, `noteScanSavedText`, and the `NOTE_SCAN_BUTTON`, `NOTE_SCAN_READING`, `NOTE_SCAN_NONE`, `NOTE_SCAN_READ_FAILED` and `NOTE_SCAN_SAVE_FAILED` words) |
 | [`scheduleSettings.ts`](src/scheduleSettings.ts) | Settings → Schedule's rules, moved from web's `ScheduleForm` for the mobile Schedule screen ([#3375](https://github.com/merickvaughn/lifting-logbook/issues/3375)): the form's state for a stored schedule, ticking a day, what a save sends, why it can't be saved, and what re-dating the current macrocycle did, with each app's date style (`scheduleDraft`, `toggleScheduleDay`, `schedulePayload`, `scheduleError`, `redateMessage`, and `formatDay` from `days.ts`, `SCHEDULE_DAY_LABELS`, `MAX_ROTATING_WEEKS`, `ScheduleDraft`, `ScheduleMode`) |
 | [`timerSettingsForm.ts`](src/timerSettingsForm.ts) | The timer settings' editing rules and words, moved from web's `TimerSettingsPanel.tsx` for the phone ([#3374](https://github.com/merickvaughn/lifting-logbook/issues/3374)): each change as a new settings object (`withPreset`, `withPresetField`, `withContextField`, `withContextOn`, `withBehavior`, `withOverrides`, `withoutOverrides`), the per-lift override rows (`timerOverrideRows`, `groupedOverrideNote`), a context's value and where it comes from (`timerContextValue`, `timerSourceLabel`), the Saved message and what a change did to the phase running now (`changedSetting`, `savedSettingMessage`, `runningPhaseMessage`), the When a rest ends choice (`REST_END_OPTIONS`, `restEndHint`), and the panel's notes, labels and hints (`TIMER_SETTINGS_COPY`) |
+| [`physiqueSettings.ts`](src/physiqueSettings.ts) | Settings → Physique’s rules, moved from web’s `PhysiqueSettingsForm` for the mobile Physique settings screen ([#3378](https://github.com/merickvaughn/lifting-logbook/issues/3378)): the form's fields from the stored settings, what one Save sends (the settings whole, the age and maintenance range only when changed) or the first bad value and the input it is in, changing the range's unit with its edges converted, and whether the age is a year old (`physiqueFields`, `physiqueUpdate`, `changeRangeUnit`, `ageYearOld`, `PhysiqueFields`, `PhysiqueInput`, `PhysiqueTextField`, `PhysiqueProblem`, `RangeEdges`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File`, and the mobile app with React Native's

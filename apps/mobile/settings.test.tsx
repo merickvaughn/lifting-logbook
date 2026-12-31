@@ -21,6 +21,7 @@ import WeightRoundingScreen from './app/(authed)/settings/weight-rounding';
 import PhasesScreen from './app/(authed)/settings/phases';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
+import * as settingsLib from './lib/settings';
 import { IN_APP_SETTINGS, settingsHubRows } from './lib/settings';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -46,6 +47,8 @@ const ROUTES = {
   '(authed)/settings/schedule': ScheduleScreen,
   '(authed)/settings/progression': ProgressionScreen,
   '(authed)/settings/equipment': EquipmentScreen,
+  '(authed)/settings/physique': () => <Text testID="physique-settings-screen">Physique</Text>,
+  '(authed)/settings/lift-aliases': () => <Text testID="lift-aliases-screen">Lift Aliases</Text>,
 };
 
 const realFetch = global.fetch;
@@ -111,6 +114,10 @@ describe('the Settings hub (#3160)', () => {
   });
 
   it('opens a section the app doesn’t have yet on the web, signed in, and says so before the tap', async () => {
+    // Every section has a screen in the app once #3375 and #3378 land, so the hub is given a
+    // narrower set here to keep its web fallback covered.
+    const allRows = settingsLib.settingsHubRows;
+    jest.spyOn(settingsLib, 'settingsHubRows').mockImplementation(() => allRows(new Set()));
     renderRouter(ROUTES, { initialUrl: '/settings' });
     const physique = await screen.findByRole('link', { name: /^Physique, .*\sOn the web for now\.$/ });
     expect(physique.props.accessibilityHint).toBe('Opens in your browser');
@@ -172,6 +179,20 @@ describe('the Settings hub (#3160)', () => {
     expect(await screen.findByTestId('phases-screen')).toBeTruthy();
     expect(Linking.openURL).not.toHaveBeenCalledWith(signedIn('/settings/phases'));
   });
+
+  // spec: requirement-328
+  it.each([
+    ['Physique', '/settings/physique', 'physique-settings-screen'],
+    ['Lift Aliases', '/settings/lift-aliases', 'lift-aliases-screen'],
+  ])('opens %s in the app, not on the web (#3378)', async (label, path, testID) => {
+    const router = renderRouter(ROUTES, { initialUrl: '/settings' });
+    const row = await screen.findByRole('button', { name: new RegExp(`^${label}, `) });
+    expect(String(row.props.accessibilityLabel)).not.toMatch(/On the web for now/);
+    fireEvent.press(row);
+    expect(await screen.findByTestId(testID)).toBeTruthy();
+    expect(router.getPathname()).toBe(path);
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
 });
 
 describe('IN_APP_SETTINGS', () => {
@@ -180,6 +201,11 @@ describe('IN_APP_SETTINGS', () => {
   it('has a screen in app/(authed)/settings/ for each path', () => {
     const missing = [...IN_APP_SETTINGS].filter((href) => !existsSync(join(__dirname, 'app', '(authed)', `${href.slice(1)}.tsx`)));
     expect(missing).toEqual([]);
+  });
+
+  // spec: requirement-328
+  it('lists every section the web has, now that each is built in the app (#3159)', () => {
+    expect(SETTINGS_SECTIONS.map((s) => s.href).filter((href) => !IN_APP_SETTINGS.has(href))).toEqual([]);
   });
 
   it('names only sections the web has', () => {
