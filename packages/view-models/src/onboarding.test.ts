@@ -111,7 +111,7 @@ function first<T>(items: T[]): T {
   return item;
 }
 
-// spec: requirement-339
+// spec: requirement-341
 describe('undoing a removed lift (#3322)', () => {
   const bench: LiftRow = { lift: 'Bench Press', weight: '225', reps: '5' };
   const squat: LiftRow = { lift: 'Squat', weight: '315', reps: '3' };
@@ -141,7 +141,7 @@ describe('undoing a removed lift (#3322)', () => {
   });
 });
 
-// spec: requirement-339
+// spec: requirement-341
 describe('implausibleEntryNote (#3322)', () => {
   const row = (weight: string, reps = '5'): LiftRow => ({ lift: 'Deadlift', weight, reps });
 

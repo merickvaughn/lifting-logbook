@@ -2602,7 +2602,7 @@ lifts. When either read fails, the counts go on without it and the tab says what
 grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
 where there is one, else the web page, and says "On the web" before the tap.
 
-### requirement-339
+### requirement-341
 
 **Status:** accepted · **Authority:** [#3322][i-3322] (2026-12-30)
 

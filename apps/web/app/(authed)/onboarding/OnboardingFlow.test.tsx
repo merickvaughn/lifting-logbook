@@ -203,7 +203,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
   });
 });
 
-// spec: requirement-339
+// spec: requirement-341
 describe('OnboardingFlow — undo a removal, and check an implausible entry (#3322)', () => {
   /** The lifts step's rows, in order, by their weight inputs' labels. */
   const rowOrder = () =>

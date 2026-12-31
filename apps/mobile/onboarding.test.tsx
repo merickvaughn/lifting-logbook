@@ -395,7 +395,7 @@ describe('who Get Started is for (#1550)', () => {
     expect(screen.queryByRole('button', { name: `Remove ${first}` })).toBeNull();
   });
 
-  // spec: requirement-339
+  // spec: requirement-341
   it('puts a removed lift back in its place with its entries on Undo (#3322)', async () => {
     show();
     await screen.findByText('Step 1 of 4: Choose Method');
@@ -428,7 +428,7 @@ describe('who Get Started is for (#1550)', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
-  // spec: requirement-339
+  // spec: requirement-341
   it('asks the lifter to check an implausible entry, and still lets them go on (#3322)', async () => {
     show();
     await screen.findByText('Step 1 of 4: Choose Method');
