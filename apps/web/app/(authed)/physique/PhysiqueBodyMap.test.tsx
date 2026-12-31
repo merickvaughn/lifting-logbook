@@ -52,7 +52,7 @@ describe('PhysiqueBodyMap (#2276)', () => {
     const user = userEvent.setup();
     renderMap();
     await user.click(screen.getByRole('button', { name: /^Forearm, left: 1 finding/ }));
-    const size = screen.getByText('Forearm: 27.0 cm on 2026-12-01');
+    const size = screen.getByText('Forearm, left: 27.0 cm on 2026-12-01');
     const finding = screen.getByRole('link', { name: 'Forearm, left: Left and right' });
     expect(size.compareDocumentPosition(finding) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The panel is the live region, so a screen reader hears the size too.
@@ -63,7 +63,7 @@ describe('PhysiqueBodyMap (#2276)', () => {
     const user = userEvent.setup();
     renderMap();
     await user.click(screen.getByRole('button', { name: 'Forearm, right: no findings' }));
-    expect(screen.getByText('Forearm: 30.5 cm on 2026-12-01')).toBeInTheDocument();
+    expect(screen.getByText('Forearm, right: 30.5 cm on 2026-12-01')).toBeInTheDocument();
     expect(screen.getByText('No findings for this area.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Chest: not measured yet' }));
     expect(screen.getByText(PHYSIQUE_NO_SIZE)).toBeInTheDocument();

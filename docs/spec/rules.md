@@ -3341,6 +3341,20 @@ doesn't limit it.
 
 Code: `packages/core/src/compliance/index.ts` (`skipReasonCounts`)
 
+### rule-335
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3366][i-3366]
+
+Physique shows a length in the lifter's unit to one decimal, or to two when it was recorded to two
+in that unit, so it reads as History does. An area's newest size that is the mean of its left and
+right sizes on one date says "(average of left and right)". A body-map region's sizes name their
+side. A check that is on but missing an input reads "On, no findings so far", without claiming it
+compared anything, and a missing item names the checks it is "Needed for". On the web and in the
+app.
+
+Code: `packages/view-models/src/physique.ts` (`formatLength`, `physiqueTableRows`, `regionSizes`,
+`missingText`)
+
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
 [adr-036]: ../adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md
@@ -3427,3 +3441,5 @@ Code: `packages/core/src/compliance/index.ts` (`skipReasonCounts`)
 [pr-1909]: https://github.com/merickvaughn/lifting-logbook/pull/1909
 [req-80]: requirements.md#requirement-80
 [s-precision]: ../standards/training-max-precision.md
+[i-3366]: https://github.com/merickvaughn/lifting-logbook/issues/3366
+[i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127

@@ -7,6 +7,7 @@ import {
   physiqueView,
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Keyboard, Linking, ScrollView, Text, View } from 'react-native';
 
@@ -289,10 +290,10 @@ describe('the Physique screen (#2277)', () => {
   it('shows a chosen area’s size and date, or says none is recorded (#2522)', async () => {
     await show();
     const tap = (id: string) => fireEvent.press(screen.getByTestId(id, { includeHiddenElements: true }));
-    expect(screen.queryByText('Upper arm: 14.2 in on 2026-12-01')).toBeNull();
-    // With a finding: its own side's size, not the 14.7 in mean.
+    expect(screen.queryByText('Upper arm, left: 14.2 in on 2026-12-01')).toBeNull();
+    // With a finding: its own side's size, named with its side (#3366), not the 14.7 in mean.
     tap('map-front-upper_arm_left');
-    expect(screen.getByText('Upper arm: 14.2 in on 2026-12-01')).toBeTruthy();
+    expect(screen.getByText('Upper arm, left: 14.2 in on 2026-12-01')).toBeTruthy();
     // Measured, without a finding.
     tap('map-back-back');
     expect(within(screen.getByTestId('area-back')).getByText('Back width: 17.7 in on 2026-12-01')).toBeTruthy();
@@ -558,6 +559,27 @@ describe('the Physique screen (#2277)', () => {
     );
   });
 
+  // spec: rule-335
+  it('says a newest size worked out from both sides is their average, and keeps a second decimal as recorded (#3366)', async () => {
+    const [arm, ...rest] = res.areas;
+    if (arm === undefined) throw new Error('the stub has no area');
+    // 15.0 in and 15.25 in on one date: the newest is their mean, 15.125 in.
+    res = { ...res, areas: [{ ...arm, newest: { date: '2026-12-01', cm: 15.125 * 2.54 }, left: { date: '2026-12-01', cm: 15 * 2.54 }, right: { date: '2026-12-01', cm: 15.25 * 2.54 } }, ...rest] };
+    await show();
+    const area = within(screen.getByTestId('all-areas-upper_arm'));
+    expect(area.getByText('Newest: 15.1 in, 2026-12-01 (average of left and right)')).toBeTruthy();
+    expect(area.getByText('Right: 15.25 in, 2026-12-01')).toBeTruthy();
+    expect(area.getByText('Left: 15.0 in, 2026-12-01')).toBeTruthy();
+  });
+
+  it('opens the measurement history in History (#3366)', async () => {
+    const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => undefined);
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Measurement history' }));
+    expect(navigate).toHaveBeenCalledWith('/history?tab=measurements');
+    navigate.mockRestore();
+  });
+
   it('with no findings, says why, and still lists every area, check and missing item', async () => {
     res = physique({ empty: true });
     await show();
@@ -566,7 +588,9 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.getByText('Newest: 14.7 in, 2026-12-01')).toBeTruthy();
     expect(screen.getByText('No measurements yet')).toBeTruthy();
     expect(screen.getByText('Change over time: Off in Physique settings')).toBeTruthy();
-    expect(screen.getByText(/^Mid-thigh, left: Not recorded yet\. Turns on: Left and right\.$/)).toBeTruthy();
+    expect(screen.getByText(/^Mid-thigh, left: Not recorded yet\. Needed for: Left and right\.$/)).toBeTruthy();
+    // On but missing an input: it doesn't claim to have compared anything (#3366).
+    expect(screen.getByText('Size against frame: On, no findings so far; What’s missing lists what it still needs')).toBeTruthy();
     expect(screen.getByText(/^Frame check areas: Choose at least one area/)).toBeTruthy();
   });
 

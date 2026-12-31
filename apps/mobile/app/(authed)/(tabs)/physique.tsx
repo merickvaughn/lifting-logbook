@@ -16,7 +16,7 @@ import {
   type PhysiqueTableRowView,
   type PhysiqueView,
 } from '@lifting-logbook/view-models/physique';
-import { usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
@@ -204,6 +204,8 @@ function Loaded({
         {view.rows.map((row) => (
           <Area key={row.kind} row={row} styles={styles} />
         ))}
+        {/* Each area's change over time is charted in History (#3366). */}
+        <Button label="Measurement history" variant="secondary" onPress={() => router.navigate('/history?tab=measurements')} />
       </Section>
 
       <Section title="What’s missing" styles={styles}>
@@ -279,7 +281,7 @@ function Area({ row, styles }: { row: PhysiqueTableRowView; styles: Styles }) {
     ...row.ratios.map((ratio) => ['Ratio', ratio]),
   ].filter(([, value]) => value !== null);
   return (
-    <View style={styles.area}>
+    <View testID={`all-areas-${row.kind}`} style={styles.area}>
       <Text style={[styles.text, styles.strong]}>{row.label}</Text>
       {figures.length === 0 ? <Text style={styles.muted}>No measurements yet</Text> : null}
       {figures.map(([name, value]) => (
