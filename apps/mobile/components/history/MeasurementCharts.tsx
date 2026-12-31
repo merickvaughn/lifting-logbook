@@ -150,7 +150,7 @@ export function MeasurementCharts({
           <Text style={{ fontSize: 16, color: theme.colorText }}>Record new measurements on Physique.</Text>
         </>
       )}
-      <Button label="Open Physique" variant="secondary" onPress={() => router.navigate('/physique')} />
+      <Button label="Open Physique" variant="secondary" onPress={() => router.navigate({ pathname: '/physique', params: { record: '1' } })} />
     </View>
   );
 }

@@ -16,16 +16,16 @@ import {
   type PhysiqueTableRowView,
   type PhysiqueView,
 } from '@lifting-logbook/view-models/physique';
-import { usePathname } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { MeasurementsForm } from '../../../components/MeasurementsForm';
 import { PhysiqueBodyMap } from '../../../components/PhysiqueBodyMap';
-import { Screen } from '../../../components/Screen';
+import { Screen, useShowView } from '../../../components/Screen';
 import { WeighInForm } from '../../../components/WeighInForm';
 import { WeighInNoteScan } from '../../../components/WeighInNoteScan';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
@@ -153,6 +153,22 @@ function Loaded({
 }) {
   const openWeb = useOpenWeb();
   const [measuring, setMeasuring] = useState(false);
+  // History's Open Physique (#3367) asks for the measurements form with `?record=1`: it opens, and is
+  // scrolled to, since this tab keeps wherever it was last scrolled. The ask is cleared once taken,
+  // so coming back to the tab later doesn't open the form again.
+  const { record } = useLocalSearchParams<{ record?: string }>();
+  const recording = useRef<View>(null);
+  const showView = useShowView();
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (record === undefined) return;
+    setMeasuring(true);
+    setAsked((n) => n + 1);
+    router.setParams({ record: undefined });
+  }, [record]);
+  useEffect(() => {
+    if (asked > 0 && recording.current !== null) showView(recording.current);
+  }, [asked, showView]);
   // Each of the two weigh-in entries counts its saves for the other (#3336 review): after a notes save
   // the form reads again what its save would replace, and after a form save a found notes list, read
   // before it, is dropped. Neither needs its own count: each already knows what it saved.
@@ -171,8 +187,10 @@ function Loaded({
         {/* Under the weigh-in it adds to, as on web History (#3211). */}
         <WeighInNoteScan unit={settings.unit ?? DEFAULT_WEIGHT_UNIT} onSaved={savedBy(setScanSaves)} active={onScreen} weighInsSaved={formSaves} />
         {/* In the app (#3210), closed until wanted: it is several screens long, and the weigh-in is the everyday entry. */}
-        <Button label="Record measurements" variant="secondary" expanded={measuring} onPress={() => setMeasuring((m) => !m)} />
-        {measuring ? <MeasurementsForm settings={settings} onSaved={onSaved} /> : null}
+        <View ref={recording} style={styles.section}>
+          <Button label="Record measurements" variant="secondary" expanded={measuring} onPress={() => setMeasuring((m) => !m)} />
+          {measuring ? <MeasurementsForm settings={settings} onSaved={onSaved} active={onScreen} /> : null}
+        </View>
         <Button label="Physique settings on the web" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
       </Section>
 

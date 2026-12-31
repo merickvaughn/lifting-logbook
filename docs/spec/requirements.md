@@ -2377,7 +2377,8 @@ the measurements can't be read, it says so and offers Retry.
 In the mobile app's History, Measurements with weigh-ins listed offers, at the top, a Jump to body
 measurements button that scrolls past the weigh-ins to the body measurements. The body measurements
 say where to record new ones, Physique, whether or not any are recorded, and offer a button that
-opens it. Each recorded value in the body measurements' values by date has its own Delete, named by
+opens it with its measurements form open and in view. Physique's message for a save of measurements
+is cleared once the lifter leaves its tab. Each recorded value in the body measurements' values by date has its own Delete, named by
 its side on a date with sides, which asks to confirm first and then deletes that one value, as the
 web's does; a calculated body-fat method's readings have none. A failed delete says so and keeps the
 value.

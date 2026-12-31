@@ -381,6 +381,33 @@ describe('the Physique screen (#2277)', () => {
     await waitFor(() => expect(physiqueReads().length).toBe(reads + 1));
   });
 
+  // spec: requirement-339
+  it('opens the measurements form when History’s Open Physique asks for it, and only that once (#3367)', async () => {
+    mockPath = undefined;
+    const router = renderRouter(TAB_ROUTES, { initialUrl: '/physique?record=1' });
+    const record = await screen.findByRole('button', { name: 'Record measurements' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Record measurements' }).props.accessibilityState).toMatchObject({ expanded: true }));
+    expect(await screen.findByRole('button', { name: 'Save measurements' })).toBeTruthy();
+    expect(record).toBeTruthy();
+    // The ask is taken: the tab's address no longer carries it.
+    await waitFor(() => expect(router.getSearchParams().record).toBeUndefined());
+  });
+
+  it('clears a save’s message once its tab is left, so a value deleted on History isn’t still read as saved (#3367)', async () => {
+    mockPath = undefined;
+    renderRouter(TAB_ROUTES, { initialUrl: '/physique' });
+    fireEvent.press(await screen.findByRole('button', { name: 'Record measurements' }));
+    fireEvent.press(await screen.findByRole('button', { name: /^Around the body, / }));
+    fireEvent.changeText(screen.getByLabelText('Neck (collar) (in)'), '15.5');
+    fireEvent.press(screen.getByRole('button', { name: 'Save measurements' }));
+    const message = `Saved 1 measurement for ${localToday()}: Neck (collar) 15.5 in.`;
+    expect(await screen.findByText(message)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Today' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Physique' }));
+    await screen.findByRole('button', { name: 'Save measurements' });
+    await waitFor(() => expect(screen.queryByText(message) === null).toBe(true));
+  });
+
   it('opens the settings signed in, and a source’s own page as it is', async () => {
     await show();
     fireEvent.press(screen.getByRole('link', { name: 'Physique settings on the web' }));

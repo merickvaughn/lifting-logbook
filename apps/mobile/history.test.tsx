@@ -696,7 +696,8 @@ describe('finding body measurements in Measurements (#3367)', () => {
     await show('/history?tab=measurements');
     expect(await screen.findByText('Record new measurements on Physique.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Open Physique' }));
-    expect(navigate).toHaveBeenCalledWith('/physique');
+    // With the measurements form asked for, open and in view (#3367 usability run).
+    expect(navigate).toHaveBeenCalledWith({ pathname: '/physique', params: { record: '1' } });
   });
 });
 

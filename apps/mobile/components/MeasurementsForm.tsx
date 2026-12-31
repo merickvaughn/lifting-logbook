@@ -39,6 +39,8 @@ type Props = {
   settings: UserSettingsResponse;
   /** Called after a save, so the screen reads its findings again. */
   onSaved: () => void;
+  /** Whether its tab is shown; leaving it clears a save's message (#3367). */
+  active?: boolean;
 };
 
 const daysBefore = (iso: string, days: number) => toIsoDate(addDaysUTC(parseIsoDate(iso), -days));
@@ -57,7 +59,7 @@ const METHOD_OPTIONS = [
  * About 40 kinds would be several screens of fields, so each group past the lifter's own is closed
  * until chosen. The day is stepped back from today, as the weigh-in form's is (#3001).
  */
-export function MeasurementsForm({ settings, onSaved }: Props) {
+export function MeasurementsForm({ settings, onSaved, active = true }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
@@ -93,6 +95,14 @@ export function MeasurementsForm({ settings, onSaved }: Props) {
       live = false;
     };
   }, [client]);
+
+  // A save's message is about that moment. Once the lifter leaves the tab, a value it names may be
+  // deleted on History (#3367), so it doesn't wait there to be read as still true.
+  useEffect(() => {
+    if (active) return;
+    setSaved(null);
+    lastSaved.current = null;
+  }, [active]);
 
   // A save's message, or what stopped it, is under Save, below the fields typed in: show it.
   useEffect(() => {
