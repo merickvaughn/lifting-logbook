@@ -108,6 +108,11 @@ function makeProps(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerPr
   };
 }
 
+/** Logging a workout's last set opens the overview and finish view (#3393): back to the lift. */
+async function backToLift(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Switch to per-lift view' }));
+}
+
 const LOGGED: LiftRecordResponse = {
   id: 'rec-1',
   program: '5-3-1',
@@ -205,7 +210,10 @@ describe('WorkoutLogger — what a screen reader is told (#1877)', () => {
 
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
-    expect((await screen.findByText('Logged Back Squat, set 1.')).closest('[aria-live]')).not.toBeNull();
+    // Its only set: the overview and finish view says it (#3393).
+    const said = await screen.findByText('Logged Back Squat, set 1. Every lift is logged: Overview and finish.');
+    expect(said.closest('[aria-live]')).not.toBeNull();
+    await backToLift(user);
     // The row's text a screen reader reads, the check mark hidden: "Set 1 Logged: 225 lbs × 5".
     const row = screen.getByText('Logged:').closest('li');
     expect(row).toHaveTextContent(/Logged: 225 lbs × 5/);
@@ -747,6 +755,7 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
+    await backToLift(user);
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
 
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -1964,6 +1973,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     expect(screen.getByText('Two seconds at the bottom')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
+    await backToLift(user);
 
     expect(createdBody(0)).not.toHaveProperty('modifications');
     expect(createdBody(1)).toEqual(expect.objectContaining({ setNum: 2, modifications: ['m-paused'] }));
@@ -2129,6 +2139,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
+    await backToLift(user);
     expect(createdBody(0)).not.toHaveProperty('modifications');
     expect(screen.getByText('225 lbs × 5')).toBeInTheDocument();
   });
@@ -2197,6 +2208,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
         modifications: [{ id: 'm-vest', name: 'Vest', amount: 25 }],
       });
       await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
+      await backToLift(user);
       expect(await screen.findByText('225 lbs × 5 · Vest 25 lb')).toBeInTheDocument();
       second.unmount();
 

@@ -181,6 +181,8 @@ describe.each([
     await waitFor(() =>
       expect(createLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ lift: stored, setNum: 1 }), undefined, expect.any(String)),
     );
+    // Its only set opened the overview and finish view (#3393): back to the lift.
+    await user.click(await screen.findByRole('button', { name: 'Switch to per-lift view' }));
 
     await user.click(screen.getByRole('button', { name: 'Swap' }));
     const picker = within(screen.getByRole('region', { name: `Swap ${name}` }));

@@ -449,7 +449,10 @@ export default function WorkoutLogger({
     const shownAt = positions[at];
     if (!shownAt || positionOfLift(positions, lifts, occurrenceKey(lift)) !== at) return null;
     const after = { loggedSets: new Map(loggedSets).set(key, record), dayEdits };
-    if (!isPositionLogged(shownAt, after)) return null;
+    // Every set logged, too: a capped group whose time is up is done, but a lifter logging its sets
+    // over time isn't moved off it before the last.
+    const members = shownAt.kind === 'group' ? shownAt.group.members : [lift];
+    if (!isPositionLogged(shownAt, after) || !members.every((m) => isLiftLogged(m, after))) return null;
     const indexed = positions.map((p, i) => ({ p, i }));
     const next = [...indexed.slice(at + 1), ...indexed.slice(0, at)].find(({ p }) => !isPositionLogged(p, after));
     if (!next) {

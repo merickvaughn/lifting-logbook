@@ -358,7 +358,8 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     await user.click(screen.getByRole('button', { name: 'Log set 1' }));
     await screen.findByRole('button', { name: 'Edit set 1' });
     await user.click(screen.getByRole('button', { name: 'Log set 2' }));
-    await screen.findByRole('button', { name: 'Edit set 2' });
+    // The last set opens the overview and finish view (#3393).
+    await screen.findByRole('button', { name: 'Switch to per-lift view' });
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 

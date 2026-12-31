@@ -106,6 +106,14 @@ function setRow(name: string): HTMLElement {
 async function logSet(user: ReturnType<typeof userEvent.setup>, lift: string, setNum: number) {
   const name = `${lift}, set ${setNum}`;
   await user.click(within(setRow(name)).getByRole('button', { name: `Log ${name}` }));
+  // Logging the lift's last set opens the overview and finish view (#3393); these tests stay on
+  // the lift, so they go back to it, as a lifter would with ✕.
+  const back = await waitFor(() => {
+    const button = screen.queryByRole('button', { name: 'Switch to per-lift view' });
+    if (!button) expect(within(setRow(name)).getByText('✓')).toBeInTheDocument();
+    return button;
+  });
+  if (back) await user.click(back);
   await waitFor(() => expect(within(setRow(name)).getByText('✓')).toBeInTheDocument());
 }
 
