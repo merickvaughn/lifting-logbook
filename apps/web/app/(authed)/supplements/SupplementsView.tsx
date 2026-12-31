@@ -8,6 +8,7 @@ import { logClientError } from '@/lib/log-client-error';
 import {
   SLOT_LABEL,
   buildView,
+  importDoneText,
   markedText,
   mixLine,
   removeAgainText,
@@ -15,12 +16,13 @@ import {
   selectedText as selectedCount,
   selectionKey,
   startedText,
+  type DaySettings,
   type RowModel,
   type Stack,
 } from '@lifting-logbook/view-models/supplements';
 import SelectAllCheckbox from '@/components/SelectAllCheckbox';
 import { CombineDialog, MoveDialog } from './BulkDialogs';
-import { DayTypesDialog, type DaySettings } from './DayTypesDialog';
+import { DayTypesDialog } from './DayTypesDialog';
 import ExportDialog from './ExportDialog';
 import HistoryDialog from './HistoryDialog';
 import ImportDialog from './ImportDialog';
@@ -669,13 +671,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           onCancel={() => setImportOpen(false)}
           onDone={(added, updated = 0) => {
             setImportOpen(false);
-            setAnnouncement(
-              updated === 0
-                ? `Imported ${plural(added)}.`
-                : added === 0
-                  ? `Updated ${plural(updated)}.`
-                  : `Imported ${plural(added)} and updated ${plural(updated)}.`,
-            );
+            setAnnouncement(importDoneText(added, updated));
           }}
         />
       )}
