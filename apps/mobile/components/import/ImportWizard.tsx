@@ -1,10 +1,11 @@
 import type { CustomLiftResponse } from '@lifting-logbook/types';
 import { ImportStep, importStepLabel, openDecisions } from '@lifting-logbook/view-models/import';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
+import { usePreventRemove } from '@react-navigation/native';
+import { useNavigation } from 'expo-router';
 import { useEffect, useState, type RefObject } from 'react';
 import { ActivityIndicator, Alert, Keyboard, ScrollView, Text, View } from 'react-native';
 
-import { useAskBeforeLeaving } from '../../lib/useAskBeforeLeaving';
 import { useImportWizard, type ImportWizardProps, type MobileImportWizard } from '../../lib/useImportWizard';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
@@ -28,6 +29,7 @@ export function ImportWizard({
   ...props
 }: ImportWizardProps & { customLifts: CustomLiftResponse[]; scrollRef: RefObject<ScrollView | null> }) {
   const { theme } = useTheme();
+  const navigation = useNavigation();
   const w = useImportWizard(props, customLifts);
   const { state, model } = w;
   const { step, preview, commitResult } = state;
@@ -49,7 +51,7 @@ export function ImportWizard({
       : destination === 'training-maxes'
         ? ' Settings → Training Maxes can undo it later.'
         : '';
-  useAskBeforeLeaving(() => inProgress, (leave) => {
+  usePreventRemove(inProgress, ({ data }) => {
     Alert.alert(
       committing ? 'Leave while the import runs?' : 'Leave this import?',
       committing
@@ -57,7 +59,7 @@ export function ImportWizard({
         : 'Your file and the choices you’ve made on these steps will be lost.',
       [
         { text: 'Stay', style: 'cancel' },
-        { text: 'Leave', style: 'destructive', onPress: leave },
+        { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
       ],
     );
   });
