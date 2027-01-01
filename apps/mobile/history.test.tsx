@@ -892,6 +892,14 @@ describe('program compliance on History (#3489)', () => {
     expect(await screen.findByText('No workouts were due in the last 91 days.')).toBeTruthy();
     expect(screen.queryByText(/of workouts done/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Why workouts were skipped' })).toBeNull();
+    expect(screen.queryByText('No reason was given for the missed workouts.')).toBeNull();
+  });
+
+  it('says no reason was given when a workout was missed without one', async () => {
+    compliance = { ...(compliance as ComplianceResponse), due: 4, done: 3, missed: 1, legitimateMisses: 0, percent: 75, reasons: [] };
+    await show();
+    expect(await card().findByText('No reason was given for the missed workouts.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Why workouts were skipped' })).toBeNull();
   });
 
   it('says so when compliance can’t be read, keeps the rest of History, and reads again on Retry', async () => {

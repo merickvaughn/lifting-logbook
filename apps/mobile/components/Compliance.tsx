@@ -103,6 +103,10 @@ export function ComplianceCard({ state, onRetry }: { state: ComplianceState; onR
           </View>
         ) : null}
         <Text style={text}>{detail.counts}</Text>
+        {state.compliance.missed > 0 && detail.reasons.length === 0 ? (
+          // Without it, a lifter looking for why looks for a list that isn't there (#3490 usability test).
+          <Text style={text}>No reason was given for the missed workouts.</Text>
+        ) : null}
         <Button label="Change your goal" variant="secondary" onPress={() => router.push(GOAL_HREF)} />
         {detail.reasons.length > 0 ? (
           <>
