@@ -622,9 +622,13 @@ function LiftHistoryTab({
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
 
-  /** The set whose Edit button takes focus back once its form has closed. */
+  /**
+   * The set whose Edit button takes focus back once its form has closed. A layout effect, so focus
+   * lands in the same update that closes the form and says "Set saved." rather than a task later,
+   * when it would sit on the page's body in between (#3557).
+   */
   const [refocus, setRefocus] = useState<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (refocus === null) return;
     editButtons.current.get(refocus)?.focus();
     setRefocus(null);

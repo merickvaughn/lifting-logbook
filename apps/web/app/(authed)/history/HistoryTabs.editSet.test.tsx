@@ -253,9 +253,22 @@ describe('Lift History set edit (#1995)', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toBeDisabled();
 
+    // Where focus is the moment "Set saved." shows (#3557): focus comes back in that same update,
+    // so no later task, which a loaded run can delay, has to move it first.
+    const status = screen.getByRole('status');
+    let focusWhenSaved: Element | null | undefined;
+    const observer = new MutationObserver(() => {
+      if (focusWhenSaved === undefined && status.textContent === 'Set saved.') {
+        focusWhenSaved = document.activeElement;
+      }
+    });
+    observer.observe(status, { childList: true, characterData: true, subtree: true });
+
     land({} as LiftRecordResponse);
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Set saved.'));
+    await waitFor(() => expect(status).toHaveTextContent('Set saved.'));
+    observer.disconnect();
     expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toBeEnabled();
+    expect(focusWhenSaved).toBe(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' }));
     expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).toHaveFocus();
   });
 
