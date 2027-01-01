@@ -67,15 +67,16 @@ const SPEECH_SEGMENTS: { value: TimerSpeech; label: string }[] = [
 export const VOICE_LABEL = 'Voice';
 const VOICE_HINT = 'Automatic picks a male voice when this phone has one. The web chooses its own';
 
-/**
- * A voice's name as the picker shows it. Android names Google's voices by code
- * (`en-us-x-iom-local`), so those read "English (US) IOM", with "male" where the code is known and
- * "online" for a voice that needs the internet.
- */
 function languageName(lang: string): string {
   return lang.toLowerCase() === 'en' ? 'English' : lang.toUpperCase();
 }
 
+/**
+ * A voice's name as the picker shows it. Android names Google's voices by code
+ * (`en-us-x-iom-local`), so those read "English (US) IOM", with "male" where the code is known and
+ * "online" for a voice that needs the internet. The engine's default voice for each language reads
+ * "English (US), the engine's default".
+ */
 export function voiceLabel(voice: TimerVoiceOption): string {
   // The engine's default for a language is listed as a voice named `en-US-language`.
   const fallback = /^([a-z]{2})-([a-z]{2})-language$/i.exec(voice.id);
