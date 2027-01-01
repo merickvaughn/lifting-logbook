@@ -1,11 +1,11 @@
 import type { AssignSession, AssignStretch, GoogleSheetTab, ImportAssignResponse, ImportPreviewResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
 import { undoSummary } from '@lifting-logbook/view-models/importUndo';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+import { Alert, Platform, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -18,6 +18,18 @@ import { dateKeyboard } from './lib/dateKeyboard';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+/** How many times each card rendered, by its test id: Review's row cards are counted (#3293). */
+const mockCardRenders = new Map<string, number>();
+jest.mock('./components/Card', () => {
+  const actual = jest.requireActual<typeof import('./components/Card')>('./components/Card');
+  return {
+    ...actual,
+    Card: (props: Parameters<typeof actual.Card>[0]) => {
+      if (props.testID) mockCardRenders.set(props.testID, (mockCardRenders.get(props.testID) ?? 0) + 1);
+      return actual.Card(props);
+    },
+  };
+});
 /** What each file the wizard wrote holds, by its URI. */
 const mockWrites = new Map<string, string>();
 jest.mock('expo-file-system', () => ({
@@ -347,6 +359,10 @@ describe('Mobile import wizard (#3281)', () => {
     expect(await screen.findByText('Preview changes')).toBeTruthy();
     expect(screen.getByLabelText('Create: 1')).toBeTruthy();
     expect(screen.getByLabelText('Update: 1')).toBeTruthy();
+    // Each max the import writes, with the edited weight and what it replaces (#3303).
+    expect(screen.getByRole('header', { name: 'Training maxes in this import' })).toBeTruthy();
+    expect(screen.getByText('squat: 305 lbs, a new max')).toBeTruthy();
+    expect(screen.getByText('bench-press: 210 lbs, replacing 200 lbs')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: 'Import' }));
     expect(await screen.findByText('Import complete')).toBeTruthy();
@@ -407,6 +423,31 @@ describe('Mobile import wizard (#3281)', () => {
     // An excluded row is sent by its position, so a row sharing its key is kept (#1123).
     expect(sentField('commit', 'excludeKeys')).toEqual(['__row_2']);
     expect(sentField('commit', 'liftOverrides')).toEqual({ 1: expect.stringMatching(/squat/i) });
+  });
+
+  it('redraws only the row typed into, out of 200 rows on Review (#3293)', async () => {
+    const deltas = Array.from({ length: 200 }, (_, i) => ({
+      key: `__ambiguous_${i + 1}`,
+      label: `Row ${i + 1}: Drag Curls`,
+      kind: 'create' as const,
+      status: 'ambiguous' as const,
+      rowIndex: i + 1,
+      originalLift: 'Drag Curls',
+    }));
+    preview = { ...LIFTS_PREVIEW, preview: { creates: 0, updates: 0, skips: 0, unresolved: 200, deltas } };
+    await openImport();
+    await toReview();
+    for (let shown = 50; shown < 200; shown += 50) {
+      fireEvent.press(screen.getByRole('button', { name: `Show 50 more of ${200 - shown}` }));
+    }
+    expect(screen.getByLabelText('Lift name for row 200')).toBeTruthy();
+
+    mockCardRenders.clear();
+    fireEvent.changeText(screen.getByLabelText('Lift name for row 7'), 'Squat');
+
+    expect(screen.getByLabelText('Lift name for row 7').props.value).toBe('Squat');
+    expect(mockCardRenders.get('import-row-__ambiguous_7')).toBeGreaterThan(0);
+    expect([...mockCardRenders.keys()].filter((id) => id.startsWith('import-row-') && id !== 'import-row-__ambiguous_7')).toEqual([]);
   });
 
   it('creates a lift for a row whose name it doesn’t know', async () => {
@@ -525,13 +566,23 @@ describe('Mobile import wizard (#3281)', () => {
     expect(imports().some((r) => r.includes('mode=dry-run'))).toBe(false);
   });
 
-  it('asks before Back leaves an import part-way through', async () => {
+  // Android holds Back with a listener and iOS with usePreventRemove (#3459), so both are run.
+  it.each(['ios', 'android'] as const)('asks before Back leaves an import part-way through, and leaves on Leave, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const answer = (text: string) => {
+      const buttons = alert.mock.calls.at(-1)?.[2] as AlertButton[];
+      act(() => buttons.find((b) => b.text === text)?.onPress?.());
+    };
     await openImport();
     await toReview();
-    router.back();
+    act(() => router.back());
     await waitFor(() => expect(alert).toHaveBeenCalledWith('Leave this import?', expect.any(String), expect.any(Array)));
+    answer('Stay');
     expect(screen.getByText('Review')).toBeTruthy();
+    act(() => router.back());
+    answer('Leave');
+    await waitFor(() => expect(screen.queryByTestId('import-wizard') === null).toBe(true));
   });
 
   it('asks before Back leaves a running maxes import, and says where to undo it', async () => {

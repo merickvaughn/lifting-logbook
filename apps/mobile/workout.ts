@@ -3,6 +3,7 @@ import { complexIdOf, convertWeight, currentMaxLookup, localToday } from '@lifti
 import type {
   BarbellComplexResponse,
   GroupTiming,
+  LiftingProgramSpecResponse,
   LiftModificationsByLiftResponse,
   WeightUnit,
   WorkoutLiftResponse,
@@ -11,12 +12,15 @@ import type {
 import { DEFAULT_WEIGHT_INCREMENT, DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
   bodyweightLift,
+  complexResetBasis,
   currentWorkoutCandidates,
   dayGroupLetters,
   dayGroups,
   groupRounds,
+  isOffWeek,
   isUnderWay,
   liftListing,
+  liftResetBasis,
   liftSpecsForWorkout,
   liftsToPlan,
   needsProgressionSettings,
@@ -96,6 +100,10 @@ export interface LoggableLift {
   groupTiming?: GroupTiming;
   /** The program-day group `group` comes from (#1743). */
   dayGroupId?: string;
+  /** Its progression's type and increment, which Finish's missing-max question reads (#1246, #3543). */
+  progressionRule?: LiftData['progressionRule'];
+  /** What Finish workout's training-max reset reads (#1580, #3543); absent where none is offered. */
+  resetBasis?: LiftData['resetBasis'];
 }
 
 /** A complex slot (#1496), logged on a card of its own as the web logs it (#3107). */
@@ -180,23 +188,35 @@ export function readComplexes(
 /**
  * A complex slot as the web's workout page builds it (#1496): planned by the weakest-link rule
  * (`planComplex`), its logged sets read off the slot's sets, each with its lift and round. Stored
- * at the API's `complexSlot`, else its place among the day's complexes (#1790). The web's Finish
- * workout complex-max reset (#1594) isn't offered on the phone, so no reset basis is built.
+ * at the API's `complexSlot`, else its place among the day's complexes (#1790). Its reset basis is
+ * what Finish workout's complex-max reset reads (#1594, #3543), as the web builds it.
  */
 function complexSlot(
   wl: WorkoutLiftResponse,
   planned: NonNullable<ReturnType<typeof planComplex>>,
   place: number,
+  spec: LiftingProgramSpecResponse | undefined,
+  offWeek: boolean,
 ): ComplexSlot {
+  const workWeights = planned.plannedSets.filter((s) => s.type === 'work').map((s) => s.weight);
+  const resetBasis = complexResetBasis({
+    complexId: complexIdOf(wl.lift),
+    planned,
+    spec,
+    added: wl.added === true,
+    workWeights,
+    offWeek,
+  });
   return {
     complex: planned.complex,
     tm: planned.tm,
-    workWeights: planned.plannedSets.filter((s) => s.type === 'work').map((s) => s.weight),
+    workWeights,
     ordinal: wl.complexSlot ?? place,
     logged: wl.sets.flatMap(({ id, setNum, weight, reps, lift, complexRound, holdsMax }) =>
       lift !== undefined && complexRound !== undefined ? [{ id, setNum, weight, reps, lift, complexRound, ...(holdsMax && { holdsMax }) }] : [],
     ),
     timerAvailable: false,
+    ...(resetBasis && { resetBasis }),
   };
 }
 
@@ -283,13 +303,15 @@ export async function loadCurrentWorkout(
     customLifts.map(toCustomLiftName),
   );
 
+  // A test or deload week offers no training-max reset (#1580, PR #2465).
+  const offWeek = isOffWeek(liftSpecs);
   let complexCount = 0;
   const planned = workout.lifts.map((wl, i): WorkoutLift => {
     const spec = liftSpecs[i];
     const bodyweight = bodyweightLifts[i];
     const complex = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexes, unit);
     if (complex) {
-      const slot = complexSlot(wl, complex, complexCount++);
+      const slot = complexSlot(wl, complex, complexCount++, spec, offWeek);
       return { kind: 'complex', lift: wl.lift, name: complex.complex.name, slot };
     }
     // A lift the day plans again is named by its block from the second on (#3169), so 5/3/1
@@ -316,6 +338,7 @@ export async function loadCurrentWorkout(
       maxFor(wl.lift) === undefined &&
       planned.workingSets.length > 0 &&
       planned.workingSets.every((s) => s.totalLoad === 0);
+    const resetBasis = liftResetBasis({ workoutLift: wl, spec, progression, trainingMax: liftMax, workSets: planned.workSets, offWeek });
     return {
       kind: 'sets',
       ...named,
@@ -338,6 +361,8 @@ export async function loadCurrentWorkout(
       ...(wl.group !== undefined && { group: wl.group }),
       ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
+      ...(progression && { progressionRule: { type: progression.rule.type, increment: progression.rule.increment } }),
+      ...(resetBasis && { resetBasis }),
     };
   });
   // A group with a lift the phone sends to the web goes there whole (#3107), as the logger groups
@@ -429,6 +454,8 @@ export function liftDataOf(l: LoggableLift, workingSets: WorkingSetData[] = l.wo
     ...(l.group !== undefined && { group: l.group }),
     ...(l.groupTiming !== undefined && { groupTiming: l.groupTiming }),
     ...(l.dayGroupId !== undefined && { dayGroupId: l.dayGroupId }),
+    ...(l.progressionRule && { progressionRule: l.progressionRule }),
+    ...(l.resetBasis && { resetBasis: l.resetBasis }),
   };
 }
 

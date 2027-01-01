@@ -108,7 +108,7 @@ export default function HistoryScreen() {
           onChoose={history.choose}
           refreshing={history.refreshing}
           onRefresh={refresh}
-          compliance={<ComplianceCard state={compliance.state} onRetry={reloadCompliance} />}
+          compliance={<ComplianceCard state={compliance.state} programs={history.programs} onRetry={reloadCompliance} />}
         />
       ) : (
         <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>

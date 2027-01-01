@@ -3,6 +3,7 @@ import type {
   BarbellComplexResponse,
   LiftingProgramSpecResponse,
   LiftModificationResponse,
+  MissingTrainingMaxResponse,
   WorkoutLiftResponse,
   WorkoutResponse,
 } from '@lifting-logbook/types';
@@ -120,6 +121,15 @@ export interface WorkoutApi {
   programs: { id: string; name: string }[] | null;
   /** A workout's date by number, where it isn't today. */
   dates: Record<number, string>;
+  /**
+   * What Finish's missing-max read (`…/training-maxes/missing`) answers (#3543): these rows for the
+   * lifts asked about, `'fails'` for a failed read, or `'hangs'` for one that never answers.
+   */
+  missing: MissingTrainingMaxResponse[] | 'fails' | 'hangs';
+  /** The lifts each missing-max read asked about. */
+  missingReads: string[][];
+  /** Each complex's max write (`PATCH /lifts/complexes/:id`), its id and parsed body (#3543). */
+  complexWrites: { id: string; body: Record<string, unknown> }[];
 }
 
 /** A modification of `lift`, with no amount and no max of its own unless given. */
@@ -175,6 +185,9 @@ export function install(): WorkoutApi {
     maxWrites: [],
     programs: [{ id: PROGRAM, name: 'My Strength Program' }],
     dates: {},
+    missing: [],
+    missingReads: [],
+    complexWrites: [],
   };
   const today = localToday();
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
@@ -204,6 +217,20 @@ export function install(): WorkoutApi {
     }
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
       return json(api.maxes.map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+    }
+    if (url.includes(`/programs/${PROGRAM}/training-maxes/missing?`)) {
+      const lifts = new URL(url).searchParams.getAll('lifts');
+      api.missingReads.push(lifts);
+      if (api.missing === 'fails') return json({ code: 'internal-error', message: 'x' }, 500);
+      if (api.missing === 'hangs') return new Promise<Response>(() => {});
+      return json(api.missing.filter((m) => lifts.includes(m.lift)));
+    }
+    if (url.includes('/lifts/complexes/') && init?.method === 'PATCH') {
+      const id = decodeURIComponent(url.split('/').pop() ?? '');
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      api.complexWrites.push({ id, body });
+      const complex = api.complexes.find((c) => c.id === id);
+      return json({ ...complex, ...body });
     }
     if (url.endsWith('/programs/custom')) {
       if (api.programs === null) return json({ code: 'internal-error', message: 'x' }, 500);

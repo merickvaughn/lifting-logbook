@@ -2,6 +2,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { MissingTrainingMaxResponse } from '@lifting-logbook/types';
 import {
+  MISSING_MAX_READ_TIMEOUT_MS,
   missingMaxCandidates,
   type LiftData,
   type LoggedSet,
@@ -12,11 +13,8 @@ import { finishedHref } from '@/lib/finishedFlag';
 import { logClientError } from '@/lib/log-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 
-/**
- * How long Finish workout waits for the missing-max read before leaving without it (#1246).
- * Shorter than the client's own timeout: the lifter is waiting on a disabled button.
- */
-export const MISSING_MAX_READ_TIMEOUT_MS = 5_000;
+// How long Finish workout waits for the missing-max read (#1246), shared with the phone (#3543).
+export { MISSING_MAX_READ_TIMEOUT_MS };
 
 /**
  * Finish workout's questions, then leaving the workout: the training-max resets first (#1580), then
@@ -30,6 +28,7 @@ export function useFinishWorkout({
   workoutNum,
   lifts,
   loggedSets,
+  onEnded,
 }: {
   program: string;
   macrocycleNum: number;
@@ -37,6 +36,8 @@ export function useFinishWorkout({
   workoutNum: number;
   lifts: readonly LiftData[];
   loggedSets: ReadonlyMap<string, LoggedSet>;
+  /** Called once the end mark is saved, and not when its write fails. */
+  onEnded?: () => void;
 }) {
   const router = useRouter();
   // The missing-max read is in flight, then its answer (#1246).
@@ -63,7 +64,7 @@ export function useFinishWorkout({
     // (#2797's design record); the lifter still leaves.
     // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.test.tsx
     ending.current = endWorkout(program, macrocycleNum, workoutNum, macrocycleId).then(
-      () => undefined,
+      () => onEnded?.(),
       (err: unknown) => logClientError('endWorkout', err, { program, macrocycleNum, workoutNum }),
     );
   }

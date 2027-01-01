@@ -41,8 +41,9 @@
   color: var(--color-warn-text);
 }
 
-/* globals.css takes links' color and underline away, so this one puts them back. */
-.goalLink a {
+/* globals.css takes links' color and underline away, so these put them back. */
+.goalLink a,
+.missed a {
   color: var(--color-accent-text);
   text-decoration: underline;
 }
@@ -83,4 +84,27 @@
   border-radius: var(--radius-md);
   background: var(--color-warn-bg);
   color: var(--color-warn-text);
+}
+
+/* Each missed workout (#3492): its date, which workout, and whether it was skipped. */
+.missed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.missed li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.missedDate {
+  font-weight: 600;
+}
+
+.missedStatus {
+  color: var(--color-text-muted);
 }

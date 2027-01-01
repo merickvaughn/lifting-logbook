@@ -3,7 +3,7 @@ import type { CustomProgramResponse, CustomProgramSummaryResponse, UserSettingsR
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, Platform, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -375,7 +375,9 @@ describe('the program editor (#3251)', () => {
     expect(saves()).toEqual([]);
   });
 
-  it('asks before leaving with unsaved changes, and leaves without asking when nothing changed', async () => {
+  // Android holds Back with a listener and iOS with usePreventRemove (#3459), so the leave tests run on both.
+  it.each(['ios', 'android'] as const)('asks before leaving with unsaved changes, and leaves without asking when nothing changed, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     const router = renderRouter(ROUTES, { initialUrl: '/programs' });
     fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
@@ -401,7 +403,8 @@ describe('the program editor (#3251)', () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
-  it('leaves without asking once the changes are saved', async () => {
+  it.each(['ios', 'android'] as const)('leaves without asking once the changes are saved, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     const router = renderRouter(ROUTES, { initialUrl: '/programs' });
     fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
@@ -512,7 +515,8 @@ describe('the program editor (#3251)', () => {
     expect(writes.filter((w) => w.method === 'PATCH')).toEqual([]);
   });
 
-  it('holds Save while a proposed addition’s day is unsent, and goes on without it when asked', async () => {
+  it.each(['ios', 'android'] as const)('holds Save while a proposed addition’s day is unsent, and goes on without it when asked, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     proposed = [{ id: 'pa-2', lift: 'Curl', liftName: 'Curl', programId: 'custom-3', day: 1 }];
     failPatches = 1;
     const router = renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });

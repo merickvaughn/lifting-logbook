@@ -18,6 +18,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Does this merge-queue entry change only the Android app (#3548)? fast_lane is 'true' only for
+  # a merge_group run whose every changed file scripts/merge-queue-lane.mjs lists as mobile-only or
+  # docs; db-integration and e2e then skip, which GitHub reports as a passing required check.
+  # Lint & Test never skips. Any error or other event leaves fast_lane 'false' or empty, and the
+  # jobs below skip only on the literal 'true', so a failed lane job runs everything.
+  merge-queue-lane:
+    name: Merge queue lane
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Skipped outside the merge queue: its empty output then runs db-integration and e2e, and they
+    # don't wait for a runner that would do nothing.
+    if: github.event_name == 'merge_group'
+    outputs:
+      fast_lane: ${{ steps.lane.outputs.fast_lane }}
+    steps:
+      - uses: actions/checkout@v5
+        timeout-minutes: 3
+      - id: lane
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          BASE_REF: ${{ github.event.merge_group.base_ref }}
+          # Anything but 'on' turns the fast lane off for every entry (docs/runbooks/ci-and-merge-queue.md).
+          MERGE_QUEUE_FAST_LANE: ${{ vars.MERGE_QUEUE_FAST_LANE }}
+        run: node scripts/merge-queue-lane.mjs
+
   lint-and-test:
     name: Lint & Test
     runs-on: ubuntu-latest
@@ -94,8 +123,13 @@ jobs:
       # about 22 processes shared this runner's 4 cores and a 1.4 s test took over 5 s, Jest's limit.
       # At 4 it still happened in 1 of 28 jobs. At 2 that test took at most 1.8 s over 18 CI runs, and
       # the step took about as long (#2430 has the measurements). Measure before raising this.
+      # timeout-minutes: over the 58 Lint & Test jobs before 2027-01-01 10:30 UTC this step took a
+      # median 6.4 min and at most 9.5 min when it passed, and a run with no turbo cache hits
+      # passed every test and still hit the old 10-minute limit (#3512). 15 leaves about half again
+      # for an uncached run. The other steps took at most 2.5 min together, so a hung step still
+      # fails here, below the job's 20-minute limit.
       - name: Lint, Typecheck & Test
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: npx turbo run lint typecheck test --concurrency=2 --summarize
 
       # The cache is restored by prefix and saved whole, so without this every old task hash
@@ -214,6 +248,10 @@ jobs:
       - name: Unit test the weekly lift demo link check
         run: node --test scripts/check-lift-demo-links.test.mjs
 
+      # Which merge-queue entries skip Playwright, the DB tests and staging (#3548).
+      - name: Unit test the merge-queue fast-lane classifier
+        run: node --test scripts/merge-queue-lane.test.mjs
+
       - name: Unit test turbo cache pruning
         run: node --test scripts/prune-turbo-cache.test.mjs
 
@@ -311,6 +349,11 @@ jobs:
       - name: Check staging skips the deploy only for a PR that changes nothing it runs
         run: python scripts/test_staging_skip_unaffected_pr.py -v
 
+      # ci.yml skips Playwright and the DB tests only on the merge-queue lane's literal 'true', and a
+      # failed lane runs them (#3548). Needs PyYAML.
+      - name: Check the merge-queue fast lane's wiring in ci.yml
+        run: python scripts/test_merge_queue_lane_wiring.py -v
+
       # staging.yml's pre-test check: passes on this run's image by tag or digest, fails naming both
       # images when another run's deploy replaced it.
       - name: Unit test the staging deployed-image check (scripts/check-staging-deployed-image.py)
@@ -320,6 +363,9 @@ jobs:
     name: DB Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Skipped only for a mobile-only merge-queue entry (#3548; see merge-queue-lane above).
+    needs: merge-queue-lane
+    if: ${{ !cancelled() && needs.merge-queue-lane.outputs.fast_lane != 'true' }}
 
     services:
       postgres:
@@ -370,7 +416,10 @@ jobs:
     name: Playwright E2E
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: lint-and-test
+    # Skipped only for a mobile-only merge-queue entry (#3548; see merge-queue-lane above). The
+    # explicit result check keeps `needs: lint-and-test`'s meaning, which !cancelled() would drop.
+    needs: [lint-and-test, merge-queue-lane]
+    if: ${{ !cancelled() && needs.lint-and-test.result == 'success' && needs.merge-queue-lane.outputs.fast_lane != 'true' }}
 
     steps:
       - uses: actions/checkout@v5
