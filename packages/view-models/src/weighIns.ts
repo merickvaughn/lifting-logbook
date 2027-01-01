@@ -6,6 +6,23 @@ import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
 /** The least the weight axis spans, so a small change looks small (#2864). */
 export const MIN_WEIGHT_SPAN: Record<WeightUnit, number> = { lbs: 10, kg: 5 };
 
+/**
+ * The weight chart's spoken label: its dates and range, then how many weigh-ins and the latest, so
+ * a screen reader hears where it ends without moving on to the readout (#3366). The web's and the
+ * app's charts both use it.
+ */
+export function weightChartLabel(
+  points: readonly { date: string; value: number }[],
+  chart: { min: number; max: number; flat: boolean; first: string; last: string },
+  unit: WeightUnit,
+): string {
+  const { min, max, flat, first, last } = chart;
+  const range = flat ? `steady at ${min} ${unit}` : `between ${min} and ${max} ${unit}`;
+  const latest = points[points.length - 1];
+  const count = `${points.length} weigh-in${points.length === 1 ? '' : 's'}`;
+  return `Body weight from ${first} to ${last}, ${range}: ${count}${latest ? `, the latest ${latest.value} ${unit}` : ''}`;
+}
+
 /** What saving a typed weight should do. */
 export type WeighInSave =
   | { kind: 'invalid'; message: string }

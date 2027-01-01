@@ -268,7 +268,7 @@ describe.each([
     const color = (text: string | RegExp) => StyleSheet.flatten(screen.getAllByText(text)[0]?.props.style).color;
     const readable = (text: string | RegExp, background: string) => [String(text), contrast(color(text), background) >= 4.5];
     // On the screen.
-    for (const text of [PHYSIQUE_INTRO, 'Findings', PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, 'Newest: 14.7 in, 2026-12-01', 'No measurements yet', /^Choose an area, here or on the figures/]) {
+    for (const text of [PHYSIQUE_INTRO, 'Findings', PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, 'Newest: 14.7 in, 2026-12-01 (left only)', 'No measurements yet', /^Choose an area, here or on the figures/]) {
       expect(readable(text, theme.colorBg)).toEqual([String(text), true]);
     }
     // On a finding's card.

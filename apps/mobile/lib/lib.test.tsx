@@ -5,6 +5,7 @@ import { Alert, Linking } from 'react-native';
 import { ENVIRONMENTS } from '../config';
 import { openWeb } from './openWeb';
 import { useLatestRequest } from './useLatestRequest';
+import { useRead } from './useRead';
 import { useSingleFlight } from './useSingleFlight';
 import { useUserSettings } from './useUserSettings';
 
@@ -121,5 +122,22 @@ describe('useSingleFlight', () => {
     await act(async () => {
       await expect(result.current.run(() => Promise.resolve())).resolves.toBe(true);
     });
+  });
+});
+
+describe('useRead (#3451)', () => {
+  it('drops a save that answers after the read moved to another key', async () => {
+    const load = (key: string) => () => Promise.resolve([`${key}-read`]);
+    const { result, rerender } = renderHook(({ key }: { key: string }) => useRead(key, 'goal', load(key)), {
+      initialProps: { key: 'a' },
+    });
+    await waitFor(() => expect(result.current.data).toEqual(['a-read']));
+    const saveForA = result.current.setData;
+    rerender({ key: 'b' });
+    await waitFor(() => expect(result.current.data).toEqual(['b-read']));
+    act(() => saveForA(['a-saved']));
+    expect(result.current.data).toEqual(['b-read']);
+    act(() => result.current.setData(['b-saved']));
+    expect(result.current.data).toEqual(['b-saved']);
   });
 });

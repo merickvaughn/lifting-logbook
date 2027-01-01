@@ -1,18 +1,18 @@
 import { displayWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
-import { MIN_WEIGHT_SPAN, nearestIndex, pickedIndex, timeChart } from '@lifting-logbook/view-models/measurements';
+import { MIN_WEIGHT_SPAN, nearestIndex, pickedIndex, timeChart, weightChartLabel } from '@lifting-logbook/view-models/measurements';
 import { memo, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import { View } from 'react-native';
+import { Circle, Polyline, Rect } from 'react-native-svg';
 
 import { useTheme } from '../../theme';
 import { ChartReadout } from './ChartReadout';
+import { CHART_HEIGHT, CHART_START_WIDTH, TimeChartFrame } from './TimeChartFrame';
 
-const HEIGHT = 200;
-// padLeft holds a weight with its unit, "1000.5 lbs" (#2864).
-const BOX = { height: HEIGHT, padLeft: 72, padX: 48, padY: 20 };
-/** Until the chart is measured; the first layout replaces it. */
-const START_WIDTH = 320;
+// padLeft holds a weight with its unit, "1000.5 lbs" (#2864). padY is the web's body-weight chart's
+// (BodyWeightTab.tsx), so the two draw the same line; the measurement chart keeps the web's 24 for its
+// own (#3361).
+const BOX = { height: CHART_HEIGHT, padLeft: 72, padX: 48, padY: 20 };
 
 /**
  * Body weight over time (#3284), drawn as the web's chart is, from the same layout: the axis spans
@@ -30,60 +30,37 @@ export const WeightChart = memo(function WeightChart({
   unit: WeightUnit;
 }) {
   const { theme } = useTheme();
-  const [width, setWidth] = useState(START_WIDTH);
+  const [width, setWidth] = useState(CHART_START_WIDTH);
   const [pickedDate, setPickedDate] = useState<string | undefined>(undefined);
   const points = entries.map((e) => ({ date: e.date, value: displayWeight(e.weight, e.unit, unit) }));
   const { xs, ys, min, max, flat, highY, lowY, first, last } = timeChart(points, { ...BOX, width }, MIN_WEIGHT_SPAN[unit]);
   const dates = points.map((p) => p.date);
   const picked = pickedIndex(dates, pickedDate);
   const pick = points[picked];
-  const label = flat
-    ? `Body weight from ${first} to ${last}, steady at ${min} ${unit}`
-    : `Body weight from ${first} to ${last}, between ${min} and ${max} ${unit}`;
-  const labelProps = { fontSize: 13, fill: theme.colorText };
+  const label = weightChartLabel(points, { min, max, flat, first, last }, unit);
 
   return (
     <View style={{ gap: 8 }}>
-      <Pressable
+      <TimeChartFrame
         testID="weight-chart"
-        accessibilityRole="image"
-        accessibilityLabel={label}
-        onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
-        onPress={(e) => setPickedDate(dates[nearestIndex(xs, e.nativeEvent.locationX)])}
+        label={label}
+        width={width}
+        onWidth={setWidth}
+        onPressX={(x) => setPickedDate(dates[nearestIndex(xs, x)])}
+        padLeft={BOX.padLeft}
+        padX={BOX.padX}
+        unit={unit}
+        axis={{ min, max, flat, highY, lowY, first, last }}
+        guideX={pick ? xs[picked] : undefined}
       >
-        <Svg width={width} height={HEIGHT} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {flat ? (
-            <SvgText x={4} y={HEIGHT / 2} alignmentBaseline="middle" {...labelProps}>
-              {`${min} ${unit}`}
-            </SvgText>
-          ) : (
-            <>
-              <SvgText x={4} y={highY} alignmentBaseline="middle" {...labelProps}>
-                {`${max} ${unit}`}
-              </SvgText>
-              <SvgText x={4} y={lowY} alignmentBaseline="middle" {...labelProps}>
-                {`${min} ${unit}`}
-              </SvgText>
-            </>
-          )}
-          <SvgText x={BOX.padLeft} y={HEIGHT - 2} {...labelProps}>
-            {first}
-          </SvgText>
-          <SvgText x={width - BOX.padX} y={HEIGHT - 2} textAnchor="end" {...labelProps}>
-            {last}
-          </SvgText>
-          {pick ? (
-            <Line x1={xs[picked]} x2={xs[picked]} y1={4} y2={HEIGHT - 18} stroke={theme.colorTextMuted} strokeDasharray="4 4" />
-          ) : null}
-          <Polyline points={xs.map((x, i) => `${x},${ys[i]}`).join(' ')} fill="none" stroke={theme.colorAccent} strokeWidth={2} />
-          {xs.map((x, i) => (
-            <Circle key={dates[i]} cx={x} cy={ys[i]} r={3} fill={theme.colorAccent} />
-          ))}
-          {pick ? (
-            <Rect x={(xs[picked] ?? 0) - 7} y={(ys[picked] ?? 0) - 7} width={14} height={14} rx={7} fill="none" stroke={theme.colorText} strokeWidth={2} />
-          ) : null}
-        </Svg>
-      </Pressable>
+        <Polyline points={xs.map((x, i) => `${x},${ys[i]}`).join(' ')} fill="none" stroke={theme.colorAccent} strokeWidth={2} />
+        {xs.map((x, i) => (
+          <Circle key={dates[i]} cx={x} cy={ys[i]} r={3} fill={theme.colorAccent} />
+        ))}
+        {pick ? (
+          <Rect x={(xs[picked] ?? 0) - 7} y={(ys[picked] ?? 0) - 7} width={14} height={14} rx={7} fill="none" stroke={theme.colorText} strokeWidth={2} />
+        ) : null}
+      </TimeChartFrame>
       {pick ? (
         <ChartReadout
           text={`${pick.date}: ${pick.value} ${unit}`}

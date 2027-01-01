@@ -380,7 +380,7 @@ describe('weigh-ins in Measurements (#3284)', () => {
     // 82 kg shows in pounds, the lifter's unit.
     expect(within(screen.getByTestId('weigh-in-2026-12-15')).getByText('180.78 lbs')).toBeTruthy();
     const chart = screen.getByTestId('weight-chart');
-    expect(chart.props.accessibilityLabel).toBe('Body weight from 2026-12-01 to 2026-12-15, between 180 and 181 lbs');
+    expect(chart.props.accessibilityLabel).toBe('Body weight from 2026-12-01 to 2026-12-15, between 180 and 181 lbs: 3 weigh-ins, the latest 180.78 lbs');
     // The svg's labels aren't host text, so they're read from its Text elements.
     expect(within(chart).UNSAFE_getAllByType(SvgText).map((t) => t.props.children)).toEqual(['181 lbs', '180 lbs', '2026-12-01', '2026-12-15']);
     // The readout starts at the newest weigh-in.
@@ -398,6 +398,15 @@ describe('weigh-ins in Measurements (#3284)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Earlier weigh-in' }));
     expect(screen.getByText('2026-12-01: 181 lbs')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Earlier weigh-in' }).props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('moves the readout to the weigh-in nearest a tap, at the chart’s laid-out width (#3361)', async () => {
+    await show('/history?tab=measurements');
+    const chart = await screen.findByTestId('weight-chart');
+    // At 1000 wide, x 512 is the middle date; at the 320 start width it would be past the newest.
+    fireEvent(chart, 'layout', { nativeEvent: { layout: { width: 1000 } } });
+    fireEvent.press(chart, { nativeEvent: { locationX: 512 } });
+    expect(screen.getByText('2026-12-08: 180 lbs')).toBeTruthy();
   });
 
   it('draws no chart for one weigh-in', async () => {
@@ -578,6 +587,16 @@ describe('body measurement charts in Measurements (#3353)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Earlier date' }));
     expect(readout()).toBe('2026-12-01: Left 14 in');
     expect(screen.getByRole('button', { name: 'Earlier date' }).props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('moves the readout to the date nearest a tap, at the chart’s laid-out width (#3361)', async () => {
+    await show('/history?tab=measurements');
+    await choose('Chart: Chest', 'Upper arm');
+    const chart = await screen.findByTestId('measurement-chart');
+    // At 1000 wide, x 300 is nearest the first date; at the 320 start width it would be nearest the last.
+    fireEvent(chart, 'layout', { nativeEvent: { layout: { width: 1000 } } });
+    fireEvent.press(chart, { nativeEvent: { locationX: 300 } });
+    expect(readout()).toBe('2026-12-01: Left 14 in');
   });
 
   it('draws no chart for readings on one date, and still lists them (#2862)', async () => {

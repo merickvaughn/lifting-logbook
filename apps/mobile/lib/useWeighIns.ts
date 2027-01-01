@@ -1,9 +1,9 @@
 import type { BodyWeightResponse } from '@lifting-logbook/types';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { useApiClient } from '../api';
 import { useLatestRequest } from './useLatestRequest';
+import { useReadOnOpen } from './useReadOnOpen';
 
 export type WeighInsState =
   | { status: 'loading' }
@@ -21,7 +21,6 @@ export function useWeighIns(active: boolean) {
   const client = useApiClient();
   const requests = useLatestRequest();
   const [state, setState] = useState<WeighInsState>({ status: 'loading' });
-  const [asked, setAsked] = useState(false);
 
   /** Whether the newest read is still on its way. */
   const reading = useRef(false);
@@ -45,31 +44,7 @@ export function useWeighIns(active: boolean) {
     );
   }, [client, requests]);
 
-  useEffect(() => {
-    if (active && !asked) {
-      setAsked(true);
-      refresh();
-    }
-  }, [active, asked, refresh]);
-
-  // Coming back to the tab reads again, so a weigh-in recorded on Today or Physique shows: now if
-  // Measurements is open, else when it next opens. The first focus needs no read: the effect above
-  // makes it. Through a ref, so a change of view doesn't re-run this.
-  const focused = useRef(false);
-  const latest = useRef({ active, asked, refresh });
-  useEffect(() => {
-    latest.current = { active, asked, refresh };
-  });
-  useFocusEffect(
-    useCallback(() => {
-      const now = latest.current;
-      if (focused.current && now.asked) {
-        if (now.active) now.refresh();
-        else setAsked(false);
-      }
-      focused.current = true;
-    }, []),
-  );
+  useReadOnOpen(active, refresh);
 
   // A read still on its way may have been answered before this change, and would bring back the
   // old list: read again, so the answer that counts comes after the change. (Dropping the read
