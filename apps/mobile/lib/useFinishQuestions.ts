@@ -4,6 +4,7 @@ import type { MissingTrainingMaxResponse } from '@lifting-logbook/types';
 import {
   answerMaxReset,
   MaxWriteRefused,
+  MISSING_MAX_READ_TIMEOUT_MS,
   missingMaxCandidates,
   type LiftData,
   type LoggedSet,
@@ -13,11 +14,17 @@ import {
 import { isRefusal } from '@lifting-logbook/view-models/writeFailure';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+export { MISSING_MAX_READ_TIMEOUT_MS };
+
 /**
- * How long Finish workout waits for the missing-max read before moving on without it, as the web's
- * `MISSING_MAX_READ_TIMEOUT_MS` (#1246): the lifter is waiting on a disabled button.
+ * A missing-max read that failed or timed out, as one greppable `[workout] <operation> failed` line
+ * in the device log, with a count only, as a program's name can be the lifter's own words. Finish
+ * moves on without the question, so without this a broken read would look like no lift missing a max.
  */
-export const MISSING_MAX_READ_TIMEOUT_MS = 5_000;
+function logFinishError(operation: string, error: unknown, context: Record<string, string | number>): void {
+  const summary = error instanceof Error ? { name: error.name, message: error.message } : String(error);
+  console.warn(`[workout] ${operation} failed`, context, summary);
+}
 
 /** How the end mark's write came back. */
 export type EndOutcome = { ok: true } | { ok: false; error: unknown };
@@ -37,6 +44,8 @@ export interface FinishStart {
   loggedSets: ReadonlyMap<string, LoggedSet>;
   /** Once every question is answered or left, with how the end mark came back. */
   after: (outcome: EndOutcome) => void;
+  /** A reset answered and saved, so a second Finish of the same workout can leave out what it read (#1608). */
+  answered: (row: MaxResetRow) => void;
 }
 
 type Run = Omit<FinishStart, 'resets'> & { ending: Promise<EndOutcome> };
@@ -51,20 +60,27 @@ type Run = Omit<FinishStart, 'resets'> & { ending: Promise<EndOutcome> };
 export function useFinishQuestions(client: ApiClient) {
   const [question, setQuestion] = useState<FinishQuestion | null>(null);
   const run = useRef<Run | null>(null);
+  // The missing-max read's wait, cleared once it's over or the screen goes.
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // A late answer after the screen is gone must not set state.
   const unmounted = useRef(false);
   useEffect(() => {
     unmounted.current = false;
     return () => {
       unmounted.current = true;
+      clearTimeout(timer.current);
     };
   }, []);
 
   const leave = useCallback(() => {
     const current = run.current;
-    run.current = null;
     if (!unmounted.current) setQuestion(null);
-    if (current) void current.ending.then((outcome) => !unmounted.current && current.after(outcome));
+    if (!current) return;
+    // The run lasts until its end mark is back, so another press meanwhile starts nothing.
+    void current.ending.then((outcome) => {
+      if (run.current === current) run.current = null;
+      if (!unmounted.current) current.after(outcome);
+    });
   }, []);
 
   const askMissing = useCallback(() => {
@@ -75,14 +91,25 @@ export function useFinishQuestions(client: ApiClient) {
       leave();
       return;
     }
-    // A failed or slow read is no question: the workout still finishes.
-    const read = client.fetchMissingTrainingMaxes(current.workout.program, asked).catch(() => null);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A failed or slow read is no question: the workout still finishes. Each is logged once; a read
+    // that fails after the wait is over isn't counted again. The request isn't cancelled, as the
+    // client takes no abort signal (#3553): its late answer is dropped.
+    const context = { lifts: asked.length };
+    let waited = false;
+    const read = client.fetchMissingTrainingMaxes(current.workout.program, asked).catch((error: unknown) => {
+      if (!waited) logFinishError('fetchMissingTrainingMaxes', error, context);
+      return null;
+    });
     const late = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), MISSING_MAX_READ_TIMEOUT_MS);
+      timer.current = setTimeout(() => {
+        waited = true;
+        logFinishError('fetchMissingTrainingMaxes', new Error(`Timed out after ${MISSING_MAX_READ_TIMEOUT_MS} ms`), context);
+        resolve(null);
+      }, MISSING_MAX_READ_TIMEOUT_MS);
     });
     void Promise.race([read, late]).then((list) => {
-      clearTimeout(timer);
+      clearTimeout(timer.current);
+      waited = true;
       if (unmounted.current || run.current !== current) return;
       const ask = list?.filter((m) => !m.dismissed) ?? [];
       if (ask.length > 0) setQuestion({ kind: 'missing', rows: ask });
@@ -93,6 +120,8 @@ export function useFinishQuestions(client: ApiClient) {
   /** Starts Finish workout: sends the end mark, then asks the questions. */
   const start = useCallback(
     ({ resets, ...rest }: FinishStart) => {
+      // A second press before the first re-renders the button disabled is the same Finish.
+      if (run.current) return;
       const { program, macrocycleNum, workoutNum, macrocycleId } = rest.workout;
       const ending = client.endWorkout(program, macrocycleNum, workoutNum, macrocycleId).then(
         (): EndOutcome => ({ ok: true }),
@@ -112,7 +141,8 @@ export function useFinishQuestions(client: ApiClient) {
   const answer = useCallback(
     (row: MaxResetRow, accept: boolean): Promise<MaxResetAnswerResult> => {
       const current = run.current;
-      if (!current) return Promise.resolve({ saved: true });
+      // The sheet shows only while a Finish runs, so there is always one.
+      if (!current) return Promise.reject(new Error('No Finish workout is under way'));
       const { program, macrocycleId } = current.workout;
       const { complexId, proposedMax } = row;
       // A refusal stored nothing, so the max needs no read-back.
@@ -136,6 +166,9 @@ export function useFinishQuestions(client: ApiClient) {
           complexId === undefined
             ? async () => currentMaxLookup(await client.fetchTrainingMaxes(program))(row.lift)?.weight
             : async () => (await client.fetchBarbellComplexes()).find((c) => c.id === complexId)?.trainingMax ?? undefined,
+      }).then((result) => {
+        if (result.saved) current.answered(row);
+        return result;
       });
     },
     [client],
@@ -143,6 +176,8 @@ export function useFinishQuestions(client: ApiClient) {
 
   return {
     question,
+    /** A Finish is under way, from its start until its questions are answered or left. */
+    running: useCallback(() => run.current !== null, []),
     start,
     answer,
     /** Every reset is answered or left: on to the missing maxes. */

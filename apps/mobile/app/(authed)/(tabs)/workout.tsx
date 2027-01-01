@@ -9,8 +9,10 @@ import {
   groupRounds,
   groupTimingOf,
   groupTitle,
+  initialLoggedSets,
   initialSetEntry,
   loggedSetCount,
+  maxResetIntro,
   maxResetRows,
   modificationSuffix,
   nextAddedSet,
@@ -23,8 +25,9 @@ import {
   type LiftData,
   type LoggedSet,
   type LoggerGroup,
-  type MaxResetRow,
   type WorkingSetData,
+  type WorkoutDayEdits,
+  withAnswered,
 } from '@lifting-logbook/view-models/logger';
 import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -168,8 +171,16 @@ export default function WorkoutScreen() {
   const opened = useRef<{ id: string; loggable: boolean } | undefined>(undefined);
   /** Finish workout's training-max questions (#3543). */
   const questions = useFinishQuestions(client);
+  /**
+   * The sets a reset answered here read, for the workout they're in, as the web keeps them (#1608):
+   * a Finish pressed again after its end mark failed doesn't ask about them again.
+   */
+  const answered = useRef<{ id: string; edits: WorkoutDayEdits } | undefined>(undefined);
 
   const read = useCallback(() => {
+    // The end mark went when Finish started, so a read now would show the next workout under the
+    // question. Finish reads once its questions are done.
+    if (questions.running()) return;
     const id = requests.begin();
     setLoad((l) => (l.status === 'loaded' ? l : { status: 'loading' }));
     loadCurrentWorkout(client, complexes.current).then(
@@ -201,7 +212,7 @@ export default function WorkoutScreen() {
     );
     // The two writer calls never change; the whole `logger` does with every write, and the read on
     // coming to this tab below would run again with it.
-  }, [client, requests, logger.shown, logger.showingNow, options.reset]);
+  }, [client, requests, logger.shown, logger.showingNow, options.reset, questions.running]);
   useEffect(() => {
     readRef.current = read;
   }, [read]);
@@ -270,20 +281,31 @@ export default function WorkoutScreen() {
   function endWorkout(workout: CurrentWorkoutView, lifts: readonly LiftData[], loggedSets: ReadonlyMap<string, LoggedSet>) {
     setFinish({ status: 'sending' });
     const at = logger.showingNow();
-    const shownAt = opened.current;
+    const before = at !== undefined && answered.current?.id === at ? answered.current.edits : NO_DAY_EDITS;
     const resets = maxResetRows({
       lifts,
       loggedSets,
-      dayEdits: NO_DAY_EDITS,
+      dayEdits: before,
       complexes: workout.lifts.flatMap((l) => (l.kind === 'complex' ? [l.slot] : [])),
       // Each slot's rounds as last read: a round saved on its card reads the workout again.
       complexLogged: new Map(),
       modificationsByLift: new Map(Object.entries(workout.modifications ?? {})),
       bodyWeight: workout.bodyWeight,
-      // Only a workout read here is finished, so its first read set this.
-      openedLoggable: shownAt !== undefined && shownAt.id === at ? shownAt.loggable : true,
+      // Set by the read that showed this workout, as Finish shows only on a workout read here.
+      openedLoggable: opened.current?.loggable ?? true,
     });
-    questions.start({ workout, resets, lifts, loggedSets, after: (outcome) => ended(workout, at, outcome) });
+    questions.start({
+      workout,
+      resets,
+      lifts,
+      loggedSets,
+      after: (outcome) => ended(workout, at, outcome),
+      answered: (row) => {
+        if (at === undefined || row.readSets.length === 0) return;
+        const edits = answered.current?.id === at ? answered.current.edits : NO_DAY_EDITS;
+        answered.current = { id: at, edits: withAnswered(edits, row.readSets) };
+      },
+    });
   }
 
   /** How the end mark came back, once Finish's questions are done. */
@@ -307,6 +329,8 @@ export default function WorkoutScreen() {
         return;
       }
       setFinish({ status: 'failed', message: refusal(e) ?? 'Couldn’t finish the workout. Check your connection and try again.' });
+      // The answers were saved meanwhile: the held sets and a new max show before Finish asks again.
+      read();
     }
   }
 
@@ -443,6 +467,8 @@ export default function WorkoutScreen() {
   // Finish once every set is logged; End workout with sets left, once one is or a round is (#2051).
   const canFinish = everyLogged && webLifts === 0;
   const canEnd = !canFinish && (count.logged > 0 || roundsSaved);
+  // A set's Log on its way holds Finish and End workout: its answer would hold no record yet (#2898).
+  const logSending = liftData.some((l) => l.workingSets.some((s) => logger.sendOf(setKey(l, s.setNum)).status === 'sending'));
   // Finish and End workout ask about the sets as they stand now (#3543).
   const endThis = () => endWorkout(workout, liftData, state.loggedSets);
 
@@ -909,7 +935,7 @@ export default function WorkoutScreen() {
           </Text>
         ) : null}
         {canFinish ? (
-          <Button label={finishing ? 'Finishing…' : 'Finish workout'} disabled={finishing} onPress={endThis} />
+          <Button label={finishing ? 'Finishing…' : 'Finish workout'} disabled={finishing || logSending} onPress={endThis} />
         ) : null}
         {canEnd ? (
           <>
@@ -917,7 +943,7 @@ export default function WorkoutScreen() {
             <Button
               label={finishing ? 'Finishing…' : 'End workout'}
               variant="secondary"
-              disabled={finishing}
+              disabled={finishing || logSending}
               onPress={() => endEarly(count.planned - count.logged, webLifts, endThis)}
             />
           </>
@@ -934,7 +960,7 @@ export default function WorkoutScreen() {
           rows={questions.question.rows}
           nameOf={(lift) => workout.lifts.find((l) => l.lift === lift)?.name ?? lift}
           unit={unit}
-          intro={resetIntro(questions.question.rows)}
+          intro={maxResetIntro(questions.question.rows)}
           answer={questions.answer}
           onDone={questions.resetsDone}
         />
@@ -947,20 +973,19 @@ export default function WorkoutScreen() {
   );
 }
 
-/** Why Finish workout asks about training maxes, in the web's words (#1580, #1594). */
-function resetIntro(rows: readonly MaxResetRow[]): string {
-  const what = rows.some((r) => r.complexId !== undefined) ? 'these lifts and complexes' : 'these lifts';
-  return `You changed ${what} today. Choose whether each one’s training max follows what you lifted. Either way, today’s sets won’t move the max again at the end of the macrocycle.`;
-}
-
 /**
- * Whether a read's workout has a set still to log (the web's `openedLoggable`): a planned set of a
- * lift the phone logs that isn't logged. A visit to a workout already fully logged reads each set as
- * planned, since its plan is rebuilt from today's max (#1609).
+ * Whether a read's workout has a set still to log, as the web's `openedLoggable` is
+ * `!allSetsLogged` on opening: a workout with no sets (only complexes) counts as loggable there too.
+ * A lift only the web logs counts as a set left, since the phone can't see whether it's logged. A
+ * visit to a workout already fully logged reads each set as planned, since its plan is rebuilt from
+ * today's max (#1609).
  */
 function openedLoggable(result: CurrentWorkoutResult): boolean {
   if (result.kind !== 'workout') return false;
-  return result.workout.lifts.some((l) => l.kind === 'sets' && l.workingSets.some((s, i) => i < l.plannedSets && !s.existing));
+  const { lifts } = result.workout;
+  if (lifts.some((l) => l.kind === 'web' && l.reason !== 'extra')) return true;
+  const data = lifts.flatMap((l) => (l.kind === 'sets' ? [liftDataOf(l)] : []));
+  return !allSetsLogged(data, { loggedSets: initialLoggedSets(data), dayEdits: NO_DAY_EDITS });
 }
 
 function makeStyles(theme: Theme) {
