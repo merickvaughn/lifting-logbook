@@ -22,7 +22,13 @@ const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks
 
 // A tab reads only while it is the tab shown: the workout tab, or Physique in its own tests.
 let mockPath = '/workout';
-jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => mockPath }));
+jest.mock('expo-router', () => ({
+  Redirect: () => null,
+  usePathname: () => mockPath,
+  // Physique reads History's ask to open its measurements form (#3367); none is made here.
+  useLocalSearchParams: () => ({}),
+  router: { navigate: jest.fn(), push: jest.fn(), setParams: jest.fn() },
+}));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());

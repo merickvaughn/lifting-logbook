@@ -2395,6 +2395,19 @@ Earlier and Later picks another. The values follow by date, newest first, so rea
 which draw no chart, still show. Recording is on Physique, which an empty Measurements names. When
 the measurements can't be read, it says so and offers Retry.
 
+### requirement-339
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3367][i-3367]
+
+In the mobile app's History, Measurements with weigh-ins listed offers, at the top, a Jump to body
+measurements button that scrolls past the weigh-ins to the body measurements. The body measurements
+say where to record new ones, Physique, whether or not any are recorded, and offer a button that
+opens it with its measurements form open and in view. Physique's message for a save of measurements
+is cleared once the lifter leaves its tab. Each recorded value in the body measurements' values by date has its own Delete, named by
+its side on a date with sides, which asks to confirm first and then deletes that one value, as the
+web's does; a calculated body-fat method's readings have none. A failed delete says so and keeps the
+value.
+
 ### requirement-295
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27); [#3201][i-3201]
@@ -2991,6 +3004,7 @@ rest of that proposal does.
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
+[i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450

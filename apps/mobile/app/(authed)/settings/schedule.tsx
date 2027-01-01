@@ -1,4 +1,4 @@
-import { localToday } from '@lifting-logbook/core';
+import { COMPLIANCE_WINDOW_DAYS, localToday } from '@lifting-logbook/core';
 import type { UserWorkoutSchedule } from '@lifting-logbook/types';
 import {
   MAX_ROTATING_WEEKS,
@@ -12,16 +12,19 @@ import {
   type ScheduleDraft,
   type ScheduleMode,
 } from '@lifting-logbook/view-models/scheduleSettings';
-import { Stack } from 'expo-router';
+import { COMPLIANCE_GOAL_LIMITS, DEFAULT_COMPLIANCE_GOAL } from '@lifting-logbook/types/values';
+import { parseComplianceGoal } from '@lifting-logbook/view-models';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { Chip } from '../../../components/Chip';
 import { LoadState } from '../../../components/LoadState';
-import { Screen } from '../../../components/Screen';
+import { Screen, useShowView } from '../../../components/Screen';
+import { TextField } from '../../../components/TextField';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { FieldLabel, SettingsForm, saveErrorMessage } from '../../../components/SettingsForm';
 import { CheckRow } from '../../../components/supplements/CheckRow';
@@ -37,16 +40,22 @@ const MODES: { value: ScheduleMode; label: string }[] = [
 /**
  * Settings → Schedule on a phone (#3375), the web's `/settings/schedule`: no schedule, fixed days
  * or rotating weeks, with the web's rules (`@lifting-logbook/view-models/scheduleSettings`), and
- * re-dating the workouts left in the current macrocycle.
+ * re-dating the workouts left in the current macrocycle. Under it, the compliance goal (#3489).
  */
 export default function ScheduleScreen() {
   const { scheme } = useTheme();
   const settings = useUserSettings();
+  // History's "Change your goal" opens this screen with the goal brought into sight (#3489).
+  const { show } = useLocalSearchParams<{ show?: string }>();
   return (
     <Screen testID="settings-schedule" align="start">
       <Stack.Screen options={{ title: 'Schedule' }} />
       {settings.status === 'loaded' ? (
-        <ScheduleForm initial={settings.settings.workoutSchedule} activeProgram={settings.settings.activeProgram} />
+        <>
+          <ScheduleForm initial={settings.settings.workoutSchedule} activeProgram={settings.settings.activeProgram} />
+          {/* Only with the settings read, so a failed read never shows the default as the lifter's goal (#3474 review). */}
+          <ComplianceGoalForm initial={settings.settings.complianceGoal} show={show === 'goal'} />
+        </>
       ) : (
         <LoadState
           status={settings.status}
@@ -209,5 +218,82 @@ function ScheduleForm({ initial, activeProgram }: { initial: UserWorkoutSchedule
         </CheckRow>
       ) : null}
     </SettingsForm>
+  );
+}
+
+const { MIN, MAX } = COMPLIANCE_GOAL_LIMITS;
+
+/**
+ * The compliance goal (#3489, requirement-321), as the web's `ComplianceGoalForm`: the share of due
+ * workouts the lifter aims to do, which the Today tab and History measure against. An empty field
+ * saves nothing of the lifter's own, so the default applies. A refusal shows beside the field,
+ * above Save: below it, a phone's screen cut it off on the web (#3466). `show` brings the form into
+ * sight once it is laid out, for History's "Change your goal".
+ */
+function ComplianceGoalForm({ initial, show }: { initial: number; show: boolean }) {
+  const client = useApiClient();
+  const { theme } = useTheme();
+  const [value, setValue] = useState(String(initial));
+  const [state, setState] = useState({ saving: false, saved: false, error: null as string | null });
+  const view = useRef<View>(null);
+  const showView = useShowView();
+  const shown = useRef(false);
+
+  async function save() {
+    const typed = parseComplianceGoal(value);
+    if ('error' in typed) {
+      setState({ saving: false, saved: false, error: typed.error });
+      return;
+    }
+    setState({ saving: true, saved: false, error: null });
+    try {
+      const result = await client.updateUserSettings({ complianceGoal: typed.goal });
+      setValue(String(result.complianceGoal));
+      setState({ saving: false, saved: true, error: null });
+    } catch (e) {
+      console.warn('[settings] compliance goal save failed', e);
+      setState({ saving: false, saved: false, error: saveErrorMessage(e) });
+    }
+  }
+
+  return (
+    <View
+      ref={view}
+      testID="compliance-goal"
+      style={{ marginTop: 24 }}
+      onLayout={() => {
+        // Once: a later layout (a refusal appearing) leaves the scroll where the lifter put it.
+        if (!show || shown.current || !view.current) return;
+        shown.current = true;
+        showView(view.current);
+      }}
+    >
+      <SettingsForm
+        title="Compliance goal"
+        description={`The share of your due workouts you aim to do. Today and History measure the last ${COMPLIANCE_WINDOW_DAYS} days against it.`}
+        saveLabel="Save goal"
+        saving={state.saving}
+        saved={state.saved}
+        error={null}
+        onSave={save}
+      >
+        <TextField
+          label="Goal, in percent of due workouts done"
+          value={value}
+          onChangeText={(text) => {
+            setValue(text);
+            // A refusal is about the value it refused; editing the field moves past it.
+            setState((s) => ({ ...s, saved: false, error: null }));
+          }}
+          keyboardType="number-pad"
+          maxLength={3}
+          editable={!state.saving}
+          error={state.error}
+        />
+        <Text style={{ fontSize: 14, color: theme.colorTextMuted }}>
+          {MIN} to {MAX}. Leave it empty to use {DEFAULT_COMPLIANCE_GOAL}.
+        </Text>
+      </SettingsForm>
+    </View>
   );
 }
