@@ -50,12 +50,16 @@ describe('launching while Clerk can’t load (#3133)', () => {
   });
 
   it('says it again after a Retry that still can’t connect', async () => {
-    clerkInstance.__internal_reloadInitialResources.mockRejectedValueOnce(new Error('Network request failed'));
+    const failure = new Error('Network request failed');
+    clerkInstance.__internal_reloadInitialResources.mockRejectedValueOnce(failure);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     renderRouter(ROUTES, { initialUrl: '/' });
     act(() => jest.advanceTimersByTime(AUTH_LOAD_TIMEOUT_MS));
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     // The rejected reload is left to the wait: no crash, no unhandled rejection.
     await act(async () => {});
+    expect(warn).toHaveBeenCalledWith('[auth] Clerk reload failed', failure);
+    warn.mockRestore();
     expect(screen.getByLabelText('Loading')).toBeTruthy();
     act(() => jest.advanceTimersByTime(AUTH_LOAD_TIMEOUT_MS));
     expect(screen.getByText(CANT_CONNECT_MESSAGE)).toBeTruthy();

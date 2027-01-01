@@ -28,7 +28,7 @@ export const CANT_CONNECT_MESSAGE = 'Can’t connect to Lifting Logbook. Check y
 function reloadClerk() {
   const clerk = getClerkInstance() as { __internal_reloadInitialResources?: () => Promise<void> };
   // Still offline: the wait runs out again and the message comes back.
-  clerk.__internal_reloadInitialResources?.().catch(() => {});
+  clerk.__internal_reloadInitialResources?.().catch((err: unknown) => console.warn('[auth] Clerk reload failed', err));
 }
 
 /**
@@ -63,6 +63,8 @@ export default function AuthedLayout() {
           loadingLabel="Loading"
           errorMessage={CANT_CONNECT_MESSAGE}
           onRetry={() => {
+            // The spinner shows on the tap's own render, not a frame later from the effect.
+            setWaitedOut(false);
             setAttempt((a) => a + 1);
             reloadClerk();
           }}
