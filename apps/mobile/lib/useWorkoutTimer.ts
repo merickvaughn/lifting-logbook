@@ -52,7 +52,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Vibration } from 'react-native';
 
-import { cancelSpeech, loadTimerVoices, speak } from './timerSpeech';
+import { cancelSpeech, loadTimerVoices, readTimerVoices, speak } from './timerSpeech';
 import { canPlayTimerSounds, playTimerCue } from './timerSounds';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerStorage';
 import { useTimerNotification, type TimerNotificationControls } from './useTimerNotification';
@@ -158,8 +158,11 @@ export function useWorkoutTimer(
   }, []);
 
   // The phone's voices, read before the first phase is said, so it speaks in the chosen one (#3396).
+  // Leaving the timer's screen drops a phase still waiting for its end sound (#3082); the phone runs
+  // this hook in one place, so nothing else is speaking through it.
   useEffect(() => {
     void loadTimerVoices();
+    return () => cancelSpeech();
   }, []);
 
   // The saved settings and this workout's run, read once per workout. A run the lifter started
@@ -390,10 +393,12 @@ export function useWorkoutTimer(
       alertedAtRef.current = cue.alertedAt;
       // The phase's own end cue, not a stale one settled silently on coming back: the next phase is
       // said then, as on the web. Its end sound leads into the voice (#3082); with Keep the beep off
-      // the voice takes its place, but only when the run moves on and the voice will be heard.
+      // the voice takes its place, but only when the run moves on and the voice will be heard: a
+      // phone with no voices read (no speech engine) keeps the sound, as the web's `willSpeak` does.
       // Countdown ticks play always.
       const ending = cue.alertedAt === 0 && cue.vibrate !== null;
-      const replaced = ending && behavior.speak && timerSpeechAudible(behavior) && !behavior.keepBeep;
+      const voiced = behavior.speak && timerSpeechAudible(behavior) && (readTimerVoices()?.length ?? 0) > 0;
+      const replaced = ending && voiced && !behavior.keepBeep;
       const lead = cue.sound !== null && canPlayTimerSounds() ? cueSeconds(cue.sound) : 0;
       const moved = dispatch({ type: 'tick' }, now, ending ? (replaced ? 0 : lead) : false);
       if (cue.sound !== null && !(replaced && moved)) playTimerCue(cue.sound, behavior);

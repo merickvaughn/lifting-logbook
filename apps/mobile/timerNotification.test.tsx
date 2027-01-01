@@ -17,6 +17,7 @@ import {
   TimerSettingsView,
 } from './components/timer/TimerSettingsView';
 import { WorkoutTimer } from './modules/workout-timer';
+import { cancelSpeech, resetTimerVoices } from './lib/timerSpeech';
 import { useTimerNotification } from './lib/useTimerNotification';
 import { useWorkoutTimer } from './lib/useWorkoutTimer';
 import { ThemeProvider } from './theme';
@@ -141,7 +142,8 @@ beforeEach(() => {
   files.clear();
   native.show.mockClear();
   native.stop.mockClear();
-  native.play.mockClear();
+  // A reset, not a clear: a test that makes the phone refuse sounds can't leak that into the next.
+  native.play.mockReset();
   native.notificationsEnabled.mockReset().mockReturnValue(true);
   setAppState('active');
   jest.replaceProperty(Platform, 'OS', 'android');
@@ -153,6 +155,8 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  // A phase still waiting for its end sound mustn't speak during the next test.
+  cancelSpeech();
 });
 
 // spec: requirement-350
@@ -400,9 +404,13 @@ describe('the timer’s sounds on Android (#3082)', () => {
 
   it('plays nothing when the Alert setting is Vibrate or Silent, or the volume is 0', async () => {
     const { result } = await hydrated();
+    // Each case on its own, from the defaults (Both, a volume above 0), so volume 0 is tested alone.
+    const base = result.current.settings;
+    expect(base.behavior.alert).toBe('Both');
+    expect(base.behavior.volume).toBeGreaterThan(0);
     for (const patch of [{ alert: 'Vibrate' }, { alert: 'Silent' }, { volume: 0 }] as const) {
       act(() => {
-        result.current.updateSettings({ ...result.current.settings, behavior: { ...result.current.settings.behavior, ...patch } });
+        result.current.updateSettings({ ...base, behavior: { ...base.behavior, ...patch } });
       });
       act(() => result.current.next());
       act(() => result.current.end());
@@ -452,6 +460,29 @@ describe('the timer’s sounds on Android (#3082)', () => {
     }
   });
 
+  // The web's `willSpeak`: with no voice to say it, Keep the beep off still plays the end sound.
+  it('keeps the end sound with Keep the beep off when the phone has no voices', async () => {
+    resetTimerVoices();
+    jest.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([]);
+    const start = Date.parse('2026-12-31T10:00:00Z');
+    let now = start;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const { result } = await hydrated();
+    act(() => {
+      const settings = result.current.settings;
+      result.current.updateSettings({ ...settings, behavior: { ...settings.behavior, keepBeep: false } });
+    });
+    act(() => result.current.next());
+    const first = result.current.phase;
+    if (!first) throw new Error('no first phase');
+    setAppState('background');
+    now = start + first.dur * 1000 + 200;
+    native.play.mockClear();
+    act(() => native.emit('onHeartbeat'));
+    expect(played()).toEqual([result.current.settings.behavior.sounds[first.kind].end]);
+    resetTimerVoices();
+  });
+
   it('keeps the timer going when the phone refuses a sound', async () => {
     native.play.mockImplementation(() => {
       throw new Error('no audio');
@@ -461,7 +492,6 @@ describe('the timer’s sounds on Android (#3082)', () => {
     act(() => result.current.next());
     expect(result.current.running).toBe(true);
     expect(warn).toHaveBeenCalledWith('[timer] sound failed', expect.any(Error));
-    native.play.mockReset();
   });
 });
 

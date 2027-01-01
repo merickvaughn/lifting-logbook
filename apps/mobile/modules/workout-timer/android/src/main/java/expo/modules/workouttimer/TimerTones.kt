@@ -41,11 +41,24 @@ object TimerTones {
   private const val RISE = 0.01
   private const val RELEASE = 0.02
 
+  /**
+   * How long focus is kept after a cue ends, so a countdown's ticks (a second apart) and the end
+   * sound after them duck or pause the music once, not once a tick.
+   */
+  private const val FOCUS_HOLD_MS = 1_500L
+  /** Rendered cues kept for reuse: the recipes are fixed, so a few volumes of each is plenty. */
+  private const val CACHE_SIZE = 64
+
   /** Renders and plays in order, off the JS thread, and releases each track once it has played. */
   private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "workout-timer-tones") }
+  // All state below is touched only on `worker`.
   private var track: AudioTrack? = null
   private var release: ScheduledFuture<*>? = null
+  private var focusRelease: ScheduledFuture<*>? = null
   private var focus: Any? = null
+  private var focusGain = 0
+  private val rendered = LinkedHashMap<Pair<List<TimerTone>, Double>, ShortArray>()
+  private val squares = HashMap<Double, DoubleArray>()
 
   /**
    * Plays `tones` at `scale` (the volume, 0 to 1). `session` is the timer's With music playing
@@ -54,12 +67,14 @@ object TimerTones {
   fun play(context: Context, tones: List<TimerTone>, scale: Double, session: String) {
     val app = context.applicationContext
     worker.execute {
+      var next: AudioTrack? = null
       try {
-        val pcm = render(tones, scale)
+        val pcm = cached(tones, scale)
         if (pcm.isEmpty()) return@execute
-        stopCurrent(app, keepFocus = true)
-        requestFocus(app, session)
-        val next = AudioTrack.Builder()
+        stopCurrent()
+        focusRelease?.cancel(false)
+        focusRelease = null
+        next = AudioTrack.Builder()
           .setAudioAttributes(
             AudioAttributes.Builder()
               .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -77,19 +92,27 @@ object TimerTones {
           .setBufferSizeInBytes(pcm.size * 2)
           .build()
         next.write(pcm, 0, pcm.size)
+        // Focus only once the track is built, so a refused track never leaves the music paused.
+        requestFocus(app, session)
         next.play()
         track = next
+        val playing = next
         val millis = pcm.size * 1000L / RATE + 100
-        release = worker.schedule({ if (track === next) stopCurrent(app, keepFocus = false) }, millis, TimeUnit.MILLISECONDS)
+        release = worker.schedule({ if (track === playing) stopCurrent() }, millis, TimeUnit.MILLISECONDS)
+        focusRelease = worker.schedule({ if (track == null) abandonFocus(app) }, millis + FOCUS_HOLD_MS, TimeUnit.MILLISECONDS)
       } catch (e: Exception) {
-        // A sound is an alert on top of the timer; a refused track must not stop the run.
+        // A sound is an alert on top of the timer; a refused track must not stop the run, or keep
+        // the music lowered or paused.
         Log.w(TAG, "could not play a timer sound", e)
+        if (next != null && track !== next) next.release()
+        stopCurrent()
+        abandonFocus(app)
       }
     }
   }
 
   /** Silences the cue still playing. Android ramps a volume change, so this doesn't click. */
-  private fun stopCurrent(context: Context, keepFocus: Boolean) {
+  private fun stopCurrent() {
     release?.cancel(false)
     release = null
     track?.let {
@@ -102,16 +125,18 @@ object TimerTones {
       it.release()
     }
     track = null
-    if (!keepFocus) abandonFocus(context)
   }
 
+  /** Asks for focus unless the same kind is already held from the cue before. */
   private fun requestFocus(context: Context, session: String) {
     val gain = when (session) {
       "duck" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
       "through" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
       else -> return abandonFocus(context) // Mixes with music: asks nothing of other apps.
     }
+    if (focus != null && focusGain == gain) return
     abandonFocus(context)
+    focusGain = gain
     val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val request = AudioFocusRequest.Builder(gain)
@@ -138,8 +163,18 @@ object TimerTones {
     }
   }
 
+  /** A cue rendered once per volume: a countdown tick is the same samples every second. */
+  private fun cached(tones: List<TimerTone>, scale: Double): ShortArray {
+    val key = tones to scale
+    rendered[key]?.let { return it }
+    val pcm = render(tones, scale)
+    if (rendered.size >= CACHE_SIZE) rendered.remove(rendered.keys.first())
+    rendered[key] = pcm
+    return pcm
+  }
+
   /** The cue as 16-bit mono samples: every tone mixed, clamped to full scale. */
-  fun render(tones: List<TimerTone>, scale: Double): ShortArray {
+  private fun render(tones: List<TimerTone>, scale: Double): ShortArray {
     if (tones.isEmpty() || scale <= 0) return ShortArray(0)
     val seconds = tones.maxOf { it.at + it.dur }
     val mix = DoubleArray((seconds * RATE).toInt() + 1)
@@ -178,7 +213,9 @@ object TimerTones {
   private const val TABLE_SIZE = 4096
 
   /** One cycle of a square wave with the odd harmonics below half the sample rate, peaking at 1. */
-  private fun squareTable(hz: Double): DoubleArray {
+  private fun squareTable(hz: Double): DoubleArray = squares.getOrPut(hz) { buildSquareTable(hz) }
+
+  private fun buildSquareTable(hz: Double): DoubleArray {
     val harmonics = max(1, floor((RATE / 2.0) / hz).toInt())
     val table = DoubleArray(TABLE_SIZE) { i ->
       val x = 2 * PI * i / TABLE_SIZE

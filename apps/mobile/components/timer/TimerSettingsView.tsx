@@ -183,7 +183,8 @@ type Props = Pick<WorkoutTimer, 'settings' | 'effectiveLifts' | 'updateSettings'
 /**
  * The timer's settings on the phone (#3374): the web's Timer settings tab, with its sections, words
  * and rules (view-models' `timerSettingsForm`). The sounds show where the phone can play them
- * (Android, #3082), less the voice (#3396). The Notification switch shows only on Android (#3082). Each change saves at once and says so; a change to
+ * (Android, #3082), with Keep the beep beside the voice (#3396). The Notification switch shows only
+ * on Android (#3082). Each change saves at once and says so; a change to
  * the phase running now applies to it, and says what is left of it. Nothing can be changed until
  * the saved settings and the account's copy are read, since a change would be built from older ones.
  */

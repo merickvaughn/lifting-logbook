@@ -3174,8 +3174,8 @@ rest of that proposal does.
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
-[i-3396]: https://github.com/merickvaughn/lifting-logbook/issues/3396
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
+[i-3396]: https://github.com/merickvaughn/lifting-logbook/issues/3396
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367

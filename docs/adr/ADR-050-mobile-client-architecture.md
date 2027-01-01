@@ -378,7 +378,10 @@ from `core`'s `timerTickCue` on the tick; in the background the service's heartb
 as it does for the vibration, and the service keeps the process alive and awake. JavaScript passes
 the volume and the With music playing setting, which maps to
 [audio focus](https://developer.android.com/media/optimize/audio-focus): mix asks for none, lower the
-music asks to duck it, and pause the music asks for transient focus. The sounds play at the media
+music asks to duck it, and pause the music asks for transient focus. Focus is taken once the track
+is built and kept for 1.5 s after a cue, so a countdown's ticks and the end sound after them lower or
+pause the music once rather than every second. A failed track gives focus back. Each cue is
+rendered once per volume and kept. The sounds play at the media
 volume. The phase said aloud (#3396, through `expo-speech`) waits for the end sound that leads into
 it, or takes its place with Keep the beep off, as on the web.
 
