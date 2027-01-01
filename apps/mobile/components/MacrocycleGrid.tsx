@@ -17,6 +17,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { dayPrefix, startShown, workoutDetailHref } from '../lib/dashboard';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
+import { noMaxLine } from './NoMaxCard';
 import { VolumeSummary } from './VolumeSummary';
 import { WorkoutStatusBadge } from './WorkoutStatusBadge';
 
@@ -48,8 +49,13 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
   // The workout under way isn't done, as its In progress badge says: the count, the current week and
   // the week that opens all treat it as still to do, so its week is the one being logged.
   const shownWeeks = withUnderWay(weeks, upNextUnderWay ? upNextWorkoutNum : undefined);
-  const currentWeek = findCurrentWeek(shownWeeks);
-  const openWeek = findOpenWeek(shownWeeks);
+  // The current week is the Up next card's, the workout to log next, when it is still to do: a
+  // workout skipped over in an earlier week doesn't pull the label back there (#3493).
+  const upNextWeek = shownWeeks.find((row) =>
+    row.workouts.some((w) => w.workoutNum === upNextWorkoutNum && w.status === 'upcoming'),
+  )?.week;
+  const currentWeek = upNextWeek ?? findCurrentWeek(shownWeeks);
+  const openWeek = upNextWeek ?? findOpenWeek(shownWeeks);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const progress = computeMacrocycleProgress(shownWeeks);
   const blocks = groupWeeksIntoBlocks(weeks, mesocycleWeeks);
@@ -80,6 +86,9 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
         {cell.lifts.map((lift, i) => (
           <View key={`${lift.name}:${i}`} style={styles.lift}>
             <Text style={styles.liftName}>{lift.name}</Text>
+            {lift.noMax && !lift.bodyweight && lift.sets.length > 0 ? (
+              <Text style={styles.muted}>{noMaxLine(unit)}</Text>
+            ) : null}
             {lift.sets.map((s) => (
               <Text key={s.setLabel} style={styles.set}>
                 {s.setLabel}: {plannedSetWeight(s.weight, lift.bodyweight === true, unit)} × {s.reps}

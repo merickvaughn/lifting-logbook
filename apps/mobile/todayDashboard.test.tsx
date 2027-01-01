@@ -434,6 +434,71 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     expect(screen.getByText('Macrocycle progress: 1 of 3 workouts')).toBeTruthy();
   });
 
+  it('marks the week of the workout under way as current, past a workout still to do in an earlier week (#3493)', () => {
+    // Workout 2 in week 1 was passed over, and workout 4 in week 2 is under way: the lifter is
+    // logging week 2, so that week is the current one and opens.
+    const weeks: WeekRow[] = [
+      {
+        week: 1,
+        workouts: [
+          { workoutNum: 1, date: day(-6), status: 'completed', lifts: [] },
+          { workoutNum: 2, date: day(1), status: 'upcoming', lifts: [] },
+        ],
+      },
+      {
+        week: 2,
+        workouts: [
+          { workoutNum: 3, date: day(-2), status: 'completed', lifts: [] },
+          { workoutNum: 4, date: day(-1), status: 'completed', lifts: [] },
+        ],
+      },
+    ];
+    render(
+      <ThemeProvider>
+        <MacrocycleGrid
+          macrocycleNum={1}
+          weeks={weeks}
+          unit="lbs"
+          mesocycleWeeks={1}
+          upNextWorkoutNum={4}
+          upNextUnderWay
+          onStart={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Week 2, current week' }).props.accessibilityState).toMatchObject({ expanded: true });
+    expect(screen.getByRole('button', { name: 'Week 1' })).toBeTruthy();
+    expect(screen.getAllByText(/Current week/)).toHaveLength(1);
+    expect(screen.getByTestId('workout-4')).toBeTruthy();
+  });
+
+  it('says why a lift with no training max reads 0 (#3493)', () => {
+    const weeks: WeekRow[] = [
+      {
+        week: 1,
+        workouts: [
+          {
+            workoutNum: 1,
+            date: day(1),
+            status: 'upcoming',
+            lifts: [
+              { name: 'Squat', noMax: true, sets: [{ setLabel: 'Set 1', type: 'work', weight: 0, reps: 5 }] },
+              { name: 'Deadlift', sets: [{ setLabel: 'Set 1', type: 'work', weight: 300, reps: 5 }] },
+              // A bodyweight lift's 0 reads as body weight, so it gets no line.
+              { name: 'Dip', bodyweight: true, noMax: true, sets: [{ setLabel: 'Set 1', type: 'work', weight: 0, reps: 8 }] },
+            ],
+          },
+        ],
+      },
+    ];
+    render(
+      <ThemeProvider>
+        <MacrocycleGrid macrocycleNum={1} weeks={weeks} unit="lbs" mesocycleWeeks={1} upNextWorkoutNum={1} onStart={() => undefined} />
+      </ThemeProvider>,
+    );
+    expect(screen.getAllByText(/^No training max in this program yet, so its weights show 0 lbs\./)).toHaveLength(1);
+  });
+
   it('opens the new macrocycle’s week, not the weeks left open or closed in the last one', async () => {
     const api = install({ completed: [1], ended: [1] });
     const view = renderHome();

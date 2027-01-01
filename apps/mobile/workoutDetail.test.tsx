@@ -120,6 +120,18 @@ describe('Workout detail', () => {
       '300 lbs × 5',
     ]);
     expect(lift.queryByText('Logged')).toBeNull();
+    expect(lift.queryByText(/^No training max/)).toBeNull();
+  });
+
+  it('says why a lift with no training max reads 0 (#3493)', async () => {
+    api.maxes = ['Squat', 'Pull-up', 'Bench Press'];
+    await openDetail(2);
+    const lift = within(screen.getByTestId('lift-0-Deadlift'));
+    expect(lift.queryByText(/^Training max:/)).toBeNull();
+    // Only the Workout tab sets a max for a lift with none: Settings lists no field for it (#3493).
+    expect(
+      lift.getByText('No training max in this program yet, so its weights show 0 lbs. The Workout tab asks for it when this workout is up.'),
+    ).toBeTruthy();
   });
 
   it('shows a partly logged workout: its logged sets marked and counted', async () => {
@@ -262,6 +274,8 @@ describe('Workout detail when an optional read fails', () => {
     api.weighIn = 180;
     await openDetail(2);
     expect(within(screen.getByTestId('lift-1-Dip')).queryByText(/body weight not logged/)).toBeNull();
+    // The Dip has no training max, but its 0 reads as body weight, so it gets no no-max line (#3493).
+    expect(within(screen.getByTestId('lift-1-Dip')).queryByText(/^No training max/)).toBeNull();
   });
 
   it('says a bodyweight lift has no weigh-in when it can’t be read', async () => {
