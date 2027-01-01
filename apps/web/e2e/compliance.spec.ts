@@ -20,7 +20,17 @@ test('the dashboard line says how it stands against the goal, and links to the s
   await expect(page).toHaveURL(/\/history#compliance$/);
   const section = page.getByRole('region', { name: 'Program compliance' });
   await expect(section.getByText('Below your goal')).toBeVisible();
-  await expect(section.getByText('12 of 14 due workouts done in the last 91 days.', { exact: false })).toBeVisible();
+  await expect(section.getByText('12 of 14 due workouts done in the last 91 days, in all your programs.', { exact: false })).toBeVisible();
+});
+
+// spec: requirement-353
+test('History names each missed workout, and one in the current macrocycle opens it', async ({ page }) => {
+  await page.goto('/history');
+  const section = page.getByRole('region', { name: 'Program compliance' });
+  await expect(section.getByRole('heading', { name: 'Missed workouts' })).toBeVisible();
+  await expect(section.getByText('Skipped: Excessive fatigue')).toBeVisible();
+  await section.getByRole('link', { name: /macrocycle 1, workout 3/ }).click();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/3$/);
 });
 
 // spec: requirement-321, requirement-322
@@ -58,7 +68,8 @@ test('a skip with a legitimate reason is counted on History, and a recurring one
 
   await page.goto('/history');
   const section = page.getByRole('region', { name: 'Program compliance' });
-  const items = section.getByRole('listitem');
+  // The reasons' list, after the missed workouts' (#3492), which names a reason too.
+  const items = section.getByRole('list').nth(1).getByRole('listitem');
   await expect(items.filter({ hasText: 'Excessive fatigue' })).toContainText(
     'Excessive fatigue has come up in 2 macrocycles. This can point at nutrition and recovery or training intensity and volume.',
   );

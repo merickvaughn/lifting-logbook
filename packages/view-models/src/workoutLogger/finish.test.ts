@@ -1,6 +1,6 @@
 import { liftIdFor, proposeComplexMaxReset, proposeMaxReset } from '@lifting-logbook/core';
 import { NO_DAY_EDITS, withSetAdded } from './dayEdits';
-import { maxResetRows, missingMaxCandidates, missingMaxStep, type FinishState } from './finish';
+import { maxResetIntro, maxResetRows, missingMaxCandidates, missingMaxStep, type FinishState } from './finish';
 import { answeredSet, occurrenceKey, setKey } from './sets';
 import type { ComplexSlot, LiftData, LoggedComplexSet, LoggedSet } from './types';
 
@@ -170,5 +170,14 @@ describe('missing training maxes (#1246)', () => {
 
   it('steps by the lift\'s own increment', () => {
     expect(missingMaxStep([lift({ progressionRule: { type: 'linear', increment: 2.5 } })], liftIdFor('Squat'))).toBe(2.5);
+  });
+});
+
+describe('maxResetIntro (#3543)', () => {
+  it('says lifts, or lifts and complexes once a complex is asked about', () => {
+    expect(maxResetIntro([{}])).toBe(
+      'You changed these lifts today. Choose whether each one’s training max follows what you lifted. Either way, today’s sets won’t move the max again at the end of the macrocycle.',
+    );
+    expect(maxResetIntro([{}, { complexId: 'c1' }])).toMatch(/^You changed these lifts and complexes today\. /);
   });
 });

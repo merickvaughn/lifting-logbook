@@ -8856,6 +8856,51 @@
           "rounds"
         ]
       },
+      "ComplianceMissedWorkoutResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "macrocycleNum": {
+            "type": "number"
+          },
+          "workoutNum": {
+            "type": "number"
+          },
+          "skipReason": {
+            "type": "string",
+            "enum": [
+              "excessive_fatigue",
+              "illness",
+              "injury",
+              "other",
+              "schedule_conflict",
+              "travel",
+              null
+            ],
+            "nullable": true
+          },
+          "skipped": {
+            "type": "boolean"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "program",
+          "macrocycleNum",
+          "workoutNum",
+          "skipReason",
+          "skipped",
+          "current"
+        ]
+      },
       "ComplianceReasonResponse": {
         "type": "object",
         "properties": {
@@ -8921,6 +8966,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ComplianceReasonResponse"
+            }
+          },
+          "missedWorkouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComplianceMissedWorkoutResponse"
             }
           }
         },

@@ -2973,7 +2973,21 @@ const server = createServer(async (req, res) => {
         ...counts.get(r),
         recurring: LEGITIMATE_SKIP_REASONS.has(r) && counts.get(r).macrocycles >= RECURRING_MACROCYCLES,
       }));
-    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL, reasons });
+    // The two misses (#3492): one in the current macrocycle, which opens its workout, and one in
+    // another program, which no workout page shows. A workout skipped here joins them, dated
+    // today, with its reason, so a reason recorded in either app shows in History's list.
+    const skippedHere = [...state.skippedWorkouts.entries()].map(([workoutNum, { reasonCode }]) => ({
+      date: today, program: '5-3-1', macrocycleNum: 1, workoutNum, skipReason: reasonCode ?? null, skipped: true, current: true,
+    }));
+    const missedWorkouts = [
+      ...skippedHere,
+      { date: '2026-12-22', program: '5-3-1', macrocycleNum: 1, workoutNum: 3, skipReason: null, skipped: false, current: true },
+      { date: '2026-11-10', program: 'starting-strength', macrocycleNum: 1, workoutNum: 2, skipReason: 'excessive_fatigue', skipped: true, current: false },
+    ].filter((w, i, all) => all.findIndex((o) => o.program === w.program && o.workoutNum === w.workoutNum) === i);
+    const missed = missedWorkouts.length;
+    const legitimateMisses = missedWorkouts.filter((w) => LEGITIMATE_SKIP_REASONS.has(w.skipReason)).length;
+    const due = 12 + missed;
+    json(res, { windowStart, windowEnd: today, due, done: 12, missed, legitimateMisses, percent: Math.round((100 * 12) / due), goal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL, reasons, missedWorkouts });
     return;
   }
 
