@@ -1,4 +1,4 @@
-import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
+import { IMPORT_KIND_LABEL, trainingMaxPreviewLines } from '@lifting-logbook/view-models/import';
 import { CappedList } from '@/components/CappedList';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
@@ -8,6 +8,15 @@ export function PreviewStep({ w }: { w: ImportWizardController }) {
   const { plannedCommit, commitErrors } = w.state;
   const { unresolvedCount, changedCount } = w.model;
   const excludedCount = (w.model.previewBody?.deltas ?? []).filter((d) => w.state.excludedKeys.has(d.key)).length;
+  // Which max each row writes and what it replaces, so a row under another spelling of a stored
+  // lift reads as that lift (#3303).
+  const maxLines =
+    plannedCommit && w.model.destination === 'training-maxes' && w.state.reviewMaxes
+      ? trainingMaxPreviewLines(w.state.reviewMaxes, w.model.previewBody?.deltas ?? [], w.state.excludedKeys, {
+          mappedMaxLifts: w.model.mappedMaxLifts,
+          maxLiftText: w.state.maxLiftText,
+        })
+      : [];
   return (
     <>
       <h2 className={styles.stepTitle}>Preview changes</h2>
@@ -48,6 +57,14 @@ export function PreviewStep({ w }: { w: ImportWizardController }) {
           {excludedCount === 1 ? 'The row you excluded is' : `The ${excludedCount} rows you excluded are`} left
           out. The counts above are the rows this import will write or skip.
         </p>
+      )}
+
+      {maxLines.length > 0 && (
+        <ul className={styles.previewMaxList} aria-label="Training maxes this import writes">
+          {maxLines.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
       )}
 
       {unresolvedCount > 0 && (

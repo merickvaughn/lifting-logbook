@@ -843,6 +843,57 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(byLift['bench-press']).toBe(185); // imported lift updated
     });
 
+    // #3303: a file naming the catalog squat and bench press its own way, against maxes stored as
+    // `Squat` and `Bench Press`, used to create `Back Squat` and `bench-press` beside them.
+    // spec: rule-336
+    it('replaces the stored max of a catalog lift the file spells another way, and undo restores it', async () => {
+      const program = 'import-tm-stored-spelling';
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      const stored = new Date('2026-01-01T00:00:00.000Z');
+      await repos.trainingMax.saveTrainingMaxes(program, [
+        { lift: 'Squat', weight: 235, dateUpdated: stored },
+        { lift: 'Bench Press', weight: 195, dateUpdated: stored },
+      ]);
+      const csv = ['Date Updated,Lift,Weight', '1/5/2026,Back Squat,305', '1/5/2026,Bench Press,215'].join('\n');
+
+      const preview = (
+        await importCsv(program, csv, '?mode=preview&destination=training-maxes')
+      ).json() as ImportPreviewResponse;
+      expect(preview.preview).toMatchObject({ creates: 0, updates: 2, skips: 0 });
+      expect(preview.preview?.deltas.map((d) => [d.label, d.before, d.after])).toEqual([
+        ['Squat', '235', '305'],
+        ['Bench Press', '195', '215'],
+      ]);
+
+      const commit = (await importCsv(program, csv, '?mode=commit&destination=training-maxes')).json();
+      expect(commit).toMatchObject({ created: 0, updated: 2, skipped: 0 });
+      const maxesOf = async () =>
+        (await repos.trainingMax.getTrainingMaxes(program))
+          .map((m): [string, number] => [m.lift, m.weight])
+          .sort(([a], [b]) => a.localeCompare(b));
+      expect(await maxesOf()).toEqual([
+        ['Bench Press', 215],
+        ['Squat', 305],
+      ]);
+      // One max per catalog lift, under the id the catalog gives it.
+      expect((await maxesOf()).map(([lift]) => liftIdFor(lift)).sort()).toEqual(['back-squat', 'bench-press']);
+
+      const undo = (
+        await app.getHttpAdapter().getInstance().inject({
+          method: 'POST',
+          url: `/programs/${program}/import/${commit.batchId}/undo`,
+          headers: AUTH,
+        })
+      ).json();
+      expect(undo).toMatchObject({ restored: 2, skipped: 0, flagged: [] });
+      expect(await maxesOf()).toEqual([
+        ['Bench Press', 195],
+        ['Squat', 235],
+      ]);
+    });
+
     // #1512: Review maps a max the file spells its own way to a catalog lift, and the wizard
     // rebuilds the file with that lift's name, as buildTrainingMaxesCsv writes it.
     it('stores a mapped training max as the catalog lift it was mapped to', async () => {

@@ -347,6 +347,9 @@ describe('Mobile import wizard (#3281)', () => {
     expect(await screen.findByText('Preview changes')).toBeTruthy();
     expect(screen.getByLabelText('Create: 1')).toBeTruthy();
     expect(screen.getByLabelText('Update: 1')).toBeTruthy();
+    // Each max the import writes, with the edited weight and what it replaces (#3303).
+    expect(screen.getByText('\u2022 squat: 305 lbs, a new max')).toBeTruthy();
+    expect(screen.getByText('\u2022 bench-press: 210 lbs, replacing 200 lbs')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: 'Import' }));
     expect(await screen.findByText('Import complete')).toBeTruthy();

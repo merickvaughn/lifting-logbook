@@ -1,4 +1,4 @@
-import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
+import { IMPORT_KIND_LABEL, trainingMaxPreviewLines } from '@lifting-logbook/view-models/import';
 import { View } from 'react-native';
 
 import type { MobileImportWizard } from '../../lib/useImportWizard';
@@ -10,6 +10,14 @@ export function PreviewStep({ w }: { w: MobileImportWizard }) {
   const { unresolvedCount, changedCount } = w.model;
   const excludedCount = w.model.reviewCounts.excluded;
   const one = (n: number, single: string, many: string) => (n === 1 ? single : many);
+  // Which max each row writes and what it replaces, as on the web (#3303).
+  const maxLines =
+    plannedCommit && w.model.destination === 'training-maxes' && w.state.reviewMaxes
+      ? trainingMaxPreviewLines(w.state.reviewMaxes, w.model.previewBody?.deltas ?? [], w.state.excludedKeys, {
+          mappedMaxLifts: w.model.mappedMaxLifts,
+          maxLiftText: w.state.maxLiftText,
+        })
+      : [];
   return (
     <View style={{ gap: 16 }}>
       <StepTitle>Preview changes</StepTitle>
@@ -27,6 +35,13 @@ export function PreviewStep({ w }: { w: MobileImportWizard }) {
       </TileRow>
       {plannedCommit && excludedCount > 0 ? (
         <Hint>{`${one(excludedCount, 'The row you excluded is', `The ${excludedCount} rows you excluded are`)} left out. The counts above are the rows this import will write or skip.`}</Hint>
+      ) : null}
+      {maxLines.length > 0 ? (
+        <View testID="import-preview-maxes" accessibilityLabel="Training maxes this import writes" style={{ gap: 4 }}>
+          {maxLines.map((line, i) => (
+            <Hint key={i}>{`\u2022 ${line}`}</Hint>
+          ))}
+        </View>
       ) : null}
       {unresolvedCount > 0 ? (
         <Note tone="error">

@@ -58,6 +58,33 @@ export function trainingMaxCommitRows(
 }
 
 /**
+ * Each training max the import writes, as the Preview step lists it (#3303): the lift's stored
+ * name, which the server writes a file's other spelling of a catalog lift under, the weight, and
+ * the stored weight it replaces. A row Review mapped to another lift names that lift as the
+ * lifter typed it, since that lift's stored max isn't known here.
+ */
+export function trainingMaxPreviewLines(
+  reviewMaxes: readonly EditableMax[],
+  deltas: readonly ImportDelta[],
+  excludedKeys: ReadonlySet<string>,
+  mapped: { mappedMaxLifts: ReadonlyMap<string, string>; maxLiftText: ReadonlyMap<string, string> },
+): string[] {
+  const storedWeight = new Map(deltas.flatMap((d) => (d.before === undefined ? [] : [[d.key, d.before] as const])));
+  return reviewMaxes
+    .filter((row) => !excludedKeys.has(row.lift) && Number(row.weight) > 0)
+    .map((row) => {
+      const weight = `${Number(row.weight)} lbs`;
+      if (mapped.mappedMaxLifts.has(row.lift)) {
+        return `${row.label} as ${mapped.maxLiftText.get(row.lift)?.trim() ?? ''}: ${weight}`;
+      }
+      const before = storedWeight.get(row.lift);
+      if (before === undefined) return `${row.label}: ${weight}, a new max`;
+      if (Number(before) === Number(row.weight)) return `${row.label}: ${weight}, the same as stored`;
+      return `${row.label}: ${weight}, replacing ${Number(before)} lbs`;
+    });
+}
+
+/**
  * The training-max file the wizard commits, from {@link trainingMaxCommitRows}. `mappedLifts`
  * renames a lift the file spells in a way the app doesn't know to the lift Review mapped it to,
  * along with its older rows (#1512).

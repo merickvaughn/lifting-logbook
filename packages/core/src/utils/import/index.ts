@@ -33,6 +33,7 @@ export type {
   StretchStatusReason,
 } from './segmentLiftHistory';
 export * from './splitLiftRecords';
+export * from './storedTrainingMaxLifts';
 export { stretchSessionWorkoutNums } from './stretchSessionWorkoutNums';
 export * from './validateComplexImport';
 export * from './validateCustomLiftImport';
