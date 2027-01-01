@@ -87,10 +87,10 @@ describe('PhysiquePage (#2276)', () => {
     await renderPage();
     const items = within(screen.getByRole('region', { name: 'What’s missing' })).getAllByRole('listitem');
     expect(items.map((li) => li.textContent)).toEqual([
-      'Mid-thigh, left: Not recorded yet. Turns on: Left and right.',
-      'Mid-thigh, right: Not recorded yet. Turns on: Left and right.',
-      'Frame check areas: Choose at least one area in Physique settings. Turns on: Size against frame.',
-      'Mid-thigh: Not recorded yet. Turns on: Ratio between areas.',
+      'Mid-thigh, left: Not recorded yet. Needed for: Left and right.',
+      'Mid-thigh, right: Not recorded yet. Needed for: Left and right.',
+      'Frame check areas: Choose at least one area in Physique settings. Needed for: Size against frame.',
+      'Mid-thigh: Not recorded yet. Needed for: Ratio between areas.',
     ]);
     expect(within(items[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/history?tab=measurements#measurements-heading');
     expect(within(items[2] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/settings/physique');
@@ -101,7 +101,8 @@ describe('PhysiquePage (#2276)', () => {
     const table = screen.getByRole('table');
     const arm = within(table).getByRole('rowheader', { name: 'Upper arm' }).closest('tr') as HTMLElement;
     expect(within(arm).getAllByRole('cell').map((c) => c.textContent)).toEqual([
-      '37.3 cm, 2026-12-01',
+      // Recorded to two decimals, so shown to two (#3366); the mean of the two sides on one date, so it says so.
+      '37.25 cm, 2026-12-01 (average of left and right)',
       '36.0 cm, 2026-12-01',
       '38.5 cm, 2026-12-01',
       '—none',
@@ -121,14 +122,14 @@ describe('PhysiquePage (#2276)', () => {
     expect(checks).toHaveTextContent('Change over timeOff in Physique settings');
   });
 
-  it('says a check that is on and missing an input has no findings in what it could compare (#2276 usability re-run, #2385)', async () => {
+  it('says a check that is on and missing an input has no findings so far, without claiming a comparison (#2276 usability re-run, #2385, #3366)', async () => {
     await renderPage();
     const checks = screen.getByRole('heading', { name: 'Checks' }).nextElementSibling as HTMLElement;
     // The fixture's frame check is on with no area chosen, which What's missing lists.
     expect(checks).toHaveTextContent(
-      'Size against frameOn, no findings in what it could compare; What’s missing lists what else it needs',
+      'Size against frameOn, no findings so far; What’s missing lists what it still needs',
     );
-    expect(checks).not.toHaveTextContent(/Size against frameOn, no findings(?! in what)/);
+    expect(checks).not.toHaveTextContent(/Size against frameOn, no findings(?! so far)/);
   });
 
   it('links a web address in a finding’s source, without the sentence’s closing punctuation (#2385)', async () => {

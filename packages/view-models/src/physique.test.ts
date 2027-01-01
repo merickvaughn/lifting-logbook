@@ -315,18 +315,24 @@ describe('physiqueRegions (#2275)', () => {
     const sided = { ...arm, newest: at('2026-11-02', 39), left: at('2026-11-02', 38), right: at('2026-11-02', 40) };
     const flexed = { ...arm, kind: 'flexed_upper_arm', newest: at('2026-11-09', 41), left: at('2026-11-09', 41), right: null };
     expect(sizes([sided, flexed])).toEqual({
-      upper_arm_left: ['Upper arm: 38.0 cm on 2026-11-02', 'Flexed upper arm: 41.0 cm on 2026-11-09'],
-      upper_arm_right: ['Upper arm: 40.0 cm on 2026-11-02'],
+      upper_arm_left: ['Upper arm, left: 38.0 cm on 2026-11-02', 'Flexed upper arm, left: 41.0 cm on 2026-11-09'],
+      upper_arm_right: ['Upper arm, right: 40.0 cm on 2026-11-02'],
     });
     // A later size for the whole limb is listed first and says it has no side.
     expect(sizes([{ ...arm, newest: at('2026-11-20', 42), left: at('2026-11-02', 38), right: null }])).toEqual({
-      upper_arm_left: ['Upper arm: 42.0 cm on 2026-11-20, recorded without left or right', 'Upper arm: 38.0 cm on 2026-11-02'],
+      upper_arm_left: ['Upper arm: 42.0 cm on 2026-11-20, recorded without left or right', 'Upper arm, left: 38.0 cm on 2026-11-02'],
       upper_arm_right: ['Upper arm: 42.0 cm on 2026-11-20, recorded without left or right'],
     });
     // A trunk area has no sides to mention, and one never measured has no size.
     expect(sizes([{ ...arm, ...none, kind: 'back_width', newest: at('2026-11-02', 45.72) }, { ...arm, ...none }], 'in')).toEqual({
       back: ['Back width: 18.0 in on 2026-11-02'],
     });
+    // A size recorded to two decimals in the lifter's unit keeps them, as History shows it (#3366);
+    // one converted from the other unit keeps one.
+    expect(sizes([{ ...arm, newest: at('2026-12-30', 15.25 * 2.54), left: null, right: at('2026-12-30', 15.25 * 2.54) }], 'in')).toEqual({
+      upper_arm_right: ['Upper arm, right: 15.25 in on 2026-12-30'],
+    });
+    expect(sizes([{ ...arm, ...none, kind: 'back_width', newest: at('2026-11-02', 38) }], 'in')).toEqual({ back: ['Back width: 15.0 in on 2026-11-02'] });
   });
 
   it('names the largest finding by its check, never by a percentage that differs from the finding’s own figure (#2276)', () => {
@@ -365,7 +371,7 @@ describe('physiqueTableRows (#2275)', () => {
     expect(rows[0]).toEqual({
       kind: 'upper_arm',
       label: 'Upper arm',
-      newest: '39.0 cm, 2026-11-02',
+      newest: '39.0 cm, 2026-11-02 (average of left and right)',
       left: '38.0 cm, 2026-11-02',
       right: '40.0 cm, 2026-11-02',
       frame: null,
@@ -373,6 +379,19 @@ describe('physiqueTableRows (#2275)', () => {
     });
     expect(rows[1]?.ratios).toEqual(['Shoulders to waist 1.50, 2026-11-02']);
     expect(rows[2]?.frame).toBe('88.0% of 40.0 cm, 2026-11-02');
+  });
+
+  // spec: rule-335
+  it('says a newest size is one side when only that side was recorded on its date (#3366)', () => {
+    const base = response();
+    const [upperArm] = base.areas;
+    if (upperArm === undefined) throw new Error('the fixture has no area');
+    const arm = (left: { date: string; cm: number } | null, right: { date: string; cm: number } | null) =>
+      physiqueTableRows({ ...base, areas: [{ ...upperArm, newest: { date: '2026-12-31', cm: 38.735 }, left, right }] }, 'in')[0]?.newest;
+    expect(arm({ date: '2026-12-31', cm: 38.735 }, null)).toBe('15.25 in, 2026-12-31 (left only)');
+    expect(arm({ date: '2026-12-01', cm: 38 }, { date: '2026-12-31', cm: 38.735 })).toBe('15.25 in, 2026-12-31 (right only)');
+    // Neither side on that date: one value for the whole arm, as recorded.
+    expect(arm({ date: '2026-12-01', cm: 38 }, { date: '2026-12-01', cm: 38.1 })).toBe('15.25 in, 2026-12-31');
   });
 });
 
@@ -407,7 +426,7 @@ describe('physiqueMissing (#2275)', () => {
     const weight = physiqueMissing(res).find((m) => m.kind === 'weight');
     if (weight === undefined) throw new Error('weight is not listed as missing');
     expect(weight.path).toBe('/history?tab=measurements#weight-heading');
-    expect(missingText(weight)).toBe('No weigh-in by the end of the change window. Turns on: Change over time.');
+    expect(missingText(weight)).toBe('No weigh-in by the end of the change window. Needed for: Change over time.');
   });
 
   it('says how recent a weigh-in must be at each end of the change window (#2355)', () => {
@@ -485,7 +504,7 @@ describe('what web and mobile both say and open (#2277)', () => {
       {
         id: 'change',
         label: 'Change over time',
-        text: 'On, no findings in what it could compare; What’s missing lists what else it needs',
+        text: 'On, no findings so far; What’s missing lists what it still needs',
       },
     ]);
   });

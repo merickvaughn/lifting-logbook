@@ -376,7 +376,7 @@ describe('weigh-ins in Measurements (#3284)', () => {
     // 82 kg shows in pounds, the lifter's unit.
     expect(within(screen.getByTestId('weigh-in-2026-12-15')).getByText('180.78 lbs')).toBeTruthy();
     const chart = screen.getByTestId('weight-chart');
-    expect(chart.props.accessibilityLabel).toBe('Body weight from 2026-12-01 to 2026-12-15, between 180 and 181 lbs');
+    expect(chart.props.accessibilityLabel).toBe('Body weight from 2026-12-01 to 2026-12-15, between 180 and 181 lbs: 3 weigh-ins, the latest 180.78 lbs');
     // The svg's labels aren't host text, so they're read from its Text elements.
     expect(within(chart).UNSAFE_getAllByType(SvgText).map((t) => t.props.children)).toEqual(['181 lbs', '180 lbs', '2026-12-01', '2026-12-15']);
     // The readout starts at the newest weigh-in.

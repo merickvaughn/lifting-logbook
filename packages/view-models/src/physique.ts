@@ -274,8 +274,16 @@ export interface PhysiqueView {
   notes: string[];
 }
 
+/**
+ * A length in the lifter's unit, to one decimal, or two when it was recorded to two in that unit
+ * (#3366): 15.25 in reads 15.25 in, as History shows it, not 15.3. A value converted from the other
+ * unit has no exact second decimal, so it keeps one, as History's conversion does.
+ */
 function formatLength(cm: number, unit: LengthUnit): string {
-  return unit === 'in' ? `${(cm / CM_PER_IN).toFixed(1)} in` : `${cm.toFixed(1)} cm`;
+  const value = unit === 'in' ? cm / CM_PER_IN : cm;
+  const hundredths = value * 100;
+  const twoPlaces = Math.abs(hundredths - Math.round(hundredths)) < 1e-6 && Math.round(hundredths) % 10 !== 0;
+  return `${value.toFixed(twoPlaces ? 2 : 1)} ${unit}`;
 }
 
 const pct = (n: number) => `${n.toFixed(1)}%`;
@@ -376,15 +384,16 @@ function regionSizes(res: PhysiqueResponse, unit: LengthUnit): ReadonlyMap<Physi
   const sizes = new Map<PhysiqueRegionId, string[]>();
   for (const { kind, newest, left, right } of res.areas) {
     if (newest === null) continue;
-    const add = (id: PhysiqueRegionId, figure: { date: string; cm: number }, note = '') =>
-      sizes.set(id, [...(sizes.get(id) ?? []), `${kindLabel(kind)}: ${formatLength(figure.cm, unit)} on ${figure.date}${note}`]);
+    // A side's size names its side, so an expanded "Upper arm, left" doesn't read as both (#3366).
+    const add = (id: PhysiqueRegionId, figure: { date: string; cm: number }, side: BodyMeasurementSide = 'none', note = '') =>
+      sizes.set(id, [...(sizes.get(id) ?? []), `${sideLabel(kind, side)}: ${formatLength(figure.cm, unit)} on ${figure.date}${note}`]);
     // Neither side was recorded on the newest date, so that size is one value for the whole area.
     if (newest.date !== left?.date && newest.date !== right?.date) {
       const ids = physiqueRegionsOf(kind);
-      for (const id of ids) add(id, newest, ids.length > 1 ? ', recorded without left or right' : '');
+      for (const id of ids) add(id, newest, 'none', ids.length > 1 ? ', recorded without left or right' : '');
     }
-    if (left !== null) for (const id of physiqueRegionsOf(kind, 'left')) add(id, left);
-    if (right !== null) for (const id of physiqueRegionsOf(kind, 'right')) add(id, right);
+    if (left !== null) for (const id of physiqueRegionsOf(kind, 'left')) add(id, left, 'left');
+    if (right !== null) for (const id of physiqueRegionsOf(kind, 'right')) add(id, right, 'right');
   }
   return sizes;
 }
@@ -414,14 +423,27 @@ export function physiqueRegions(
   });
 }
 
-/** The all-areas table, every figure with its date. */
+/**
+ * What a newest size is, when it comes from the sides: their average when both were recorded on its
+ * date (#3366), or the one side recorded then, so it isn't read as the whole area (#3366 usability run).
+ */
+function newestNote(area: PhysiqueResponse['areas'][number], res: PhysiqueResponse): string {
+  const newest = area.newest;
+  if (newest === null) return '';
+  if (isSideAverage(res, area.kind, newest.date)) return ' (average of left and right)';
+  if (area.left?.date === newest.date) return ' (left only)';
+  if (area.right?.date === newest.date) return ' (right only)';
+  return '';
+}
+
+/** The all-areas table, every figure with its date; a newest size worked out from the sides says so (#3366). */
 export function physiqueTableRows(res: PhysiqueResponse, unit: LengthUnit): PhysiqueTableRowView[] {
   const dated = (figure: { date: string; cm: number } | null) =>
     figure === null ? null : `${formatLength(figure.cm, unit)}, ${figure.date}`;
   return res.areas.map((area) => ({
     kind: area.kind,
     label: kindLabel(area.kind),
-    newest: dated(area.newest),
+    newest: area.newest === null ? null : `${dated(area.newest)}${newestNote(area, res)}`,
     left: dated(area.left),
     right: dated(area.right),
     frame:
@@ -483,9 +505,9 @@ export function physiqueMissing(res: PhysiqueResponse): PhysiqueMissingView[] {
   return [...byKey.values()];
 }
 
-/** Why an item is missing and what it would turn on: "Not recorded yet. Turns on: Left and right." */
+/** Why an item is missing and which checks need it: "Not recorded yet. Needed for: Left and right." (#3366) */
 export function missingText({ reasonText: reason, checks }: PhysiqueMissingView): string {
-  return `${reason}. Turns on: ${checks.map((c) => PHYSIQUE_CHECK_LABELS[c]).join(', ')}.`;
+  return `${reason}. Needed for: ${checks.map((c) => PHYSIQUE_CHECK_LABELS[c]).join(', ')}.`;
 }
 
 /**
@@ -510,8 +532,9 @@ function checkStateText(check: PhysiqueCheckResponse<unknown>): string {
   const n = check.findings.length;
   // A check that is on but lacks an input says so, so "On, no findings" never sits beside a What's
   // missing entry for the same check (#2276 usability re-run). It may still have compared the areas
-  // it had, so the line can't say it is only waiting (#2385 re-review 31).
-  if (n === 0 && check.missing.length > 0) return 'On, no findings in what it could compare; What’s missing lists what else it needs';
+  // it had, so the line can't say it is only waiting (#2385 re-review 31), nor that it compared
+  // anything, since with one date it had nothing to compare (#3366).
+  if (n === 0 && check.missing.length > 0) return 'On, no findings so far; What’s missing lists what it still needs';
   return n === 0 ? 'On, no findings' : `On, ${n} finding${n === 1 ? '' : 's'}`;
 }
 
