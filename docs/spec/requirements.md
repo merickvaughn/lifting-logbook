@@ -2166,6 +2166,16 @@ Each program shows its details, and the lifter can switch to an available one af
 the screen then says the switch went through and, when the lifter has a workout schedule, the
 schedule the workouts were spread by.
 
+### requirement-357
+
+**Status:** accepted · **Authority:** [#3476][i-3476] (2027-01-01)
+
+A program switch's confirmation, on web and mobile, says that a workout started and not finished
+in the current program stays unfinished there, to be finished after switching back. After a switch
+on the phone, the Today tab ([requirement-294](#requirement-294)) reads the new program's
+macrocycle, at once when it is shown and otherwise on coming back to it. Until that read succeeds
+it shows no workout of the old program: a failed read says so and offers to read again.
+
 ### requirement-329
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377], [#3376][i-3376]
@@ -3027,3 +3037,4 @@ rest of that proposal does.
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
+[i-3476]: https://github.com/merickvaughn/lifting-logbook/issues/3476

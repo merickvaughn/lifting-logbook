@@ -70,10 +70,17 @@ export function browseEmptyMessage(hidden: number): string {
     : 'No programs match this filter.';
 }
 
-/** What switching to a program asks, under "Switch to {name}?". */
+/**
+ * What switching to a program asks, under "Switch to {name}?". A switch ends no workout: one
+ * started and not finished stays so under the current program, and is the one carried on with
+ * after switching back (#3476).
+ */
 export function switchProgramBody(programName: string, currentProgramId: string | null): string {
   const current = currentProgramId ? 'your current program' : 'your dashboard';
-  return `${programName} will become your active program. Your existing lift history and training maxes for ${current} are preserved and remain accessible.`;
+  const started = currentProgramId
+    ? ' A workout you’ve started and not finished stays unfinished there: switch back to finish it.'
+    : '';
+  return `${programName} will become your active program. Your existing lift history and training maxes for ${current} are preserved and remain accessible.${started}`;
 }
 
 /** A switch that failed: the API's message, or a general one. */
