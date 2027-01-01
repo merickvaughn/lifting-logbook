@@ -1,6 +1,6 @@
 import type { LiftRecordResponse, TrainingMaxHistoryEntryResponse } from '@lifting-logbook/types';
 
-import { filterLiftSets, liftDetail } from './liftDetail';
+import { filterLiftSets, filteredSetsLine, liftDetail } from './liftDetail';
 
 const set = (over: Partial<LiftRecordResponse> & { id: string }): LiftRecordResponse =>
   ({
@@ -47,6 +47,14 @@ describe('liftDetail (#3423, moved from the web’s lift page)', () => {
     expect(liftDetail('c-7', { ...none, customLifts: [{ id: 'c-7', name: 'Landmine Press' }] })?.name).toBe('Landmine Press');
     expect(liftDetail('c-7', { ...none, customLifts: [{ id: 'c-7', name: 'Landmine Press', archived: true }] })).toBeNull();
     expect(liftDetail('Nope', none)).toBeNull();
+  });
+});
+
+describe('filteredSetsLine', () => {
+  it('counts what a filter kept, and says nothing when it kept them all', () => {
+    expect(filteredSetsLine(12, 40)).toBe('12 of 40 sets');
+    expect(filteredSetsLine(0, 1)).toBe('0 of 1 set');
+    expect(filteredSetsLine(40, 40)).toBeNull();
   });
 });
 

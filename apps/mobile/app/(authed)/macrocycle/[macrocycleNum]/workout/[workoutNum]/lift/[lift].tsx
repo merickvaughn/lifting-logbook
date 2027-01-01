@@ -3,6 +3,7 @@ import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
 import {
   addedLoadNote,
   filterLiftSets,
+  filteredSetsLine,
   liftDemoLink,
   loggedTotalLoad,
   modificationSuffix,
@@ -131,6 +132,11 @@ function SetHistory({
         <TextField label={`Min weight (${unit})`} value={minWeight} onChangeText={setMinWeight} keyboardType="numeric" placeholder="e.g. 135" />
         <TextField label="Date contains" value={dateContains} onChangeText={setDateContains} placeholder="e.g. 2026-04" autoCapitalize="none" />
       </View>
+      {shown.length > 0 && filteredSetsLine(shown.length, sets.length) ? (
+        <Text style={styles.muted} accessibilityLiveRegion="polite">
+          {filteredSetsLine(shown.length, sets.length)}
+        </Text>
+      ) : null}
       {shown.length === 0 ? (
         <Text style={styles.muted}>No sets match the current filters.</Text>
       ) : (

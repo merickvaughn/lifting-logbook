@@ -84,6 +84,14 @@ export interface LiftSetFilters {
 }
 
 /**
+ * How many sets a filter kept, "12 of 40 sets", or null when it kept them all: a lifter counting
+ * a month's sets had to count the rows by hand (#3524's usability test).
+ */
+export function filteredSetsLine(shown: number, total: number): string | null {
+  return shown === total ? null : `${shown} of ${total} ${total === 1 ? 'set' : 'sets'}`;
+}
+
+/**
  * The sets the filters keep. Sets are stored in lbs and the minimum is typed in `unit`, so each
  * set is compared in `unit`; a bodyweight lift's set as its total load, as it is shown (#2976).
  */

@@ -125,6 +125,7 @@ describe('a lift’s detail on the phone (#3423)', () => {
     fireEvent.changeText(screen.getByLabelText('Min weight (lbs)'), '230');
     expect(screen.queryByTestId('set-s1')).toBeNull();
     expect(screen.getByTestId('set-s2')).toBeTruthy();
+    expect(screen.getByText('1 of 2 sets')).toBeTruthy();
     fireEvent.changeText(screen.getByLabelText('Date contains'), '2025');
     expect(screen.getByText('No sets match the current filters.')).toBeTruthy();
   });

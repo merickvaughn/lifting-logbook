@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
-import { addedLoadNote, filterLiftSets, loggedTotalLoad, modificationSuffix } from '@lifting-logbook/view-models';
+import { addedLoadNote, filterLiftSets, filteredSetsLine, loggedTotalLoad, modificationSuffix } from '@lifting-logbook/view-models';
 import { complexTag } from '@/lib/complexTag';
 import { setStructureTags } from '@/lib/setStructureTags';
 import styles from './lift.module.css';
@@ -20,6 +20,7 @@ export default function LiftHistoryFilters({ records, unit, partners = {} }: Pro
   const [dateFilter, setDateFilter] = useState('');
 
   const filtered = filterLiftSets(records, { minWeight, dateContains: dateFilter }, unit);
+  const count = filtered.length > 0 ? filteredSetsLine(filtered.length, records.length) : null;
 
   return (
     <div>
@@ -47,6 +48,10 @@ export default function LiftHistoryFilters({ records, unit, partners = {} }: Pro
         </label>
       </div>
 
+      {/* Always there, so a screen reader hears the count change as the filters are typed. */}
+      <div role="status" className={count ? styles.empty : undefined}>
+        {count}
+      </div>
       {filtered.length === 0 ? (
         <p className={styles.empty}>No sets match the current filters.</p>
       ) : (
