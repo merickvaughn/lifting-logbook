@@ -124,7 +124,7 @@ describe('the Macrocycle Plan on the phone (#3422)', () => {
   it('opens the macrocycle in progress for another number, as the web redirects', async () => {
     const view = open('/macrocycle/5/plan');
     await screen.findByLabelText('Start date: 2026-06-01');
-    expect(view).toHavePathname('/macrocycle/2/plan');
+    expect(view.getPathname()).toBe('/macrocycle/2/plan');
   });
 
   it('says when no macrocycle is in progress', async () => {
@@ -223,6 +223,6 @@ describe('the Program on the phone (#3422)', () => {
   it('opens the macrocycle in progress for another number', async () => {
     const view = open('/macrocycle/7/program');
     await screen.findByRole('header', { name: 'Winter Strength' });
-    expect(view).toHavePathname('/macrocycle/2/program');
+    expect(view.getPathname()).toBe('/macrocycle/2/program');
   });
 });
