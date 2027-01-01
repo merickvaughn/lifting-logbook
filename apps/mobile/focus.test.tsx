@@ -1,8 +1,14 @@
-import type { FocusBlockResponse, PhaseStretchResponse } from '@lifting-logbook/types';
+import type {
+  FocusBlockResponse,
+  FocusPoolEntry,
+  LiftMetadataResponse,
+  LiftingProgramSpecResponse,
+  PhaseStretchResponse,
+} from '@lifting-logbook/types';
 import { FOCUS_BLOCK_STALE_CODE } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { AppState, Linking } from 'react-native';
+import { Linking } from 'react-native';
 
 import { focusBlock } from '../../packages/view-models/src/focusPlanFixture.test-support';
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
@@ -82,6 +88,10 @@ let stretches: PhaseStretchResponse[];
 /** What the next write to a matching path answers instead of saving. */
 let failNext: { path: RegExp; status: number; code: string } | null;
 let equipmentFails: boolean;
+/** The program's rows: none by default, so a sit-out rule has no lift to name. */
+let spec: LiftingProgramSpecResponse[];
+/** The lifter's muscles for the lifts they changed; null answers the read with a 404. */
+let metadata: Pick<LiftMetadataResponse, 'lift' | 'muscleGroups'>[] | null;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -105,6 +115,8 @@ beforeEach(() => {
   stretches = [STRENGTH];
   failNext = null;
   equipmentFails = false;
+  spec = [];
+  metadata = null;
   jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
@@ -119,7 +131,9 @@ beforeEach(() => {
     if (path === '/users/me/settings') return json({ activeProgram: '5-3-1', unit: 'lbs', phaseSuggestionDays: 14 });
     // No macrocycle yet: the screen still sets focus work up, and says there's no week to show.
     if (path === '/programs/5-3-1/macrocycles/current') return new Response(null, { status: 204 });
-    if (path === '/programs/5-3-1/spec') return json([]);
+    if (path === '/programs/5-3-1/spec') return json(spec);
+    // The lifter's muscles: none by default, which 404s, so the catalog's are used.
+    if (path === '/lifts/metadata' && metadata) return json(metadata);
     if (path === '/lifts/custom') return json([]);
     if (path === '/equipment') return equipmentFails ? json({ code: 'internal-error', message: 'x' }, 500) : json({ equipment: null });
     if (path === '/phases') return json(stretches);
@@ -466,26 +480,131 @@ describe('Focus work on the phone (#3377)', () => {
     });
   });
 
-  it('reads the blocks again on coming back from changing lifts on the web', async () => {
-    const listen = jest.spyOn(AppState, 'addEventListener');
-    const shoulders = await open();
-    const change = (state: string) => listen.mock.calls.forEach(([event, tell]) => event === 'change' && (tell as (s: string) => void)(state));
-    // A trip to another app changes nothing.
-    act(() => ['background', 'active'].forEach(change));
-    const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url, init]) => !init?.method && String(url).includes('/focus/blocks')).length;
-    const before = reads();
-    fireEvent.press(shoulders.getByRole('button', { name: /^Shoulders, Quarterly, / }));
-    fireEvent.press(shoulders.getByRole('link', { name: 'Change lifts on the web' }));
-    await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
-    stored = stored.map((block) => (block.id === 'b-shoulders' ? { ...block, pool: [], version: 5 } : block));
-    act(() => ['background', 'active'].forEach(change));
-    expect(await shoulders.findByText('No lifts in the pool yet.')).toBeTruthy();
-    expect(reads()).toBe(before + 1);
-    // The next edit is sent with the version the web saved, so it isn't refused as stale.
-    fireEvent.press(shoulders.getByRole('button', { name: 'Increase Rest time' }));
-    const edits = () => writes().filter((w) => w.method === 'PATCH');
-    await waitFor(() => expect(edits()).toHaveLength(1));
-    expect(edits()[0]?.body.version).toBe(5);
+  // spec: requirement-329
+  describe('the lift pool, edited in the app (#3376)', () => {
+    /** The pools sent, in order. */
+    const pools = () => writes().filter((w) => w.method === 'PATCH').map((w) => w.body.pool as FocusPoolEntry[]);
+    /** The last pool sent, once `count` pools have been. */
+    async function sent(count: number): Promise<FocusPoolEntry[]> {
+      await waitFor(() => expect(pools()).toHaveLength(count));
+      return pools()[count - 1] as FocusPoolEntry[];
+    }
+    const row = (lift: string) => within(screen.getByTestId(`focus-pool-${lift}`));
+    const choose = (lift: string, sheet: RegExp, option: string | RegExp) => {
+      fireEvent.press(row(lift).getByRole('button', { name: sheet }));
+      fireEvent.press(screen.getByRole('radio', { name: option }));
+    };
+    async function openShoulders() {
+      const shoulders = await open();
+      fireEvent.press(shoulders.getByRole('button', { name: /^Shoulders, Quarterly, / }));
+      return shoulders;
+    }
+
+    it('adds a lift, as a starting point, and removes one, with no trip to the web', async () => {
+      const shoulders = await openShoulders();
+      expect(shoulders.queryByRole('link', { name: 'Change lifts on the web' })).toBeNull();
+      fireEvent.press(shoulders.getByRole('button', { name: 'Add a lift to the Shoulders pool: choose one' }));
+      fireEvent.press(screen.getByRole('radio', { name: 'Arnold Press' }));
+      expect((await sent(1)).map((entry) => entry.lift)).toEqual(['Lateral Raise', 'Face Pull', 'Arnold Press']);
+      expect(row('Arnold Press').getByText(/^These are starting values/)).toBeTruthy();
+      // Said under the pool too, as well as in the screen's status line (#2559).
+      expect(await shoulders.findByText('Added Arnold Press to the Shoulders pool.')).toBeTruthy();
+      expect(status().getByText('Added Arnold Press to the Shoulders pool.')).toBeTruthy();
+
+      fireEvent.press(row('Face Pull').getByRole('button', { name: 'Remove Face Pull from the pool' }));
+      expect((await sent(2)).map((entry) => entry.lift)).toEqual(['Lateral Raise', 'Arnold Press']);
+      expect(await shoulders.findByText('Removed Face Pull from the Shoulders pool.')).toBeTruthy();
+    });
+
+    it('changes a lift’s include, style and prescription, and confirms each under the pool', async () => {
+      const shoulders = await openShoulders();
+      const before = SHOULDERS.pool[0] as FocusPoolEntry;
+      choose('Lateral Raise', /^Include: /, 'Always');
+      expect((await sent(1))[0]).toMatchObject({ lift: 'Lateral Raise', include: 'always' });
+      expect(await shoulders.findByText('Saved Lateral Raise’s settings.')).toBeTruthy();
+      fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+      expect((await sent(2))[0]?.sets).toBe(before.sets + 1);
+      fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Decrease Fewest reps (Lateral Raise)' }));
+      expect((await sent(3))[0]?.repsLow).toBe(before.repsLow - 1);
+      fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Decrease Most reps (Lateral Raise)' }));
+      expect((await sent(4))[0]?.repsHigh).toBe(before.repsHigh - 1);
+      fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Increase Weight (Lateral Raise)' }));
+      expect((await sent(5))[0]?.weight).toBe(before.weight + 2.5);
+      // A style plans its own sets and reps from a training max.
+      choose('Lateral Raise', /^Style: /, /^10×10/);
+      expect((await sent(6))[0]).toMatchObject({ style: 'ten_by_ten', sets: 10, repsLow: 10, repsHigh: 10 });
+      fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Increase Training max (Lateral Raise)' }));
+      expect((await sent(7))[0]?.trainingMax).toBe(before.trainingMax + 5);
+      choose('Lateral Raise', /^Style: /, /^5\/3\/1 wave/);
+      expect((await sent(8))[0]?.style).toBe('wave_531');
+      expect(row('Lateral Raise').getByLabelText('The wave’s weeks')).toBeTruthy();
+      fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Increase Raise per wave (Lateral Raise)' }));
+      expect((await sent(9))[0]).toHaveProperty('waveRaise');
+      // Back to the block's progression: its own sets and reps, with no style key sent.
+      choose('Lateral Raise', /^Style: /, /^Block’s progression/);
+      expect((await sent(10))[0]).not.toHaveProperty('style');
+      expect(row('Lateral Raise').getByRole('button', { name: 'Increase Sets (Lateral Raise)' })).toBeTruthy();
+    });
+
+    it.each([
+      ['percent_wave', 'Increase Percent of training max (Lateral Raise)', 'percent', 5],
+      ['rpe', 'Increase RPE (Lateral Raise)', 'rpe', 0.5],
+      ['manual', 'Decrease Reps (Lateral Raise)', 'repsHigh', -1],
+    ] as const)('asks for what a %s block progresses by', async (progression, control, key, step) => {
+      stored = [{ ...SHOULDERS, progression }, BICEPS];
+      await openShoulders();
+      fireEvent.press(row('Lateral Raise').getByRole('button', { name: control }));
+      expect((await sent(1))[0]?.[key]).toBe((SHOULDERS.pool[0] as FocusPoolEntry)[key] + step);
+    });
+
+    it('adds a substitute from outside the pool as Only in its place, and removing it clears the rule', async () => {
+      spec = [{ week: 1, lift: 'Squat', order: 1, offset: 0, increment: 5, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' }];
+      await openShoulders();
+      choose('Lateral Raise', /^Sit out on days with: /, 'Squat');
+      expect((await sent(1))[0]).toMatchObject({ include: 'rule', ruleLift: 'Squat' });
+      choose('Lateral Raise', /^Instead, do: /, /^Arnold Press/);
+      const withSubstitute = await sent(2);
+      expect(withSubstitute.map((entry) => [entry.lift, entry.include, entry.ruleInstead])).toEqual([
+        ['Lateral Raise', 'rule', 'Arnold Press'],
+        ['Face Pull', 'auto', undefined],
+        ['Arnold Press', 'swap', undefined],
+      ]);
+      expect(row('Arnold Press').getByText('Stands in for Lateral Raise.')).toBeTruthy();
+      // Its own Include is set from the row it stands in for.
+      fireEvent(row('Lateral Raise').getByLabelText('Do Arnold Press only in Lateral Raise’s place'), 'valueChange', false);
+      expect((await sent(3))[2]).toMatchObject({ lift: 'Arnold Press', include: 'auto' });
+      expect(row('Lateral Raise').getByText(/also planned on its own/)).toBeTruthy();
+      fireEvent.press(row('Arnold Press').getByRole('button', { name: 'Remove Arnold Press from the pool' }));
+      const removed = await sent(4);
+      expect(removed.map((entry) => entry.lift)).toEqual(['Lateral Raise', 'Face Pull']);
+      expect(removed[0]).not.toHaveProperty('ruleInstead');
+      // Never sitting out drops the rule's lift too.
+      choose('Lateral Raise', /^Sit out on days with: /, 'No lift: never sits out');
+      expect((await sent(5))[0]).toMatchObject({ include: 'auto', ruleLift: '' });
+    });
+
+    it('swaps to a lift from outside the pool on overlap, which joins it as Only in its place', async () => {
+      stored = [{ ...SHOULDERS, overlap: 'swap' }, BICEPS];
+      await openShoulders();
+      choose('Face Pull', /^On overlap, swap to: /, /^Arnold Press/);
+      const pool = await sent(1);
+      expect(pool[1]).toMatchObject({ lift: 'Face Pull', swapTo: 'Arnold Press' });
+      expect(pool[2]).toMatchObject({ lift: 'Arnold Press', include: 'swap' });
+      fireEvent.press(row('Arnold Press').getByRole('button', { name: 'Remove Arnold Press from the pool' }));
+      expect((await sent(2))[1]?.swapTo).toBe('');
+    });
+
+    it('judges a lift by the catalog’s muscles when the lifter’s can’t be read', async () => {
+      await openShoulders();
+      expect(row('Lateral Raise').getByRole('header', { name: 'Lateral Raise' })).toBeTruthy();
+      expect(row('Lateral Raise').queryByText('Lateral Raise doesn’t train Shoulders.')).toBeNull();
+    });
+
+    it('judges a lift by the lifter’s muscles where they changed it, as the workout does', async () => {
+      metadata = [{ lift: 'Lateral Raise', muscleGroups: ['Chest'] }];
+      await openShoulders();
+      expect(await row('Lateral Raise').findByText('Lateral Raise doesn’t train Shoulders.')).toBeTruthy();
+    });
   });
 
   it('keeps the answers stored on the phone when Let it end is tapped before they are read', async () => {

@@ -1,6 +1,21 @@
 import { LIFT_CATALOG, buildMuscleTargetResolver, defaultPoolEntry } from '@lifting-logbook/core';
 import type { FocusPoolEntry } from '@lifting-logbook/types';
-import { dropUnusedStandIns, focusLiftGroups, focusLiftOptions, liftOffTarget, offTargetText, outsidePoolText } from './focusLifts';
+import {
+  changePoolLift,
+  dropUnusedStandIns,
+  focusLiftGroups,
+  focusLiftMuscleTags,
+  focusLiftOptions,
+  focusStandsInFor,
+  liftList,
+  liftOffTarget,
+  offTargetText,
+  outsidePoolText,
+  removePoolLift,
+  withFocusStyle,
+  withSitOut,
+  withSubstitute,
+} from './focusLifts';
 
 const own = (...names: string[]) => names.map((name) => ({ name }));
 
@@ -131,5 +146,75 @@ describe('dropUnusedStandIns (#2702)', () => {
     const quality = { ...standIn('Bench Press'), repsLow: 3, repsHigh: 5 };
     expect(dropUnusedStandIns([quality], ['Bench Press'], 'Maximal strength')).toEqual([]);
     expect(dropUnusedStandIns([standIn('Bench Press')], ['Bench Press'], 'Maximal strength')).toHaveLength(1);
+  });
+});
+
+describe('the pool editor’s rules, shared by web and phone (#3376)', () => {
+  const lift = (name: string, rest: Partial<FocusPoolEntry> = {}): FocusPoolEntry => ({ ...defaultPoolEntry(name), ...rest });
+  const block = (pool: FocusPoolEntry[], overlap: 'swap' | 'reduce' = 'reduce') => ({ area: 'Shoulders' as const, overlap, pool });
+
+  it('tags a catalog lift’s muscles, secondary ones marked, and nothing for the lifter’s own', () => {
+    expect(focusLiftMuscleTags('Face Pull')).toMatch(/\(2°\)/);
+    expect(focusLiftMuscleTags('My Own Lift')).toBe('');
+  });
+
+  it('joins lift names as the web’s English list format does', () => {
+    expect(liftList(['A'])).toBe('A');
+    expect(liftList(['A', 'B'])).toBe('A and B');
+    expect(liftList(['A', 'B', 'C'])).toBe('A, B, and C');
+  });
+
+  it('sets a style’s own shape, and leaving it puts back the block’s starting sets and reps', () => {
+    const entry = lift('Lateral Raise', { sets: 5, repsLow: 6, repsHigh: 7 });
+    const styled = withFocusStyle(block([]), entry, 'ten_by_ten');
+    expect(styled).toMatchObject({ style: 'ten_by_ten', sets: 10, repsLow: 10, repsHigh: 10 });
+    const back = withFocusStyle(block([]), styled, '');
+    expect(back).not.toHaveProperty('style');
+    expect({ sets: back.sets, repsLow: back.repsLow, repsHigh: back.repsHigh }).not.toEqual({ sets: 10, repsLow: 10, repsHigh: 10 });
+    // No style to leave: the entry is returned as it was, with no style key.
+    expect(withFocusStyle(block([]), entry, '')).toEqual(entry);
+  });
+
+  it('names what a lift stands in for: a sit-out’s substitute always, an overlap swap only when the block swaps', () => {
+    const pool = [
+      lift('Lateral Raise', { include: 'rule', ruleLift: 'Squat', ruleInstead: 'Face Pull' }),
+      lift('Arnold Press', { swapTo: 'Face Pull' }),
+      lift('Face Pull', { include: 'swap' }),
+    ];
+    expect(focusStandsInFor(block(pool, 'swap'), 'Face Pull')).toEqual(['Lateral Raise', 'Arnold Press']);
+    expect(focusStandsInFor(block(pool, 'reduce'), 'Face Pull')).toEqual(['Lateral Raise']);
+  });
+
+  it('sits a lift out on a planned lift’s days, and never again drops its substitute key', () => {
+    const entry = lift('Lateral Raise', { include: 'rule', ruleLift: 'Squat', ruleInstead: 'Face Pull' });
+    expect(withSitOut(lift('Lateral Raise'), 'Bench Press')).toMatchObject({ include: 'rule', ruleLift: 'Bench Press' });
+    const never = withSitOut(entry, '');
+    expect(never).toMatchObject({ include: 'auto', ruleLift: '' });
+    expect(never).not.toHaveProperty('ruleInstead');
+    expect(withSubstitute(entry, 'Arnold Press').ruleInstead).toBe('Arnold Press');
+    expect(withSubstitute(entry, '')).not.toHaveProperty('ruleInstead');
+  });
+
+  it('adds a substitute chosen from outside the pool as Only in its place, and drops the one it replaced', () => {
+    const rule = lift('Lateral Raise', { include: 'rule', ruleLift: 'Squat' });
+    const first = changePoolLift(block([rule]), 0, withSubstitute(rule, 'Cable Y Raise'), 'Cable Y Raise');
+    expect(first.map((entry) => [entry.lift, entry.include])).toEqual([['Lateral Raise', 'rule'], ['Cable Y Raise', 'swap']]);
+    const second = changePoolLift(block(first), 0, withSubstitute(first[0] as FocusPoolEntry, 'Face Pull'), 'Face Pull');
+    expect(second.map((entry) => entry.lift)).toEqual(['Lateral Raise', 'Face Pull']);
+    // One already in the pool isn't added again.
+    const inPool = [rule, lift('Face Pull')];
+    expect(changePoolLift(block(inPool), 0, withSubstitute(rule, 'Face Pull'), 'Face Pull')).toHaveLength(2);
+  });
+
+  it('removes a lift, and what pointed at it lets go', () => {
+    const pool = [
+      lift('Lateral Raise', { include: 'rule', ruleLift: 'Squat', ruleInstead: 'Face Pull' }),
+      lift('Arnold Press', { swapTo: 'Face Pull' }),
+      lift('Face Pull'),
+    ];
+    const after = removePoolLift(pool, 2);
+    expect(after.map((entry) => entry.lift)).toEqual(['Lateral Raise', 'Arnold Press']);
+    expect(after[0]).not.toHaveProperty('ruleInstead');
+    expect(after[1]?.swapTo).toBe('');
   });
 });

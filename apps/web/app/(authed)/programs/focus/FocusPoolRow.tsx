@@ -4,15 +4,11 @@ import Link from 'next/link';
 import { useId } from 'react';
 import { localToday } from '@/lib/calendarDay';
 import {
-  builtInLiftFor,
-  defaultFocusPool,
-  defaultPoolEntry,
   focusPoolEntryFor,
   formatWeight,
   isWaveEntry,
   storedIdListing,
   waveRaiseOf,
-  withStyleShape,
   type FocusMuscleResolver,
 } from '@lifting-logbook/core';
 import type {
@@ -35,43 +31,23 @@ import {
   FOCUS_STYLE_LABELS,
   FOCUS_STYLE_SHAPES,
   INCLUDE_LABELS,
+  focusLiftMuscleTags,
+  focusStandsInFor,
   focusWavePreview,
+  liftList,
   liftOffTarget,
   offTargetText,
+  withFocusStyle,
+  withSitOut,
+  withSubstitute,
 } from '@lifting-logbook/view-models';
 import type { WaveIncrements } from '@lifting-logbook/view-models/focus';
 import styles from './focus.module.css';
 
 const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MIN_WAVE_RAISE, MAX_WAVE_RAISE } = FOCUS_LIMITS;
 
-/** "Lateral Raise and Face Pull": the lifts a stand-in stands in for. */
-const LIFT_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
-
 // Moved to the view-models package so the mobile app's Focus work screen works it out too (#3377).
 export type { WaveIncrements } from '@lifting-logbook/view-models/focus';
-
-/** "Side Delts, Traps (2°)": the catalog's muscles for a lift, secondary ones marked. */
-function muscleTags(lift: string): string {
-  const entry = builtInLiftFor(lift);
-  if (!entry) return '';
-  return [...entry.muscles.primary, ...entry.muscles.secondary.map((muscle) => `${muscle} (2°)`)].join(', ');
-}
-
-/**
- * `entry` running `style`, or its block's progression for `''` (#2540). A style sets the lift's
- * sets and rep range to its own, as the API does. Leaving one puts back the sets and rep range a
- * lift added to this block starts with, not the style's, which suit none of the block's
- * progressions. It leaves the key out: an API from before #2540 rejects a field it doesn't know.
- */
-function withStyle(block: FocusBlock, entry: FocusPoolEntry, style: FocusStyle | ''): FocusPoolEntry {
-  const next = { ...entry };
-  delete next.style;
-  if (style !== '') return withStyleShape({ ...next, style });
-  if (entry.style === undefined) return next;
-  const { sets, repsLow, repsHigh } =
-    defaultFocusPool(block.area).find((fresh) => fresh.lift === entry.lift) ?? defaultPoolEntry(entry.lift);
-  return { ...next, sets, repsLow, repsHigh };
-}
 
 /** Said under a wave's weeks when the program's rows round to different increments. */
 export const WAVE_PLATE_NOTE =
@@ -166,26 +142,15 @@ export default function FocusPoolRow({
     }
   };
   // A stand-in names the lifts it stands in for (#2725): a sit-out's substitute, or an overlap swap's.
-  const standsInFor = block.pool
-    .filter(
-      (other) =>
-        (other.include === 'rule' && other.ruleLift !== '' && other.ruleInstead === lift) ||
-        (block.overlap === 'swap' && other.swapTo === lift),
-    )
-    .map((other) => other.lift);
-  const sitOutOn = (value: string) => {
-    if (value) return onChange({ ...entry, include: 'rule', ruleLift: value });
-    // No lift drops the substitute too, leaving its key out: an API from before #2539 rejects a field it doesn't know.
-    const next: FocusPoolEntry = { ...entry, include: 'auto', ruleLift: '' };
-    delete next.ruleInstead;
-    onChange(next);
-  };
+  const standsInFor = focusStandsInFor(block, lift);
+  // No lift drops the substitute too (`withSitOut`).
+  const sitOutOn = (value: string) => onChange(withSitOut(entry, value));
 
   return (
     <li className={styles.poolRow}>
       <div className={styles.poolTop}>
         <span className={styles.poolName}>{lift}</span>
-        <span className={styles.poolTags}>{muscleTags(lift)}</span>
+        <span className={styles.poolTags}>{focusLiftMuscleTags(lift)}</span>
         <button
           type="button"
           className={`${styles.removeLift} focus-ring`}
@@ -200,12 +165,12 @@ export default function FocusPoolRow({
       {entry.include === 'swap' ?
         <p className={styles.poolNote}>
           {standsInFor.length > 0
-            ? `Stands in for ${LIFT_LIST.format(standsInFor)}.`
+            ? `Stands in for ${liftList(standsInFor)}.`
             : 'Stands in for no lift yet: choose it as another lift’s “Instead, do” or overlap swap, or set Include to Follows selection.'}
         </p>
       : standsInFor.length > 0 && (
           // A lift planned on its own can stand in too; its row says so, as a stand-in's does.
-          <p className={styles.poolNote}>Also stands in for {LIFT_LIST.format(standsInFor)}.</p>
+          <p className={styles.poolNote}>Also stands in for {liftList(standsInFor)}.</p>
         )
       }
       {isNew && (
@@ -255,12 +220,7 @@ export default function FocusPoolRow({
                 ...(entry.ruleInstead && !substitute ? [entry.ruleInstead] : []),
                 ...substituteChoices,
               ]}
-              onChange={(value) => {
-                // Skip leaves the key out: an API from before #2539 rejects a field it doesn't know.
-                const next = { ...entry };
-                delete next.ruleInstead;
-                substituteWith(value, value ? { ...next, ruleInstead: value } : next);
-              }}
+              onChange={(value) => substituteWith(value, withSubstitute(entry, value))}
             />
             {substitute && (
               // Sets the substitute's own Include from here, so one row says it all (#2606).
@@ -312,7 +272,7 @@ export default function FocusPoolRow({
               ...FOCUS_STYLES.map((style) => [style, FOCUS_STYLE_LABELS[style]] as const),
             ]}
             describedBy={entry.style ? styleHintId : undefined}
-            onChange={(value) => onChange(withStyle(block, entry, value))}
+            onChange={(value) => onChange(withFocusStyle(block, entry, value))}
           />
           <details className={styles.styleHelp}>
             <summary>What the styles do</summary>

@@ -1,13 +1,17 @@
 import {
   LIFT_CATALOG,
   buildMuscleTargetResolver,
+  builtInLiftFor,
+  defaultFocusPool,
+  defaultPoolEntry,
   focusPoolEntryFor,
   liftIdFor,
   suitsFocusTarget,
+  withStyleShape,
   type CatalogLift,
   type FocusMuscleResolver,
 } from '@lifting-logbook/core';
-import type { EquipmentItem, FocusPoolEntry, FocusTarget } from '@lifting-logbook/types';
+import type { EquipmentItem, FocusBlock, FocusPoolEntry, FocusStyle, FocusTarget } from '@lifting-logbook/types';
 import { isStrengthQuality } from '@lifting-logbook/types/values';
 import { missingEquipmentText } from './equipmentSwaps';
 
@@ -135,4 +139,106 @@ export function dropUnusedStandIns(pool: readonly FocusPoolEntry[], previous: re
   };
   const dropped = new Set(previous.filter((lift): lift is string => Boolean(lift) && unused(lift as string)));
   return dropped.size === 0 ? [...pool] : pool.filter((entry) => !dropped.has(entry.lift));
+}
+
+// The pool editor's rules, shared by the web's pool row and the phone's (#3376), so the two can't
+// save different pools for the same choice.
+
+/** "Side Delts, Traps (2°)": the catalog's muscles for a lift, secondary ones marked; '' for a lift not in it. */
+export function focusLiftMuscleTags(lift: string): string {
+  const entry = builtInLiftFor(lift);
+  if (!entry) return '';
+  return [...entry.muscles.primary, ...entry.muscles.secondary.map((muscle) => `${muscle} (2°)`)].join(', ');
+}
+
+/**
+ * "Lateral Raise, Face Pull, and Shrug", as the web's `Intl.ListFormat('en')` joins them; written
+ * out because the phone's JavaScript engine has no `Intl.ListFormat`.
+ */
+export function liftList(lifts: readonly string[]): string {
+  if (lifts.length <= 2) return lifts.join(' and ');
+  return `${lifts.slice(0, -1).join(', ')}, and ${lifts[lifts.length - 1]}`;
+}
+
+/**
+ * `entry` running `style`, or its block's progression for `''` (#2540). A style sets the lift's
+ * sets and rep range to its own, as the API does. Leaving one puts back the sets and rep range a
+ * lift added to this block starts with, not the style's, which suit none of the block's
+ * progressions. It leaves the key out: an API from before #2540 rejects a field it doesn't know.
+ */
+export function withFocusStyle(block: Pick<FocusBlock, 'area'>, entry: FocusPoolEntry, style: FocusStyle | ''): FocusPoolEntry {
+  const next = { ...entry };
+  delete next.style;
+  if (style !== '') return withStyleShape({ ...next, style });
+  if (entry.style === undefined) return next;
+  const { sets, repsLow, repsHigh } =
+    defaultFocusPool(block.area).find((fresh) => fresh.lift === entry.lift) ?? defaultPoolEntry(entry.lift);
+  return { ...next, sets, repsLow, repsHigh };
+}
+
+/**
+ * The pool lifts `lift` stands in for (#2725): those that sit out for a planned lift and do it
+ * instead, and, when the block swaps on overlap, those that swap to it.
+ */
+export function focusStandsInFor(block: Pick<FocusBlock, 'pool' | 'overlap'>, lift: string): string[] {
+  return block.pool
+    .filter(
+      (other) =>
+        (other.include === 'rule' && other.ruleLift !== '' && other.ruleInstead === lift) ||
+        (block.overlap === 'swap' && other.swapTo === lift),
+    )
+    .map((other) => other.lift);
+}
+
+/**
+ * `entry` sitting out on days `ruleLift` is planned, or, for `''`, never: that drops its
+ * substitute too, leaving the key out, since an API from before #2539 rejects a field it doesn't know.
+ */
+export function withSitOut(entry: FocusPoolEntry, ruleLift: string): FocusPoolEntry {
+  if (ruleLift) return { ...entry, include: 'rule', ruleLift };
+  const next: FocusPoolEntry = { ...entry, include: 'auto', ruleLift: '' };
+  delete next.ruleInstead;
+  return next;
+}
+
+/** `entry` doing `instead` on the days it sits out, or nothing for `''`, which leaves the key out (#2539). */
+export function withSubstitute(entry: FocusPoolEntry, instead: string): FocusPoolEntry {
+  const next = { ...entry };
+  delete next.ruleInstead;
+  return instead ? { ...next, ruleInstead: instead } : next;
+}
+
+/**
+ * The pool after the lift at `index` becomes `next`. A substitute or overlap swap `chosen` from
+ * outside the pool joins it as "Only in its place" (#2702), so it has sets and reps and is done only
+ * as the stand-in; a stand-in the old choice added, now used by no lift, is dropped.
+ */
+export function changePoolLift(
+  block: Pick<FocusBlock, 'pool' | 'area'>,
+  index: number,
+  next: FocusPoolEntry,
+  chosen?: string,
+): FocusPoolEntry[] {
+  const before = block.pool[index];
+  const added =
+    chosen && !block.pool.some((other) => other.lift === chosen) ?
+      [{ ...focusPoolEntryFor(chosen, block.area), include: 'swap' as const }]
+    : [];
+  const pool = [...block.pool.map((other, i) => (i === index ? next : other)), ...added];
+  return dropUnusedStandIns(pool, [before?.ruleInstead, before?.swapTo], block.area);
+}
+
+/**
+ * The pool without the lift at `index`: a lift that swapped to it keeps itself instead, and a lift
+ * that did it in its place goes back to skipping.
+ */
+export function removePoolLift(pool: readonly FocusPoolEntry[], index: number): FocusPoolEntry[] {
+  const removed = pool[index]?.lift;
+  return pool
+    .filter((_, i) => i !== index)
+    .map((other) => {
+      const { ruleInstead, ...rest } = other;
+      const kept = ruleInstead === removed ? rest : other;
+      return kept.swapTo === removed ? { ...kept, swapTo: '' } : kept;
+    });
 }
