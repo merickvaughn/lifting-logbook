@@ -36,9 +36,21 @@ import {
   withPresetField,
 } from '@lifting-logbook/view-models/timer';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 
 import { loadTimerVoices, readTimerVoices, speak, timerVoice } from '../../lib/timerSpeech';
+import { RevealFocusedProvider, useKeyboardRoom, useRevealFocused } from '../../lib/useKeyboardRoom';
 import type { TimerNotificationPermission } from '../../lib/useTimerNotification';
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
 import { useTheme, type Theme } from '../../theme';
@@ -47,6 +59,14 @@ import { Card } from '../Card';
 import { ChoiceSheet } from '../ChoiceSheet';
 import { Chip } from '../Chip';
 import { SegmentedControl } from '../SegmentedControl';
+
+/**
+ * The settings mount only while the sheet shows them, over every screen, so they always make the
+ * keyboard's room. Kept mounted while hidden, this would take the keyboard from the screen below.
+ */
+const alwaysInFront = () => true;
+/** The settings' room under their last card. */
+const VIEW_PADDING_BOTTOM = 32;
 
 /** What Alert says on the phone, which vibrates but has no sounds yet (#3068). */
 export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate, and says the phase for Both and Beep if Voice is on; its sounds come with a later update.`;
@@ -144,6 +164,15 @@ export const TimerSettingsView = memo(function TimerSettingsView({
   const styles = useStyles();
   const [saved, setSaved] = useState('');
   const [openLift, setOpenLift] = useState<string | null>(null);
+  // The settings scroll in a modal, outside any `Screen`, so they make their own room for the
+  // keyboard and scroll the duration being typed into view (#3137). A modal is always in front.
+  const scroll = useRef<ScrollView | null>(null);
+  const offset = useRef(0);
+  const viewport = useRef(0);
+  const atRest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = e.nativeEvent.contentOffset.y;
+  };
+  const { keyboardHeight, contentSized, revealFocused, stopRevealing } = useKeyboardRoom(scroll, offset, viewport, alwaysInFront);
   // The phone's voices (#3396), read once TextToSpeech has started.
   const [voices, setVoices] = useState<TimerVoiceOption[]>(() => readTimerVoices() ?? []);
   useEffect(() => {
@@ -169,11 +198,27 @@ export const TimerSettingsView = memo(function TimerSettingsView({
       <View style={styles.screen} testID="timer-settings">
         {/* Keyed apart from the dial's, so each opens at its top. A tap with the keyboard up only
             closes it, which saves the field being typed in before anything else acts. */}
-        <ScrollView key="settings" style={styles.scroll} contentContainerStyle={styles.view} testID="timer-settings-sheet">
+        <ScrollView
+          key="settings"
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={[styles.view, keyboardHeight > 0 && { paddingBottom: VIEW_PADDING_BOTTOM + keyboardHeight }]}
+          // As in `Screen`: a throttled scroll event can miss where a drag or fling comes to rest.
+          onScroll={atRest}
+          onScrollBeginDrag={stopRevealing}
+          onScrollEndDrag={atRest}
+          onMomentumScrollEnd={atRest}
+          scrollEventThrottle={64}
+          onContentSizeChange={contentSized}
+          onLayout={(e) => {
+            viewport.current = e.nativeEvent.layout.height;
+          }}
+          testID="timer-settings-sheet"
+        >
           <Text accessibilityRole="header" style={styles.title}>
             Timer settings
           </Text>
-          {content}
+          <RevealFocusedProvider value={revealFocused}>{content}</RevealFocusedProvider>
         </ScrollView>
         <View style={styles.footer}>
           {saved ? (
@@ -566,6 +611,7 @@ function DurationField({
   onChange: (next: number, what: string) => void;
 }) {
   const styles = useStyles();
+  const revealFocused = useRevealFocused();
   const [draft, setDraftState] = useState<string | null>(null);
   const draftRef = useRef<string | null>(null);
   const name = context ? `${label} (${context})` : label;
@@ -603,6 +649,7 @@ function DurationField({
           accessibilityHint="Minutes and seconds, as m:ss"
           value={draft ?? formatDuration(value)}
           onChangeText={setDraft}
+          onFocus={revealFocused}
           onBlur={commit}
           onSubmitEditing={commit}
           selectTextOnFocus
@@ -634,7 +681,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     screen: { flex: 1 },
     scroll: { flex: 1 },
-    view: { padding: 16, gap: 16, paddingBottom: 32 },
+    view: { padding: 16, gap: 16, paddingBottom: VIEW_PADDING_BOTTOM },
     footer: {
       gap: 8,
       padding: 16,

@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiClient } from '../api';
+import { useRevealFocused } from '../lib/useKeyboardRoom';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
 
@@ -36,6 +37,7 @@ const daysBefore = (iso: string, days: number) => toIsoDate(addDaysUTC(parseIsoD
 export function WeighInForm({ unit, onSaved, active, readAgain }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const revealFocused = useRevealFocused();
   const client = useApiClient();
   const [weight, setWeight] = useState('');
   const [busy, setBusy] = useState(false);
@@ -146,6 +148,7 @@ export function WeighInForm({ unit, onSaved, active, readAgain }: Props) {
       <TextInput
         accessibilityLabelledBy={labelId}
         accessibilityLabel={label}
+        onFocus={revealFocused}
         inputMode="decimal"
         keyboardType="decimal-pad"
         onChangeText={(text) => {
