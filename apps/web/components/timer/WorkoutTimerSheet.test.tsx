@@ -941,6 +941,19 @@ describe('WorkoutTimerSheet', () => {
           expect(jest.mocked(speak).mock.calls[0]?.[1].voice.web).toBe('aria');
         });
 
+        // The switch stays On under Vibrate or Silent, so the hint says why nothing is heard (#3396).
+        it('says the voice is silent while the Alert setting mutes it', async () => {
+          const user = userEvent.setup();
+          await renderView();
+          await user.click(screen.getByRole('tab', { name: 'Settings' }));
+          const voice = screen.getByRole('region', { name: 'Voice' });
+          const silent = 'Silent for now: Alert must be Both or Beep, with the volume above 0';
+          expect(within(voice).queryByText(silent)).toBeNull();
+          const alert = screen.getByRole('group', { name: 'Alert', description: 'Fires at the end of every phase' });
+          await user.click(within(alert).getByRole('radio', { name: 'Silent' }));
+          expect(within(voice).getByText(silent)).toBeInTheDocument();
+        });
+
         it('reads the volume as a percentage to a screen reader', async () => {
           const user = userEvent.setup();
           await renderView();

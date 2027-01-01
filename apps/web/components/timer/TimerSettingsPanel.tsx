@@ -13,6 +13,7 @@ import {
   formatDuration,
   parseDuration,
   shownTimerVoice,
+  timerSpeechAudible,
 } from '@lifting-logbook/core';
 import type {
   TimerAudioSession,
@@ -653,6 +654,7 @@ function SoundSettings({
     return onVoicesChanged(read);
   }, []);
   // A voice chosen on another device that this browser lacks reads as Automatic, as it speaks.
+  const speechAudible = timerSpeechAudible(behavior);
   const chosenVoice = shownTimerVoice(voices, behavior.voice.web);
   const automaticVoice = useMemo(() => (voices.length > 0 ? timerVoice('') : null), [voices]);
   const voiceOptions = [
@@ -732,9 +734,10 @@ function SoundSettings({
         <ToggleRow
           label={TIMER_SPEAK_LABEL}
           hint={
-            canSpeak ?
-              'As each set, rest or countdown starts, at the volume above'
-            : 'This browser has no voice to speak with, so the timer beeps instead'
+            !canSpeak ? 'This browser has no voice to speak with, so the timer beeps instead'
+            : speechAudible ? 'As each set, rest or countdown starts, at the volume above'
+              // The switch stays On, so say why nothing will be heard (#3396 usability test).
+            : 'Silent for now: Alert must be Both or Beep, with the volume above 0'
           }
           checked={behavior.speak}
           unavailable={!canSpeak}
@@ -746,25 +749,18 @@ function SoundSettings({
               label="Voice"
               hint="Automatic picks a male voice when this browser has one. The phone app chooses its own"
             >
-              <Select
-                label="Voice"
-                value={chosenVoice}
-                options={voiceOptions}
-                onChange={(web) =>
-                  setBehavior(
-                    { voice: { ...behavior.voice, web } },
-                    changed('Voice', voiceOptions.find(([id]) => id === web)?.[1] ?? 'Automatic'),
-                  )
-                }
-              />
-            </Field>
-            <Field label="What to say">
+              {/* Preview beside the voice it plays (#3396 usability test). */}
               <span className={styles.soundControl}>
-                <Seg
-                  label="What to say"
-                  options={SPEECH_OPTIONS}
-                  value={behavior.speech}
-                  onChange={(speech) => setBehavior({ speech }, changed('What to say', SPEECH_LABELS[speech]))}
+                <Select
+                  label="Voice"
+                  value={chosenVoice}
+                  options={voiceOptions}
+                  onChange={(web) =>
+                    setBehavior(
+                      { voice: { ...behavior.voice, web } },
+                      changed('Voice', voiceOptions.find(([id]) => id === web)?.[1] ?? 'Automatic'),
+                    )
+                  }
                 />
                 {/* Says a sample at the chosen volume; a tap here also lets Chrome speak later. */}
                 <button
@@ -778,6 +774,14 @@ function SoundSettings({
                   Preview
                 </button>
               </span>
+            </Field>
+            <Field label="What to say">
+              <Seg
+                label="What to say"
+                options={SPEECH_OPTIONS}
+                value={behavior.speech}
+                onChange={(speech) => setBehavior({ speech }, changed('What to say', SPEECH_LABELS[speech]))}
+              />
             </Field>
             <ToggleRow
               label="Keep the beep"
