@@ -100,7 +100,9 @@ export default function HomeScreen() {
   // failed one then says so, rather than keep the old program's Up next marked stale (#3476).
   // Shown, it reads now; hidden under Programs, on coming back.
   const shownRef = useRef(shown);
-  shownRef.current = shown;
+  useEffect(() => {
+    shownRef.current = shown;
+  }, [shown]);
   useEffect(
     () =>
       onProgramsChanged(() => {
