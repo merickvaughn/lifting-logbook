@@ -41,7 +41,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     href: '/settings/schedule',
     label: 'Schedule',
     description:
-      'Choose which days of the week you train so generated workouts land on the right dates.',
+      'Choose which days of the week you train so generated workouts land on the right dates, and the share of them you aim to do.',
   },
   {
     href: '/settings/phases',

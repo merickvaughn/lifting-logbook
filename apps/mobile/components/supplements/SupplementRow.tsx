@@ -2,6 +2,7 @@ import { mixLine, type RowModel } from '@lifting-logbook/view-models/supplements
 import { Pressable, Text, View } from 'react-native';
 
 import { useTheme } from '../../theme';
+import { TickBox } from './CheckRow';
 
 /** A small rounded label after an item's name, the web's pill. */
 export function Pill({ label, strong = false }: { label: string; strong?: boolean }) {
@@ -24,17 +25,33 @@ export function Pill({ label, strong = false }: { label: string; strong?: boolea
  * One item in a card, as the web page's row (#3305): the name and its pills, the dose with its
  * typical range and protein, then the mix line, the detail, the lifter's note and the advisory
  * lines. Tapping it opens the item's details.
+ *
+ * In Edit stack mode (#3306) `select` makes the row a tick box: tapping it ticks or clears it, and
+ * a screen reader hears `select.label`. A pending row there also has `onStart`, a Start button.
  */
-export function SupplementRow({ row, onPress }: { row: RowModel; onPress: () => void }) {
+export function SupplementRow({
+  row,
+  onPress,
+  select,
+  onStart,
+  startDisabled = false,
+}: {
+  row: RowModel;
+  onPress: () => void;
+  select?: { checked: boolean; label: string };
+  onStart?: () => void;
+  startDisabled?: boolean;
+}) {
   const { theme } = useTheme();
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
-  return (
+  const main = (
     <Pressable
       testID={`supplement-row-${row.key}`}
-      accessibilityRole="button"
-      accessibilityHint="Opens its details"
+      accessibilityRole={select ? 'checkbox' : 'button'}
+      {...(select ? { accessibilityLabel: select.label, accessibilityState: { checked: select.checked } } : { accessibilityHint: 'Opens its details' })}
       onPress={onPress}
       style={({ pressed }) => ({
+        flex: 1,
         minHeight: 48,
         flexDirection: 'row',
         alignItems: 'center',
@@ -75,9 +92,37 @@ export function SupplementRow({ row, onPress }: { row: RowModel; onPress: () => 
           </Text>
         ))}
       </View>
-      <Text importantForAccessibility="no" style={{ fontSize: 20, color: theme.colorTextMuted }}>
-        ›
-      </Text>
+      {select ?
+        <TickBox checked={select.checked} />
+      : <Text importantForAccessibility="no" style={{ fontSize: 20, color: theme.colorTextMuted }}>
+          ›
+        </Text>
+      }
     </Pressable>
+  );
+  if (!onStart) return main;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
+      {main}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Start ${row.item.name}`}
+        accessibilityState={{ disabled: startDisabled }}
+        disabled={startDisabled}
+        onPress={onStart}
+        style={({ pressed }) => ({
+          minWidth: 64,
+          minHeight: 48,
+          paddingHorizontal: 12,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderBottomWidth: 1,
+          borderColor: theme.colorBorder,
+          backgroundColor: pressed ? theme.colorSurfaceAlt : 'transparent',
+        })}
+      >
+        <Text style={{ fontSize: 16, fontWeight: '600', color: startDisabled ? theme.colorTextMuted : theme.colorAccentText }}>Start</Text>
+      </Pressable>
+    </View>
   );
 }

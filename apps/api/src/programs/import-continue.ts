@@ -461,7 +461,7 @@ export async function removeLive(
         scheduledDate: new Date(s.scheduledDate).toISOString(),
       })),
       dateOverrides: [...dates].map(([workoutNum, newDate]) => ({ workoutNum, newDate: newDate.toISOString() })),
-      skips: [...skips].map(([workoutNum, reason]) => ({ workoutNum, reason })),
+      skips: [...skips].map(([workoutNum, { reason, reasonCode }]) => ({ workoutNum, reason, reasonCode })),
       liftOverrides: [...lifts].map(([workoutNum, overrides]) => ({ workoutNum, overrides })),
       focus: [...focus].map(([workoutNum, state]) => ({ workoutNum, state })),
     },
@@ -737,8 +737,8 @@ export async function recreateRemovedLive(
   for (const { workoutNum, newDate } of removed.dateOverrides) {
     await repos.workoutDateOverride.upsertOverride(program, num, workoutNum, new Date(newDate));
   }
-  for (const { workoutNum, reason } of removed.skips) {
-    await repos.workoutSkipOverride.skipWorkout(program, num, workoutNum, reason ?? undefined);
+  for (const { workoutNum, reason, reasonCode } of removed.skips) {
+    await repos.workoutSkipOverride.skipWorkout(program, num, workoutNum, reason ?? undefined, reasonCode ?? undefined);
   }
   // One at a time, in the order recorded, since a workout's lift overrides apply in the order saved.
   for (const { workoutNum, overrides } of removed.liftOverrides) {

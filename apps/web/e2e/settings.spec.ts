@@ -293,11 +293,16 @@ test('schedule section re-dates the current macrocycle on save, and clearing uns
   await page.getByRole('checkbox', { name: 'Tue' }).check();
   await page.getByRole('checkbox', { name: 'Thu' }).check();
   await page.getByRole('button', { name: 'Save schedule' }).click();
-  await expect(page.getByRole('status')).toHaveText(/Re-dated 5 workouts in your current macrocycle, starting /);
+  // Not getByRole('status') alone: the compliance goal below keeps an empty status of its own (#3466).
+  await expect(
+    page.getByRole('status').filter({ hasText: /Re-dated 5 workouts in your current macrocycle, starting / }),
+  ).toBeVisible();
 
   await page.getByRole('radio', { name: /No schedule/ }).check();
   await page.getByRole('button', { name: 'Save schedule' }).click();
-  await expect(page.getByRole('status')).toContainText('Your current macrocycle is no longer scheduled.');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Your current macrocycle is no longer scheduled.' }),
+  ).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------

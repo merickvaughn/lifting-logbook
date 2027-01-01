@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, expectMovedOn, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -28,7 +28,7 @@ async function logEverySet(page: Page) {
       if (lift === 'deadlift') await sets.getByLabel('Weight in lbs').first().fill('250');
       await log.first().click();
     }
-    await expect(log).toHaveCount(0);
+    await expectMovedOn(page, lift);
   }
 }
 

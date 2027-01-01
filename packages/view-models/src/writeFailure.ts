@@ -39,3 +39,23 @@ export function writeFailureMessage(err: unknown, fallback: string): string {
     ? message
     : fallback;
 }
+
+/**
+ * The API's own message when it refused the request (a 4xx), which says why; undefined for any
+ * other failure (offline, a timeout, a 5xx), whose text isn't written for the lifter. Read by
+ * shape, like {@link writeFailureMessage}.
+ */
+export function refusalMessage(err: unknown): string | undefined {
+  return isRefusal(err) && err instanceof Error && err.message !== '' ? err.message : undefined;
+}
+
+/** The HTTP status of a failed API call, read by shape; undefined when no answer came back. */
+export function apiStatus(err: unknown): number | undefined {
+  return err instanceof Error && 'status' in err && typeof err.status === 'number' ? err.status : undefined;
+}
+
+/** Whether the API refused the request (a 4xx), so it changed nothing, whatever its message says. */
+export function isRefusal(err: unknown): boolean {
+  const status = apiStatus(err);
+  return status !== undefined && status >= 400 && status < 500;
+}
