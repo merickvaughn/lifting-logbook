@@ -2,11 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import type {
-  LiftModificationMaxMode,
-  LiftModificationResponse,
-  UpdateLiftModificationRequest,
-} from '@lifting-logbook/types';
+import type { LiftModificationMaxMode, LiftModificationResponse } from '@lifting-logbook/types';
+import { MODIFICATION_MAX_MODES as MAX_MODES, modificationSave } from '@lifting-logbook/view-models';
 import {
   fetchLiftModifications,
   fetchModificationMaxes,
@@ -15,12 +12,6 @@ import {
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './LiftEditor.module.css';
-
-const MAX_MODES: { value: LiftModificationMaxMode; label: string }[] = [
-  { value: 'none', label: "Plans from the lift's max and moves no max" },
-  { value: 'lift', label: "Plans from and moves the lift's max" },
-  { value: 'own', label: 'Plans from and moves its own max' },
-];
 
 interface Props {
   program: string;
@@ -116,31 +107,19 @@ function ModificationRow({
   async function handleSave() {
     // The fields stay enabled while saving, so focus stays on Save; a second click waits.
     if (saving) return;
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setError('Enter a name.');
+    const save = modificationSave(saved, {
+      name,
+      description,
+      maxMode,
+      takesAmount,
+      defaultAmount: defaultInput,
+      max: maxInput,
+    });
+    if ('error' in save) {
+      setError(save.error);
       return;
     }
-    // An empty field leaves the max as it is: none yet, until a set logged with it starts one.
-    const weight = maxMode === 'own' && maxInput.trim() !== '' ? Number(maxInput) : undefined;
-    if (weight !== undefined && !(weight > 0)) {
-      setError('Enter a max above 0.');
-      return;
-    }
-    // A default is kept only while the modification takes an amount; blank means none.
-    const defaultAmount = takesAmount && defaultInput.trim() !== '' ? Number(defaultInput) : null;
-    if (defaultAmount !== null && !(defaultAmount >= 0)) {
-      setError('Enter a default amount of 0 or more.');
-      return;
-    }
-    const changes: UpdateLiftModificationRequest = {
-      ...(trimmed !== saved.name && { name: trimmed }),
-      ...(description !== saved.description && { description }),
-      ...(maxMode !== saved.maxMode && { maxMode }),
-      ...(takesAmount !== saved.takesAmount && { takesAmount }),
-      // Turning the amount off clears the default on the API, so it is sent only while on.
-      ...(takesAmount && defaultAmount !== saved.defaultAmount && { defaultAmount }),
-    };
+    const { changes, weight } = save;
     setSaving(true);
     setError(null);
     setDone(false);
