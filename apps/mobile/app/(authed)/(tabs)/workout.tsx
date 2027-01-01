@@ -383,8 +383,9 @@ export default function WorkoutScreen() {
   // lift, named as its first slot is, without its block.
   const noMaxLifts = workout.lifts.flatMap((l, i, all) => {
     if (l.kind !== 'sets' || !l.noMax) return [];
-    if (all.findIndex((o) => o.kind === 'sets' && o.noMax === true && o.lift === l.lift) !== i) return [];
-    return [{ lift: l.lift, name: all.find((o) => o.lift === l.lift)?.name ?? l.name }];
+    if (all.findIndex((o) => o.kind === 'sets' && o.noMax !== undefined && o.lift === l.lift) !== i) return [];
+    // A lift the day plans twice is asked about its first slot, the one named for the lift (#3544).
+    return [{ lift: l.lift, name: all.find((o) => o.lift === l.lift)?.name ?? l.name, ...l.noMax }];
   });
   const id = identity(result);
   // Lifts only the web logs, which finishing waits on as the web does. An extra lift outside the

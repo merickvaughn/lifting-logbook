@@ -1,5 +1,5 @@
 import type { WeightUnit } from '@lifting-logbook/types';
-import { parseWeight } from '@lifting-logbook/view-models/trainingMaxes';
+import { maxFromWorkingWeight, parseWeight } from '@lifting-logbook/view-models/trainingMaxes';
 import { useState } from 'react';
 import { Keyboard, Text, View } from 'react-native';
 
@@ -9,10 +9,15 @@ import { Button } from './Button';
 import { Card } from './Card';
 import { TextField } from './TextField';
 
+type NoMaxLift = { lift: string; name: string; share: number; reps: number };
+
 type Props = {
   program: string;
-  /** The lifts the workout planned at 0 because they have no training max, each once. */
-  lifts: readonly { lift: string; name: string }[];
+  /**
+   * The lifts the workout planned at 0 because they have no training max, each once, with the reps
+   * of the set each plans heaviest and the share of the max that set is planned at (#3544).
+   */
+  lifts: readonly NoMaxLift[];
   /** The lifter's unit, which a max set here is saved in. */
   unit: WeightUnit;
   /** After a saved max: the workout is read again, so its sets plan from it. */
@@ -20,9 +25,10 @@ type Props = {
 };
 
 /**
- * Lifts with no training max, whose weights would read 0 (#3169): says so, with a field to set
- * each one's max here. Neither Training Maxes screen can set a first max for a lift with no logged
- * sets, so the workout is where it gets set.
+ * Lifts with no training max, whose weights would read 0 (#3169): says so, and asks what the
+ * lifter lifts for each one's reps, since a lifter knows a working weight, not a max (#3544). The
+ * max is worked back from that weight and saved. Neither Training Maxes screen can set a first max
+ * for a lift with no logged sets, so the workout is where it gets set.
  */
 export function NoMaxCard({ program, lifts, unit, onSaved }: Props) {
   const { theme } = useTheme();
@@ -35,7 +41,8 @@ export function NoMaxCard({ program, lifts, unit, onSaved }: Props) {
       </Text>
       <Text style={{ fontSize: 16, color: theme.colorText }}>
         {lifts.length === 1 ? `${names} has` : `${names} have`} no training max in this program yet, so {lifts.length === 1 ? 'its' : 'their'}{' '}
-        weights show 0 {unit}. Set {lifts.length === 1 ? 'it' : 'each'} here to plan {lifts.length === 1 ? 'its' : 'their'} sets.
+        weights show 0 {unit}. Enter what you lift for the reps asked, and the app works out{' '}
+        {lifts.length === 1 ? 'its' : 'each'} max from it.
       </Text>
       {lifts.map((l) => (
         <NoMaxRow key={l.lift} program={program} lift={l} unit={unit} onSaved={onSaved} />
@@ -44,14 +51,14 @@ export function NoMaxCard({ program, lifts, unit, onSaved }: Props) {
   );
 }
 
-function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lift: { lift: string; name: string } }) {
+function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lift: NoMaxLift }) {
   const client = useApiClient();
   const { theme } = useTheme();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Saved, while the workout is read again: that read can take a while, so the row says so.
-  const [saved, setSaved] = useState(false);
+  // The max saved, while the workout is read again: that read can take a while, so the row says so.
+  const [saved, setSaved] = useState<number | null>(null);
 
   async function save() {
     const weight = parseWeight(value);
@@ -62,13 +69,14 @@ function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lif
     Keyboard.dismiss();
     setBusy(true);
     setError(null);
-    setSaved(false);
+    setSaved(null);
+    const max = maxFromWorkingWeight(weight, lift.share);
     try {
-      await client.updateTrainingMaxes(program, { maxes: [{ lift: lift.lift, weight, unit }] });
-      setSaved(true);
+      await client.updateTrainingMaxes(program, { maxes: [{ lift: lift.lift, weight: max, unit }] });
+      setSaved(max);
       onSaved();
     } catch {
-      setError("Couldn't save the training max. Try again.");
+      setError("Couldn't save the weight. Try again.");
     } finally {
       // A read after the save that fails keeps the card, so Set must work again.
       setBusy(false);
@@ -78,23 +86,23 @@ function NoMaxRow({ program, lift, unit, onSaved }: Omit<Props, 'lifts'> & { lif
   return (
     <View style={{ gap: 8 }}>
       <TextField
-        label={`${lift.name} training max (${unit})`}
+        label={`${lift.name}: what do you lift for ${lift.reps}? (${unit})`}
         value={value}
         onChangeText={(text) => {
           // A comma-decimal keypad types "102,5"; parseWeight reads a point.
           setValue(text.replace(',', '.'));
           setError(null);
-          setSaved(false);
+          setSaved(null);
         }}
         keyboardType="decimal-pad"
         error={error}
       />
-      {saved ? (
+      {saved !== null ? (
         <Text accessibilityLiveRegion="polite" style={{ fontSize: 16, color: theme.colorText }}>
-          Saved. Planning {lift.name}’s sets…
+          Saved a training max of {saved} {unit}. Planning {lift.name}’s sets…
         </Text>
       ) : null}
-      <Button label={busy ? 'Saving…' : 'Set'} onPress={save} disabled={busy} accessibilityLabel={`Set ${lift.name} training max`} />
+      <Button label={busy ? 'Saving…' : 'Set'} onPress={save} disabled={busy} accessibilityLabel={`Set ${lift.name} weight`} />
     </View>
   );
 }

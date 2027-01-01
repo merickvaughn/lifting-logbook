@@ -1,8 +1,9 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
-import { complexIdOf, convertWeight, currentMaxLookup, localToday } from '@lifting-logbook/core';
+import { complexIdOf, convertWeight, currentMaxLookup, localToday, setRepsTarget, topSetNum } from '@lifting-logbook/core';
 import type {
   BarbellComplexResponse,
   GroupTiming,
+  LiftingProgramSpecResponse,
   LiftModificationsByLiftResponse,
   WeightUnit,
   WorkoutLiftResponse,
@@ -34,6 +35,7 @@ import {
   type LiftData,
   type LoggedSet,
   type LoggerGroup,
+  type ProgressionPlan,
   type WarmUpSetData,
   type WorkingSetData,
   type WorkoutStatus,
@@ -87,9 +89,10 @@ export interface LoggableLift {
   increment: number;
   /**
    * No training max plans its sets (#3169): it has none, isn't a bodyweight lift and every working
-   * set planned at 0, so the screen offers to set one.
+   * set planned at 0, so the screen asks what the lifter lifts for the top set's `reps` and stores
+   * that weight over `share`, the part of the max the top set plans at (#3544).
    */
-  noMax?: boolean;
+  noMax?: { share: number; reps: number };
   /** The group the workout plans it in, by letter (#1739, #1743): a superset or circuit (#3107). */
   group?: string;
   /** How the program's rows time that group (#2066). */
@@ -334,7 +337,7 @@ export async function loadCurrentWorkout(
       // A modification belongs to one lift, so a swap's replacement doesn't take the slot's (#1155).
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
       increment: spec?.increment ?? progression?.rule.increment ?? DEFAULT_WEIGHT_INCREMENT,
-      ...(noMax && { noMax: true }),
+      ...(noMax && { noMax: workingWeightBasis(spec, progression) }),
       ...(wl.group !== undefined && { group: wl.group }),
       ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
@@ -490,4 +493,19 @@ export function dayBodyWeight(client: ApiClient, date: string): Promise<number |
 /** The workout on the web, for the parts the phone can't log yet. */
 export function workoutWebPath(workout: Pick<WorkoutResponse, 'macrocycleNum'> & { workoutNum: number }): string {
   return `/macrocycle/${workout.macrocycleNum}/workout/${workout.workoutNum}`;
+}
+
+/**
+ * What a lift with no max is asked for (#3544): the reps of the set it plans heaviest, and the
+ * share of the max that set is planned at. A row's top set is at its load percentage
+ * (`computePlannedSets`); a `double` lift plans every set there at the bottom of its range.
+ */
+function workingWeightBasis(
+  spec: LiftingProgramSpecResponse,
+  progression: ProgressionPlan | undefined,
+): { share: number; reps: number } {
+  const share = spec.loadPct ?? 1;
+  const rule = progression?.rule;
+  if (rule?.type === 'double') return { share, reps: rule.repsLow ?? spec.reps ?? rule.repsHigh ?? spec.reps };
+  return { share, reps: setRepsTarget(spec, topSetNum(spec)) };
 }

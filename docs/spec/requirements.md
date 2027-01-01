@@ -2617,12 +2617,23 @@ page.
 
 ### requirement-342
 
-**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+**Status:** superseded by [requirement-358](#requirement-358) · **Authority:** usability task test findings, [#3169][i-3169]
 
 When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
 lift, every working set at 0), it says which lifts have none and that their weights show 0, with a
 field to set each one's max there. Saving it reads the workout again, so its sets plan from the new
 max.
+
+### requirement-358
+
+**Status:** accepted · **Authority:** owner decision, [#3544][i-3544] (2027-01-01)
+
+When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
+lift, every working set at 0), it says which lifts have none and that their weights show 0, and asks
+what the lifter lifts for the reps of the set the lift plans heaviest. It saves as the lift's
+training max that weight divided by the share of the max that set is planned at (its load
+percentage, or the whole max), to the hundredth, and says the max it saved. Saving reads the
+workout again, so that set plans at the weight entered, to the row's increment.
 
 ### requirement-343
 
@@ -3060,3 +3071,4 @@ rest of that proposal does.
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
+[i-3544]: https://github.com/merickvaughn/lifting-logbook/issues/3544
