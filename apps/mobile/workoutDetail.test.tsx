@@ -128,7 +128,10 @@ describe('Workout detail', () => {
     await openDetail(2);
     const lift = within(screen.getByTestId('lift-0-Deadlift'));
     expect(lift.queryByText(/^Training max:/)).toBeNull();
-    expect(lift.getByText(/^No training max in this program yet, so its weights show 0 lbs\./)).toBeTruthy();
+    // Only the Workout tab sets a max for a lift with none: Settings lists no field for it (#3493).
+    expect(
+      lift.getByText('No training max in this program yet, so its weights show 0 lbs. The Workout tab asks for it when this workout is up.'),
+    ).toBeTruthy();
   });
 
   it('shows a partly logged workout: its logged sets marked and counted', async () => {

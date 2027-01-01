@@ -11,10 +11,12 @@ import { TextField } from './TextField';
 
 /**
  * Under a lift with no training max where its sets are listed, as on Today and a workout's detail
- * screen (#3493): why they read 0, in the card's words.
+ * screen (#3493): why they read 0, in the card's words, and where it is set. Only this card sets it:
+ * Settings → Training Maxes lists a lift only once it has a max or logged sets, which the usability
+ * test found left no field for a lift like this one.
  */
 export function noMaxLine(unit: WeightUnit): string {
-  return `No training max in this program yet, so its weights show 0 ${unit}. Set it on the Workout tab or in Settings → Training Maxes.`;
+  return `No training max in this program yet, so its weights show 0 ${unit}. The Workout tab asks for it when this workout is up.`;
 }
 
 type Props = {
