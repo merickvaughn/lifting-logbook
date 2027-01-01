@@ -275,6 +275,20 @@ level AA).
 their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assign step at 375 px). Not yet measured on the other pages
 ([#2810][i-2810]); the import's Map columns step is known to fail ([#2723][i-2723]).
 
+### quality-21
+
+**Status:** accepted · **Authority:** [#3320][i-3320] (2026-12-31)
+
+On Android, changing the system font size while the mobile app is open keeps the open screen and
+what it holds, and redraws it at the new size ([WCAG 2.2 success criterion 1.4.4][wcag-1-4-4],
+level AA). Changing the display size still restarts the app. If the font size changes while the
+on-screen keyboard is open, the screen and its input are kept, but text lines keep their old height
+until the next font-size change made with the keyboard closed ([#3545][i-3545]).
+
+**Measured by:** [`font-scale-config-change.test.ts`][t-font-scale], which checks the config plugin
+puts `fontScale` in the main activity's `android:configChanges`, and an emulator check recorded on
+the pull request.
+
 ### quality-22
 
 **Status:** accepted · **Authority:** [#3137][i-3137]
@@ -315,6 +329,8 @@ the last weigh-in field (#3137); no end-to-end test runs on a device.
 [i-2809]: https://github.com/merickvaughn/lifting-logbook/issues/2809
 [i-2810]: https://github.com/merickvaughn/lifting-logbook/issues/2810
 [i-2840]: https://github.com/merickvaughn/lifting-logbook/issues/2840
+[i-3320]: https://github.com/merickvaughn/lifting-logbook/issues/3320
+[i-3545]: https://github.com/merickvaughn/lifting-logbook/issues/3545
 [i-3137]: https://github.com/merickvaughn/lifting-logbook/issues/3137
 [jobs]: ../PRD.md#jobs-to-be-done
 [metrics]: ../PRD.md#success-metrics
@@ -333,6 +349,7 @@ the last weigh-in field (#3137); no end-to-end test runs on a device.
 [t-details-narrow]: ../../apps/web/e2e/details-narrow.spec.ts
 [t-completion]: ../../apps/api/src/metrics/workout-log-completion-rate.db.e2e.spec.ts
 [t-equipment]: ../../apps/web/e2e/equipment.spec.ts
+[t-font-scale]: ../../apps/mobile/font-scale-config-change.test.ts
 [t-equipment-add-lift]: ../../apps/web/e2e/equipment-add-lift.spec.ts
 [t-equipment-swaps]: ../../apps/web/e2e/equipment-swaps.spec.ts
 [t-focus-db]: ../../apps/api/src/focus/focus.db.e2e.spec.ts
@@ -357,6 +374,7 @@ the last weigh-in field (#3137); no end-to-end test runs on a device.
 [wcag-1-4-10]: https://www.w3.org/TR/WCAG22/#reflow
 [wcag-1-4-11]: https://www.w3.org/TR/WCAG22/#non-text-contrast
 [wcag-1-4-3]: https://www.w3.org/TR/WCAG22/#contrast-minimum
+[wcag-1-4-4]: https://www.w3.org/TR/WCAG22/#resize-text
 [wcag-2-4-1]: https://www.w3.org/TR/WCAG22/#bypass-blocks
 [wcag-2-4-11]: https://www.w3.org/TR/WCAG22/#focus-not-obscured-minimum
 [wcag-2-4-2]: https://www.w3.org/TR/WCAG22/#page-titled

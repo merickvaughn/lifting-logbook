@@ -123,6 +123,8 @@ describe('MacrocycleProgramPage — equipment (#2288)', () => {
 
   it('links to Settings → Equipment for a lifter with no saved list', async () => {
     expect(await render()).toMatch(equipmentLink);
+    // "I have everything" saves no list either, so the note mustn't say nothing is saved (#3515).
+    expect(await render()).toContain('Every lift shows as one you can do.');
   });
 
   it('drops the link once a list is saved, even an empty one', async () => {

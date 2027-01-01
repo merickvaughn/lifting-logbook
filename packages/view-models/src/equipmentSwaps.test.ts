@@ -1,7 +1,7 @@
 import { LIFT_CATALOG } from '@lifting-logbook/core';
 import type { EquipmentItem } from '@lifting-logbook/types';
 import { EQUIPMENT_ITEMS } from '@lifting-logbook/types/values';
-import { acceptedSubstitutions, equipmentMarker, markIsCurrent, missingEquipmentText } from './equipmentSwaps';
+import { acceptedSubstitutions, equipmentMarker, equipmentNoteText, markIsCurrent, missingEquipmentText } from './equipmentSwaps';
 
 const OWNED: EquipmentItem[] = ['dumbbells', 'flat-bench'];
 
@@ -21,6 +21,18 @@ describe('missingEquipmentText (#2288)', () => {
   it('has words for every item a built-in lift can need', () => {
     for (const lift of LIFT_CATALOG) expect(missingEquipmentText(lift.name, [])).not.toContain('undefined');
     expect(EQUIPMENT_ITEMS.length).toBeGreaterThan(0);
+  });
+});
+
+describe('equipmentNoteText (#2288, shared with the phone in #3422)', () => {
+  it('says what a lift needs, the swap in its place, or that no lift fits', () => {
+    expect(equipmentNoteText({ needs: 'a squat rack', swap: 'Goblet Squat', suggestions: [] })).toBe(
+      'Needs a squat rack. Your workouts use Goblet Squat instead.',
+    );
+    expect(equipmentNoteText({ needs: 'a squat rack', suggestions: ['Goblet Squat'] })).toBe('Needs a squat rack.');
+    expect(equipmentNoteText({ needs: 'a squat rack', suggestions: [] })).toBe(
+      'Needs a squat rack. No lift for the same muscles fits the equipment you have.',
+    );
   });
 });
 

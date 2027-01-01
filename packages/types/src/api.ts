@@ -881,6 +881,26 @@ export interface ComplianceResponse {
   goal: number;
   /** In `SKIP_REASONS` order, no-reason skips last; reasons with no skips are left out. */
   reasons: ComplianceReasonResponse[];
+  /**
+   * The missed workouts in the window, newest first (#3492, requirement-353). Absent from an API
+   * that predates it, which a phone build may still be talking to.
+   */
+  missedWorkouts?: ComplianceMissedWorkoutResponse[] | undefined;
+}
+
+/** One missed workout in the compliance window (#3492). */
+export interface ComplianceMissedWorkoutResponse {
+  /** The day it was due (YYYY-MM-DD). */
+  date: string;
+  /** The program's id: a built-in slug or a custom program's UUID. */
+  program: string;
+  macrocycleNum: number;
+  workoutNum: number;
+  /** Its skip reason; null when it wasn't skipped, or was skipped with none. */
+  skipReason: SkipReason | null;
+  skipped: boolean;
+  /** In the active program's current macrocycle: the only workouts the workout pages open. */
+  current: boolean;
 }
 
 /** The compliance goal, a whole percent (#3339, requirement-321): limits and default. */

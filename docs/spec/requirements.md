@@ -2806,6 +2806,16 @@ History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
 programming's intensity and volume.
 
+### requirement-353
+
+**Status:** accepted · **Authority:** [#3492][i-3492], from the usability test of PR #3490 (2027-01-01)
+
+History, on web and mobile, says the compliance window covers all the lifter's programs, and lists
+each missed workout in it, newest first, by date, program, macrocycle and workout number, and
+whether it was skipped and why. A missed workout in the active program's current macrocycle opens
+that workout; the others are listed without a link, since the workout pages show only that
+macrocycle.
+
 ### requirement-330
 
 **Status:** accepted · **Authority:** [#3198][i-3198] (2026-12-30)
@@ -2856,6 +2866,18 @@ blocks during the macrocycle and the strength goals for the program's lifts, eac
 step as on the web: a training phase begun on the start date, a new focus block that can run for the
 macrocycle, and the goals of the lifts the program starts with a max. Each saves when it is made, not
 at Start, and a save whose answer is lost is read back before it is called a failure or sent again.
+
+### requirement-354
+
+**Status:** accepted · **Authority:** [#3422][i-3422] (2027-01-01)
+
+The mobile app shows the macrocycle in progress's plan and program as the web does, opened from the
+Today tab. The plan shows the start date, estimated completion and weeks, then each mesocycle, or
+week for a repeating program, with its type and whether it is completed, in progress or upcoming.
+The program shows its name (never a custom program's id), a way into its editor, its length,
+frequency, current week type and sets, its lifts with what the saved equipment can't do
+([requirement-103](#requirement-103)), its weekly working sets, and focus work. Choosing a swap and
+importing historical lift records open the web.
 
 ## Proposals reviewed with nothing current
 
@@ -3051,6 +3073,7 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3307]: https://github.com/merickvaughn/lifting-logbook/issues/3307
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3492]: https://github.com/merickvaughn/lifting-logbook/issues/3492
 [i-3376]: https://github.com/merickvaughn/lifting-logbook/issues/3376
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
@@ -3065,6 +3088,7 @@ rest of that proposal does.
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
+[i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330

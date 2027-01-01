@@ -13,7 +13,13 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { acceptedSubstitutions, markIsCurrent, type LiftEquipmentMark } from '@lifting-logbook/view-models';
+import {
+  NO_SWAP_FITS,
+  acceptedSubstitutions,
+  equipmentNoteLead,
+  markIsCurrent,
+  type LiftEquipmentMark,
+} from '@lifting-logbook/view-models';
 import LiveStatus from '@/components/LiveStatus';
 import { fetchAllLiftMetadata, patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -170,9 +176,8 @@ export default function EquipmentNote({
   // Going back takes off every substitution that could stand in, the lifter's own ones too.
   const lost = mark.substitutions.filter((s) => s !== swap && !mark.withoutSwaps.includes(s));
 
-  let text = `Needs ${needs}.`;
+  let text = equipmentNoteLead({ needs, swap: manageHref === undefined ? swap : undefined });
   if (stoodIn) text = `In place of ${name}, which needs ${needs}.`;
-  else if (swap !== undefined && manageHref === undefined) text = `Needs ${needs}. Your workouts use ${swap} instead.`;
   const changeable = !locked && manageHref === undefined && (swap !== undefined || suggestions.length > 0);
 
   return (
@@ -185,7 +190,7 @@ export default function EquipmentNote({
             <Link href={manageHref}>Swap it in Manage Lifts</Link>
           </>
         )}
-        {swap === undefined && suggestions.length === 0 && ' No lift for the same muscles fits the equipment you have.'}
+        {swap === undefined && suggestions.length === 0 && ` ${NO_SWAP_FITS}`}
       </p>
       {changeable && (
         <button

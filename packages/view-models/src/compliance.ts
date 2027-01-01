@@ -8,8 +8,11 @@ import {
   isLegitimateSkipReason,
   type RecurrenceCause,
 } from '@lifting-logbook/core';
-import type { ComplianceResponse, SkipReason } from '@lifting-logbook/types';
+import type { ComplianceMissedWorkoutResponse, ComplianceResponse, SkipReason } from '@lifting-logbook/types';
 import { COMPLIANCE_GOAL_LIMITS } from '@lifting-logbook/types/values';
+import { shortDate } from './focusSetup';
+import { PROGRAMS } from './programs';
+import { isCustomProgramId } from './userPrograms';
 
 /** What "(legitimate)" beside a skip reason means, said where the reasons are listed. */
 export const LEGITIMATE_REASONS_NOTE =
@@ -50,18 +53,64 @@ export interface ComplianceReasonRow {
   note: string | null;
 }
 
+/** One missed workout on History (#3492, requirement-353). */
+export interface ComplianceMissedRow {
+  key: string;
+  /** "Mon, Dec 28". */
+  date: string;
+  /** "5/3/1 · macrocycle 2, workout 4". */
+  workout: string;
+  /** "Skipped: Travel", "Skipped, with no reason given" or "Not logged". */
+  status: string;
+  /** Where it opens: set only for the active program's current macrocycle, the one the workout pages show. */
+  opens: { macrocycleNum: number; workoutNum: number } | null;
+}
+
 /** The full breakdown for History. */
 export interface ComplianceDetail {
   summary: ComplianceSummary | null;
   /** The counts behind the figure, over the window. */
   counts: string;
   reasons: ComplianceReasonRow[];
+  /** The missed workouts, newest first. */
+  missed: ComplianceMissedRow[];
+  /** Why some missed workouts can't be opened, when some can't; null otherwise. */
+  missedNote: string | null;
 }
+
+/** Said under the missed workouts when some of them have no link (#3509 usability test). */
+export const MISSED_UNLINKED_NOTE = 'Only your current macrocycle’s workouts can be opened.';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function complianceDetail(c: ComplianceResponse): ComplianceDetail {
-  const window = `the last ${COMPLIANCE_WINDOW_DAYS} days`;
+function missedRow(
+  w: ComplianceMissedWorkoutResponse,
+  programs: readonly { id: string; name: string }[],
+  thisYear: string,
+): ComplianceMissedRow {
+  // A custom program missing from the list is one History couldn't read (userPrograms leaves them
+  // out then, #3233); the API leaves out a deleted one's workouts, so it isn't called deleted.
+  const program =
+    programs.find((p) => p.id === w.program)?.name ??
+    (isCustomProgramId(w.program) ? 'A custom program' : (PROGRAMS.find((p) => p.id === w.program)?.name ?? w.program));
+  const status = !w.skipped ? 'Not logged' : w.skipReason ? `Skipped: ${SKIP_REASON_LABELS[w.skipReason]}` : 'Skipped, with no reason given';
+  return {
+    key: `${w.program}:${w.macrocycleNum}:${w.workoutNum}`,
+    // With the year when it isn't this one, as a quarter can reach into the last (#3509 usability test).
+    date: w.date.startsWith(thisYear) ? shortDate(w.date) : `${shortDate(w.date)}, ${w.date.slice(0, 4)}`,
+    workout: `${program} · macrocycle ${w.macrocycleNum}, workout ${w.workoutNum}`,
+    status,
+    opens: w.current ? { macrocycleNum: w.macrocycleNum, workoutNum: w.workoutNum } : null,
+  };
+}
+
+/**
+ * History's breakdown. `programs`, History's own list, names the missed workouts' programs; a
+ * built-in one missing from it takes its catalog name.
+ */
+export function complianceDetail(c: ComplianceResponse, programs: readonly { id: string; name: string }[]): ComplianceDetail {
+  // The window covers every program, which a lifter looking at one program's progress doesn't expect (#3492).
+  const window = `the last ${COMPLIANCE_WINDOW_DAYS} days, in all your programs`;
   const counts =
     c.due === 0
       ? `No workouts were due in ${window}.`
@@ -77,7 +126,9 @@ export function complianceDetail(c: ComplianceResponse): ComplianceDetail {
         : null;
     return { reason: r.reason, label, count: r.count, legitimate: isLegitimateSkipReason(r.reason), note };
   });
-  return { summary: complianceSummary(c), counts, reasons };
+  const missed = (c.missedWorkouts ?? []).map((w) => missedRow(w, programs, c.windowEnd.slice(0, 4)));
+  const missedNote = missed.some((m) => m.opens === null) ? MISSED_UNLINKED_NOTE : null;
+  return { summary: complianceSummary(c), counts, reasons, missed, missedNote };
 }
 
 /**
