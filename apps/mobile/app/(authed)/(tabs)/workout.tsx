@@ -50,7 +50,7 @@ import { NoMaxCard } from '../../../components/NoMaxCard';
 import { Screen } from '../../../components/Screen';
 import { SetRow } from '../../../components/SetRow';
 import { StageRows } from '../../../components/StageRows';
-import { WorkoutTimerEntry, type LoggedSetRef } from '../../../components/timer/WorkoutTimerEntry';
+import { WorkoutTimerEntry, type LoggedSetRef, type RunEnd } from '../../../components/timer/WorkoutTimerEntry';
 import { openWeb } from '../../../lib/openWeb';
 import { loadDayEdits, saveDayEdits } from '../../../lib/dayEditsStorage';
 import { useFinishQuestions, type EndOutcome } from '../../../lib/useFinishQuestions';
@@ -91,6 +91,9 @@ const NO_LIFTS: readonly WorkoutLift[] = [];
 
 /** Space left above the set the screen opens at, so its lift's card edge shows (#3121). */
 const SCROLL_MARGIN = 16;
+
+/** What the tab asks when the timed run ends (#3416), in the web's words (requirement-333). */
+const FINISH_QUESTION = 'Finish the workout now, or later?';
 
 type Load =
   | { status: 'loading' }
@@ -197,6 +200,21 @@ export default function WorkoutScreen() {
   const rowY = useRef<Record<string, number>>({});
   /** The set whose reps the timer says are due, by its key; `seq` grows at each (#3409). */
   const [repsDue, setRepsDue] = useState<{ key: string; seq: number } | null>(null);
+  /** Grows each time the tab asks whether to finish the workout, as the timed run ended (#3416). */
+  const [askFinish, setAskFinish] = useState(0);
+  /** A run that ran out waits for the next set or round logged to ask (#3416). */
+  const askOnNextLog = useRef(false);
+  /** What the question's Finish now does, as the latest render of the workout has it (#3416). */
+  const finishNow = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    // Asked once per end, after the render that shows the sets as they stand then.
+    const finish = finishNow.current;
+    if (askFinish === 0 || finish === null) return;
+    Alert.alert(FINISH_QUESTION, undefined, [
+      { text: 'Later', style: 'cancel' },
+      { text: 'Finish now', onPress: finish },
+    ]);
+  }, [askFinish]);
   /** The workout the screen has already opened at its next set, so a later change doesn't move it. */
   const scrolledFor = useRef<string | undefined>(undefined);
   /** The complexes this workout's last read got, which a read again reuses (#3107). */
@@ -587,7 +605,9 @@ export default function WorkoutScreen() {
     const found = timerSet(ref);
     if (!found) return;
     void logger.logSet(workout, found.lift, found.set, found.offered.value, found.entry, logOptionsOf(found.lift, found.set.setNum)).then((done) => {
-      if (done) options.logged(found.key);
+      if (!done) return;
+      options.logged(found.key);
+      askIfWaiting();
     });
   };
   const timerEntry = (ref: LoggedSetRef) => {
@@ -605,6 +625,23 @@ export default function WorkoutScreen() {
     const lift = loggableLift(ref);
     if (lift) setRepsDue((due) => ({ key: setKey(lift, ref.setNum), seq: (due?.seq ?? 0) + 1 }));
   };
+  // When the timed run ends, whether to finish the workout now (#3416, requirement-333, as the web's
+  // #3394). End timer asks at once. A run that runs out ends on its last set's own time, when that
+  // set's reps are due, so it asks once a set is logged or a complex round saved, unless every set
+  // already is. A new run drops a question still waiting.
+  const timerRunEnded = (how: RunEnd | null) => {
+    askOnNextLog.current = how === 'ran-out' && !everyLogged;
+    if (how !== null && !askOnNextLog.current) setAskFinish((n) => n + 1);
+  };
+  function askIfWaiting() {
+    if (!askOnNextLog.current) return;
+    askOnNextLog.current = false;
+    setAskFinish((n) => n + 1);
+  }
+  // Finish workout with every set logged, End workout's confirmation otherwise; none with nothing
+  // logged, where End workout isn't offered either, nor while either button is held.
+  finishNow.current =
+    finishing || logSending ? null : canFinish ? endThis : canEnd ? () => endEarly(count.planned - count.logged, webLifts, endThis) : null;
   const timerLogState = (ref: LoggedSetRef) => {
     const lift = loggableLift(ref);
     return lift ? logger.sendOf(setKey(lift, ref.setNum)) : ({ status: 'idle' } as const);
@@ -712,7 +749,9 @@ export default function WorkoutScreen() {
         }}
         onLog={() =>
           void logger.logSet(workout, lift, set, offered.value, entry, logOptionsOf(lift, set.setNum)).then((done) => {
-            if (done) options.logged(key);
+            if (!done) return;
+            options.logged(key);
+            askIfWaiting();
           })
         }
         {...(record &&
@@ -918,6 +957,7 @@ export default function WorkoutScreen() {
         canLog={canLogFromTimer}
         stagedOf={timerStaged}
         onRepsDue={timerRepsDue}
+        onRunEnded={timerRunEnded}
       />
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (
@@ -940,7 +980,7 @@ export default function WorkoutScreen() {
         }
         if (lift.kind === 'complex') {
           // Keyed by its slot, so its unsaved rounds stay with it when a lift before it goes.
-          return <ComplexCard key={`${id}-complex-${lift.slot.ordinal}`} slot={lift.slot} workout={result.workout} client={client} readAgain={readAgain} />;
+          return <ComplexCard key={`${id}-complex-${lift.slot.ordinal}`} slot={lift.slot} workout={result.workout} client={client} readAgain={readAgain} onRoundSaved={askIfWaiting} />;
         }
         const group = groupOf.get(occurrenceKey(lift));
         if (group) {

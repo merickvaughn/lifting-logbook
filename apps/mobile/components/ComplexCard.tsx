@@ -44,18 +44,21 @@ type Workout = Pick<CurrentWorkoutView, 'program' | 'macrocycleNum' | 'macrocycl
  * where `complexSetKey` places it. Removing a logged round deletes its sets, once confirmed.
  * Rounds added and not saved stay while the app is open; the web keeps them on its device (#2180).
  * `readAgain` reads the workout again; the card asks for it after every write, failed ones too,
- * so the rounds it shows are the ones stored.
+ * so the rounds it shows are the ones stored. `onRoundSaved` is told once a save writes every round
+ * (#3416): a timed run that ran out asks then whether to finish.
  */
 export function ComplexCard({
   slot,
   workout,
   client,
   readAgain,
+  onRoundSaved,
 }: {
   slot: ComplexSlot;
   workout: Workout;
   client: ApiClient;
   readAgain: () => void;
+  onRoundSaved?: () => void;
 }) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -178,6 +181,7 @@ export function ComplexCard({
     setStatus(done.length === 1 ? `Saved round ${done[0]}.` : `Saved ${done.length} rounds.`);
     setBusy(false);
     readAgain();
+    onRoundSaved?.();
   }
 
   async function removeRound(round: number, sets: readonly LoggedComplexSet[]) {
