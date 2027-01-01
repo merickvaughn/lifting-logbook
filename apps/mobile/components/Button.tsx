@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, StyleSheet, Text, type View } from 'react-native';
 
 import { useTheme } from '../theme';
 
@@ -14,6 +15,8 @@ type Props = {
   accessibilityLabel?: string;
   /** For a button that opens and closes a part of the screen below it: whether that part is open. */
   expanded?: boolean;
+  /** For moving a screen reader's focus to the button (`AccessibilityInfo.sendAccessibilityEvent`). */
+  ref?: Ref<View>;
 };
 
 /**
@@ -32,11 +35,13 @@ export function Button({
   opensBrowser = false,
   accessibilityLabel = label,
   expanded,
+  ref,
 }: Props) {
   const { theme } = useTheme();
   const primary = variant === 'primary';
   return (
     <Pressable
+      ref={ref}
       accessibilityRole={opensBrowser ? 'link' : 'button'}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={opensBrowser ? 'Opens in your browser' : undefined}

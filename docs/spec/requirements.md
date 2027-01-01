@@ -2774,6 +2774,15 @@ lifts. When either read fails, the counts go on without it and the tab says what
 grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
 where there is one, else the web page, and says "On the web" before the tap.
 
+### requirement-341
+
+**Status:** accepted · **Authority:** [#3322][i-3322] (2026-12-30)
+
+On Get Started's lifts step ([requirement-74](#requirement-74)), on web and mobile, removing a lift
+shows "Removed <lift>." with an Undo, kept until the next change; Undo puts the lift back in its
+place with its entries. A weight above 1,000 lb, or reps above 30 for a method that takes reps,
+shows a note on that lift asking the lifter to check it, and doesn't stop them going on.
+
 ### requirement-347
 
 **Status:** accepted · **Authority:** [#3449][i-3449] (2026-12-31)
@@ -2994,6 +3003,7 @@ rest of that proposal does.
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
+[i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
