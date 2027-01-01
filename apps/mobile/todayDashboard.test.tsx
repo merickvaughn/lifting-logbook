@@ -642,4 +642,18 @@ describe('the Today tab’s compliance line (#3489)', () => {
     expect(await screen.findByText('86% of workouts done · goal 80%')).toBeTruthy();
     expect(screen.getByText('Meets your goal')).toBeTruthy();
   });
+
+  it('reads it again on coming back from the browser, where a workout may have been skipped', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    const api = install({ compliance: quarter(93, 90) });
+    renderHome();
+    await screen.findByText('93% of workouts done · goal 90%');
+    api.compliance = quarter(86, 90);
+    const tell = (state: string) =>
+      jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+    act(() => tell('background'));
+    act(() => tell('active'));
+    expect(await screen.findByText('86% of workouts done · goal 90%')).toBeTruthy();
+    expect(screen.getByText('Below your goal')).toBeTruthy();
+  });
 });

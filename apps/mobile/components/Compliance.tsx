@@ -81,13 +81,21 @@ export function ComplianceCard({ state, onRetry }: { state: ComplianceState; onR
     body = (
       <>
         <Text style={text}>We couldn’t load your compliance just now.</Text>
-        <Button label="Retry" variant="secondary" onPress={onRetry} />
+        <Button label="Retry" variant="secondary" accessibilityLabel="Retry compliance" onPress={onRetry} />
       </>
     );
   } else {
     const detail = complianceDetail(state.compliance);
     body = (
       <>
+        {state.stale ? (
+          <>
+            <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorWarnText }}>
+              Couldn’t refresh your compliance, so this may be out of date.
+            </Text>
+            <Button label="Retry" variant="secondary" accessibilityLabel="Retry compliance" onPress={onRetry} />
+          </>
+        ) : null}
         {detail.summary ? (
           <View style={{ gap: 2 }}>
             <Text style={{ fontSize: 18, fontWeight: '600', color: theme.colorText }}>{detail.summary.text}</Text>

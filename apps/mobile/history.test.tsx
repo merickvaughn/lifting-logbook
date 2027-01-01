@@ -17,6 +17,7 @@ import { Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react
 import { Text as SvgText } from 'react-native-svg';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
+import { GOAL_HREF } from './components/Compliance';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -854,7 +855,8 @@ describe('program compliance on History (#3489)', () => {
     ).toBeTruthy();
     const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     fireEvent.press(card().getByRole('button', { name: 'Change your goal' }));
-    expect(push).toHaveBeenCalledWith({ pathname: '/settings/schedule', params: { show: 'goal' } });
+    expect(push).toHaveBeenCalledWith(GOAL_HREF);
+    expect(GOAL_HREF).toEqual({ pathname: '/settings/schedule', params: { show: 'goal' } });
     push.mockRestore();
     // Above the views, so it's there whichever one is open.
     fireEvent.press(screen.getByRole('tab', { name: 'TM Timeline' }));
@@ -899,8 +901,23 @@ describe('program compliance on History (#3489)', () => {
     expect(await card().findByText('We couldn’t load your compliance just now.')).toBeTruthy();
     expect(await screen.findByText('225 lbs × 5')).toBeTruthy();
     compliance = { windowStart: '2026-10-02', windowEnd: '2026-12-31', due: 4, done: 4, missed: 0, legitimateMisses: 0, percent: 100, goal: 90, reasons: [] };
-    fireEvent.press(card().getByRole('button', { name: 'Retry' }));
+    fireEvent.press(card().getByRole('button', { name: 'Retry compliance' }));
     expect(await screen.findByText('100% of workouts done · goal 90%')).toBeTruthy();
     expect(card().getByText('Meets your goal')).toBeTruthy();
+  });
+
+  it('keeps the figure when a pull down’s read fails, says it may be out of date, and clears that on Retry', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await show();
+    await screen.findByText('86% of workouts done · goal 90%');
+    compliance = 'fail';
+    const list = screen.UNSAFE_getByType(FlatList);
+    await act(async () => list.props.refreshControl.props.onRefresh());
+    expect(await card().findByText('Couldn’t refresh your compliance, so this may be out of date.')).toBeTruthy();
+    expect(card().getByText('86% of workouts done · goal 90%')).toBeTruthy();
+    compliance = { windowStart: '2026-10-02', windowEnd: '2026-12-31', due: 4, done: 4, missed: 0, legitimateMisses: 0, percent: 100, goal: 90, reasons: [] };
+    fireEvent.press(card().getByRole('button', { name: 'Retry compliance' }));
+    expect(await screen.findByText('100% of workouts done · goal 90%')).toBeTruthy();
+    expect(card().queryByText('Couldn’t refresh your compliance, so this may be out of date.')).toBeNull();
   });
 });

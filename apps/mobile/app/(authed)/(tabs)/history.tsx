@@ -24,7 +24,7 @@ import { FlatList, KeyboardAvoidingView, RefreshControl, Text, View, type ListRe
 
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
-import { ComplianceCard } from '../../../components/ComplianceCard';
+import { ComplianceCard } from '../../../components/Compliance';
 import { ChoiceSheet } from '../../../components/ChoiceSheet';
 import { EditSetForm, startSetEdit, type SetEdit } from '../../../components/history/EditSetForm';
 import { LiftHistoryItem, MacrocycleItem, TmTimelineItem } from '../../../components/history/HistoryItems';

@@ -7,7 +7,7 @@ import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
-import { ComplianceLine } from '../../../components/ComplianceCard';
+import { ComplianceLine } from '../../../components/Compliance';
 import { ListRow } from '../../../components/ListRow';
 import { LoadState } from '../../../components/LoadState';
 import { MacrocycleGrid } from '../../../components/MacrocycleGrid';
@@ -111,13 +111,15 @@ export default function HomeScreen() {
       if (next === 'active' && left) {
         left = false;
         loadDashboardView(false);
+        // A workout skipped or a goal saved on the web changes compliance too (#3490 review).
+        reloadCompliance();
       }
     });
     return () => {
       dashboardRequests.invalidate();
       subscription.remove();
     };
-  }, [loadDashboardView, shown, dashboardRequests]);
+  }, [loadDashboardView, shown, dashboardRequests, reloadCompliance]);
 
   // The web dashboard, for what the phone doesn't show yet. Only the loaded-dashboard branch below
   // uses it; it is worked out here because its press handlers can't see that branch's narrowing, so
