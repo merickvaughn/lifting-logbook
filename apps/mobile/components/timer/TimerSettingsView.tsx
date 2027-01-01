@@ -49,7 +49,13 @@ import { Card } from '../Card';
 import { Chip } from '../Chip';
 import { SegmentedControl } from '../SegmentedControl';
 
+/**
+ * The settings mount only while the sheet shows them, over every screen, so they always make the
+ * keyboard's room. Kept mounted while hidden, this would take the keyboard from the screen below.
+ */
 const alwaysInFront = () => true;
+/** The settings' room under their last card. */
+const VIEW_PADDING_BOTTOM = 32;
 
 /** What Alert says on the phone, which vibrates but has no sounds yet (#3068). */
 export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate; its sounds come with a later update, so Beep is silent here.`;
@@ -98,7 +104,7 @@ export const TimerSettingsView = memo(function TimerSettingsView({
   const atRest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     offset.current = e.nativeEvent.contentOffset.y;
   };
-  const { keyboardHeight, contentSized, revealFocused } = useKeyboardRoom(scroll, offset, viewport, alwaysInFront);
+  const { keyboardHeight, contentSized, revealFocused, stopRevealing } = useKeyboardRoom(scroll, offset, viewport, alwaysInFront);
 
   function save(next: TimerSettings, what: string) {
     setSaved(savedSettingMessage(what, updateSettings(next)));
@@ -115,9 +121,10 @@ export const TimerSettingsView = memo(function TimerSettingsView({
           key="settings"
           ref={scroll}
           style={styles.scroll}
-          contentContainerStyle={[styles.view, keyboardHeight > 0 && { paddingBottom: 32 + keyboardHeight }]}
+          contentContainerStyle={[styles.view, keyboardHeight > 0 && { paddingBottom: VIEW_PADDING_BOTTOM + keyboardHeight }]}
           // As in `Screen`: a throttled scroll event can miss where a drag or fling comes to rest.
           onScroll={atRest}
+          onScrollBeginDrag={stopRevealing}
           onScrollEndDrag={atRest}
           onMomentumScrollEnd={atRest}
           scrollEventThrottle={64}
@@ -510,7 +517,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     screen: { flex: 1 },
     scroll: { flex: 1 },
-    view: { padding: 16, gap: 16, paddingBottom: 32 },
+    view: { padding: 16, gap: 16, paddingBottom: VIEW_PADDING_BOTTOM },
     footer: {
       gap: 8,
       padding: 16,

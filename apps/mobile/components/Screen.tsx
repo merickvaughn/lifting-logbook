@@ -116,7 +116,7 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
   // (#3179, #3137). A screen outside a navigator (none in the app today) counts as in front.
   const navigation = useContext(NavigationContext);
   const inFront = useCallback(() => !navigation || navigation.isFocused(), [navigation]);
-  const { keyboardHeight, contentSized, revealFocused } = useKeyboardRoom(scroll, offset, viewport, inFront);
+  const { keyboardHeight, contentSized, revealFocused, stopRevealing } = useKeyboardRoom(scroll, offset, viewport, inFront);
 
   return (
     <KeyboardAvoidingView
@@ -134,6 +134,7 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
         // 64 ms. Following only while the keyboard was open missed that first scroll on the
         // emulator and left the field under the keyboard (#3179).
         onScroll={atRest}
+        onScrollBeginDrag={stopRevealing}
         scrollEventThrottle={64}
         onContentSizeChange={contentSized}
         contentContainerStyle={[

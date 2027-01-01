@@ -101,6 +101,27 @@ describe('a field focused while the keyboard is open (#3137)', () => {
     expect(scrollTo).toHaveBeenLastCalledWith({ y: OVERLAP, animated: false });
   });
 
+  it('tries a last time 800 ms after focus, for a room laid out late', () => {
+    render(<Form />);
+    openKeyboard();
+    scrollTo.mockClear();
+    fireEvent(screen.getByLabelText('Note'), 'focus');
+    act(() => jest.advanceTimersByTime(799));
+    expect(scrollTo).toHaveBeenCalledTimes(3);
+    act(() => jest.advanceTimersByTime(1));
+    expect(scrollTo).toHaveBeenCalledTimes(4);
+  });
+
+  it('stops trying once the lifter drags the form', () => {
+    render(<Form />);
+    openKeyboard();
+    scrollTo.mockClear();
+    fireEvent(screen.getByLabelText('Note'), 'focus');
+    act(() => screen.getByTestId('form').findByType(ScrollView).props.onScrollBeginDrag());
+    act(() => jest.advanceTimersByTime(1000));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves the scrolling to keyboardDidShow while the keyboard is closed', () => {
     render(<Form />);
     fireEvent(screen.getByLabelText('Note'), 'focus');

@@ -110,5 +110,8 @@ export function useKeyboardRoom(
     [offset, viewport, reveal],
   );
 
-  return { keyboardHeight, contentSized, revealFocused };
+  // A drag is the lifter's own scroll: a retry still waiting would pull the form back (#3137).
+  const stopRevealing = useCallback(() => settle.current.forEach(clearTimeout), []);
+
+  return { keyboardHeight, contentSized, revealFocused, stopRevealing };
 }
