@@ -91,7 +91,8 @@ The app has no billing or subscriptions.
 
 When the mobile app can't finish loading the lifter's sign-in, such as when it is opened with no
 connection, it says within 10 seconds of launch that it can't connect and offers Retry, rather
-than showing a spinner with no end. It opens the signed-in screens as soon as sign-in loads.
+than showing a spinner with no end. While the message shows, it also tries again by itself every 10
+seconds, so it opens the signed-in screens once the connection is back, with or without a tap.
 
 ## Data isolation
 

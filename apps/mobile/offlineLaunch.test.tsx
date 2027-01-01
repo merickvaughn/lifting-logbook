@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
-import AuthedLayout, { AUTH_LOAD_TIMEOUT_MS, CANT_CONNECT_MESSAGE, unstable_settings } from './app/(authed)/_layout';
+import AuthedLayout, { AUTH_LOAD_TIMEOUT_MS, AUTO_RETRY_MS, CANT_CONNECT_MESSAGE, unstable_settings } from './app/(authed)/_layout';
 import RootLayout from './app/_layout';
 
 // Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
@@ -24,6 +24,7 @@ describe('launching while Clerk can’t load (#3133)', () => {
   });
   afterEach(() => {
     jest.useRealTimers();
+    jest.restoreAllMocks();
     resetClerk();
   });
 
@@ -59,10 +60,25 @@ describe('launching while Clerk can’t load (#3133)', () => {
     // The rejected reload is left to the wait: no crash, no unhandled rejection.
     await act(async () => {});
     expect(warn).toHaveBeenCalledWith('[auth] Clerk reload failed', failure);
-    warn.mockRestore();
     expect(screen.getByLabelText('Loading')).toBeTruthy();
     act(() => jest.advanceTimersByTime(AUTH_LOAD_TIMEOUT_MS));
     expect(screen.getByText(CANT_CONNECT_MESSAGE)).toBeTruthy();
+  });
+
+  it('asks Clerk to load again by itself while the message shows, without logging each failure', async () => {
+    clerkInstance.__internal_reloadInitialResources.mockRejectedValue(new Error('Network request failed'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    renderRouter(ROUTES, { initialUrl: '/' });
+    act(() => jest.advanceTimersByTime(AUTH_LOAD_TIMEOUT_MS));
+    expect(clerkInstance.__internal_reloadInitialResources).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(AUTO_RETRY_MS));
+    expect(clerkInstance.__internal_reloadInitialResources).toHaveBeenCalledTimes(1);
+    act(() => jest.advanceTimersByTime(AUTO_RETRY_MS));
+    expect(clerkInstance.__internal_reloadInitialResources).toHaveBeenCalledTimes(2);
+    await act(async () => {});
+    // The message stays up between tries, rather than flashing the spinner every 10 seconds.
+    expect(screen.getByText(CANT_CONNECT_MESSAGE)).toBeTruthy();
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('shows the signed-in screens when Clerk has loaded', () => {

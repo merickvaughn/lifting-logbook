@@ -25,11 +25,21 @@ export const CANT_CONNECT_MESSAGE = 'Can’t connect to Lifting Logbook. Check y
  * (`createClerkInstance`); once it succeeds, Clerk reports ready and the screens open. It is
  * Clerk's internal method, so an upgrade of `@clerk/expo` needs this Retry checked on a device.
  */
-function reloadClerk() {
+function reloadClerk({ quiet = false } = {}) {
   const clerk = getClerkInstance() as { __internal_reloadInitialResources?: () => Promise<void> };
-  // Still offline: the wait runs out again and the message comes back.
-  clerk.__internal_reloadInitialResources?.().catch((err: unknown) => console.warn('[auth] Clerk reload failed', err));
+  // Still offline: the wait runs out again and the message comes back. The automatic tries below
+  // fail every 10 seconds while offline, so only a tapped Retry's failure is logged.
+  clerk.__internal_reloadInitialResources?.().catch((err: unknown) => {
+    if (!quiet) console.warn('[auth] Clerk reload failed', err);
+  });
 }
+
+/**
+ * While the message shows, how often the app asks Clerk to load again by itself, so it opens once
+ * the connection is back without a tap. In the usability test, a Retry tapped as the connection
+ * came back failed, and the message looked the same as before (#3133).
+ */
+export const AUTO_RETRY_MS = 10_000;
 
 /**
  * Signed-in screens, the same route group as apps/web/app/(authed)/ (ADR-050 decision 1). A
@@ -52,6 +62,11 @@ export default function AuthedLayout() {
     const timer = setTimeout(() => setWaitedOut(true), AUTH_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [isLoaded, attempt]);
+  useEffect(() => {
+    if (isLoaded || !waitedOut) return;
+    const timer = setInterval(() => reloadClerk({ quiet: true }), AUTO_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [isLoaded, waitedOut]);
   if (!isLoaded) {
     return (
       <View
