@@ -203,6 +203,77 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
   });
 });
 
+// spec: requirement-341
+describe('OnboardingFlow — undo a removal, and check an implausible entry (#3322)', () => {
+  /** The lifts step's rows, in order, by their weight inputs' labels. */
+  const rowOrder = () =>
+    screen.getAllByLabelText(/ weight(, one dumbbell)?$/).map((el) => el.getAttribute('aria-label'));
+
+  it('puts a removed lift back in its place with its entries, and focuses Undo', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
+    await toProgram(user);
+    await selectRpt(user);
+
+    const lift = RPT_LIFTS[1];
+    await enter(user, weightInput(lift), '315');
+    await enter(user, screen.getByLabelText(`${lift} reps`), '3');
+    const before = rowOrder();
+    // The status region is there, empty, before anything is removed, so the removal is announced.
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole('button', { name: `Remove ${lift}` }));
+    expect(screen.queryByLabelText(`${lift} reps`)).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent(`Removed ${lift}.`);
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(rowOrder()).toEqual(before);
+    expect(weightInput(lift)).toHaveValue(315);
+    expect(weightInput(lift)).toHaveFocus();
+    expect(screen.getByLabelText(`${lift} reps`)).toHaveValue(3);
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Undo only until the next change', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
+    await toProgram(user);
+    await selectRpt(user);
+
+    await user.click(screen.getByRole('button', { name: `Remove ${RPT_LIFTS[1]}` }));
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    await enter(user, weightInput(RPT_LIFTS[0]), '200');
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  it('asks the lifter to check an implausible weight, and still lets them go on', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
+    await toProgram(user);
+    await selectRpt(user);
+
+    for (const lift of RPT_LIFTS) {
+      await enter(user, weightInput(lift), '200');
+      await enter(user, screen.getByLabelText(`${lift} reps`), '5');
+    }
+    const lift = RPT_LIFTS[0];
+    await user.clear(weightInput(lift));
+    // The polite region is there before the note, so a screen reader announces the note's text.
+    const live = document.querySelector('.srOnly[aria-live="polite"]');
+    expect(live).toBeEmptyDOMElement();
+    await enter(user, weightInput(lift), '2255');
+    const note = 'Check this weight: 2255 lb is more than almost anyone lifts.';
+    expect(screen.getAllByText(note)).toHaveLength(2);
+    expect(weightInput(lift)).toHaveAccessibleDescription(note);
+    expect(document.querySelector('.srOnly[aria-live="polite"]')).toBe(live);
+    expect(live).toHaveTextContent(note);
+    expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
+  });
+});
+
 describe('OnboardingFlow — lift seeding', () => {
   beforeEach(() => {
     mockCreateFirstMacrocycle.mockClear();
