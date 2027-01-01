@@ -1,23 +1,37 @@
-import { cancelSpeech, onVoicesChanged, speak, supportsSpeech, willSpeak } from '../timerSpeech';
+import { cancelSpeech, onVoicesChanged, speak, supportsSpeech, timerVoices, willSpeak } from '../timerSpeech';
+
+/** No voice chosen: Automatic. */
+const AUTO = { web: '', phone: '' };
 
 /** A stand-in for the Web Speech API, which jsdom doesn't implement. */
-let said: { text: string; volume: number }[];
+let said: { text: string; volume: number; voice?: string }[];
 let cancel: jest.Mock;
-let voices: { name: string }[];
+let voices: FakeVoice[];
+
+interface FakeVoice {
+  name: string;
+  voiceURI: string;
+  lang: string;
+}
+
+const fakeVoice = (name: string, lang = 'en-US'): FakeVoice => ({ name, voiceURI: name, lang });
 
 class FakeUtterance {
   volume = 1;
+  voice: FakeVoice | null = null;
+  lang = '';
   constructor(public text: string) {}
 }
 
-function installSpeech(installedVoices = [{ name: 'English' }]) {
+function installSpeech(installedVoices = [fakeVoice('English')]) {
   said = [];
   cancel = jest.fn();
   voices = installedVoices;
   Object.defineProperty(window, 'speechSynthesis', {
     configurable: true,
     value: Object.assign(new EventTarget(), {
-      speak: (u: FakeUtterance) => said.push({ text: u.text, volume: u.volume }),
+      speak: (u: FakeUtterance) =>
+        said.push({ text: u.text, volume: u.volume, ...(u.voice ? { voice: u.voice.name } : {}) }),
       cancel,
       getVoices: () => voices,
     }),
@@ -44,14 +58,14 @@ afterEach(() => {
 describe('speak (#2712)', () => {
   it('says the words at the master volume', () => {
     installSpeech();
-    speak('Rest, 2 minutes', { alert: 'Both', volume: 60 });
+    speak('Rest, 2 minutes', { alert: 'Both', volume: 60, voice: AUTO });
     expect(said).toEqual([{ text: 'Rest, 2 minutes', volume: 0.6 }]);
   });
 
   it('waits for the beep before speaking', () => {
     jest.useFakeTimers();
     installSpeech();
-    speak('Set 2', { alert: 'Beep', volume: 100 }, 1.2);
+    speak('Set 2', { alert: 'Beep', volume: 100, voice: AUTO }, 1.2);
     expect(said).toHaveLength(0);
     jest.advanceTimersByTime(1200);
     expect(said.map((s) => s.text)).toEqual(['Set 2']);
@@ -60,8 +74,8 @@ describe('speak (#2712)', () => {
   it('stops the last phase’s words, said or waiting, before a new one', () => {
     jest.useFakeTimers();
     installSpeech();
-    speak('Rest', { alert: 'Both', volume: 100 }, 1);
-    speak('Set 2', { alert: 'Both', volume: 100 });
+    speak('Rest', { alert: 'Both', volume: 100, voice: AUTO }, 1);
+    speak('Set 2', { alert: 'Both', volume: 100, voice: AUTO });
     jest.advanceTimersByTime(2000);
     expect(said.map((s) => s.text)).toEqual(['Set 2']);
     expect(cancel).toHaveBeenCalledTimes(2);
@@ -69,9 +83,9 @@ describe('speak (#2712)', () => {
 
   it('says nothing at volume 0, or when the alert mode is Vibrate or Silent', () => {
     installSpeech();
-    speak('Rest', { alert: 'Both', volume: 0 });
-    speak('Rest', { alert: 'Vibrate', volume: 100 });
-    speak('Rest', { alert: 'Silent', volume: 100 });
+    speak('Rest', { alert: 'Both', volume: 0, voice: AUTO });
+    speak('Rest', { alert: 'Vibrate', volume: 100, voice: AUTO });
+    speak('Rest', { alert: 'Silent', volume: 100, voice: AUTO });
     expect(said).toHaveLength(0);
   });
 
@@ -80,7 +94,41 @@ describe('speak (#2712)', () => {
     (window.speechSynthesis as unknown as { speak: () => void }).speak = () => {
       throw new Error('not allowed');
     };
-    expect(() => speak('Rest', { alert: 'Both', volume: 100 })).not.toThrow();
+    expect(() => speak('Rest', { alert: 'Both', volume: 100, voice: AUTO })).not.toThrow();
+  });
+});
+
+describe('the timer’s voice (#3396)', () => {
+  const WINDOWS = [
+    fakeVoice('Microsoft Zira - English (United States)'),
+    fakeVoice('Microsoft David - English (United States)'),
+    fakeVoice('Google Deutsch', 'de-DE'),
+    fakeVoice('Google UK English Female', 'en-GB'),
+  ];
+
+  // spec: requirement-337
+  it('speaks in a male voice when none is chosen and the browser has one', () => {
+    installSpeech(WINDOWS);
+    speak('Rest', { alert: 'Both', volume: 100, voice: AUTO });
+    expect(said[0]?.voice).toBe('Microsoft David - English (United States)');
+  });
+
+  it('speaks in the chosen voice', () => {
+    installSpeech(WINDOWS);
+    speak('Rest', { alert: 'Both', volume: 100, voice: { web: 'Microsoft Zira - English (United States)', phone: '' } });
+    expect(said[0]?.voice).toBe('Microsoft Zira - English (United States)');
+  });
+
+  it('leaves the browser’s default voice when no voice can be told male', () => {
+    installSpeech([fakeVoice('English United States'), fakeVoice('English United Kingdom', 'en-GB')]);
+    speak('Rest', { alert: 'Both', volume: 100, voice: AUTO });
+    expect(said).toEqual([{ text: 'Rest', volume: 1 }]);
+  });
+
+  it('lists the voices in the page’s language for the picker', () => {
+    installSpeech(WINDOWS);
+    expect(timerVoices().map((v) => v.name)).not.toContain('Google Deutsch');
+    expect(timerVoices()).toHaveLength(3);
   });
 });
 
@@ -120,7 +168,7 @@ describe('willSpeak (#2712)', () => {
   it('is false, without throwing, where the browser has no speech at all', () => {
     expect(supportsSpeech()).toBe(false);
     expect(willSpeak(ON)).toBe(false);
-    expect(() => speak('Rest', { alert: 'Both', volume: 100 })).not.toThrow();
+    expect(() => speak('Rest', { alert: 'Both', volume: 100, voice: AUTO })).not.toThrow();
     expect(() => cancelSpeech()).not.toThrow();
   });
 });
@@ -130,7 +178,7 @@ describe('onVoicesChanged (#2712)', () => {
     installSpeech([]);
     const listener = jest.fn();
     const stop = onVoicesChanged(listener);
-    voices = [{ name: 'English' }];
+    voices = [fakeVoice('English')];
     window.speechSynthesis.dispatchEvent(new Event('voiceschanged'));
     expect(listener).toHaveBeenCalledTimes(1);
     expect(supportsSpeech()).toBe(true);

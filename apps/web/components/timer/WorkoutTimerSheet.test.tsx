@@ -32,6 +32,12 @@ jest.mock('@/lib/timerSpeech', () => ({
   willSpeak: jest.fn(() => false),
   speak: jest.fn(() => false),
   cancelSpeech: jest.fn(),
+  // Two of Edge's voices; Automatic picks the male one (#3396).
+  timerVoices: jest.fn(() => [
+    { id: 'aria', name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US' },
+    { id: 'guy', name: 'Microsoft Guy Online (Natural) - English (United States)', lang: 'en-US' },
+  ]),
+  timerVoice: jest.fn(() => ({ voiceURI: 'guy', name: 'Microsoft Guy Online (Natural) - English (United States)' })),
 }));
 
 const LIFTS: TimerLiftPlan[] = [
@@ -915,6 +921,24 @@ describe('WorkoutTimerSheet', () => {
             ['Get ready: Squat, Set 1', 100],
             ['Get ready', 100],
           ]);
+        });
+
+        // spec: requirement-337
+        it('offers the browser’s voices, Automatic naming the male voice it picks, and saves the choice (#3396)', async () => {
+          const user = userEvent.setup();
+          await renderView();
+          await user.click(screen.getByRole('tab', { name: 'Settings' }));
+          const voice = screen.getByRole('region', { name: 'Voice' });
+          const picker = within(voice).getByRole('combobox', { name: 'Voice' });
+
+          expect(picker).toHaveDisplayValue('Automatic (Microsoft Guy Online (Natural) - English (United States))');
+          expect(within(picker).getAllByRole('option')).toHaveLength(3);
+
+          await user.selectOptions(picker, 'aria');
+          expect((await storedBehavior()).voice).toEqual({ web: 'aria', phone: '' });
+          jest.mocked(speak).mockClear();
+          await user.click(within(voice).getByRole('button', { name: 'Preview voice' }));
+          expect(jest.mocked(speak).mock.calls[0]?.[1].voice.web).toBe('aria');
         });
 
         it('reads the volume as a percentage to a screen reader', async () => {

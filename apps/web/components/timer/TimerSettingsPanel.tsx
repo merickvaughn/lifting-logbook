@@ -20,6 +20,7 @@ import type {
   TimerSettings,
   TimerSound,
   TimerSpeech,
+  TimerVoiceOption,
 } from '@lifting-logbook/core';
 import {
   REST_END_COUNT,
@@ -48,7 +49,7 @@ import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
-import { onVoicesChanged, speak, supportsSpeech } from '@/lib/timerSpeech';
+import { onVoicesChanged, speak, supportsSpeech, timerVoice, timerVoices } from '@/lib/timerSpeech';
 import type { RunningPhaseChange } from '@lifting-logbook/view-models/timer';
 import type { TimerNotificationControls, TimerNotificationPermission } from '@/lib/useTimerNotification';
 import { rovingKeyDown } from '@/lib/rovingKeys';
@@ -642,11 +643,23 @@ function SoundSettings({
   // Read after mount too; until then the voice reads as available, as it is in most browsers.
   // Chrome loads its voices after the page, and a phone may have none installed (#2712).
   const [canSpeak, setCanSpeak] = useState(true);
+  // The voices the picker lists (#3396), read as they load, like `canSpeak`.
+  const [voices, setVoices] = useState<TimerVoiceOption[]>([]);
   useEffect(() => {
-    const read = () => setCanSpeak(supportsSpeech());
+    const read = () => {
+      setCanSpeak(supportsSpeech());
+      setVoices(timerVoices());
+    };
     read();
     return onVoicesChanged(read);
   }, []);
+  // A voice chosen on another device that this browser lacks reads as Automatic, as it speaks.
+  const chosenVoice = voices.some((v) => v.id === behavior.voice.web) ? behavior.voice.web : '';
+  const automaticVoice = voices.length > 0 ? timerVoice('') : null;
+  const voiceOptions = [
+    ['', automaticVoice ? `Automatic (${automaticVoice.name})` : 'Automatic (the browser’s default)'] as const,
+    ...voices.map((v) => [v.id, v.name] as const),
+  ];
 
   /**
    * Previews play whatever the Alert setting says, since the lifter asked for the
@@ -730,6 +743,22 @@ function SoundSettings({
         />
         {behavior.speak && canSpeak && (
           <>
+            <Field
+              label="Voice"
+              hint="Automatic picks a male voice when this browser has one. The phone app chooses its own"
+            >
+              <Select
+                label="Voice"
+                value={chosenVoice}
+                options={voiceOptions}
+                onChange={(web) =>
+                  setBehavior(
+                    { voice: { ...behavior.voice, web } },
+                    changed('Voice', voiceOptions.find(([id]) => id === web)?.[1] ?? 'Automatic'),
+                  )
+                }
+              />
+            </Field>
             <Field label="What to say">
               <span className={styles.soundControl}>
                 <Seg
