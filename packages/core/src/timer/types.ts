@@ -207,6 +207,18 @@ export const TIMER_SPEECH = ['name', 'full'] as const;
 /** One of {@link TIMER_SPEECH}. */
 export type TimerSpeech = (typeof TIMER_SPEECH)[number];
 
+/**
+ * The voice the timer speaks with (#3396), by the id its platform gives it: the browser's
+ * `voiceURI` on the web, `expo-speech`'s `identifier` on the phone. The two lists share no ids, so
+ * each app keeps its own choice in the one settings blob. `''` is Automatic: a male voice where one
+ * is known, else the platform's default (see `pickTimerVoice`). A stored id the device doesn't
+ * have reads as Automatic there, so a choice made on one computer never silences another.
+ */
+export interface TimerVoiceChoice {
+  web: string;
+  phone: string;
+}
+
 /** What one phase kind sounds like (#1584). */
 export interface TimerPhaseSound {
   /** Played when a phase of this kind reaches zero. */
@@ -235,6 +247,8 @@ export interface TimerBehavior {
   speak: boolean;
   /** What is said: the phase's name, or the phase and what it holds; see {@link TimerSpeech}. */
   speech: TimerSpeech;
+  /** The voice that says it, chosen apart on the web and on the phone; see {@link TimerVoiceChoice}. */
+  voice: TimerVoiceChoice;
   /** The phase's end sound still plays before the voice; off, the voice takes its place. */
   keepBeep: boolean;
   /** Rest keeps counting past zero instead of auto-starting the next set. */

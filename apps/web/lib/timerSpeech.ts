@@ -6,7 +6,13 @@
 // first and beeps whenever the voice might not be heard: no phase starts silently.
 // https://webaudio.github.io/web-speech-api/#tts-section
 
-import type { TimerBehavior } from '@lifting-logbook/core';
+import {
+  pickTimerVoice,
+  timerSpeechAudible as audible,
+  timerVoicesFor,
+  type TimerBehavior,
+  type TimerVoiceOption,
+} from '@lifting-logbook/core';
 
 /** Speech waiting for its beep to finish, so the two don't talk over each other. */
 let pendingSpeech: ReturnType<typeof setTimeout> | null = null;
@@ -33,16 +39,52 @@ export function supportsSpeech(): boolean {
   }
 }
 
+/** The page's language (`en`), the voices the picker lists, and the lifter's own locale first. */
+function languages(): { language: string; locale: string } {
+  return {
+    language: document.documentElement.lang || 'en',
+    locale: typeof navigator !== 'undefined' ? navigator.language : '',
+  };
+}
+
+/** The browser's voices in the page's language, as the timer's Voice picker lists them (#3396). */
+export function timerVoices(): TimerVoiceOption[] {
+  if (!hasSpeechApi()) return [];
+  try {
+    const voices = window.speechSynthesis.getVoices().map((v) => ({ id: v.voiceURI, name: v.name, lang: v.lang, local: v.localService }));
+    const { language, locale } = languages();
+    return timerVoicesFor(voices, language, locale);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The voice the timer speaks with (#3396): the chosen one when this browser has it, else a male
+ * voice where one is known, else `null`, the browser's default.
+ */
+export function timerVoice(chosen: string): SpeechSynthesisVoice | null {
+  if (!hasSpeechApi()) return null;
+  try {
+    const voices = window.speechSynthesis.getVoices();
+    const { language, locale } = languages();
+    const picked = pickTimerVoice(
+      voices.map((v) => ({ id: v.voiceURI, name: v.name, lang: v.lang, local: v.localService })),
+      chosen,
+      language,
+      locale,
+    );
+    return picked ? (voices.find((v) => v.voiceURI === picked.id) ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Calls `listener` when the browser's voices load or change; returns the unsubscribe. */
 export function onVoicesChanged(listener: () => void): () => void {
   if (!hasSpeechApi() || typeof window.speechSynthesis.addEventListener !== 'function') return () => undefined;
   window.speechSynthesis.addEventListener('voiceschanged', listener);
   return () => window.speechSynthesis.removeEventListener('voiceschanged', listener);
-}
-
-/** True when the alert mode and volume let the timer make a sound, as they do a beep. */
-function audible(behavior: Pick<TimerBehavior, 'alert' | 'volume'>): boolean {
-  return (behavior.alert === 'Both' || behavior.alert === 'Beep') && behavior.volume > 0;
 }
 
 /**
@@ -77,10 +119,14 @@ export function cancelSpeech(): void {
 }
 
 /**
- * Says `text` after `delaySeconds`, at the master volume, if the alert mode allows sound, after
- * stopping whatever was being said.
+ * Says `text` after `delaySeconds`, in the timer's voice at the master volume, if the alert mode
+ * allows sound, after stopping whatever was being said.
  */
-export function speak(text: string, behavior: Pick<TimerBehavior, 'alert' | 'volume'>, delaySeconds = 0): void {
+export function speak(
+  text: string,
+  behavior: Pick<TimerBehavior, 'alert' | 'volume' | 'voice'>,
+  delaySeconds = 0,
+): void {
   cancelSpeech();
   if (!text || !audible(behavior) || !hasSpeechApi()) return;
   const say = () => {
@@ -88,6 +134,11 @@ export function speak(text: string, behavior: Pick<TimerBehavior, 'alert' | 'vol
     try {
       const utterance = new window.SpeechSynthesisUtterance(text);
       utterance.volume = Math.min(100, behavior.volume) / 100;
+      const voice = timerVoice(behavior.voice.web);
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+      }
       window.speechSynthesis.speak(utterance);
     } catch {
       // A refused or broken voice must not break the tick.

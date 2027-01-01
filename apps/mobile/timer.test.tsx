@@ -1,14 +1,16 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
-import { defaultTimerSettings, formatDuration, type TimerLiftPlan, type TimerWorkoutKey } from '@lifting-logbook/core';
+import { defaultTimerSettings, formatDuration, phaseSpeech, type TimerLiftPlan, type TimerWorkoutKey } from '@lifting-logbook/core';
 import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import * as Speech from 'expo-speech';
 import type { ComponentProps } from 'react';
 import { Vibration } from 'react-native';
 
 import { TIMER_PLAN_STUCK, WorkoutTimerEntry, type LoggedSetRef, type SetLogState } from './components/timer/WorkoutTimerEntry';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
 import { loadTimerPlan, type TimerWorkoutRef } from './lib/timerPlan';
+import { loadTimerVoices, resetTimerVoices } from './lib/timerSpeech';
 import { syncTimerSettings, timerStorage } from './lib/timerStorage';
 import { useWorkoutTimer } from './lib/useWorkoutTimer';
 import { ThemeProvider } from './theme';
@@ -43,6 +45,8 @@ jest.mock('expo-keep-awake', () => ({
   activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
   deactivateKeepAwake: jest.fn(() => Promise.resolve()),
 }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
+const { resetSpeech } = require('expo-speech') as typeof import('./__mocks__/expo-speech');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { files } = require('expo-file-system') as { files: Map<string, string> };
 
@@ -183,6 +187,117 @@ describe('useWorkoutTimer (#3110)', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+// spec: requirement-337
+describe('the phase said aloud (#3396)', () => {
+  beforeEach(() => {
+    resetSpeech();
+    resetTimerVoices();
+  });
+
+  /** The hook, once the phone's voices and the account's settings are read. */
+  async function ready() {
+    const hook = await hydrated();
+    await waitFor(() => expect(hook.result.current.settingsReady).toBe(true));
+    await act(async () => {
+      await loadTimerVoices();
+    });
+    return hook;
+  }
+
+  it('says each phase as it starts, in the web’s words, in a male voice by default', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-27T10:00:00Z'), doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const { result } = await ready();
+      act(() => result.current.next());
+      const first = result.current.queue[0];
+      const second = result.current.queue[1];
+      if (!first || !second) throw new Error('no first phases');
+      expect(Speech.speak).toHaveBeenLastCalledWith(
+        phaseSpeech(first, 'full'),
+        expect.objectContaining({ voice: 'en-us-x-iom-local', volume: 1 }),
+      );
+
+      // The clock moving on says the next phase too.
+      await act(async () => {
+        jest.advanceTimersByTime((first.dur + 1) * 1000);
+      });
+      expect(Speech.speak).toHaveBeenLastCalledWith(phaseSpeech(second, 'full'), expect.anything());
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // Coming back after phases ran out settles them one per tick; saying each would be a run of
+  // cut-off, out-of-date words, so it says nothing, as the web's hidden tab does.
+  it('says nothing for phases that ended while the app was away', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-27T10:00:00Z'), doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const { result } = await ready();
+      act(() => result.current.next());
+      const first = result.current.phase;
+      if (!first) throw new Error('no first phase');
+      jest.mocked(Speech.speak).mockClear();
+      // The clock jumps past the first phases at once, as after the app slept.
+      jest.setSystemTime(Date.now() + (first.dur + 120) * 1000);
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(result.current.phase).not.toBe(first);
+      expect(Speech.speak).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('speaks in the voice chosen on the phone', async () => {
+    const { result } = await ready();
+    const settings = defaultTimerSettings();
+    act(() => {
+      result.current.updateSettings({
+        ...settings,
+        behavior: { ...settings.behavior, voice: { web: 'Microsoft Guy', phone: 'en-us-x-sfg-local' } },
+      });
+    });
+    act(() => result.current.next());
+    expect(Speech.speak).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ voice: 'en-us-x-sfg-local' }));
+  });
+
+  it('says nothing with the voice off, or with the alert mode on Vibrate', async () => {
+    const { result } = await ready();
+    const settings = defaultTimerSettings();
+    act(() => {
+      result.current.updateSettings({ ...settings, behavior: { ...settings.behavior, speak: false } });
+    });
+    act(() => result.current.next());
+    act(() => result.current.end());
+    act(() => {
+      result.current.updateSettings({ ...settings, behavior: { ...settings.behavior, alert: 'Vibrate' } });
+    });
+    act(() => result.current.next());
+    expect(Speech.speak).not.toHaveBeenCalled();
+  });
+
+  // TextToSpeech lists no voices until its engine has started: that empty answer isn't kept.
+  it('reads the voices again when the phone first had none, then speaks in the male one', async () => {
+    jest.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([]);
+    const { result } = await hydrated();
+    await waitFor(() => expect(Speech.getAvailableVoicesAsync).toHaveBeenCalled());
+    await act(async () => {
+      await loadTimerVoices();
+    });
+    act(() => result.current.next());
+    expect(Speech.speak).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ voice: 'en-us-x-iom-local' }));
+  });
+
+  it('stops speaking when the run ends', async () => {
+    const { result } = await ready();
+    act(() => result.current.next());
+    jest.mocked(Speech.stop).mockClear();
+    act(() => result.current.end());
+    expect(Speech.stop).toHaveBeenCalled();
   });
 });
 
