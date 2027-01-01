@@ -208,6 +208,37 @@ export function withSubstitute(entry: FocusPoolEntry, instead: string): FocusPoo
   return instead ? { ...next, ruleInstead: instead } : next;
 }
 
+/** Said under a wave's weeks when the program's rows round to different increments. */
+export const WAVE_PLATE_NOTE =
+  'Your program rounds its lifts to different increments, and a workout rounds these to its first lift’s, so a day’s weights can differ a little.';
+
+/**
+ * What a pool row says about the lifts it stands in for (#2725): a stand-in names them, or says it
+ * stands in for none yet; a lift planned on its own says so only when it also stands in. Null when
+ * there is nothing to say.
+ */
+export function focusStandInNote(entry: Pick<FocusPoolEntry, 'include'>, standsInFor: readonly string[]): string | null {
+  if (entry.include === 'swap') {
+    return standsInFor.length > 0 ?
+        `Stands in for ${liftList(standsInFor)}.`
+      : 'Stands in for no lift yet: choose it as another lift’s “Instead, do” or overlap swap, or set Include to Follows selection.';
+  }
+  return standsInFor.length > 0 ? `Also stands in for ${liftList(standsInFor)}.` : null;
+}
+
+/** Said on a lift added on this visit, whose prescription is the block's starting one (#2725). */
+export function focusStartingValuesNote(lift: string): string {
+  return `These are starting values, the same for every lift added to this block: change them below to suit ${lift}.`;
+}
+
+/**
+ * Whether a lift chosen as a substitute or overlap swap is outside the pool, so `changePoolLift`
+ * adds it as "Only in its place" (#2702).
+ */
+export function joinsPool(pool: readonly FocusPoolEntry[], lift: string): boolean {
+  return lift !== '' && !pool.some((other) => other.lift === lift);
+}
+
 /**
  * The pool after the lift at `index` becomes `next`. A substitute or overlap swap `chosen` from
  * outside the pool joins it as "Only in its place" (#2702), so it has sets and reps and is done only
@@ -221,7 +252,7 @@ export function changePoolLift(
 ): FocusPoolEntry[] {
   const before = block.pool[index];
   const added =
-    chosen && !block.pool.some((other) => other.lift === chosen) ?
+    chosen && joinsPool(block.pool, chosen) ?
       [{ ...focusPoolEntryFor(chosen, block.area), include: 'swap' as const }]
     : [];
   const pool = [...block.pool.map((other, i) => (i === index ? next : other)), ...added];

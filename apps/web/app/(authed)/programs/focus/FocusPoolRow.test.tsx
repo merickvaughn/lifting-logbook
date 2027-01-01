@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { buildMuscleTargetResolver, defaultPoolEntry, prescribe } from '@lifting-logbook/core';
 import type { FocusBlock, FocusPoolEntry, FocusPrescriptionResponse } from '@lifting-logbook/types';
 import { describePrescription } from '@lifting-logbook/view-models/focusWorkout';
-import { focusLiftOptions, newFocusBlock } from '@lifting-logbook/view-models';
-import FocusPoolRow, { WAVE_PLATE_NOTE } from './FocusPoolRow';
+import { WAVE_PLATE_NOTE, focusLiftOptions, newFocusBlock } from '@lifting-logbook/view-models';
+import FocusPoolRow from './FocusPoolRow';
 
 const block = newFocusBlock('Shoulders', '2026-10-01') as FocusBlock;
 
@@ -171,7 +171,7 @@ describe('FocusPoolRow rule substitute', () => {
       await userEvent.selectOptions(instead(), 'Lateral Raise');
       expect(onAddLift).toHaveBeenCalledWith(
         { ...ruleEntry, ruleInstead: 'Lateral Raise' },
-        { ...defaultPoolEntry('Lateral Raise'), include: 'swap' },
+        'Lateral Raise',
       );
       expect(onChange).not.toHaveBeenCalled();
     });
@@ -182,7 +182,7 @@ describe('FocusPoolRow rule substitute', () => {
       await userEvent.selectOptions(swap, 'Bench Press');
       expect(onAddLift).toHaveBeenCalledWith(
         { ...defaultPoolEntry('Upright Row'), swapTo: 'Bench Press' },
-        { ...defaultPoolEntry('Bench Press'), include: 'swap' },
+        'Bench Press',
       );
       await userEvent.selectOptions(swap, 'Face Pull');
       expect(onChange).toHaveBeenCalledWith({ ...defaultPoolEntry('Upright Row'), swapTo: 'Face Pull' });

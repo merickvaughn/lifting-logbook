@@ -7,10 +7,12 @@ import {
   FOCUS_STYLE_LABELS,
   FOCUS_STYLE_SHAPES,
   INCLUDE_LABELS,
+  WAVE_PLATE_NOTE,
   focusLiftMuscleTags,
+  focusStandInNote,
   focusStandsInFor,
+  focusStartingValuesNote,
   focusWavePreview,
-  liftList,
   liftOffTarget,
   offTargetText,
   withFocusStyle,
@@ -27,10 +29,6 @@ import { ChoiceSheet } from '../ChoiceSheet';
 import { Stepper } from '../Stepper';
 
 const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MIN_WAVE_RAISE, MAX_WAVE_RAISE } = FOCUS_LIMITS;
-
-/** Said under a wave's weeks when the program's rows round to different increments; the web's words. */
-const WAVE_PLATE_NOTE =
-  'Your program rounds its lifts to different increments, and a workout rounds these to its first lift’s, so a day’s weights can differ a little.';
 
 type Props = {
   block: FocusBlock;
@@ -98,6 +96,7 @@ export function FocusPoolRow({
         ...liftChoices.map(([value, label]) => ({ value, label, heading: 'Adds it to the pool, only in this place' })),
       ];
   const standsInFor = focusStandsInFor(block, lift);
+  const standInNote = focusStandInNote(entry, standsInFor);
   const tags = focusLiftMuscleTags(lift);
 
   const text = { fontSize: 16, color: theme.colorText } as const;
@@ -135,16 +134,8 @@ export function FocusPoolRow({
 
       {/* Any lift can join the pool; one that doesn't suit the block is said, not refused (#2702). */}
       {liftOffTarget(lift, block.area, resolveMuscles) ? note(`${offTargetText(lift, block.area)}.`) : null}
-      {entry.include === 'swap' ?
-        note(
-          standsInFor.length > 0 ?
-            `Stands in for ${liftList(standsInFor)}.`
-          : 'Stands in for no lift yet: choose it as another lift’s “Instead, do” or overlap swap, or set Include to Follows selection.',
-        )
-      : standsInFor.length > 0 ?
-        note(`Also stands in for ${liftList(standsInFor)}.`)
-      : null}
-      {isNew ? note(`These are starting values, the same for every lift added to this block: change them below to suit ${lift}.`) : null}
+      {standInNote ? note(standInNote) : null}
+      {isNew ? note(focusStartingValuesNote(lift)) : null}
 
       <ChoiceSheet
         label="Include"

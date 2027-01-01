@@ -201,8 +201,8 @@ export default function FocusBlockCard({
   const [addedHere, setAddedHere] = useState<ReadonlySet<string>>(() => new Set());
   const markAdded = (lift: string) => setAddedHere((before) => new Set(before).add(lift));
   /** Saves a row's change, dropping a stand-in its old substitute added that nothing uses now. */
-  const changeRow = (index: number, next: FocusPoolEntry, added?: FocusPoolEntry) =>
-    setPool(changePoolLift(block, index, next, added?.lift));
+  const changeRow = (index: number, next: FocusPoolEntry, added?: string) =>
+    setPool(changePoolLift(block, index, next, added));
   // A collapsed card still says which lifts sit out when (#2606).
   const ruleLines = open ? [] : focusRuleLines(block, storedIdListing(programLifts));
   const setTimer = (key: keyof FocusBlock['timer'], value: number) =>
@@ -427,7 +427,7 @@ export default function FocusBlockCard({
                   onChange={(next) => changeRow(index, next)}
                   onChangeLift={(next) => setPool(block.pool.map((other) => (other.lift === next.lift ? next : other)))}
                   onAddLift={(next, added) => {
-                    markAdded(added.lift);
+                    markAdded(added);
                     changeRow(index, next, added);
                   }}
                   liftChoices={poolFull ? [] : liftChoices}

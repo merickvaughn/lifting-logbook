@@ -97,7 +97,8 @@ export function ChoiceSheet({ label, options, value, onChange, disabled = false,
                     accessibilityLabel={item.label}
                     onPress={() => {
                       setOpen(false);
-                      onChange(item.value);
+                      // Like a web <select>, choosing what is already chosen changes nothing.
+                      if (!selected) onChange(item.value);
                     }}
                     style={({ pressed }) => ({
                       minHeight: 48,

@@ -292,6 +292,8 @@ export function useFocusBlocks(context: FocusScreenContext) {
    */
   function save(task: () => Promise<void>, rereads: Reread) {
     setAnnouncement(null);
+    // An earlier save's confirmation would otherwise sit beside this one's failure (#2559).
+    setPoolSaved(null);
     generation.current += 1;
     pending.current += 1;
     stale.current = {
@@ -304,6 +306,7 @@ export function useFocusBlocks(context: FocusScreenContext) {
         await task();
       } catch (error) {
         failedSinceReread.current = true;
+        if (mounted.current) setPoolSaved(null);
         if (error instanceof ApiClientError && error.code === FOCUS_BLOCK_STALE_CODE) staleSinceReread.current = true;
         stale.current = { ...EVERYTHING };
       }

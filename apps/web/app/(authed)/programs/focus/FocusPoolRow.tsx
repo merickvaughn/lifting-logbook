@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useId } from 'react';
 import { localToday } from '@/lib/calendarDay';
 import {
-  focusPoolEntryFor,
   formatWeight,
   isWaveEntry,
   storedIdListing,
@@ -31,10 +30,13 @@ import {
   FOCUS_STYLE_LABELS,
   FOCUS_STYLE_SHAPES,
   INCLUDE_LABELS,
+  WAVE_PLATE_NOTE,
   focusLiftMuscleTags,
+  focusStandInNote,
   focusStandsInFor,
+  focusStartingValuesNote,
   focusWavePreview,
-  liftList,
+  joinsPool,
   liftOffTarget,
   offTargetText,
   withFocusStyle,
@@ -48,10 +50,6 @@ const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MIN_WAVE_RAISE, MAX_WAVE_RAISE } = FOCUS
 
 // Moved to the view-models package so the mobile app's Focus work screen works it out too (#3377).
 export type { WaveIncrements } from '@lifting-logbook/view-models/focus';
-
-/** Said under a wave's weeks when the program's rows round to different increments. */
-export const WAVE_PLATE_NOTE =
-  'Your program rounds its lifts to different increments, and a workout rounds these to its first lift’s, so a day’s weights can differ a little.';
 
 /** A wave lift's weeks, each with its sets, then when its max rises (#2582). */
 function WaveWeeks({ id, weeks, raise, note }: { id: string; weeks: readonly string[]; raise: string; note?: string }) {
@@ -93,7 +91,7 @@ export default function FocusPoolRow({
   /** Saves another lift in the pool, by its lift: the substitute's "only in its place" (#2606). */
   onChangeLift: (next: FocusPoolEntry) => void;
   /** Saves this lift with `added` joining the pool, in one change (#2702): a substitute chosen from outside the pool. */
-  onAddLift: (next: FocusPoolEntry, added: FocusPoolEntry) => void;
+  onAddLift: (next: FocusPoolEntry, added: string) => void;
   /**
    * The lifts outside the pool a substitute can be, as `focusLiftOptions` gives them, built once by
    * the card (#2702); empty when the pool is full, so a substitute comes from the pool.
@@ -135,14 +133,15 @@ export default function FocusPoolRow({
         { heading: 'Adds it to the pool, only in this place', options: liftChoices },
       ];
   const substituteWith = (value: string, next: FocusPoolEntry) => {
-    if (value && !block.pool.some((other) => other.lift === value)) {
-      onAddLift(next, { ...focusPoolEntryFor(value, block.area), include: 'swap' });
+    if (joinsPool(block.pool, value)) {
+      onAddLift(next, value);
     } else {
       onChange(next);
     }
   };
   // A stand-in names the lifts it stands in for (#2725): a sit-out's substitute, or an overlap swap's.
   const standsInFor = focusStandsInFor(block, lift);
+  const standInNote = focusStandInNote(entry, standsInFor);
   // No lift drops the substitute too (`withSitOut`).
   const sitOutOn = (value: string) => onChange(withSitOut(entry, value));
 
@@ -162,22 +161,8 @@ export default function FocusPoolRow({
       </div>
       {/* Any lift can join the pool; one that doesn't suit the block is said, not refused (#2702). */}
       {liftOffTarget(lift, block.area, resolveMuscles) && <p className={styles.poolNote}>{offTargetText(lift, block.area)}.</p>}
-      {entry.include === 'swap' ?
-        <p className={styles.poolNote}>
-          {standsInFor.length > 0
-            ? `Stands in for ${liftList(standsInFor)}.`
-            : 'Stands in for no lift yet: choose it as another lift’s “Instead, do” or overlap swap, or set Include to Follows selection.'}
-        </p>
-      : standsInFor.length > 0 && (
-          // A lift planned on its own can stand in too; its row says so, as a stand-in's does.
-          <p className={styles.poolNote}>Also stands in for {liftList(standsInFor)}.</p>
-        )
-      }
-      {isNew && (
-        <p className={styles.poolNote}>
-          These are starting values, the same for every lift added to this block: change them below to suit {lift}.
-        </p>
-      )}
+      {standInNote && <p className={styles.poolNote}>{standInNote}</p>}
+      {isNew && <p className={styles.poolNote}>{focusStartingValuesNote(lift)}</p>}
       <div className={styles.poolGrid}>
         <div className={styles.mini}>
           <span aria-hidden="true">Include</span>

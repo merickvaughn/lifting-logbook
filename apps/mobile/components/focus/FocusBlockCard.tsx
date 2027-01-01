@@ -28,6 +28,7 @@ import {
   SELECTION_HINTS,
   SELECTION_LABELS,
   changePoolLift,
+  joinsPool,
   focusLiftGroups,
   focusLiftOptions,
   focusPeriodName,
@@ -314,7 +315,7 @@ export function FocusBlockCard({
                 waveIncrements={context.waveIncrements}
                 today={today}
                 onChange={(next, chosen) => {
-                  if (chosen && !block.pool.some((other) => other.lift === chosen)) markAdded(chosen);
+                  if (chosen && joinsPool(block.pool, chosen)) markAdded(chosen);
                   setPool(changePoolLift(block, index, next, chosen));
                 }}
                 onChangeLift={(next) => setPool(block.pool.map((other) => (other.lift === next.lift ? next : other)))}

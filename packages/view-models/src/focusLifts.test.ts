@@ -2,6 +2,9 @@ import { LIFT_CATALOG, buildMuscleTargetResolver, defaultPoolEntry } from '@lift
 import type { FocusPoolEntry } from '@lifting-logbook/types';
 import {
   changePoolLift,
+  focusStandInNote,
+  focusStartingValuesNote,
+  joinsPool,
   dropUnusedStandIns,
   focusLiftGroups,
   focusLiftMuscleTags,
@@ -150,6 +153,21 @@ describe('dropUnusedStandIns (#2702)', () => {
 });
 
 describe('the pool editor’s rules, shared by web and phone (#3376)', () => {
+  it('a row names what it stands in for, and says so only when there is something to say', () => {
+    expect(focusStandInNote({ include: 'swap' }, ['Lateral Raise', 'Face Pull'])).toBe('Stands in for Lateral Raise and Face Pull.');
+    expect(focusStandInNote({ include: 'swap' }, [])).toMatch(/^Stands in for no lift yet: /);
+    expect(focusStandInNote({ include: 'auto' }, ['Lateral Raise'])).toBe('Also stands in for Lateral Raise.');
+    expect(focusStandInNote({ include: 'auto' }, [])).toBeNull();
+    expect(focusStartingValuesNote('Arnold Press')).toMatch(/to suit Arnold Press\.$/);
+  });
+
+  it('a chosen lift joins the pool only when it is outside it, and choosing none joins nothing', () => {
+    const pool = [defaultPoolEntry('Lateral Raise')];
+    expect(joinsPool(pool, 'Arnold Press')).toBe(true);
+    expect(joinsPool(pool, 'Lateral Raise')).toBe(false);
+    expect(joinsPool(pool, '')).toBe(false);
+  });
+
   const lift = (name: string, rest: Partial<FocusPoolEntry> = {}): FocusPoolEntry => ({ ...defaultPoolEntry(name), ...rest });
   const block = (pool: FocusPoolEntry[], overlap: 'swap' | 'reduce' = 'reduce') => ({ area: 'Shoulders' as const, overlap, pool });
 

@@ -516,6 +516,16 @@ describe('Focus work on the phone (#3377)', () => {
       expect(await shoulders.findByText('Removed Face Pull from the Shoulders pool.')).toBeTruthy();
     });
 
+    it('clears the pool’s confirmation when the next save fails, as the web does (#2559)', async () => {
+      const shoulders = await openShoulders();
+      choose('Lateral Raise', /^Include: /, 'Always');
+      expect(await shoulders.findByText('Saved Lateral Raise’s settings.')).toBeTruthy();
+      failNext = { path: /^\/focus\/blocks\/b-shoulders$/, status: 500, code: 'internal-error' };
+      choose('Lateral Raise', /^Include: /, 'Off');
+      expect(await screen.findByText('A change didn’t save, so the screen now shows what was saved.')).toBeTruthy();
+      expect(shoulders.queryByText('Saved Lateral Raise’s settings.')).toBeNull();
+    });
+
     it('changes a lift’s include, style and prescription, and confirms each under the pool', async () => {
       const shoulders = await openShoulders();
       const before = SHOULDERS.pool[0] as FocusPoolEntry;
@@ -562,6 +572,10 @@ describe('Focus work on the phone (#3377)', () => {
       await openShoulders();
       choose('Lateral Raise', /^Sit out on days with: /, 'Squat');
       expect((await sent(1))[0]).toMatchObject({ include: 'rule', ruleLift: 'Squat' });
+      // Choosing the Include already shown keeps the rule, as the web's select does.
+      choose('Lateral Raise', /^Include: /, /^Follows selection/);
+      expect(pools()).toHaveLength(1);
+      expect(row('Lateral Raise').getByRole('button', { name: /^Sit out on days with: Squat/ })).toBeTruthy();
       choose('Lateral Raise', /^Instead, do: /, /^Arnold Press/);
       const withSubstitute = await sent(2);
       expect(withSubstitute.map((entry) => [entry.lift, entry.include, entry.ruleInstead])).toEqual([
