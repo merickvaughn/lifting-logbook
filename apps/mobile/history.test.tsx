@@ -129,6 +129,10 @@ beforeEach(() => {
       { reason: 'injury', count: 3, macrocycles: 2, recurring: true },
       { reason: 'travel', count: 1, macrocycles: 1, recurring: false },
     ],
+    missedWorkouts: [
+      { date: '2026-12-28', program: 'lg', macrocycleNum: 2, workoutNum: 4, skipReason: null, skipped: false, current: true },
+      { date: '2026-11-04', program: 'rpt', macrocycleNum: 1, workoutNum: 2, skipReason: 'travel', skipped: true, current: false },
+    ],
   };
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
@@ -983,7 +987,7 @@ describe('program compliance on History (#3489)', () => {
     expect(await screen.findByText('86% of workouts done · goal 90%')).toBeTruthy();
     expect(card().getByText('Below your goal')).toBeTruthy();
     expect(
-      card().getByText('12 of 14 due workouts done in the last 91 days. 2 workouts missed, 1 of them for injury, excessive fatigue or illness.'),
+      card().getByText('12 of 14 due workouts done in the last 91 days, in all your programs. 2 workouts missed, 1 of them for injury, excessive fatigue or illness.'),
     ).toBeTruthy();
     const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     fireEvent.press(card().getByRole('button', { name: 'Change your goal' }));
@@ -993,6 +997,29 @@ describe('program compliance on History (#3489)', () => {
     // Above the views, so it's there whichever one is open.
     fireEvent.press(screen.getByRole('tab', { name: 'TM Timeline' }));
     expect(screen.getByText('86% of workouts done · goal 90%')).toBeTruthy();
+  });
+
+  // spec: requirement-353
+  it('lists the missed workouts behind a button, opening one in the current macrocycle', async () => {
+    await show();
+    const open = await card().findByRole('button', { name: 'Which workouts were missed' });
+    expect(screen.queryByTestId('compliance-missed')).toBeNull();
+    fireEvent.press(open);
+    const missed = within(screen.getByTestId('compliance-missed'));
+    const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
+    fireEvent.press(missed.getByRole('link', { name: 'Mon, Dec 28, LG · macrocycle 2, workout 4, Not logged' }));
+    expect(push).toHaveBeenCalledWith({
+      pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
+      params: { macrocycleNum: '2', workoutNum: '4' },
+    });
+    push.mockRestore();
+    // Named from History's own program list: "LG" is a custom program's name there, not its id.
+    // Another program's has no workout page to open, so it's listed without a link.
+    expect(missed.getByLabelText(/Wed, Nov 4, .* · macrocycle 1, workout 2, Skipped: Travel/)).toBeTruthy();
+    expect(missed.getAllByRole('link')).toHaveLength(1);
+    expect(missed.getByText('Only your current macrocycle’s workouts can be opened.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Hide the missed workouts' }));
+    expect(screen.queryByTestId('compliance-missed')).toBeNull();
   });
 
   // spec: requirement-324
@@ -1021,7 +1048,7 @@ describe('program compliance on History (#3489)', () => {
   it('shows no figure when nothing was due, and no reasons when none were given', async () => {
     compliance = { ...(compliance as ComplianceResponse), due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, reasons: [] };
     await show();
-    expect(await screen.findByText('No workouts were due in the last 91 days.')).toBeTruthy();
+    expect(await screen.findByText('No workouts were due in the last 91 days, in all your programs.')).toBeTruthy();
     expect(screen.queryByText(/of workouts done/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Why workouts were skipped' })).toBeNull();
     expect(screen.queryByText('No reason was given for the missed workouts.')).toBeNull();

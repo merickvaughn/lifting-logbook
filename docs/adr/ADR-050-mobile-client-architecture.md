@@ -335,6 +335,38 @@ diverge. **Also rejected: putting view-model logic in `packages/core`.** Core ho
 don't depend on the API's wire shapes; view models are built from those shapes and change with the
 screens, so they would make core change for every UI tweak.
 
+### 7. Native code the app owns: local Expo modules (amendment, #3082, 2027-01-01)
+
+**Context.** The workout timer has to keep running, vibrating and showing its phase with the app in
+the background and the screen off (#3068, #3082). React Native pauses JavaScript timers in the
+background. Android 14 lets a lifter swipe away any ongoing notification that isn't a foreground
+service's. No Expo SDK library runs a foreground service.
+
+**Decision.** When the app needs Android behaviour that no Expo library gives, it writes a
+**local Expo module** in `apps/mobile/modules/<name>/`, in Kotlin, through the
+[Expo Modules API](https://docs.expo.dev/modules/overview/). It's autolinked, so it adds no npm
+dependency and no config plugin. The first is `modules/workout-timer`:
+- a [foreground service](https://developer.android.com/develop/background-work/services/fgs) of type
+  `specialUse`, with a partial wake lock capped at 4 hours;
+- an ongoing notification, whose countdown Android draws itself, and whose buttons come back to
+  JavaScript as events.
+
+**The native side holds no timer logic.** It sends JavaScript a one-second heartbeat while the app
+isn't in front, and JavaScript runs the same `core` timer it runs in the foreground (decision 6). A
+module is native code, so a change to it needs a new development build. Tests cover its JavaScript
+side, with the module mocked, and an emulator check covers the Kotlin.
+
+**Rejected:**
+- **[Notifee](https://notifee.app/react-native/docs/android/foreground-service)**, a third-party
+  notification library with a foreground service. It's one more native dependency tied to the Expo
+  SDK version, and it isn't in Expo's SDK. The timer needs only a small part of it.
+- **`expo-notifications` on its own.** It posts notifications but can't run a foreground service,
+  so the notification could be swiped away and the JavaScript timer would still stop in the
+  background.
+- **A native schedule of phase ends.** The Kotlin side would compute when each phase ends and fire
+  the alerts itself. That is a second timer state machine to keep in step with `core`'s, and every
+  timer feature would need it twice.
+
 ## Consequences
 
 ### Positive
@@ -377,6 +409,9 @@ screens, so they would make core change for every UI tweak.
 - [react-native-mmkv](https://github.com/margelo/react-native-mmkv) — the synchronous native store rejected (decision 3).
 - [Expo — Introduction to development builds](https://docs.expo.dev/develop/development-builds/introduction/) — what native modules outside Expo Go require (decision 3).
 - [Expo — SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) — the likely store for an offline queue, left to #1632 (decision 4).
+- [Expo — Expo Modules API: overview](https://docs.expo.dev/modules/overview/) — the local module the app writes for native behaviour no library gives (decision 7).
+- [Android — Foreground services overview](https://developer.android.com/develop/background-work/services/fgs) — the service that keeps the timer running and its notification up with the app in the background (decision 7).
+- [Notifee — Android foreground service](https://notifee.app/react-native/docs/android/foreground-service) — the third-party library rejected (decision 7).
 - [React Native — Appearance](https://reactnative.dev/docs/appearance) — `useColorScheme`, for when dark mode lands (decision 5).
 - [React Native — Introduction](https://reactnative.dev/docs/0.83/getting-started) — React Native 0.83, the version `apps/mobile` uses.
 - [Expo — Documentation](https://docs.expo.dev) — the Expo SDK 55 managed workflow `apps/mobile` is built on.

@@ -95,7 +95,22 @@ describe('computeCompliance (#3341)', () => {
       missed: 4,
       legitimateMisses: 1,
       percent: 60,
+      missedWorkouts: [workouts[9], workouts[8], workouts[7], workouts[6]],
     });
+  });
+
+  // spec: requirement-353
+  it('returns the missed workouts in the window, newest first, as the caller gave them', () => {
+    type Named = ComplianceWorkout & { name: string };
+    const workouts: Named[] = [
+      { ...missed('2026-09-30'), name: 'before the window' },
+      { ...missed('2026-10-07'), name: 'first program' },
+      { ...logged('2026-12-01'), name: 'done' },
+      { ...skipped('2026-12-03', 'travel'), name: 'skipped' },
+      { ...missed('2026-12-03'), name: 'same day' },
+      { ...missed(TODAY), name: 'today, not yet due' },
+    ];
+    expect(computeCompliance(workouts, TODAY).missedWorkouts.map((w) => w.name)).toEqual(['skipped', 'same day', 'first program']);
   });
 
   it('counts a partly logged workout that was also skipped as done', () => {
