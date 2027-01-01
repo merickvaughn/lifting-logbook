@@ -119,7 +119,10 @@ describe('the Macrocycle Plan on the phone (#3422)', () => {
   it('opens the glossary entry for the phases', async () => {
     const push = jest.spyOn(router, 'push').mockImplementation(() => {});
     open('/macrocycle/2/plan');
-    fireEvent.press(await screen.findByRole('button', { name: 'What does “Microcycle” mean?' }));
+    const help = await screen.findByRole('button', { name: 'What does “Microcycle” mean?' });
+    // At least the 48 dp target both ways: a one-character label was 37 dp wide.
+    expect(help).toHaveStyle({ minWidth: 48, minHeight: 48 });
+    fireEvent.press(help);
     expect(push).toHaveBeenCalledWith({ pathname: '/glossary', params: { term: 'microcycle' } });
   });
 

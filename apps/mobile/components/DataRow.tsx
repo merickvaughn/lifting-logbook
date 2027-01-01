@@ -1,8 +1,7 @@
 import { router } from 'expo-router';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useTheme } from '../theme';
-import { CompactButton } from './CompactButton';
 
 /**
  * A label and its value on one line, divided from the next by a line along its bottom edge. A
@@ -34,11 +33,25 @@ export function SectionHeading({ title, term }: { title: string; term?: { id: st
         {title}
       </Text>
       {term !== undefined && (
-        <CompactButton
-          label="?"
+        // A compact button's look, but square: as a CompactButton the "?" was 37 dp wide, under the
+        // 48 dp target (#3515's usability test).
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel={`What does “${term.name}” mean?`}
           onPress={() => router.push({ pathname: '/glossary', params: { term: term.id } })}
-        />
+          style={({ pressed }) => ({
+            minWidth: 48,
+            minHeight: 48,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: theme.colorBorderStrong,
+            backgroundColor: pressed ? theme.colorSurfaceAlt : theme.colorSurface,
+          })}
+        >
+          <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colorText }}>?</Text>
+        </Pressable>
       )}
     </View>
   );
