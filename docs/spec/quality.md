@@ -286,8 +286,8 @@ header).
 
 **Measured by:** the Jest test [`keyboardReveal.test.tsx`][t-keyboard-reveal], which checks that a
 field focused with the keyboard open asks its scroll area to reveal it, in a `Screen` and in the
-timer's settings. The emulator checked the Add form's Note field and the last weigh-in field once
-(#3137); no end-to-end test runs on a device.
+timer's settings. The emulator is checked by hand, once per fix, on the Add form's Note field and
+the last weigh-in field (#3137); no end-to-end test runs on a device.
 
 [adr-019]: ../adr/ADR-019-slo-methodology.md
 [adr-033]: ../adr/ADR-033-log-header-allowlist.md

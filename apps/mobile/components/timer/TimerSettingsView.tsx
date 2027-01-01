@@ -29,7 +29,17 @@ import {
   withPresetField,
 } from '@lifting-logbook/view-models/timer';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 
 import { RevealFocusedProvider, useKeyboardRoom, useRevealFocused } from '../../lib/useKeyboardRoom';
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
@@ -85,6 +95,9 @@ export const TimerSettingsView = memo(function TimerSettingsView({
   const scroll = useRef<ScrollView | null>(null);
   const offset = useRef(0);
   const viewport = useRef(0);
+  const atRest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = e.nativeEvent.contentOffset.y;
+  };
   const { keyboardHeight, contentSized, revealFocused } = useKeyboardRoom(scroll, offset, viewport, alwaysInFront);
 
   function save(next: TimerSettings, what: string) {
@@ -103,9 +116,10 @@ export const TimerSettingsView = memo(function TimerSettingsView({
           ref={scroll}
           style={styles.scroll}
           contentContainerStyle={[styles.view, keyboardHeight > 0 && { paddingBottom: 32 + keyboardHeight }]}
-          onScroll={(e) => {
-            offset.current = e.nativeEvent.contentOffset.y;
-          }}
+          // As in `Screen`: a throttled scroll event can miss where a drag or fling comes to rest.
+          onScroll={atRest}
+          onScrollEndDrag={atRest}
+          onMomentumScrollEnd={atRest}
           scrollEventThrottle={64}
           onContentSizeChange={contentSized}
           onLayout={(e) => {
