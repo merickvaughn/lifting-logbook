@@ -329,9 +329,9 @@ the last weigh-in field (#3137); no end-to-end test runs on a device.
 [i-2809]: https://github.com/merickvaughn/lifting-logbook/issues/2809
 [i-2810]: https://github.com/merickvaughn/lifting-logbook/issues/2810
 [i-2840]: https://github.com/merickvaughn/lifting-logbook/issues/2840
+[i-3137]: https://github.com/merickvaughn/lifting-logbook/issues/3137
 [i-3320]: https://github.com/merickvaughn/lifting-logbook/issues/3320
 [i-3545]: https://github.com/merickvaughn/lifting-logbook/issues/3545
-[i-3137]: https://github.com/merickvaughn/lifting-logbook/issues/3137
 [jobs]: ../PRD.md#jobs-to-be-done
 [metrics]: ../PRD.md#success-metrics
 [on-call]: ../operations/on-call.md
