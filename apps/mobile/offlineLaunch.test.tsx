@@ -1,10 +1,13 @@
-import { clerk, resetClerk } from '@clerk/expo';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
 import AuthedLayout, { AUTH_LOAD_TIMEOUT_MS, CANT_CONNECT_MESSAGE, unstable_settings } from './app/(authed)/_layout';
 import RootLayout from './app/_layout';
+
+// Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
+const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
 const ROUTES = {
   _layout: RootLayout,
