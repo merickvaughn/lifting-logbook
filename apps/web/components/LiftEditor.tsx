@@ -6,8 +6,13 @@ import { ApiClientError } from '@lifting-logbook/api-client';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { savedLiftHref } from '@/lib/savedLiftFlag';
-import { EMPTY_PROGRESSION_DRAFT, parseProgressionDraft, progressionDraft } from '@lifting-logbook/view-models';
-import { canonicalMuscleGroup, type ResolvedMuscleTargets } from '@lifting-logbook/core';
+import {
+  EMPTY_PROGRESSION_DRAFT,
+  liftMetadataPatch,
+  muscleSource,
+  progressionDraft,
+} from '@lifting-logbook/view-models';
+import type { ResolvedMuscleTargets } from '@lifting-logbook/core';
 import type { LiftMetadataResponse, MuscleTargets } from '@lifting-logbook/types';
 import { MUSCLE_GROUPS } from '@lifting-logbook/types/values';
 import CatalogTagPicker from './CatalogTagPicker';
@@ -40,25 +45,8 @@ interface Props {
 
 const NO_MUSCLES: MuscleTargets = { primary: [], secondary: [] };
 
-/** Equal as sets of muscles, ignoring case and order, as the resolver reads them. */
-function sameMuscles(a: readonly string[], b: readonly string[]): boolean {
-  const key = (list: readonly string[]) =>
-    [...new Set(list.map((m) => canonicalMuscleGroup(m).toLowerCase()).filter(Boolean))].sort().join('|');
-  return key(a) === key(b);
-}
-
 /** The save error's id, which the refused link field names in its description (#2565). */
 const ERROR_ID = 'lift-editor-error';
-
-/**
- * The how-to link to save (#2293): `https://` goes in front of one typed with no scheme, as
- * "www.instagram.com/p/x". One with a scheme goes as typed, for the API to accept or refuse.
- */
-function demoUrlToSave(typed: string): string | null {
-  const url = typed.trim();
-  if (url === '') return null;
-  return /^[a-z][a-z\d+.-]*:/i.test(url) ? url : `https://${url}`;
-}
 
 export default function LiftEditor({
   program,
@@ -111,42 +99,27 @@ export default function LiftEditor({
     if (focused === null || focused === document.body) (linkRefused ? demoUrlInput : saveButton).current?.focus();
   }, [saving, linkRefused]);
 
-  // Both lists empty is how a row says "use the defaults", so lists equal to the defaults are
-  // saved that way: the lift then follows any later change to them (ADR-036).
-  const bothEmpty = primary.length === 0 && secondary.length === 0;
-  const usesDefaults =
-    bothEmpty || (sameMuscles(primary, defaults.primary) && sameMuscles(secondary, defaults.secondary));
+  // Lists equal to the defaults save as both empty, so the lift follows the defaults (ADR-036).
+  const { source } = muscleSource(primary, secondary, defaultMuscles);
   const inPrimary = new Set(primary.map((m) => m.toLowerCase()));
   const inSecondary = new Set(secondary.map((m) => m.toLowerCase()));
-  let source: string;
-  if (!usesDefaults) source = 'Your own.';
-  else if (!defaultMuscles) source = 'None set. This lift’s sets aren’t counted toward any muscle.';
-  else if (bothEmpty) source = 'Built-in defaults, which apply when both lists are empty.';
-  else source = 'Built-in defaults.';
 
   async function handleSave() {
-    const parsed = parseProgressionDraft(progression, { incrementWithoutType: true });
-    if ('error' in parsed) {
-      setError(parsed.error);
+    const patch = liftMetadataPatch(
+      { primary, secondary, substitutions, foundational, progression, demoUrl },
+      defaultMuscles,
+      initialMetadata.demoUrl ?? null,
+    );
+    if ('error' in patch) {
+      setError(patch.error);
       return;
     }
-    const link = demoUrlToSave(demoUrl);
-    const linkChanged = link !== (initialMetadata.demoUrl ?? null);
+    const { link, linkChanged } = patch;
     setSaving(true);
     setError(null);
     setLinkRefused(false);
     try {
-      await patchLiftMetadata(initialMetadata.lift, {
-        muscleGroups: usesDefaults ? [] : primary,
-        secondaryMuscleGroups: usesDefaults ? [] : secondary,
-        substitutions,
-        foundational,
-        progression: parsed.values.type,
-        progressionIncrement: parsed.values.increment,
-        repsLow: parsed.values.repsLow,
-        repsHigh: parsed.values.repsHigh,
-        demoUrl: link,
-      });
+      await patchLiftMetadata(initialMetadata.lift, patch.body);
       // After the lift's own save, so a refused one loses no stored link. A failure here shows the
       // error, and saving again repeats both steps.
       if (linkChanged) {
