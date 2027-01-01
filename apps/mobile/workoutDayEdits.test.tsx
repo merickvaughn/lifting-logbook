@@ -91,12 +91,12 @@ describe('sets added past the plan, kept on the phone (#3437)', () => {
     screen.unmount();
     await show();
     expect(await screen.findByText('3 of 4 sets logged.')).toBeTruthy();
-    expect(within(set4()!).getByText('Added past the plan')).toBeTruthy();
+    expect(within(screen.getByTestId('set-row-Squat-Set 4')).getByText('Added past the plan')).toBeTruthy();
   });
 
   it('keeps an added set taken off again off', async () => {
     await addSet();
-    fireEvent.press(within(set4()!).getByRole('button', { name: 'Remove Squat set 4, added past the plan' }));
+    fireEvent.press(within(screen.getByTestId('set-row-Squat-Set 4')).getByRole('button', { name: 'Remove Squat set 4, added past the plan' }));
     expect(await screen.findByText('3 of 3 sets logged.')).toBeTruthy();
     screen.unmount();
     await show();
