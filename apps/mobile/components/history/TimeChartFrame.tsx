@@ -38,7 +38,7 @@ export function TimeChartFrame({
   padX: number;
   unit: string;
   axis: { min: number; max: number; flat: boolean; highY: number; lowY: number; first: string; last: string };
-  /** Where the picked date's guide line goes, when a date is picked. */
+  /** Where the guide line goes, at the date the readout shows; none when there is no date. */
   guideX: number | undefined;
   /** The lines and marks, drawn over the frame. */
   children: ReactNode;

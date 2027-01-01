@@ -4,6 +4,8 @@ import {
   bodyFatMethodOf,
   bodyFatSourcesKey,
   bodyWeightError,
+  calculatedReadings,
+  calculatedReadingsShown,
   chartBodyFatMethodLabel,
   chartBodyFatMethods,
   chartMeasurementKinds,
@@ -18,10 +20,8 @@ import {
   pickedIndex,
   seriesChart,
   shownBodyFatMethod,
-  type MeasurementSeries,
-  calculatedReadings,
-  calculatedReadingsShown,
   type CalculatedReadings,
+  type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
@@ -160,7 +160,6 @@ export function MeasurementCharts({
 
 /** Asks to delete one stored value, named with its date, and shown as `shown` (its value and unit). */
 type RemoveValue = (entry: BodyMeasurementResponse, name: string, shown: string) => void;
-
 
 function MeasurementChart({
   options,

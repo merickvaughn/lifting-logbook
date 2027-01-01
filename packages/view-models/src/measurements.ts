@@ -503,14 +503,17 @@ export function bodyFatSourcesKey(entries: readonly BodyMeasurementResponse[]): 
     .join(',');
 }
 
+/** A calculated body-fat method's readings, read from the API, as the chart's series (#3361). */
+export type CalculatedSeries = { method: BodyFatMethod; series: MeasurementSeries[] };
+
 /**
  * A calculated body-fat method's readings as a chart holds them: the series read from the API for
  * that method, `'failed'` when the read failed, or null before the answer (#3361).
  */
-export type CalculatedReadings = { method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null;
+export type CalculatedReadings = CalculatedSeries | 'failed' | null;
 
 /** A calculated method's readings, as the API gives them, as the chart's one series, or none. */
-export function calculatedReadings(method: BodyFatMethod, readings: readonly { date: string; percent: number }[]): CalculatedReadings {
+export function calculatedReadings(method: BodyFatMethod, readings: readonly { date: string; percent: number }[]): CalculatedSeries {
   const points = readings.map((p) => ({ date: p.date, value: p.percent }));
   return { method, series: points.length === 0 ? [] : [{ side: 'none', points }] };
 }

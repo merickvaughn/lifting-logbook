@@ -35,6 +35,19 @@ describe('useReadOnOpen (#3361)', () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
+  it('calls the latest refresh when the lifter comes back, not the one it opened with', () => {
+    const first = jest.fn();
+    const second = jest.fn();
+    const { rerender } = renderHook(({ refresh }: { refresh: () => void }) => useReadOnOpen(true, refresh), {
+      initialProps: { refresh: first },
+    });
+    focusTab();
+    rerender({ refresh: second });
+    focusTab();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
   it('with another view showing, waits and reads when the view next opens', () => {
     const refresh = jest.fn();
     const { rerender } = renderHook(({ active }: { active: boolean }) => useReadOnOpen(active, refresh), { initialProps: { active: true } });

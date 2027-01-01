@@ -28,6 +28,8 @@ import {
   chartMeasurementKinds,
   collectMeasurements,
   bodyFatSourcesKey,
+  calculatedReadings,
+  calculatedReadingsShown,
   convertMeasurement,
   displayUnitFor,
   flatToAround,
@@ -50,11 +52,9 @@ import {
   shownBodyFatMethod,
   SKINFOLD_BODY_FAT_METHOD as SKINFOLD_METHOD,
   withoutValueIndex,
+  type CalculatedReadings,
   type LatestMeasurement,
   type MeasurementSeries,
-  calculatedReadings,
-  calculatedReadingsShown,
-  type CalculatedReadings,
 } from '@lifting-logbook/view-models/measurements';
 import buttons from '@/components/button.module.css';
 import InfoTip from '@/components/InfoTip';

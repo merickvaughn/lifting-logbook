@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * Reads a History view's data when the view first opens, as the web reads it with its tab, and
  * again when the lifter comes back to the tab, so what was recorded on another screen shows: now if
  * the view is open, else when it next opens (#3361). The first focus needs no read: opening makes
- * it. `refresh` is read through a ref, so a change of view doesn't re-run the focus effect.
+ * it. The focus effect reads `active`, `asked` and `refresh` through a ref, so a change of view or
+ * a new `refresh` doesn't re-run it, and a focus always calls the latest `refresh`.
  */
 export function useReadOnOpen(active: boolean, refresh: () => void): void {
   const [asked, setAsked] = useState(false);
