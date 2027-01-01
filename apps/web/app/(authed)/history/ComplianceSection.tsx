@@ -4,7 +4,8 @@ import styles from './ComplianceSection.module.css';
 
 /**
  * Program compliance on History (#3339): the quarter's figure against the goal, the misses and how
- * many were legitimate (requirement-323), then each skip reason's count over all programs, with a
+ * many were legitimate (requirement-323), each missed workout, linked when its workout page can show
+ * it (requirement-353), then each skip reason's count over all programs, with a
  * note on a legitimate reason that recurs (requirement-324). `null` when it couldn't be read.
  */
 export default function ComplianceSection({ detail }: { detail: ComplianceDetail | null }) {
@@ -24,6 +25,25 @@ export default function ComplianceSection({ detail }: { detail: ComplianceDetail
             </p>
           )}
           <p>{detail.counts}</p>
+          {detail.missed.length > 0 && (
+            <>
+              <h3>Missed workouts</h3>
+              <ul className={styles.missed}>
+                {detail.missed.map((m) => (
+                  <li key={m.key}>
+                    <span className={styles.missedDate}>{m.date}</span>
+                    {m.opens ? (
+                      <Link href={`/macrocycle/${m.opens.macrocycleNum}/workout/${m.opens.workoutNum}`}>{m.workout}</Link>
+                    ) : (
+                      <span>{m.workout}</span>
+                    )}
+                    <span className={styles.missedStatus}>{m.status}</span>
+                  </li>
+                ))}
+              </ul>
+              {detail.missedNote && <p className={styles.missedStatus}>{detail.missedNote}</p>}
+            </>
+          )}
           <p className={styles.goalLink}>
             <Link href="/settings/schedule#goal">Change your goal</Link>
           </p>

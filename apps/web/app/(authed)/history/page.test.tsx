@@ -608,7 +608,7 @@ describe('HistoryPage compliance', () => {
     expect(html).toContain('id="compliance"');
     expect(html).toContain('86% of workouts done · goal 90%');
     expect(html).toContain('Below your goal');
-    expect(html).toContain('12 of 14 due workouts done in the last 91 days. 2 workouts missed, 1 of them for injury, excessive fatigue or illness.');
+    expect(html).toContain('12 of 14 due workouts done in the last 91 days, in all your programs. 2 workouts missed, 1 of them for injury, excessive fatigue or illness.');
     expect(html).toContain('Illness has come up in 2 macrocycles. This can point at nutrition and recovery.');
     expect(html).toContain('Travel');
     expect(html).not.toContain('couldn’t load your compliance');

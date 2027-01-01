@@ -85,6 +85,15 @@ subscriptions.
 Anyone may make an account, on the web app or in the mobile app ([use-case-25](use-cases.md#use-case-25)).
 The app has no billing or subscriptions.
 
+### requirement-352
+
+**Status:** accepted · **Authority:** [#3133][i-3133] (2027-01-01)
+
+When the mobile app can't finish loading the lifter's sign-in, such as when it is opened with no
+connection, it says within 10 seconds of launch that it can't connect and offers Retry, rather
+than showing a spinner with no end. While the message shows, it also tries again by itself every 10
+seconds, so it opens the signed-in screens once the connection is back, with or without a tap.
+
 ## Data isolation
 
 ### requirement-5
@@ -2797,6 +2806,16 @@ History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
 programming's intensity and volume.
 
+### requirement-353
+
+**Status:** accepted · **Authority:** [#3492][i-3492], from the usability test of PR #3490 (2027-01-01)
+
+History, on web and mobile, says the compliance window covers all the lifter's programs, and lists
+each missed workout in it, newest first, by date, program, macrocycle and workout number, and
+whether it was skipped and why. A missed workout in the active program's current macrocycle opens
+that workout; the others are listed without a link, since the workout pages show only that
+macrocycle.
+
 ### requirement-330
 
 **Status:** accepted · **Authority:** [#3198][i-3198] (2026-12-30)
@@ -3064,6 +3083,7 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3307]: https://github.com/merickvaughn/lifting-logbook/issues/3307
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3492]: https://github.com/merickvaughn/lifting-logbook/issues/3492
 [i-3376]: https://github.com/merickvaughn/lifting-logbook/issues/3376
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
@@ -3084,3 +3104,4 @@ rest of that proposal does.
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
+[i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133

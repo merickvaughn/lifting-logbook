@@ -8,6 +8,7 @@ import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { workoutDetailHref } from '../lib/dashboard';
 import type { ComplianceState } from '../lib/useCompliance';
 import { useTheme } from '../theme';
 import { Button } from './Button';
@@ -67,10 +68,20 @@ export function ComplianceLine({ state }: { state: ComplianceState }) {
  * Program compliance on History (#3489, requirement-323 and 324), as the web's section: the
  * quarter's figure against the goal, the misses and how many were legitimate, a way to the goal,
  * then each skip reason's count over all programs, with a note on a legitimate reason that recurs.
- * The reasons are behind a Show, so the History views stay near the top of a phone's screen.
+ * The missed workouts (#3492, requirement-353) and the reasons are each behind a button, so the
+ * History views stay near the top of a phone's screen. `programs` names the missed workouts' programs.
  */
-export function ComplianceCard({ state, onRetry }: { state: ComplianceState; onRetry: () => void }) {
+export function ComplianceCard({
+  state,
+  programs,
+  onRetry,
+}: {
+  state: ComplianceState;
+  programs: readonly { id: string; name: string }[];
+  onRetry: () => void;
+}) {
   const { theme } = useTheme();
+  const [missedOpen, setMissedOpen] = useState(false);
   const [reasonsOpen, setReasonsOpen] = useState(false);
   const text = { fontSize: 16, color: theme.colorText } as const;
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
@@ -85,7 +96,7 @@ export function ComplianceCard({ state, onRetry }: { state: ComplianceState; onR
       </>
     );
   } else {
-    const detail = complianceDetail(state.compliance);
+    const detail = complianceDetail(state.compliance, programs);
     body = (
       <>
         {state.stale ? (
@@ -106,6 +117,50 @@ export function ComplianceCard({ state, onRetry }: { state: ComplianceState; onR
         {state.compliance.missed > 0 && detail.reasons.length === 0 ? (
           // Without it, a lifter looking for why looks for a list that isn't there (#3490 usability test).
           <Text style={text}>No reason was given for the missed workouts.</Text>
+        ) : null}
+        {detail.missed.length > 0 ? (
+          <>
+            <Button
+              label={missedOpen ? 'Hide the missed workouts' : 'Which workouts were missed'}
+              variant="secondary"
+              expanded={missedOpen}
+              onPress={() => setMissedOpen((o) => !o)}
+            />
+            {missedOpen ? (
+              <View testID="compliance-missed" style={{ gap: 8 }}>
+                {detail.missed.map((m) => {
+                  const lines = (
+                    <>
+                      <Text style={{ ...text, fontWeight: '600' }}>{m.date}</Text>
+                      <Text style={m.opens ? { ...text, color: theme.colorAccentText, textDecorationLine: 'underline' } : text}>
+                        {m.workout}
+                      </Text>
+                      <Text style={muted}>{m.status}</Text>
+                    </>
+                  );
+                  const row = { gap: 2, borderTopWidth: 1, borderColor: theme.colorBorder, paddingTop: 8 } as const;
+                  const opens = m.opens;
+                  return opens ? (
+                    <Pressable
+                      key={m.key}
+                      accessibilityRole="link"
+                      accessibilityLabel={`${m.date}, ${m.workout}, ${m.status}`}
+                      accessibilityHint="Opens the workout"
+                      onPress={() => router.push(workoutDetailHref(opens.macrocycleNum, opens.workoutNum))}
+                      style={({ pressed }) => ({ ...row, minHeight: 48, backgroundColor: pressed ? theme.colorSurfaceAlt : 'transparent' })}
+                    >
+                      {lines}
+                    </Pressable>
+                  ) : (
+                    <View key={m.key} accessible accessibilityLabel={`${m.date}, ${m.workout}, ${m.status}`} style={row}>
+                      {lines}
+                    </View>
+                  );
+                })}
+                {detail.missedNote ? <Text style={muted}>{detail.missedNote}</Text> : null}
+              </View>
+            ) : null}
+          </>
         ) : null}
         <Button label="Change your goal" variant="secondary" onPress={() => router.push(GOAL_HREF)} />
         {detail.reasons.length > 0 ? (
