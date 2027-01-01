@@ -1,0 +1,371 @@
+import type { LiftingProgramSpecResponse, NextMacrocycleResponse } from '@lifting-logbook/types';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { ScrollView } from 'react-native';
+import { renderRouter } from 'expo-router/testing-library';
+
+import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
+import TabsLayout from './app/(authed)/(tabs)/_layout';
+import NextMacrocycleScreen from './app/(authed)/next-macrocycle';
+import RootLayout from './app/_layout';
+
+// spec: requirement-348
+// The web's next-macrocycle form on the phone (#3450, from #2315 and #2317).
+
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+jest.mock('@lifting-logbook/core', () => ({ ...jest.requireActual('@lifting-logbook/core'), localToday: () => '2026-12-14' }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
+const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
+
+/** A custom program of 2-week mesocycles, so its length is typed in mesocycles. */
+const PROGRAM = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
+const RPT = 'Reverse Pyramid Training (Lyle/Eric Helms)';
+const row = (week: number): LiftingProgramSpecResponse => ({
+  week,
+  lift: 'Squat',
+  order: 1,
+  offset: 0,
+  increment: 5,
+  sets: 3,
+  reps: 5,
+  amrap: false,
+  warmUpPct: '0.4,0.5',
+  wtDecrementPct: 0,
+  activation: '',
+});
+
+/** The preview of the next macrocycle on `program`, ending Macrocycle 2 unless none is in progress. */
+const previewFor = (program: string): NextMacrocycleResponse => ({
+  program,
+  ending: noMacrocycle ? null : { program: PROGRAM, macrocycleNum: 2 },
+  alsoEnding: program === 'rpt' ? { program: 'rpt', macrocycleNum: 4 } : null,
+  maxes: [
+    {
+      lift: 'Squat',
+      name: 'Squat',
+      stored: 300,
+      suggested: { weight: 315, source: { kind: 'recalculated', program: PROGRAM, macrocycleNum: 2 } },
+      unit: 'lbs',
+    },
+    {
+      lift: 'Deadlift',
+      name: 'Deadlift',
+      stored: 380,
+      suggested: { weight: 400, source: { kind: 'stored', program: 'rpt', date: '2026-10-01' } },
+      unit: 'lbs',
+    },
+  ],
+});
+
+/** No macrocycle is in progress. */
+let noMacrocycle: boolean;
+/** What the start answers: a refusal when a code is given. */
+let startAnswer: { code: string; status: number } | null;
+const realFetch = global.fetch;
+const json = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+
+/** The start requests sent, by their bodies. */
+const startRequests = () =>
+  jest
+    .mocked(global.fetch)
+    .mock.calls.filter(([url, init]) => String(url).endsWith('/macrocycles/next') && init?.method === 'POST')
+    .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+
+beforeEach(() => {
+  resetClerk();
+  noMacrocycle = false;
+  startAnswer = null;
+  global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/users/me/settings')) {
+      return json({ activeProgram: PROGRAM, unit: 'lbs', workoutSchedule: { type: 'fixed', days: [0, 2, 4] } });
+    }
+    if (url.endsWith('/programs/custom')) return json([{ id: PROGRAM, name: 'My Strength' }]);
+    if (url.endsWith(`/programs/${PROGRAM}/macrocycles/current`)) {
+      if (noMacrocycle) return json({ statusCode: 404, message: 'Not Found' }, 404);
+      return json({
+        program: PROGRAM,
+        macrocycleNum: 2,
+        macrocycleStartDate: '2026-11-30',
+        weeks: [],
+        dateOverrides: {},
+        loggedDates: { 1: '2026-12-01', 2: '2026-12-15' },
+        skippedWorkoutNums: [],
+        completedWorkoutNums: [1, 2],
+      });
+    }
+    if (url.endsWith('/spec')) return json([row(1), row(2)]);
+    if (url.endsWith('/training-maxes')) {
+      return json(['Squat', 'Deadlift'].map((lift) => ({ lift, weight: lift === 'Squat' ? 315 : 400, dateUpdated: '2026-12-14', unit: 'lbs' })));
+    }
+    if (url.includes('/macrocycles/next?')) return json(previewFor(new URL(url).searchParams.get('program') ?? ''));
+    if (url.endsWith('/macrocycles/next') && init?.method === 'POST') {
+      if (startAnswer) return json({ code: startAnswer.code, message: 'refused' }, startAnswer.status);
+      const body = JSON.parse(String(init.body)) as { program: string };
+      return json({ activeProgram: body.program, dashboard: { macrocycleNum: 3 }, endedStatus: noMacrocycle ? null : 'completed' });
+    }
+    return json({ code: 'not-found', message: url }, 404);
+  }) as typeof fetch;
+});
+afterEach(() => {
+  global.fetch = realFetch;
+  jest.restoreAllMocks();
+});
+
+async function show() {
+  const rendered = renderRouter(
+    {
+      _layout: RootLayout,
+      '(authed)/_layout': { default: AuthedLayout, unstable_settings },
+      '(authed)/(tabs)/_layout': TabsLayout,
+      '(authed)/(tabs)/index': () => null,
+      '(authed)/next-macrocycle': NextMacrocycleScreen,
+      '(authed)/settings/schedule': () => null,
+    },
+    { initialUrl: '/next-macrocycle' },
+  );
+  // Review is ready once the maxes and the plan have loaded.
+  await screen.findByText(/^Squat: /);
+  await screen.findByText(/^1 mesocycle \(2 weeks\)/);
+  return rendered;
+}
+
+const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+
+describe('Start the next macrocycle on the phone (#3450)', () => {
+  it('ends the macrocycle in progress and starts the next with the web’s request', async () => {
+    await show();
+    expect(screen.getByText('Next macrocycle')).toBeTruthy();
+    expect(screen.getByText(/^This ends Macrocycle 2, with \d+ of \d+ workouts logged, and recalculates your training maxes/)).toBeTruthy();
+    expect(screen.getByText(/^Squat: 315 lbs/)).toBeTruthy();
+    press('End Macrocycle 2 and start the next');
+    expect(await screen.findByText('Macrocycle 3 has started')).toBeTruthy();
+    // Squat starts from the recalculation the end stores anyway; Deadlift's newer max is sent.
+    expect(startRequests()).toEqual([
+      {
+        fromProgram: PROGRAM,
+        program: PROGRAM,
+        macrocycleDate: '2026-12-14',
+        expectedMacrocycleNum: 2,
+        trainingMaxes: [{ lift: 'Deadlift', weight: 400, unit: 'lbs' }],
+      },
+    ]);
+    expect(screen.getByText('The macrocycle you ended is listed in History as “Completed”.')).toBeTruthy();
+    expect(screen.getByText('Squat: 300 lbs → 315 lbs')).toBeTruthy();
+  });
+
+  it('starts one with none in progress, expecting none to end', async () => {
+    noMacrocycle = true;
+    await show();
+    expect(screen.getByText('Start your next macrocycle')).toBeTruthy();
+    expect(screen.getByText(/^My Strength is your active program, and it has no macrocycle in progress\. You have 2 training maxes/)).toBeTruthy();
+    press('Start My Strength macrocycle');
+    expect(await screen.findByText('Macrocycle 3 has started')).toBeTruthy();
+    expect(startRequests()).toEqual([
+      {
+        fromProgram: PROGRAM,
+        program: PROGRAM,
+        macrocycleDate: '2026-12-14',
+        trainingMaxes: [{ lift: 'Deadlift', weight: 400, unit: 'lbs' }],
+      },
+    ]);
+  });
+
+  it('says so when the macrocycle was already ended somewhere else', async () => {
+    startAnswer = { code: 'macrocycle-not-current', status: 409 };
+    await show();
+    press('End Macrocycle 2 and start the next');
+    expect(await screen.findByText('Macrocycle 2 has already ended')).toBeTruthy();
+    expect(screen.getByText('The next one was started somewhere else, so nothing was changed here.')).toBeTruthy();
+  });
+
+  it('shows a failed start and lets the lifter try again', async () => {
+    startAnswer = { code: 'internal-error', status: 500 };
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await show();
+    press('End Macrocycle 2 and start the next');
+    expect(await screen.findByText('Failed to start the next macrocycle. Please try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeTruthy();
+  });
+});
+
+describe('each row opens its step and comes back (#3450)', () => {
+  it('Program: switching asks first, then starts the chosen program', async () => {
+    await show();
+    press('Change program');
+    expect(await screen.findByText('Choose the program for the next macrocycle')).toBeTruthy();
+    expect(await screen.findByRole('radio', { name: 'My Strength (your active program)' })).toBeTruthy();
+    fireEvent.press(screen.getByRole('radio', { name: RPT }));
+    press('Back to review');
+    expect(await screen.findByText(/\(instead of My Strength\)/)).toBeTruthy();
+    await screen.findByText(/^Squat: /);
+    press(`Start ${RPT} macrocycle`);
+    expect(await screen.findByText(`Switch to ${RPT}?`)).toBeTruthy();
+    expect(
+      screen.getByText(`${RPT} still has Macrocycle 4 in progress from when you last trained it. That ends too, and the new one follows it.`),
+    ).toBeTruthy();
+    press(`Switch and start ${RPT}`);
+    expect(await screen.findByText(`${RPT} Macrocycle 3 has started`)).toBeTruthy();
+    expect(startRequests()).toEqual([
+      {
+        fromProgram: PROGRAM,
+        program: 'rpt',
+        macrocycleDate: '2026-12-14',
+        expectedMacrocycleNum: 2,
+        expectedTargetMacrocycleNum: 4,
+        trainingMaxes: [
+          { lift: 'Squat', weight: 315, unit: 'lbs' },
+          { lift: 'Deadlift', weight: 400, unit: 'lbs' },
+        ],
+      },
+    ]);
+  });
+
+  it('Length: a changed length shows on Review and is sent', async () => {
+    await show();
+    press('Change length');
+    expect(await screen.findByText('Length of the macrocycle')).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('Mesocycles (2 weeks each)'), '3');
+    expect(screen.getByTestId('length-hint')).toHaveTextContent(/^6 weeks, last workout/);
+    press('Back to review');
+    expect(await screen.findByText(/^3 mesocycles \(6 weeks\)/)).toBeTruthy();
+    press('End Macrocycle 2 and start the next');
+    await screen.findByText('Macrocycle 3 has started');
+    expect(startRequests()[0]).toMatchObject({ lengthWeeks: 6 });
+  });
+
+  it('Length: a length the program can’t run blocks Start until fixed', async () => {
+    await show();
+    press('Change length');
+    fireEvent.changeText(await screen.findByLabelText('Mesocycles (2 weeks each)'), '40');
+    press('Back to review');
+    expect(await screen.findByText('Fix the length before you start.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeDisabled();
+  });
+
+  it('Training maxes: a typed max shows on Review and is sent; one that isn’t a number blocks Start', async () => {
+    await show();
+    press('Change training maxes');
+    expect(await screen.findByText('Training maxes for My Strength')).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('Squat (lbs)'), 'abc');
+    expect(screen.getByText('Enter a positive number')).toBeTruthy();
+    press('Back to review');
+    expect(await screen.findByText('Fix the training max for Squat before you start.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeDisabled();
+    press('Change training maxes');
+    fireEvent.changeText(await screen.findByLabelText('Squat (lbs)'), '330');
+    press('Back to review');
+    expect(await screen.findByText('(now 300 lbs; your change)')).toBeTruthy();
+    press('End Macrocycle 2 and start the next');
+    await screen.findByText('Macrocycle 3 has started');
+    expect(startRequests()[0]).toMatchObject({
+      trainingMaxes: [
+        { lift: 'Squat', weight: 330, unit: 'lbs' },
+        { lift: 'Deadlift', weight: 400, unit: 'lbs' },
+      ],
+    });
+  });
+
+  it('Start date: a new date shows on Review with the overlap notice and is sent; a cleared one blocks Start', async () => {
+    await show();
+    press('Change start date and training days');
+    const field = await screen.findByLabelText('Start date');
+    fireEvent.changeText(field, '');
+    expect(screen.getByText('Choose a start date. The macrocycle’s workouts are dated from it.')).toBeTruthy();
+    press('Back to review');
+    expect(await screen.findByText('Choose a start date before you start.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeDisabled();
+    press('Change start date and training days');
+    fireEvent.changeText(await screen.findByLabelText('Start date'), '2026-12-10');
+    // Workout 2 was logged on Dec 15, after the new start.
+    expect(screen.getByText(/^1 workout of Macrocycle 2 is on or after this date\./)).toBeTruthy();
+    expect(screen.getByText('Training days: Mon / Wed / Fri')).toBeTruthy();
+    press('Back to review');
+    expect(await screen.findByText('Dec 10, 2026 · Mon / Wed / Fri')).toBeTruthy();
+    press('End Macrocycle 2 and start the next');
+    await screen.findByText('Macrocycle 3 has started');
+    expect(startRequests()[0]).toMatchObject({ macrocycleDate: '2026-12-10' });
+  });
+
+  it('Start date: Change training days opens Settings → Schedule', async () => {
+    const rendered = await show();
+    press('Change start date and training days');
+    fireEvent.press(await screen.findByRole('button', { name: 'Change training days' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/settings/schedule'));
+  });
+
+  it('Back from a step returns to Review rather than leaving', async () => {
+    const rendered = await show();
+    press('Change length');
+    await screen.findByText('Length of the macrocycle');
+    act(() => {
+      // Android's back, through the stack.
+      router.back();
+    });
+    expect(await screen.findByText('Next macrocycle')).toBeTruthy();
+    expect(rendered.getPathname()).toBe('/next-macrocycle');
+  });
+
+  it('opens each step, and Review coming back, at its top rather than where Review was scrolled to', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    await show();
+    scrollTo.mockClear();
+    press('Change training maxes');
+    await screen.findByText(/^Training maxes for /);
+    // A frame later, once the step is laid out.
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false }));
+    scrollTo.mockClear();
+    press('Back to review');
+    await screen.findByText(/^Squat: /);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false }));
+  });
+});
+
+describe('reads (#3450)', () => {
+  /** Answers the URLs `fails` matches with a server error, and the rest as before. */
+  function failing(fails: (url: string) => boolean) {
+    const base = global.fetch;
+    global.fetch = jest.fn((input: unknown, init?: RequestInit) =>
+      fails(String(input)) ? json({ code: 'internal-error', message: 'down' }, 500) : base(input as RequestInfo, init),
+    ) as typeof fetch;
+    return jest.mocked(base);
+  }
+  const callsTo = (fetchMock: jest.Mock, end: string) => fetchMock.mock.calls.filter(([url]) => String(url).endsWith(end)).length;
+
+  it('reads the plan and the custom programs once, not again when Review or Program opens', async () => {
+    await show();
+    press('Change program');
+    expect(await screen.findByRole('radio', { name: 'My Strength (your active program)' })).toBeTruthy();
+    const fetchMock = jest.mocked(global.fetch);
+    expect(callsTo(fetchMock, `/programs/${PROGRAM}/spec`)).toBe(1);
+    expect(callsTo(fetchMock, '/programs/custom')).toBe(1);
+  });
+
+  it('starts when the custom programs can’t be read, calling the program “Custom program”', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    failing((url) => url.endsWith('/programs/custom'));
+    await show();
+    expect(screen.getByText('Custom program')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeTruthy();
+  });
+
+  it('says the training days may be out of date when they can’t be read again, and reads them on Try again', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let settingsDown = false;
+    failing((url) => settingsDown && url.endsWith('/users/me/settings'));
+    const rendered = await show();
+    press('Change start date and training days');
+    fireEvent.press(await screen.findByRole('button', { name: 'Change training days' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/settings/schedule'));
+    settingsDown = true;
+    act(() => {
+      router.back();
+    });
+    const notice = 'Your training days couldn’t be read again, so the ones shown may be out of date.';
+    expect(await screen.findByText(notice)).toBeTruthy();
+    settingsDown = false;
+    press('Try again');
+    await waitFor(() => expect(screen.queryByText(notice) === null).toBe(true));
+  });
+});
