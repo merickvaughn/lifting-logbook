@@ -1,4 +1,5 @@
 import type { ImportUndoResponse } from '@lifting-logbook/types';
+import { apiErrorOf } from './apiError';
 import { IMPORT_KIND_LABEL } from './importSteps';
 import type { CompletedTab } from './importWizardState';
 
@@ -9,17 +10,15 @@ import type { CompletedTab } from './importWizardState';
  */
 export type WizardUndoResult = ImportUndoResponse & { alreadyGone?: true };
 
-/** The stand-in for an undo the server answered with 404: nothing was left to undo (#3460). */
-export function alreadyGoneUndo(batchId: string): WizardUndoResult {
-  return { batchId, restored: 0, removed: 0, skipped: 0, flagged: [], alreadyGone: true };
-}
-
 /**
- * Whether an undo failed because the import no longer exists (#3460). Only the API client's
- * `ApiClientError` is read, by its `name` and `status`, as `groupSaveError` reads it.
+ * What an undo that failed leaves the wizard holding (#3460): when the server says the import
+ * itself is gone (code `import-batch-not-found`: undone elsewhere, or the data was reset), a
+ * stand-in saying nothing was left to undo, so Undo stops being offered. Any other failure,
+ * another 404 included, is `null`: a real failure the caller logs and shows.
  */
-export function isUndoAlreadyGone(err: unknown): boolean {
-  return err instanceof Error && err.name === 'ApiClientError' && 'status' in err && err.status === 404;
+export function undoneElsewhere(err: unknown, batchId: string): WizardUndoResult | null {
+  if (apiErrorOf(err)?.code !== 'import-batch-not-found') return null;
+  return { batchId, restored: 0, removed: 0, skipped: 0, flagged: [], alreadyGone: true };
 }
 
 /**
@@ -27,11 +26,13 @@ export function isUndoAlreadyGone(err: unknown): boolean {
  * rows it changed are restored.
  */
 function undoneCounts(result: ImportUndoResponse): string[] {
-  const putBack = result.restored - result.removed;
+  // An API from before #3460 sends no `removed`: every row then reads as restored, as it did.
+  const removed = (result.removed as number | undefined) ?? 0;
+  const putBack = result.restored - removed;
   return [
-    ...(result.removed > 0 ? [`${result.removed} removed`] : []),
+    ...(removed > 0 ? [`${removed} removed`] : []),
     // "0 restored" only when nothing was removed either, as an undo that changed nothing said.
-    ...(putBack > 0 || result.removed === 0 ? [`${putBack} restored`] : []),
+    ...(putBack > 0 || removed === 0 ? [`${putBack} restored`] : []),
   ];
 }
 

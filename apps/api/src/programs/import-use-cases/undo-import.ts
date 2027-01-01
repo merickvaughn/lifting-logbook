@@ -61,7 +61,7 @@ export async function undoImport(
   const started = Date.now();
   const batch = await repos.importBatch.findById(batchId, userId);
   if (!batch || batch.program !== program) {
-    throw new RecordNotFoundError(`Import batch ${batchId} not found`);
+    throw new RecordNotFoundError(`Import batch ${batchId} not found`, { code: 'import-batch-not-found' });
   }
   // A grouped batch is undone with its Source batch. One whose Source batch is gone (undone by
   // an API from before #1254, which knew no groups) is undone on its own.
@@ -119,7 +119,7 @@ export async function undoImport(
     // Read again under the lock: an undo of the same import that held it first has deleted the
     // batch, and its keys predate that undo's renumbering (#1257).
     const current = await repos.importBatch.findById(batchId, userId);
-    if (!current) throw new RecordNotFoundError(`Import batch ${batchId} not found`);
+    if (!current) throw new RecordNotFoundError(`Import batch ${batchId} not found`, { code: 'import-batch-not-found' });
     // What an overwrite replaced comes back once its rows are gone, so undo is refused, before
     // anything changes, when that can't happen (#1182).
     const overwriteOf = current.macrocycles?.overwrite;

@@ -1,5 +1,5 @@
 import type { ImportCommitResponse, ImportUndoResponse } from '@lifting-logbook/types';
-import { UNDO_ALREADY_GONE, alreadyGoneUndo, completedTabSummary, undoSummary } from './importUndo';
+import { UNDO_ALREADY_GONE, completedTabSummary, undoSummary, undoneElsewhere } from './importUndo';
 
 // The "Tabs imported earlier" line, shared by the web and the phone (#3417).
 describe('completedTabSummary', () => {
@@ -50,7 +50,20 @@ describe('undoSummary (#3460)', () => {
   });
 
   it('says an import already gone had nothing left to undo, in plain words', () => {
-    expect(undoSummary(alreadyGoneUndo('b-1'))).toBe(UNDO_ALREADY_GONE);
+    const gone = undoneElsewhere(Object.assign(new Error('gone'), { name: 'ApiClientError', status: 404, code: 'import-batch-not-found' }), 'b-1');
+    expect(gone && undoSummary(gone)).toBe(UNDO_ALREADY_GONE);
     expect(UNDO_ALREADY_GONE).not.toMatch(/HTTP|404/);
+  });
+
+  it('takes only the API saying the import is gone for an import already gone', () => {
+    const apiError = (status: number, code?: string) => Object.assign(new Error('x'), { name: 'ApiClientError', status, code });
+    expect(undoneElsewhere(apiError(404, 'program-not-found'), 'b-1')).toBeNull();
+    expect(undoneElsewhere(apiError(404), 'b-1')).toBeNull();
+    expect(undoneElsewhere(Object.assign(new Error('x'), { status: 404, code: 'import-batch-not-found' }), 'b-1')).toBeNull();
+  });
+
+  it('reads every row as restored from an API that sends no removed count', () => {
+    const old = { batchId: 'b-1', restored: 3, skipped: 0, flagged: [] } as unknown as ImportUndoResponse;
+    expect(undoSummary(old)).toBe('Undo complete: 3 restored.');
   });
 });

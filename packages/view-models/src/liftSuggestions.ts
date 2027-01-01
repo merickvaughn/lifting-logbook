@@ -1,10 +1,17 @@
 import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG, builtInLiftFor, liftIdFor, liftSpellings, suggestCatalogLifts } from '@lifting-logbook/core';
 import type { ImportDelta, ImportKind, ImportUnknownLift } from '@lifting-logbook/types';
 
-/** One lift a Review lift box offers: the name it fills in, and every spelling that finds it. */
+/**
+ * One lift a Review lift box offers: the name it fills in, and every spelling that finds it,
+ * lower-cased once here so a keystroke's search allocates nothing (the name is among them).
+ */
 export interface LiftBoxChoice {
   name: string;
   spellings: readonly string[];
+}
+
+function choice(name: string, spellings: readonly string[]): LiftBoxChoice {
+  return { name, spellings: [...new Set([name, ...spellings].map((s) => s.toLowerCase()))] };
 }
 
 /**
@@ -15,12 +22,12 @@ export interface LiftBoxChoice {
  */
 export function liftBoxChoices(customLifts: readonly { name: string }[]): LiftBoxChoice[] {
   const choices = new Map<string, LiftBoxChoice>();
-  for (const lift of LIFT_CATALOG) choices.set(lift.name, { name: lift.name, spellings: liftSpellings(lift.name) });
+  for (const lift of LIFT_CATALOG) choices.set(lift.name, choice(lift.name, liftSpellings(lift.name)));
   for (const alias of ALL_SLOT_MAP_ALIASES) {
-    if (!builtInLiftFor(alias) && !choices.has(alias)) choices.set(alias, { name: alias, spellings: [alias] });
+    if (!builtInLiftFor(alias) && !choices.has(alias)) choices.set(alias, choice(alias, []));
   }
   for (const { name } of customLifts) {
-    if (!choices.has(name)) choices.set(name, { name, spellings: [name] });
+    if (!choices.has(name)) choices.set(name, choice(name, []));
   }
   return [...choices.values()];
 }
@@ -35,9 +42,8 @@ export function liftBoxMatches(value: string, choices: readonly LiftBoxChoice[],
   if (typed === '') return [];
   const hits: string[] = [];
   for (const { name, spellings } of choices) {
-    const lower = spellings.map((s) => s.toLowerCase());
-    if (name.toLowerCase() === typed || lower.includes(typed)) return [];
-    if (name.toLowerCase().includes(typed) || lower.some((s) => s.includes(typed))) hits.push(name);
+    if (spellings.includes(typed)) return [];
+    if (spellings.some((s) => s.includes(typed))) hits.push(name);
   }
   return hits.slice(0, limit);
 }

@@ -271,11 +271,10 @@ describe('commitImport and undoImport', () => {
   it('refuses to undo a batch of another program as not found', async () => {
     const repos = await repositories();
     const committed = await commitImport(repos, { ...writeInput(), userId: USER.id, rememberLifts: {} });
-    await expectRejection(
-      undoImport(repos, { program: 'other-program', batchId: batchOf(committed), userId: USER.id, today: undefined }),
-      RecordNotFoundError,
-      `Import batch ${committed.batchId} not found`,
-    );
+    const undoing = undoImport(repos, { program: 'other-program', batchId: batchOf(committed), userId: USER.id, today: undefined });
+    await expectRejection(undoing, RecordNotFoundError, `Import batch ${committed.batchId} not found`);
+    // Clients read this code as "already gone" (#3460).
+    await expect(undoing).rejects.toMatchObject({ code: 'import-batch-not-found' });
   });
 
   it('undoes a strength-goals import', async () => {

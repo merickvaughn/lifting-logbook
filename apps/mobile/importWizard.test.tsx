@@ -430,7 +430,7 @@ describe('Mobile import wizard (#3281)', () => {
   });
 
   it('says an import already gone had nothing left to undo, not HTTP 404, and stops offering Undo (#3460)', async () => {
-    undoAnswer = () => json({ code: 'not-found', message: 'Import batch batch-1 not found' }, 404);
+    undoAnswer = () => json({ code: 'import-batch-not-found', message: 'Import batch batch-1 not found' }, 404);
     await undoFromDone();
     expect(await screen.findByText(UNDO_ALREADY_GONE)).toBeTruthy();
     expect(screen.queryByText(/HTTP 404/)).toBeNull();

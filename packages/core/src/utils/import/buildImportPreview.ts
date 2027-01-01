@@ -262,7 +262,8 @@ export function buildTrainingMaxPreview(
   const seenCounts = new Map<string, number>();
   // The file's own spelling of each row written under a stored max spelled another way, so
   // Preview can name both (#3518). The parser already turns a slot-map name into its id, so a
-  // bare id isn't the file's spelling and isn't kept.
+  // bare id isn't the file's spelling and isn't kept. Rows pair by index, and the map is read by
+  // the rows `latestTrainingMaxFirst` hands back, which are these same objects.
   const onStored = onStoredTrainingMaxLifts(incoming, existing);
   const fileLift = new Map<TrainingMax, string>();
   onStored.forEach((m, i) => {

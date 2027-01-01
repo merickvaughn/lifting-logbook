@@ -752,7 +752,7 @@ describe('ImportWizard', () => {
 
     it('says in plain words that an import already gone had nothing to undo, and stops offering Undo', async () => {
       const user = userEvent.setup();
-      mockUndo.mockRejectedValue(new ApiClientError('Undo import failed (HTTP 404)', 404));
+      mockUndo.mockRejectedValue(new ApiClientError('Undo import failed (HTTP 404)', 404, 'import-batch-not-found'));
       await commitAndUndo(user);
       expect(await screen.findByText(UNDO_ALREADY_GONE)).toBeInTheDocument();
       expect(screen.queryByText(/HTTP 404/)).not.toBeInTheDocument();

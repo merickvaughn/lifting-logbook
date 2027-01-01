@@ -1,7 +1,7 @@
 import type { ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
 import { columnOverridesKey } from './importReview';
 import { ImportStep, kindsForTarget } from './importSteps';
-import { alreadyGoneUndo, isUndoAlreadyGone } from './importUndo';
+import { undoneElsewhere } from './importUndo';
 import { type ImportWizardContext, messageOf } from './importWizardPorts';
 import type { ImportWizardResets } from './importWizardResets';
 import { defaultTabChoices, previewKey, type CompletedTab, type QueuedTab } from './importWizardState';
@@ -128,8 +128,9 @@ export function createSourceActions<F>(ctx: ImportWizardContext<F>, resets: Impo
       dispatch({ type: 'completedTabUndone', entry, undo });
     } catch (e) {
       // Gone already: the tab says so and stops offering Undo, as Done's own undo does (#3460).
-      if (isUndoAlreadyGone(e)) {
-        dispatch({ type: 'completedTabUndone', entry, undo: alreadyGoneUndo(entry.batchId) });
+      const gone = undoneElsewhere(e, entry.batchId);
+      if (gone) {
+        dispatch({ type: 'completedTabUndone', entry, undo: gone });
         return;
       }
       ports.logError('undoImport', e, { programId: entry.programId, batchId: entry.batchId });

@@ -57,9 +57,10 @@ export function ReviewStep({ w, preview }: { w: ImportWizardController; preview:
         <>
           {/* Lift catalog datalist for ambiguous lift-history rows and unrecognised training
               maxes (#1512): each lift once, by its catalog name (#1116) or this user's custom
-              lift's name (#911), and a slot-map name no catalog lift has (#3304). An alias or a
-              catalog id still resolves when typed; it isn't listed, because each lift would then
-              show up under several spellings. A case variant ("squat" vs. "Squat") stays listed,
+              lift's name (#911), and a slot-map name no catalog lift has (#3304). Only the names
+              are used here: a datalist filters on its options' values, so an alias ("CBL Curls")
+              or a catalog id finds nothing part-typed, but still resolves once typed in full. It
+              isn't listed, because each lift would then show up under several spellings. A case variant ("squat" vs. "Squat") stays listed,
               because it is a distinct, reachable key on the server (#911 review, third pass). */}
           {liftCatalog}
 

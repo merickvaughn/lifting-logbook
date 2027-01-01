@@ -7370,6 +7370,7 @@
           "history-entry-not-found",
           "idempotency-key-in-use",
           "idempotency-key-reused",
+          "import-batch-not-found",
           "import-in-progress",
           "import-undo-refused",
           "length-plan-changed",

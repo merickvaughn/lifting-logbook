@@ -6,7 +6,7 @@ import type {
   ImportUndoResponse,
 } from '@lifting-logbook/types';
 import { ImportStep } from './importSteps';
-import { UNDO_ALREADY_GONE, alreadyGoneUndo, completedTabSummary, undoSummary } from './importUndo';
+import { UNDO_ALREADY_GONE, completedTabSummary, undoSummary } from './importUndo';
 import {
   createImportWizardHandlers,
   createImportWizardRefs,
@@ -112,7 +112,8 @@ describe('createImportWizardHandlers (#3279)', () => {
   // #3460: an import undone elsewhere, or reset, answers 404. That's not a failure to show as
   // "HTTP 404": the import is gone, so the entry stops offering Undo and says so.
   describe('an undo of an import that is already gone (#3460)', () => {
-    const gone = Object.assign(new Error('Undo import failed (HTTP 404)'), { name: 'ApiClientError', status: 404 });
+    const gone = Object.assign(new Error('Import batch b1 not found'), { name: 'ApiClientError', status: 404, code: 'import-batch-not-found' });
+    const goneUndo = (batchId: string) => ({ batchId, restored: 0, removed: 0, skipped: 0, flagged: [], alreadyGone: true });
 
     it('marks Done’s import as already undone, with no error', async () => {
       const h = harness({ undoImport: jest.fn().mockRejectedValue(gone) });
@@ -120,7 +121,7 @@ describe('createImportWizardHandlers (#3279)', () => {
 
       await h.handlers().commit.handleUndo();
 
-      expect(h.state().undoResult).toEqual(alreadyGoneUndo('b1'));
+      expect(h.state().undoResult).toEqual(goneUndo('b1'));
       const result = h.state().undoResult;
       expect(result && undoSummary(result)).toBe(UNDO_ALREADY_GONE);
       expect(h.state().error).toBeNull();
@@ -145,9 +146,23 @@ describe('createImportWizardHandlers (#3279)', () => {
       await h.handlers().source.handleUndoCompletedTab(queued);
 
       const [entry] = h.state().completedTabs;
-      expect(entry?.undo).toEqual(alreadyGoneUndo('b2'));
+      expect(entry?.undo).toEqual(goneUndo('b2'));
       expect(entry && completedTabSummary(entry).undone).toBe('Already undone: nothing was left to undo.');
       expect(h.state().error).toBeNull();
+    });
+
+    it('shows a 404 for anything but the import itself as a failure, and logs it', async () => {
+      // A program deleted since, or a record the undo needed going missing mid-way: the import
+      // is still there, so Undo must stay offered and the failure reach telemetry.
+      const other = Object.assign(new Error("Program 'p1' not found"), { name: 'ApiClientError', status: 404, code: 'program-not-found' });
+      const h = harness({ undoImport: jest.fn().mockRejectedValue(other) });
+      h.dispatch({ type: 'set', patch: { batchId: 'b1' } });
+
+      await h.handlers().commit.handleUndo();
+
+      expect(h.state().undoResult).toBeNull();
+      expect(h.state().error).not.toBeNull();
+      expect(h.logError).toHaveBeenCalledWith('undoImport', other, { programId: 'p1', batchId: 'b1' });
     });
 
     it('still shows any other failure as one', async () => {
