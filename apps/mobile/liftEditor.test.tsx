@@ -191,7 +191,7 @@ describe('the phone’s lift editor (#3523)', () => {
 
   it('Reset sets the defaults rather than the stored values', async () => {
     await openEditor();
-    fireEvent.press(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Reset to defaults' }));
     expect(screen.queryByText('Dips')).toBeNull();
     expect(screen.getByLabelText('Your how-to video link (optional)').props.value).toBe('');
   });
@@ -241,6 +241,27 @@ describe('the phone’s lift editor (#3523)', () => {
     fireEvent.changeText(screen.getByLabelText('Rep range top'), '8');
     fireEvent.press(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(screen.queryByText('demoUrl must use https.')).toBeNull();
+  });
+
+  it('shows a muscle the other list has as disabled, and frees it when that list lets go (usability test)', async () => {
+    await openEditor();
+    const inSecondary = screen.getByRole('togglebutton', { name: 'Primary Muscles: Triceps, in Secondary Muscles' });
+    expect(inSecondary.props.accessibilityState).toMatchObject({ disabled: true });
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Secondary Muscles (count ½): Triceps' }));
+    fireEvent.press(screen.getByRole('togglebutton', { name: 'Primary Muscles: Triceps' }));
+    expect(screen.getByRole('togglebutton', { name: 'Primary Muscles: Triceps' }).props.accessibilityState).toMatchObject({
+      checked: true,
+    });
+  });
+
+  it('clears a refused link’s message once the link is edited (usability test)', async () => {
+    await openEditor();
+    patchAnswer = 'refuse';
+    fireEvent.changeText(screen.getByLabelText('Your how-to video link (optional)'), 'http://x.example');
+    fireEvent.press(screen.getByRole('button', { name: 'Save Changes' }));
+    await screen.findByText('demoUrl must use https.');
+    fireEvent.changeText(screen.getByLabelText('Your how-to video link (optional)'), '');
     expect(screen.queryByText('demoUrl must use https.')).toBeNull();
   });
 

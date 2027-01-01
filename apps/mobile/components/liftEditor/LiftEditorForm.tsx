@@ -112,6 +112,7 @@ export function LiftEditorForm({ view, onSaved }: Props) {
 
       <MuscleChips
         title="Primary Muscles"
+        otherTitle="Secondary Muscles"
         value={primary}
         other={secondary}
         onChange={setPrimary}
@@ -120,12 +121,14 @@ export function LiftEditorForm({ view, onSaved }: Props) {
       />
       <MuscleChips
         title="Secondary Muscles (count ½)"
+        otherTitle="Primary Muscles"
         value={secondary}
         other={primary}
         onChange={setSecondary}
         disabled={saving}
         styles={styles}
       />
+      <Text style={styles.hint}>A muscle is in one list at a time. To move one, turn it off in the other list.</Text>
       <Text accessibilityLiveRegion="polite" style={styles.hint}>
         Source: {source}
       </Text>
@@ -198,6 +201,8 @@ export function LiftEditorForm({ view, onSaved }: Props) {
         value={demoUrl}
         onChangeText={(typed) => {
           setDemoUrl(typed);
+          // The refusal was about the link typed before, so editing it clears the message too.
+          if (linkRefused) setError(null);
           setLinkRefused(false);
         }}
         keyboardType="url"
@@ -219,7 +224,8 @@ export function LiftEditorForm({ view, onSaved }: Props) {
       ) : null}
       <View style={styles.actions}>
         <Button label={saving ? 'Saving…' : 'Save Changes'} disabled={saving} onPress={() => void save()} />
-        <Button label="Reset" variant="secondary" disabled={saving} onPress={reset} />
+        {/* Says what it resets to: a tester couldn't tell it from "undo my edits" (usability test). */}
+        <Button label="Reset to defaults" variant="secondary" disabled={saving} onPress={reset} />
       </View>
 
       {/* Each modification saves on its own, apart from Save Changes above. */}
@@ -231,12 +237,15 @@ export function LiftEditorForm({ view, onSaved }: Props) {
 type Styles = ReturnType<typeof makeStyles>;
 
 /**
- * One muscle list: a chip for each muscle the other list hasn't taken, on when chosen, and any
- * chosen muscle outside the list (a legacy free-text tag), which can be turned off. A muscle is
- * never in both lists: the resolver drops a secondary one that is also primary.
+ * One muscle list: a chip for every muscle, on when chosen, and any chosen muscle outside the list
+ * (a legacy free-text tag), which can be turned off. A muscle the other list has taken shows
+ * disabled, saying so, rather than missing: the chips then don't move as muscles change lists, and
+ * a lifter sees where a muscle went (usability test). A muscle is never in both lists: the
+ * resolver drops a secondary one that is also primary, and the web's picker leaves it out.
  */
 function MuscleChips({
   title,
+  otherTitle,
   value,
   other,
   onChange,
@@ -244,6 +253,7 @@ function MuscleChips({
   styles,
 }: {
   title: string;
+  otherTitle: string;
   value: readonly string[];
   other: readonly string[];
   onChange: (next: string[]) => void;
@@ -253,10 +263,7 @@ function MuscleChips({
   const chosen = new Set(value.map((m) => m.toLowerCase()));
   const taken = new Set(other.map((m) => m.toLowerCase()));
   const known = new Set<string>(MUSCLE_GROUPS.map((m) => m.toLowerCase()));
-  const shown = [
-    ...MUSCLE_GROUPS.filter((m) => !taken.has(m.toLowerCase())),
-    ...value.filter((m) => !known.has(m.toLowerCase())),
-  ];
+  const shown = [...MUSCLE_GROUPS, ...value.filter((m) => !known.has(m.toLowerCase()))];
   const toggle = (muscle: string) =>
     onChange(
       chosen.has(muscle.toLowerCase())
@@ -267,16 +274,19 @@ function MuscleChips({
     <>
       <SectionHeading title={title} />
       <View accessibilityLabel={title} style={styles.chips}>
-        {shown.map((muscle) => (
-          <Chip
-            key={muscle}
-            label={muscle}
-            accessibilityLabel={`${title}: ${muscle}`}
-            on={chosen.has(muscle.toLowerCase())}
-            disabled={disabled}
-            onPress={() => toggle(muscle)}
-          />
-        ))}
+        {shown.map((muscle) => {
+          const elsewhere = taken.has(muscle.toLowerCase());
+          return (
+            <Chip
+              key={muscle}
+              label={muscle}
+              accessibilityLabel={`${title}: ${muscle}${elsewhere ? `, in ${otherTitle}` : ''}`}
+              on={chosen.has(muscle.toLowerCase())}
+              disabled={disabled || elsewhere}
+              onPress={() => toggle(muscle)}
+            />
+          );
+        })}
       </View>
     </>
   );
