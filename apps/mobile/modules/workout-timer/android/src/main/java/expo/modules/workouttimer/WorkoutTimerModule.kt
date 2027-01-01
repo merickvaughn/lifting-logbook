@@ -1,0 +1,102 @@
+package expo.modules.workouttimer
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.records.Field
+import expo.modules.kotlin.records.Record
+
+/** One button, as JS sends it. */
+class TimerButtonRecord : Record {
+  @Field val id: String = ""
+  @Field val label: String = ""
+}
+
+/** The notification, as JS sends it (view-models' `phoneTimerNotification`). */
+class TimerContentRecord : Record {
+  @Field val title: String = ""
+  @Field val body: String = ""
+  @Field val endsAt: Double? = null
+  @Field val actions: List<TimerButtonRecord> = emptyList()
+
+  fun toContent() = TimerContent(title, body, endsAt?.toLong(), actions.map { it.id to it.label })
+}
+
+/**
+ * The workout timer's native side on Android (#3082): `show` starts the foreground service or
+ * updates its notification, and `stop` ends it, both as intents the service handles in order.
+ * Its events are a notification button tapped and the service's once-a-second heartbeat.
+ */
+class WorkoutTimerModule : Module() {
+  private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  override fun definition() = ModuleDefinition {
+    Name("WorkoutTimer")
+
+    Events("onButton", "onHeartbeat")
+
+    OnStartObserving {
+      WorkoutTimerBus.listener = object : WorkoutTimerBus.Listener {
+        override fun onButton(button: String, at: Long) {
+          sendEvent("onButton", mapOf("button" to button, "at" to at.toDouble()))
+        }
+
+        override fun onHeartbeat() {
+          sendEvent("onHeartbeat", mapOf<String, Any>())
+        }
+      }
+    }
+
+    OnStopObserving {
+      WorkoutTimerBus.listener = null
+    }
+
+    OnActivityEntersForeground { WorkoutTimerBus.background = false }
+    OnActivityEntersBackground { WorkoutTimerBus.background = true }
+
+    // JS gone without stopping it (a reload, a crash): the run has no one to move it on.
+    OnDestroy {
+      appContext.reactContext?.let { stopService(it) }
+    }
+
+    Function("show") { record: TimerContentRecord ->
+      val intent = Intent(context, WorkoutTimerService::class.java)
+        .setAction(WorkoutTimerService.ACTION_SHOW)
+        .putExtra(WorkoutTimerService.EXTRA_CONTENT, record.toContent().toBundle())
+      if (WorkoutTimerService.foreground) {
+        context.startService(intent)
+      } else {
+        WorkoutTimerService.starting = true
+        // Android 12 and later refuse this from the background; JS starts it from a tap and
+        // tries again when the app comes back.
+        ContextCompat.startForegroundService(context, intent)
+      }
+    }
+
+    Function("stop") {
+      stopService(context)
+    }
+
+    // Notifications off for the app, or this channel blocked, in Android's settings.
+    Function("notificationsEnabled") {
+      val manager = NotificationManagerCompat.from(context)
+      val channel = manager.getNotificationChannelCompat(TimerNotification.CHANNEL_ID)
+      manager.areNotificationsEnabled() && (channel == null || channel.importance != NotificationManagerCompat.IMPORTANCE_NONE)
+    }
+  }
+
+  private fun stopService(context: Context) {
+    if (!WorkoutTimerService.foreground && !WorkoutTimerService.starting) return
+    val intent = Intent(context, WorkoutTimerService::class.java).setAction(WorkoutTimerService.ACTION_STOP)
+    try {
+      // After any show still on its way, so a service that is starting shows first, then stops.
+      context.startService(intent)
+    } catch (e: IllegalStateException) {
+      context.stopService(Intent(context, WorkoutTimerService::class.java))
+    }
+  }
+}
