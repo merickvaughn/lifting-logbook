@@ -340,11 +340,15 @@ describe('the calendar on the phone (#3542)', () => {
   it('scrolls a tapped bar’s card into view', async () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
     const measured: (string | undefined)[] = [];
-    let cardHeight = 200;
+    let card = { y: 900, height: 200 };
     jest.spyOn(View.prototype, 'measureLayout').mockImplementation(function (this: { props: { testID?: string } }, _relative, onSuccess) {
       measured.push(this.props.testID);
-      onSuccess(0, 900, 320, cardHeight);
+      onSuccess(0, card.y, 320, card.height);
     });
+    const layOut = (next: typeof card) => {
+      card = next;
+      fireEvent(screen.getByTestId('calendar-card'), 'layout', { nativeEvent: { layout: { x: 0, width: 320, ...next } } });
+    };
     try {
       await open();
       // The calendar's own, not that of the tab still mounted under it.
@@ -357,15 +361,13 @@ describe('the calendar on the phone (#3542)', () => {
       // 900 + 200 - (500 - 16): the card's end 16 dp above the edge (no inset under Jest).
       expect(scrollTo).toHaveBeenCalledWith({ y: 616, animated: true });
       // Laid out where it was measured, then moved by what is above it: the lifter's scroll stays.
-      const card = screen.getByTestId('calendar-card');
-      fireEvent(card, 'layout', { nativeEvent: { layout: { x: 0, y: 900, width: 320, height: 200 } } });
+      layOut({ y: 900, height: 200 });
       scrollTo.mockClear();
-      fireEvent(card, 'layout', { nativeEvent: { layout: { x: 0, y: 940, width: 320, height: 200 } } });
+      layOut({ y: 940, height: 200 });
       expect(scrollTo).not.toHaveBeenCalled();
-      // Grown (a summary loading), it is shown again.
-      cardHeight = 260;
-      fireEvent(card, 'layout', { nativeEvent: { layout: { x: 0, y: 940, width: 320, height: 260 } } });
-      expect(scrollTo).toHaveBeenCalledWith({ y: 676, animated: true });
+      // Grown (a summary loading), it is shown again: 940 + 260 - 484.
+      layOut({ y: 940, height: 260 });
+      expect(scrollTo).toHaveBeenCalledWith({ y: 716, animated: true });
     } finally {
       jest.restoreAllMocks();
     }
