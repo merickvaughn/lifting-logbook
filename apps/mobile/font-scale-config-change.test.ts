@@ -1,10 +1,6 @@
 // The font-scale config plugin (#3320), run on the activity `expo prebuild` writes for Expo SDK 55.
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the plugin is CommonJS, as Expo loads it
-const {
-  applyFontScaleConfigChange,
-  applyApplicationMetricsUpdate,
-  applyActivityRelayout,
-} = require('./plugins/with-font-scale-config-change');
+const plugin = require('./plugins/with-font-scale-config-change'); // eslint-disable-line @typescript-eslint/no-require-imports -- the plugin is CommonJS, as Expo loads it
+const { applyFontScaleConfigChange, applyApplicationMetricsUpdate, applyActivityRelayout } = plugin;
 import appJson from './app.json';
 
 // The parts of the Kotlin files `expo prebuild` writes for Expo SDK 55 that the plugin edits.
