@@ -2509,8 +2509,9 @@ An imported training max naming a catalog lift replaces the max the program alre
 lift, under its stored spelling, rather than adding a second max: `Back Squat` replaces a stored
 `Squat`, `Bench Press` a stored `bench-press`. A stored exact spelling wins; where two spellings of
 the lift are stored, a name wins over the bare id. A custom lift or an unknown name matches only
-its exact spelling. The Preview step lists each max the import writes and the stored weight it
-replaces, on the web and in the app.
+its exact spelling. For a training-max file, the Preview step lists each max the import writes and
+the stored weight it replaces, on the web and in the app; a lift-history file's 1RM rows show only
+their counts there.
 
 Code: `packages/core/src/utils/import/storedTrainingMaxLifts.ts` (`onStoredTrainingMaxLifts`),
 `packages/view-models/src/trainingMaxCommit.ts` (`trainingMaxPreviewLines`)
