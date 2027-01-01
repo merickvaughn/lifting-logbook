@@ -17,7 +17,9 @@ import {
   type ProgramSummary,
 } from '@lifting-logbook/view-models';
 import { isCustomProgramId } from '@lifting-logbook/view-models/userPrograms';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { useApiClient } from '../api';
 import { programOf } from './program';
@@ -28,8 +30,11 @@ import { inTime } from './useVolumeInputs';
 export type ViewLoad<T> = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; view: T | null };
 
 /**
- * Reads a view when its screen opens, and again on `retry`, as the Change length screen does. Only
- * the newest read may set state. A failed read warns `[macrocycle] <what> read failed`.
+ * Reads a view when its screen opens, again each time it comes back into focus (from the program
+ * editor or the equipment settings, which change what it shows) and when the app comes back from
+ * the web, where a swap may have been chosen. Those re-reads keep what's on screen until they
+ * answer, and a failed one leaves it there. `retry` reads again from the loading state. Only the
+ * newest read may set state. A failed read warns `[macrocycle] <what> read failed`.
  */
 export function useMacrocycleView<T>(what: string, load: (client: ApiClient) => Promise<T | null>): { load: ViewLoad<T>; retry: () => void } {
   const client = useApiClient();
@@ -37,22 +42,34 @@ export function useMacrocycleView<T>(what: string, load: (client: ApiClient) => 
   const [state, setState] = useState<ViewLoad<T>>({ status: 'loading' });
   const loadRef = useRef(load);
   loadRef.current = load;
-  const retry = useCallback(() => {
-    const id = requests.begin();
-    setState({ status: 'loading' });
-    loadRef.current(client).then(
-      (view) => requests.isLatest(id) && setState({ status: 'loaded', view }),
-      (err: unknown) => {
-        if (!requests.isLatest(id)) return;
-        console.warn(`[macrocycle] ${what} read failed`, err);
-        setState({ status: 'error' });
-      },
-    );
-  }, [client, requests, what]);
+  const read = useCallback(
+    (quiet: boolean) => {
+      const id = requests.begin();
+      if (!quiet) setState({ status: 'loading' });
+      loadRef.current(client).then(
+        (view) => requests.isLatest(id) && setState({ status: 'loaded', view }),
+        (err: unknown) => {
+          if (!requests.isLatest(id)) return;
+          console.warn(`[macrocycle] ${what} read failed`, err);
+          setState((shown) => (shown.status === 'loaded' ? shown : { status: 'error' }));
+        },
+      );
+    },
+    [client, requests, what],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      read(true);
+      return requests.invalidate;
+    }, [read, requests]),
+  );
   useEffect(() => {
-    retry();
-    return requests.invalidate;
-  }, [retry, requests]);
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') read(true);
+    });
+    return () => subscription.remove();
+  }, [read]);
+  const retry = useCallback(() => read(false), [read]);
   return { load: state, retry };
 }
 

@@ -1,8 +1,8 @@
 import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
-import { fireEvent, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -98,6 +98,7 @@ function open(path: string) {
       '(authed)/(tabs)/index': () => null,
       '(authed)/macrocycle/[macrocycleNum]/plan': PlanScreen,
       '(authed)/macrocycle/[macrocycleNum]/program': ProgramScreen,
+      '(authed)/program-editor': () => null,
     },
     { initialUrl: path },
   );
@@ -218,6 +219,44 @@ describe('the Program on the phone (#3422)', () => {
     expect(push).toHaveBeenCalledWith('/programs/focus');
     fireEvent.press(within(screen.getByTestId('macrocycle-program-screen')).getByRole('link', { name: 'Import a CSV of past sets, On the web' }));
     expect(String(jest.mocked(Linking.openURL).mock.calls.at(-1)?.[0]).endsWith('/macrocycle/2/program')).toBe(true);
+  });
+
+  it('reads again on coming back from the editor, keeping what it showed until then', async () => {
+    open('/macrocycle/2/program');
+    expect(await screen.findByRole('header', { name: 'Winter Strength' })).toBeTruthy();
+    customPrograms = [{ id: CUSTOM, name: 'Spring Strength' }];
+    await act(async () => router.push({ pathname: '/program-editor', params: { mode: 'edit', id: CUSTOM } }));
+    await act(async () => router.back());
+    expect(await screen.findByRole('header', { name: 'Spring Strength' })).toBeTruthy();
+    expect(screen.queryByText('Loading the program')).toBeNull();
+  });
+
+  it('reads again when the app comes back from the web, where a swap may have been chosen', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    open('/macrocycle/2/program');
+    expect(await screen.findByText('Squat')).toBeTruthy();
+    equipment = null;
+    act(() => {
+      jest
+        .mocked(AppState.addEventListener)
+        .mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)('active'));
+    });
+    expect(await screen.findByText('Save the equipment you have, and this list marks the lifts you can’t do.')).toBeTruthy();
+  });
+
+  it('keeps what it shows when a re-read fails', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    open('/macrocycle/2/program');
+    expect(await screen.findByRole('header', { name: 'Winter Strength' })).toBeTruthy();
+    dashboardFails = true;
+    await act(async () => {
+      jest
+        .mocked(AppState.addEventListener)
+        .mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)('active'));
+    });
+    await waitFor(() => expect(console.warn).toHaveBeenCalledWith('[macrocycle] program view read failed', expect.anything()));
+    expect(screen.getByRole('header', { name: 'Winter Strength' })).toBeTruthy();
   });
 
   it('opens the macrocycle in progress for another number', async () => {
