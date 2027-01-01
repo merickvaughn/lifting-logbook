@@ -289,6 +289,20 @@ until the next font-size change made with the keyboard closed ([#3545][i-3545]).
 puts `fontScale` in the main activity's `android:configChanges`, and an emulator check recorded on
 the pull request.
 
+### quality-22
+
+**Status:** accepted · **Authority:** [#3137][i-3137]
+
+On the phone, the field being typed in stays in sight above the on-screen keyboard, including when
+focus moves from one field to another while the keyboard is open
+([WCAG 2.2 success criterion 2.4.11][wcag-2-4-11], level AA, applied to the keyboard rather than a
+header).
+
+**Measured by:** the Jest test [`keyboardReveal.test.tsx`][t-keyboard-reveal], which checks that a
+field focused with the keyboard open asks its scroll area to reveal it, in a `Screen` and in the
+timer's settings. The emulator is checked by hand, once per fix, on the Add form's Note field and
+the last weigh-in field (#3137); no end-to-end test runs on a device.
+
 [adr-019]: ../adr/ADR-019-slo-methodology.md
 [adr-033]: ../adr/ADR-033-log-header-allowlist.md
 [adr-051]: ../adr/ADR-051-offline-logging-and-sync.md
@@ -315,6 +329,7 @@ the pull request.
 [i-2809]: https://github.com/merickvaughn/lifting-logbook/issues/2809
 [i-2810]: https://github.com/merickvaughn/lifting-logbook/issues/2810
 [i-2840]: https://github.com/merickvaughn/lifting-logbook/issues/2840
+[i-3137]: https://github.com/merickvaughn/lifting-logbook/issues/3137
 [i-3320]: https://github.com/merickvaughn/lifting-logbook/issues/3320
 [i-3545]: https://github.com/merickvaughn/lifting-logbook/issues/3545
 [jobs]: ../PRD.md#jobs-to-be-done
@@ -344,6 +359,7 @@ the pull request.
 [t-header-allowlist]: ../../apps/api/src/log-header-allowlist.spec.ts
 [t-idem-repo]: ../../apps/api/src/adapters/prisma/idempotency-key.repository.db.e2e.spec.ts
 [t-import-assign]: ../../apps/web/e2e/import-assign.spec.ts
+[t-keyboard-reveal]: ../../apps/mobile/keyboardReveal.test.tsx
 [t-llm-clients]: ../../apps/api/src/adapters/llm/llm-clients.spec.ts
 [t-log-redaction]: ../../apps/api/src/otel-log-redaction.spec.ts
 [t-non-cycle]: ../../apps/web/e2e/non-cycle-workout.spec.ts

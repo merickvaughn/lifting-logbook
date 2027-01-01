@@ -34,7 +34,7 @@ import { MyPrograms } from '../../components/MyPrograms';
 import { Screen } from '../../components/Screen';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { VolumeSummary } from '../../components/VolumeSummary';
-import { onProgramsChanged } from '../../lib/programsChanged';
+import { onProgramsChanged, programsChanged } from '../../lib/programsChanged';
 import { useUserSettings } from '../../lib/useUserSettings';
 import { useVolumeInputs } from '../../lib/useVolumeInputs';
 import { useTheme, type Theme } from '../../theme';
@@ -152,7 +152,10 @@ export default function ProgramsScreen() {
       setConfirmed(p.id);
       setSwitched({ program: p, schedule });
       setSaid(schedule ? `Schedule applied to ${p.name}.` : `You’re now on ${p.name}.`);
-      settings.reload();
+      // Today reads the new program's macrocycle (#3476). This screen's own listener reads the
+      // settings again; the switch is newer than any editor save, so it keeps what it says.
+      programsChanged();
+      rereading.current = false;
     } catch (e) {
       setError({ programId: p.id, message: switchProgramError(e) });
     } finally {

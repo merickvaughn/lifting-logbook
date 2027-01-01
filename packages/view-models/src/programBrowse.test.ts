@@ -96,6 +96,12 @@ describe('wording', () => {
     expect(switchProgramBody('RPT', null)).toContain('training maxes for your dashboard are preserved');
   });
 
+  // spec: requirement-357
+  it('says a workout under way stays unfinished in the current program (#3476)', () => {
+    expect(switchProgramBody('RPT', 'lg')).toContain('A workout you’ve started and not finished stays unfinished there: switch back to finish it.');
+    expect(switchProgramBody('RPT', null)).not.toContain('workout');
+  });
+
   it("says the API's error, or a general one", () => {
     expect(switchProgramError(new Error('Program not found'))).toBe('Program not found');
     expect(switchProgramError('boom')).toBe('Failed to switch program.');

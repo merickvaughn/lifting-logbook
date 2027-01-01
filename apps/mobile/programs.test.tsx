@@ -11,6 +11,7 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import MoreScreen from './app/(authed)/(tabs)/more';
 import ProgramsScreen from './app/(authed)/programs';
 import RootLayout from './app/_layout';
+import { onProgramsChanged } from './lib/programsChanged';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -201,6 +202,33 @@ describe('the Programs screen (#3151)', () => {
     expect(body).toContain('training maxes for your current program are preserved');
     answer('Cancel');
     expect(switches()).toEqual([]);
+  });
+
+  // spec: requirement-357
+  it('says a workout under way stays unfinished in the current program (#3476)', async () => {
+    // The lifter is partway through a workout of their current program when they choose another.
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: 'Choose 5/3/1 Boring But Big' }));
+    const [, body] = jest.mocked(Alert.alert).mock.calls.at(-1) ?? [];
+    expect(body).toContain('A workout you’ve started and not finished stays unfinished there: switch back to finish it.');
+  });
+
+  // spec: requirement-357
+  it('tells the other screens, Today among them, that the program changed (#3476)', async () => {
+    const changed = jest.fn();
+    const stop = onProgramsChanged(changed);
+    try {
+      await show();
+      fireEvent.press(screen.getByRole('button', { name: 'Choose Leangains (Berkhan)' }));
+      answer('Confirm switch');
+      await within(screen.getByTestId('program-leangains')).findByTestId('switched');
+      expect(changed).toHaveBeenCalledTimes(1);
+      // This screen's own reading of the change keeps what the switch says.
+      await waitFor(() => expect(within(screen.getByTestId('program-leangains')).getByText('Current')).toBeTruthy());
+      expect(within(screen.getByTestId('program-leangains')).getByTestId('switched')).toBeTruthy();
+    } finally {
+      stop();
+    }
   });
 
   it('switches, moves the Current badge and says so, with a way to the workout', async () => {

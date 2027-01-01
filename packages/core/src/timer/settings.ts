@@ -12,6 +12,7 @@ import type {
   TimerSettings,
   TimerSound,
   TimerSpeech,
+  TimerVoiceChoice,
 } from './types';
 
 /**
@@ -160,7 +161,7 @@ function defaultSounds(): Record<TimerPhaseKind, TimerPhaseSound> {
   return out;
 }
 
-const DEFAULT_BEHAVIOR: Omit<TimerBehavior, 'sounds'> = {
+const DEFAULT_BEHAVIOR: Omit<TimerBehavior, 'sounds' | 'voice'> = {
   alert: 'Both',
   done: 'bell-3',
   // Full: phone speakers play the cues quietly, and the slider still turns them down (#2712).
@@ -217,7 +218,7 @@ export function defaultTimerSettings(): TimerSettings {
       accessoryOn: true,
       accessory: { ...DEFAULT_ACCESSORY_DURATIONS },
     },
-    behavior: { ...DEFAULT_BEHAVIOR, sounds: defaultSounds() },
+    behavior: { ...DEFAULT_BEHAVIOR, sounds: defaultSounds(), voice: { web: '', phone: '' } },
     reminders: { ...DEFAULT_REMINDERS },
   };
 }
@@ -421,6 +422,13 @@ function toReminders(value: unknown): TimerReminders {
   };
 }
 
+/** A stored voice id is kept as given (ids are the platform's); anything else is Automatic, `''`. */
+function toVoiceChoice(value: unknown): TimerVoiceChoice {
+  const raw = isRecord(value) ? value : {};
+  const id = (v: unknown) => (typeof v === 'string' ? v.slice(0, 500) : '');
+  return { web: id(raw.web), phone: id(raw.phone) };
+}
+
 function toBool(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
@@ -544,6 +552,7 @@ export function normalizeTimerSettings(raw: unknown): TimerSettings {
       audioSession: toAudioSession(rawBehavior.audioSession),
       speak: toBool(rawBehavior.speak, DEFAULT_BEHAVIOR.speak),
       speech: toSpeech(rawBehavior.speech),
+      voice: toVoiceChoice(rawBehavior.voice),
       keepBeep: toBool(rawBehavior.keepBeep, DEFAULT_BEHAVIOR.keepBeep),
       countUp: toBool(rawBehavior.countUp, DEFAULT_BEHAVIOR.countUp),
       awake: toBool(rawBehavior.awake, DEFAULT_BEHAVIOR.awake),

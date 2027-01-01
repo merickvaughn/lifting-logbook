@@ -684,6 +684,16 @@ there is none. It logs with the max held and no planned weight, so it moves no t
 own. Until it is logged it can be taken off again, and a set past the plan that was removed
 elsewhere stays on the phone with its values to log again.
 
+### requirement-363
+
+**Status:** accepted · **Authority:** [#3437][i-3437] (mobile, 2027-01-01)
+
+A set added past the plan and not yet logged stays on the device until the workout is finished or
+ended: on the web after a reload, and on the phone after the Workout tab is left or the app is
+ended. Finishing or ending the workout clears the added sets and keeps only what else the day
+recorded, such as the sets a training-max reset answered. The web and the phone keep these under
+the same key and in the same form.
+
 ## Grouped and staged sets
 
 ### requirement-42
@@ -829,6 +839,15 @@ the run ends.
 
 When the timer says a rest aloud in full, the set it names as up next comes with its weight and
 reps, as the screen shows them ("Rest, 2 minutes. Up next: Bench Press, Set 1, 200 lbs for 5").
+
+### requirement-337
+
+**Status:** accepted · **Authority:** owner request, [#3396][i-3396] (2026-12-30: "Allow voice to be chosen; default to male."; mobile speech in this stream)
+
+The timer says each phase aloud on the web and on the phone, in the same words and under the same
+Say the phase aloud setting. The lifter chooses the voice from the device's voices in the app's
+language, separately on the web and on the phone. With no voice chosen, or one the device lacks, a
+voice known by name to be male is used where the device has one, else the device's default voice.
 
 ### requirement-278
 
@@ -2191,6 +2210,16 @@ Each program shows its details, and the lifter can switch to an available one af
 the screen then says the switch went through and, when the lifter has a workout schedule, the
 schedule the workouts were spread by.
 
+### requirement-357
+
+**Status:** accepted · **Authority:** [#3476][i-3476] (2027-01-01)
+
+A program switch's confirmation, on web and mobile, says that a workout started and not finished
+in the current program stays unfinished there, to be finished after switching back. After a switch
+on the phone, the Today tab ([requirement-294](#requirement-294)) reads the new program's
+macrocycle, at once when it is shown and otherwise on coming back to it. Until that read succeeds
+it shows no workout of the old program: a failed read says so and offers to read again.
+
 ### requirement-329
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377], [#3376][i-3376]
@@ -2932,6 +2961,18 @@ running block's settings, a way to edit it in Focus work and, when it is about t
 renew it or queue another area, a queued block's removal, and an ended block's summary. A row whose
 read fails says so, and the rest still show.
 
+### requirement-360
+
+**Status:** accepted · **Authority:** [#3523][i-3523] (2027-01-01)
+
+The mobile app edits a lift's settings as the web's lift editor does, opened from Manage Lifts'
+Edit: its primary and secondary muscles, with where they come from; its substitutions, found by any
+of a catalog lift's spellings; whether it is foundational; its progression; and the lifter's own
+how-to link. Save Changes sends the web's request, clearing the link stored under the lift's other
+names when the link changed, and goes back to Manage Lifts saying whose settings were saved; Reset
+sets the defaults. Each of the lift's modifications is edited and saved on its own, as on the web.
+A lift the workout doesn't plan, or a complex, has no editor.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3132,6 +3173,7 @@ rest of that proposal does.
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
+[i-3396]: https://github.com/merickvaughn/lifting-logbook/issues/3396
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367
@@ -3143,10 +3185,13 @@ rest of that proposal does.
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
 [i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
 [i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
+[i-3523]: https://github.com/merickvaughn/lifting-logbook/issues/3523
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
+[i-3476]: https://github.com/merickvaughn/lifting-logbook/issues/3476
 [i-3543]: https://github.com/merickvaughn/lifting-logbook/issues/3543
+[i-3437]: https://github.com/merickvaughn/lifting-logbook/issues/3437
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133
 [i-3542]: https://github.com/merickvaughn/lifting-logbook/issues/3542

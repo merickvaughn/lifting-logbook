@@ -5,6 +5,7 @@ import { addStage, STAGE_KINDS, type StageEntries, type StageEntry } from '@lift
 import { useMemo } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useRevealFocused } from '../lib/useKeyboardRoom';
 import { useTheme, type Theme } from '../theme';
 
 type Props = {
@@ -30,6 +31,7 @@ type Props = {
 export function StageRows({ setName, entries, setWeight, increment, disabled, onChange }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const revealFocused = useRevealFocused();
   const { setStyle, stages } = entries;
 
   const add = (style: SetStyle) => onChange({ setStyle: style, stages: [...stages, addStage(style, stages, setWeight, increment)] });
@@ -69,6 +71,7 @@ export function StageRows({ setName, entries, setWeight, increment, disabled, on
                   <Text style={styles.fieldLabel}>Weight (lbs)</Text>
                   <TextInput
                     accessibilityLabel={`${setName} ${n} weight in lbs`}
+                    onFocus={revealFocused}
                     inputMode="decimal"
                     keyboardType="decimal-pad"
                     editable={!disabled}
@@ -82,6 +85,7 @@ export function StageRows({ setName, entries, setWeight, increment, disabled, on
                 <Text style={styles.fieldLabel}>Reps</Text>
                 <TextInput
                   accessibilityLabel={`${setName} ${n} reps`}
+                  onFocus={revealFocused}
                   inputMode="numeric"
                   keyboardType="number-pad"
                   editable={!disabled}

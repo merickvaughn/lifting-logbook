@@ -8,3 +8,4 @@ export * from './alerts';
 export * from './labels';
 export * from './machine';
 export * from './storage';
+export * from './voice';

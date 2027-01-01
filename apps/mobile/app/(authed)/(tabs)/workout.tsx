@@ -16,6 +16,9 @@ import {
   maxResetRows,
   modificationSuffix,
   nextAddedSet,
+  dayEditsKey,
+  finishedDayEdits,
+  mergeDayEdits,
   NO_DAY_EDITS,
   notTodayLine,
   occurrenceKey,
@@ -28,6 +31,8 @@ import {
   type WorkingSetData,
   type WorkoutDayEdits,
   withAnswered,
+  withAddedSetRemoved,
+  withSetAdded,
 } from '@lifting-logbook/view-models/logger';
 import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -47,6 +52,7 @@ import { SetRow } from '../../../components/SetRow';
 import { StageRows } from '../../../components/StageRows';
 import { WorkoutTimerEntry, type LoggedSetRef } from '../../../components/timer/WorkoutTimerEntry';
 import { openWeb } from '../../../lib/openWeb';
+import { loadDayEdits, saveDayEdits } from '../../../lib/dayEditsStorage';
 import { useFinishQuestions, type EndOutcome } from '../../../lib/useFinishQuestions';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { macrocycleChanged } from '../../../lib/macrocycleChanged';
@@ -148,8 +154,34 @@ export default function WorkoutScreen() {
    * doesn't come back on a set removed and logged again under the same number.
    */
   const [editing, setEditing] = useState<Record<string, SetEntryText>>({});
-  /** Sets added past the plan with Add a set (#3330), by lift occurrence, as the web's + Set adds them. */
-  const [added, setAdded] = useState<Record<string, AddedSet[]>>({});
+  /**
+   * The day's edits to the workout shown, kept on the phone under the web's key (#3437): the sets
+   * added past the plan with Add a set (#3330), by lift occurrence, as the web's + Set adds them, and
+   * the sets a Finish reset answered read (#1608), so Finish pressed again after its end mark failed
+   * doesn't ask about them again. The ref is the same, for the callbacks that run later. `loaded` is
+   * whether the kept edits have been read back: until then nothing is saved, so an edit made while
+   * they load can't overwrite them, and the read merges it in.
+   */
+  const [dayEdits, setDayEdits] = useState<DayEditsShown>({ edits: NO_DAY_EDITS, loaded: true });
+  const dayEditsRef = useRef(dayEdits);
+  /** Which read of the kept edits is the newest, so an older one that lands late is dropped. */
+  const editsLoad = useRef(0);
+  const added = dayEdits.edits.added;
+  const showEdits = useCallback((shown: DayEditsShown) => {
+    dayEditsRef.current = shown;
+    setDayEdits(shown);
+  }, []);
+  /** Shows the day's edits after `change`, and keeps them once the kept ones are read back. */
+  const changeEdits = useCallback(
+    (change: (edits: WorkoutDayEdits) => WorkoutDayEdits) => {
+      const shown = dayEditsRef.current;
+      const next = change(shown.edits);
+      if (next === shown.edits) return;
+      showEdits({ ...shown, edits: next });
+      if (shown.key !== undefined && shown.loaded) saveDayEdits(shown.key, next);
+    },
+    [showEdits],
+  );
   const [finish, setFinish] = useState<Finish>({ status: 'idle' });
   const [finished, setFinished] = useState<Finished | null>(null);
   // Only the newest read may set state.
@@ -171,11 +203,6 @@ export default function WorkoutScreen() {
   const opened = useRef<{ id: string; loggable: boolean } | undefined>(undefined);
   /** Finish workout's training-max questions (#3543). */
   const questions = useFinishQuestions(client);
-  /**
-   * The sets a reset answered here read, for the workout they're in, as the web keeps them (#1608):
-   * a Finish pressed again after its end mark failed doesn't ask about them again.
-   */
-  const answered = useRef<{ id: string; edits: WorkoutDayEdits } | undefined>(undefined);
 
   const read = useCallback(() => {
     // The end mark went when Finish started, so a read now would show the next workout under the
@@ -197,7 +224,19 @@ export default function WorkoutScreen() {
           // Another workout: what was typed, opened or said for the last one goes.
           setEntries({});
           setEditing({});
-          setAdded({});
+          // Its own edits come back from the phone, with any added while they were read.
+          const key = result.kind === 'workout' ? editsKeyOf(result.workout) : undefined;
+          const load = ++editsLoad.current;
+          showEdits({ ...(key !== undefined && { key }), edits: NO_DAY_EDITS, loaded: key === undefined });
+          if (key !== undefined) {
+            void loadDayEdits(key).then((stored) => {
+              if (editsLoad.current !== load || dayEditsRef.current.key !== key) return;
+              const here = dayEditsRef.current.edits;
+              const merged = here === NO_DAY_EDITS ? stored : mergeDayEdits(stored, here);
+              showEdits({ key, edits: merged, loaded: true });
+              if (here !== NO_DAY_EDITS) saveDayEdits(key, merged);
+            });
+          }
           options.reset();
           setFinish((f) => (f.status === 'failed' && f.from !== undefined && f.from === before ? f : { status: 'idle' }));
           // The finished workout's banner shows on the workout after it, and goes with it.
@@ -281,11 +320,12 @@ export default function WorkoutScreen() {
   function endWorkout(workout: CurrentWorkoutView, lifts: readonly LiftData[], loggedSets: ReadonlyMap<string, LoggedSet>) {
     setFinish({ status: 'sending' });
     const at = logger.showingNow();
-    const before = at !== undefined && answered.current?.id === at ? answered.current.edits : NO_DAY_EDITS;
+    const editsKey = dayEditsRef.current.key;
     const resets = maxResetRows({
       lifts,
       loggedSets,
-      dayEdits: before,
+      // Only what a reset answered counts: the added sets are in `lifts` already.
+      dayEdits: { ...NO_DAY_EDITS, ...(dayEditsRef.current.edits.answered && { answered: dayEditsRef.current.edits.answered }) },
       complexes: workout.lifts.flatMap((l) => (l.kind === 'complex' ? [l.slot] : [])),
       // Each slot's rounds as last read: a round saved on its card reads the workout again.
       complexLogged: new Map(),
@@ -299,19 +339,25 @@ export default function WorkoutScreen() {
       resets,
       lifts,
       loggedSets,
-      after: (outcome) => ended(workout, at, outcome),
+      after: (outcome) => ended(workout, at, outcome, editsKey),
       answered: (row) => {
-        if (at === undefined || row.readSets.length === 0) return;
-        const edits = answered.current?.id === at ? answered.current.edits : NO_DAY_EDITS;
-        answered.current = { id: at, edits: withAnswered(edits, row.readSets) };
+        if (row.readSets.length > 0 && dayEditsRef.current.key === editsKey) changeEdits((e) => withAnswered(e, row.readSets));
       },
     });
   }
 
   /** How the end mark came back, once Finish's questions are done. */
-  function ended(workout: CurrentWorkoutView, at: string | undefined, outcome: EndOutcome) {
+  function ended(workout: CurrentWorkoutView, at: string | undefined, outcome: EndOutcome, editsKey: string | undefined) {
     if (logger.showingNow() !== at) return;
     if (outcome.ok) {
+      // The added sets are logged or left now; what a reset answered stays, as the web's finish() keeps it.
+      if (editsKey !== undefined && dayEditsRef.current.key === editsKey) {
+        const kept = finishedDayEdits(dayEditsRef.current.edits);
+        // A read of the kept edits still under way would bring the added sets back: it's dropped.
+        editsLoad.current++;
+        showEdits({ key: editsKey, edits: kept ?? NO_DAY_EDITS, loaded: true });
+        saveDayEdits(editsKey, kept);
+      }
       // Idle now, not when the next workout shows: a read that fails leaves this one on screen.
       setFinish({ status: 'idle' });
       setFinished({ num: workout.workoutNum });
@@ -488,12 +534,12 @@ export default function WorkoutScreen() {
   // Once per set number: a set added here, logged, then removed elsewhere is already listed.
   const addSet = (lift: LoggableLift, set: AddedSet) => {
     const k = occurrenceKey(lift);
-    setAdded((a) => ((a[k] ?? []).some((s) => s.setNum === set.setNum) ? a : { ...a, [k]: [...(a[k] ?? []), set] }));
+    changeEdits((e) => ((e.added[k] ?? []).some((s) => s.setNum === set.setNum) ? e : withSetAdded(e, k, set)));
   };
   // An added set not logged goes again, as the web's Drop takes one off the day's list.
   const removeAdded = (lift: LoggableLift, setNum: number) => {
     const k = occurrenceKey(lift);
-    setAdded((a) => ({ ...a, [k]: (a[k] ?? []).filter((s) => s.setNum !== setNum) }));
+    changeEdits((e) => withAddedSetRemoved(e, k, setNum));
     setEntries(({ [setKey(lift, setNum)]: _gone, ...rest }) => rest);
     logger.clearFailure(setKey(lift, setNum));
   };
@@ -559,7 +605,8 @@ export default function WorkoutScreen() {
 
   // Opens at the first set still to log (#3121), once its card and row are laid out.
   const openAtNext = () => {
-    if (scrolledFor.current === id) return;
+    // A set added past the plan and kept on the phone may be the next one: wait for it.
+    if (scrolledFor.current === id || !dayEdits.loaded) return;
     // Nothing logged yet, or nothing left: the top is the place to open.
     if (!next || count.logged === 0) {
       scrolledFor.current = id;
@@ -971,6 +1018,14 @@ export default function WorkoutScreen() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>
   );
+}
+
+/** The day's edits shown, under the key they're kept by, and whether the kept ones are read back yet. */
+type DayEditsShown = { key?: string; edits: WorkoutDayEdits; loaded: boolean };
+
+/** The key the workout's day edits are kept under, as the web keys them (#3437). */
+function editsKeyOf(workout: { program: string; macrocycleNum: number; workoutNum: number; macrocycleId?: string }): string {
+  return dayEditsKey(workout.program, workout.macrocycleNum, workout.workoutNum, workout.macrocycleId);
 }
 
 /**

@@ -698,6 +698,13 @@
   gap: var(--space-2);
 }
 
+/* A long voice name wraps Preview to the next line on a phone, but never runs past the card. */
+.soundControl,
+.soundControl > select {
+  max-width: 100%;
+  min-width: 0;
+}
+
 .volume {
   width: 9rem;
   /* A 24px target (WCAG 2.2 SC 2.5.8). */
