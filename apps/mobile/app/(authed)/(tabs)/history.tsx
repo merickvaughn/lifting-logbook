@@ -17,13 +17,14 @@ import {
   type TmTimelineGroup,
 } from '@lifting-logbook/view-models/history';
 import { phaseTag, type PhaseTagText } from '@lifting-logbook/view-models/phases';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useDeferredValue, useMemo, useRef, useState, type ReactElement } from 'react';
 import { FlatList, KeyboardAvoidingView, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
 
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
+import { ComplianceCard } from '../../../components/Compliance';
 import { ChoiceSheet } from '../../../components/ChoiceSheet';
 import { EditSetForm, startSetEdit, type SetEdit } from '../../../components/history/EditSetForm';
 import { LiftHistoryItem, MacrocycleItem, TmTimelineItem } from '../../../components/history/HistoryItems';
@@ -34,6 +35,7 @@ import { TextField } from '../../../components/TextField';
 import { MeasurementCharts } from '../../../components/history/MeasurementCharts';
 import { WeighInsView } from '../../../components/history/WeighInsView';
 import { useBodyMeasurements } from '../../../lib/useBodyMeasurements';
+import { useCompliance } from '../../../lib/useCompliance';
 import { useHistory, type HistoryData, type HistoryReadFailure } from '../../../lib/useHistory';
 import { useScrollToEditedRow } from '../../../lib/useScrollToEditedRow';
 import { useWeighIns } from '../../../lib/useWeighIns';
@@ -82,6 +84,16 @@ export default function HistoryScreen() {
     setTab(historyTab(params.tab));
   }
   const history = useHistory();
+  // Program compliance, across every program (#3489): read with the history, on coming back to the
+  // tab and on a pull down, and kept on screen when a later read fails.
+  const compliance = useCompliance();
+  const { reload: reloadCompliance } = compliance;
+  useFocusEffect(reloadCompliance);
+  const { refresh: refreshHistory } = history;
+  const refresh = useCallback(() => {
+    refreshHistory();
+    reloadCompliance();
+  }, [refreshHistory, reloadCompliance]);
 
   // Pads the list up by the keyboard's height, as `Screen` does (#2102), so a set's edit form
   // isn't hidden under the keyboard: the app draws edge to edge and Android doesn't resize (#3267).
@@ -95,7 +107,8 @@ export default function HistoryScreen() {
           onTab={setTab}
           onChoose={history.choose}
           refreshing={history.refreshing}
-          onRefresh={history.refresh}
+          onRefresh={refresh}
+          compliance={<ComplianceCard state={compliance.state} onRetry={reloadCompliance} />}
         />
       ) : (
         <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
@@ -103,7 +116,7 @@ export default function HistoryScreen() {
             status={history.status}
             loadingLabel="Loading your history"
             errorMessage="Your history couldn’t be loaded. Check your connection and try again."
-            onRetry={history.refresh}
+            onRetry={refresh}
           />
         </View>
       )}
@@ -130,7 +143,10 @@ function HistoryList({
   onChoose,
   refreshing,
   onRefresh,
+  compliance,
 }: {
+  /** Program compliance, above the views since it covers every program, as on the web (#3489). */
+  compliance: ReactElement;
   data: HistoryData;
   failed: HistoryReadFailure | null;
   tab: HistoryTab;
@@ -330,6 +346,7 @@ function HistoryList({
 
   const header = (
     <View style={{ gap: 12, marginBottom: 12 }}>
+      {compliance}
       <SegmentedControl label="History views" options={TAB_OPTIONS} value={tab} onChange={onTab} />
       {/* Weigh-ins belong to no program, so Measurements offers no choice of one (#3284). */}
       {data.programs.length > 1 && data.program !== undefined && tab !== 'measurements' ? (

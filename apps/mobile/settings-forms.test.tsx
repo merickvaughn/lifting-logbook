@@ -63,7 +63,7 @@ beforeEach(() => {
   failEquipmentSave = false;
   failProgramRead = false;
   holdPatch = false;
-  settings = { unit: 'lbs', lengthUnit: 'in', defaultWeightIncrement: 5 } as UserSettingsResponse;
+  settings = { unit: 'lbs', lengthUnit: 'in', defaultWeightIncrement: 5, complianceGoal: 90 } as UserSettingsResponse;
   chosenCm = 15.24;
   patches = [];
   failPatch = null;
@@ -77,6 +77,8 @@ beforeEach(() => {
         patches.push(body);
         if ('midThighDistanceCm' in body) chosenCm = body.midThighDistanceCm as number | null;
         settings = { ...settings, ...body } as UserSettingsResponse;
+        // The API answers a cleared goal with the default, as it reads it (#3339).
+        if (body.complianceGoal === null) settings = { ...settings, complianceGoal: 90 };
         if (holdDistance && 'midThighDistanceCm' in body) {
           // Answered later, from the settings as they are then.
           return new Promise<Response>((resolve) => {
@@ -349,6 +351,65 @@ describe('Settings → Schedule (#3375)', () => {
     releasePatch();
     await screen.findByText(/^Saved\./);
     expect(screen.getByRole('togglebutton', { name: 'Training days, Fri' }).props.accessibilityState.disabled).toBeFalsy();
+  });
+});
+
+// spec: requirement-321
+describe('Settings → Schedule: the compliance goal (#3489)', () => {
+  const goalField = () => screen.getByLabelText('Goal, in percent of due workouts done');
+
+  it('shows the saved goal and saves a new one', async () => {
+    settings = { ...settings, complianceGoal: 85 } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    await screen.findByText('Compliance goal');
+    expect(goalField().props.value).toBe('85');
+    expect(screen.getByText('1 to 100. Leave it empty to use 90.')).toBeTruthy();
+    fireEvent.changeText(goalField(), '80');
+    fireEvent.press(screen.getByRole('button', { name: 'Save goal' }));
+    await screen.findByText('Saved.');
+    expect(patches).toEqual([{ complianceGoal: 80 }]);
+  });
+
+  it('saves an empty field as no goal of the lifter’s own, and shows the default it comes back as', async () => {
+    settings = { ...settings, complianceGoal: 75 } as UserSettingsResponse;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    fireEvent.changeText(await screen.findByLabelText('Goal, in percent of due workouts done'), '');
+    fireEvent.press(screen.getByRole('button', { name: 'Save goal' }));
+    await screen.findByText('Saved.');
+    expect(patches).toEqual([{ complianceGoal: null }]);
+    expect(goalField().props.value).toBe('90');
+  });
+
+  it.each(['0', '101', '85.5', 'ninety'])('refuses %s beside the field without sending, and clears the refusal on an edit', async (typed) => {
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    fireEvent.changeText(await screen.findByLabelText('Goal, in percent of due workouts done'), typed);
+    fireEvent.press(screen.getByRole('button', { name: 'Save goal' }));
+    expect(await screen.findByText('Enter a whole percent from 1 to 100.')).toBeTruthy();
+    expect(patches).toEqual([]);
+    fireEvent.changeText(goalField(), '9');
+    expect(screen.queryByText('Enter a whole percent from 1 to 100.')).toBeNull();
+  });
+
+  it('keeps the typed goal and says so when the save fails', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    failPatch = 503;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    fireEvent.changeText(await screen.findByLabelText('Goal, in percent of due workouts done'), '70');
+    fireEvent.press(screen.getByRole('button', { name: 'Save goal' }));
+    expect(await screen.findByText('Couldn’t save. Check your connection and try again.')).toBeTruthy();
+    expect(goalField().props.value).toBe('70');
+  });
+
+  it('shows no goal field when the settings can’t be read, rather than the default as the lifter’s', async () => {
+    const answer = global.fetch;
+    global.fetch = jest.fn((input: unknown, init?: RequestInit) =>
+      String(input).endsWith('/users/me/settings')
+        ? Promise.resolve(new Response(JSON.stringify({ message: 'x' }), { status: 503 }))
+        : answer(input as RequestInfo, init),
+    ) as typeof fetch;
+    renderRouter(ROUTES, { initialUrl: '/settings/schedule' });
+    expect(await screen.findByText('Couldn’t load your schedule. Check your connection and try again.')).toBeTruthy();
+    expect(screen.queryByLabelText('Goal, in percent of due workouts done')).toBeNull();
   });
 });
 
