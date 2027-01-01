@@ -1,12 +1,23 @@
 import { useAuth } from '@clerk/expo';
 import { Redirect, Stack, usePathname } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 
+import { LoadState } from '../../components/LoadState';
 import { MORE_SECTIONS } from '../../lib/sections';
 import { useTheme } from '../../theme';
 
 // A screen opened straight from a link (`/settings`) still has the tabs under it to go back to.
 export const unstable_settings = { initialRouteName: '(tabs)' };
+
+/**
+ * How long the spinner waits for Clerk before saying the app can't connect (#3133). Offline,
+ * Clerk's load never finishes, so the lifter saw a spinner and nothing else. Under 10 seconds, so
+ * the message is up within 10 seconds of launch.
+ */
+export const AUTH_LOAD_TIMEOUT_MS = 8000;
+
+export const CANT_CONNECT_MESSAGE = 'Can’t connect to Lifting Logbook. Check your connection, then retry.';
 
 /**
  * Signed-in screens, the same route group as apps/web/app/(authed)/ (ADR-050 decision 1). A
@@ -20,13 +31,27 @@ export default function AuthedLayout() {
   const { isLoaded, isSignedIn } = useAuth();
   const { theme } = useTheme();
   const pathname = usePathname();
+  // Each Retry starts the wait again; the screens appear as soon as Clerk loads.
+  const [attempt, setAttempt] = useState(0);
+  const [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => {
+    if (isLoaded) return;
+    setWaitedOut(false);
+    const timer = setTimeout(() => setWaitedOut(true), AUTH_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isLoaded, attempt]);
   if (!isLoaded) {
     return (
       <View
         testID="auth-loading"
-        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colorBg }}
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: theme.colorBg }}
       >
-        <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading" />
+        <LoadState
+          status={waitedOut ? 'error' : 'loading'}
+          loadingLabel="Loading"
+          errorMessage={CANT_CONNECT_MESSAGE}
+          onRetry={() => setAttempt((a) => a + 1)}
+        />
       </View>
     );
   }
