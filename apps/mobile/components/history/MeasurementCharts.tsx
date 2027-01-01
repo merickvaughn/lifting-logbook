@@ -4,6 +4,8 @@ import {
   bodyFatMethodOf,
   bodyFatSourcesKey,
   bodyWeightError,
+  calculatedReadings,
+  calculatedReadingsShown,
   chartBodyFatMethodLabel,
   chartBodyFatMethods,
   chartMeasurementKinds,
@@ -18,12 +20,13 @@ import {
   pickedIndex,
   seriesChart,
   shownBodyFatMethod,
+  type CalculatedReadings,
   type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
-import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import { Alert, Text, View } from 'react-native';
+import Svg, { Circle, Polyline, Rect } from 'react-native-svg';
 
 import { useApiClient } from '../../api';
 import type { BodyMeasurementsState } from '../../lib/useBodyMeasurements';
@@ -32,12 +35,12 @@ import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
 import { LoadState } from '../LoadState';
 import { ChartReadout } from './ChartReadout';
+import { CHART_HEIGHT, CHART_START_WIDTH, TimeChartFrame } from './TimeChartFrame';
 
-const HEIGHT = 200;
-// padLeft holds a value with its unit, "100.5 cm" (#2864); padY leaves room for the date labels (#2863).
-const BOX = { height: HEIGHT, padLeft: 72, padX: 48, padY: 24 };
-/** Until the chart is measured; the first layout replaces it. */
-const START_WIDTH = 320;
+// padLeft holds a value with its unit, "100.5 cm" (#2864); padY leaves room under the lowest point for
+// the date labels (#2863), as on the web's measurement chart. The weight chart keeps the web's body-weight
+// chart's 20 (#3361).
+const BOX = { height: CHART_HEIGHT, padLeft: 72, padX: 48, padY: 24 };
 
 /** Each side's line, told apart by its pattern and its points' shape, as on the web (#2939). */
 const SIDE_DASH: Record<BodyMeasurementSide, string | undefined> = { none: undefined, left: '2 4', right: '8 4' };
@@ -158,9 +161,6 @@ export function MeasurementCharts({
 /** Asks to delete one stored value, named with its date, and shown as `shown` (its value and unit). */
 type RemoveValue = (entry: BodyMeasurementResponse, name: string, shown: string) => void;
 
-/** A calculated method's readings as the API gave them, or why there are none to show. */
-type Fetched = { method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null;
-
 function MeasurementChart({
   options,
   entries,
@@ -188,7 +188,7 @@ function MeasurementChart({
   const isFat = kind?.id === BODY_FAT_KIND;
   const fetchMethod = isFat && method !== undefined && isCalculatedBodyFatMethod(method) ? method : null;
   const fatSources = useMemo(() => bodyFatSourcesKey(entries), [entries]);
-  const [fetched, setFetched] = useState<Fetched>(null);
+  const [fetched, setFetched] = useState<CalculatedReadings>(null);
   useEffect(() => {
     if (fetchMethod === null) return;
     let live = true;
@@ -197,8 +197,7 @@ function MeasurementChart({
     client.fetchBodyFatHistory(fetchMethod).then(
       (history) => {
         if (!live) return;
-        const points = history.readings.map((p) => ({ date: p.date, value: p.percent }));
-        setFetched({ method: fetchMethod, series: points.length === 0 ? [] : [{ side: 'none', points }] });
+        setFetched(calculatedReadings(fetchMethod, history.readings));
       },
       (err: unknown) => {
         console.warn('[history] fetchBodyFatHistory (one method’s readings) failed', { method: fetchMethod }, err);
@@ -234,13 +233,9 @@ function MeasurementChart({
 
   let series: MeasurementSeries[];
   if (fetchMethod !== null) {
-    if (fetched === null || fetched === 'failed' || fetched.method !== fetchMethod || fetched.series.length === 0) {
-      const message =
-        fetched === 'failed'
-          ? 'We couldn’t load this method’s readings just now. Try again in a moment.'
-          : fetched === null || fetched.method !== fetchMethod
-            ? 'Loading…'
-            : 'No readings for this method yet.';
+    const shown = calculatedReadingsShown(fetched, fetchMethod);
+    if ('message' in shown) {
+      const { message } = shown;
       return (
         <View style={{ gap: 12 }}>
           {pickers}
@@ -250,7 +245,7 @@ function MeasurementChart({
         </View>
       );
     }
-    series = fetched.series;
+    series = shown.series;
   } else {
     series = measurementSeries(entries, kind.id, unit, isFat ? method : undefined);
   }
@@ -291,7 +286,7 @@ function SeriesPlot({
   method: BodyFatMethod | undefined;
 }) {
   const { theme } = useTheme();
-  const [width, setWidth] = useState(START_WIDTH);
+  const [width, setWidth] = useState(CHART_START_WIDTH);
   const [pickedDate, setPickedDate] = useState<string | undefined>(undefined);
   const chart = seriesChart(series, { ...BOX, width }, MIN_MEASUREMENT_SPAN[unit]);
   const { dates, dateXs, lines, min, max, flat, highY, lowY, first, last } = chart;
@@ -300,62 +295,43 @@ function SeriesPlot({
   }
   const picked = pickedIndex(dates, pickedDate);
   const pick = dates[picked] ?? '';
-  const labelProps = { fontSize: 13, fill: theme.colorText };
   const sided = series.some((s) => s.side !== 'none');
 
   return (
     <View style={{ gap: 8 }}>
-      <Pressable
+      <TimeChartFrame
         testID="measurement-chart"
-        accessibilityRole="image"
-        accessibilityLabel={measurementChartLabel(kind, method, series, chart, unit)}
-        onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
-        onPress={(e) => setPickedDate(dates[nearestIndex(dateXs, e.nativeEvent.locationX)])}
+        label={measurementChartLabel(kind, method, series, chart, unit)}
+        width={width}
+        onWidth={setWidth}
+        onPressX={(x) => setPickedDate(dates[nearestIndex(dateXs, x)])}
+        padLeft={BOX.padLeft}
+        padX={BOX.padX}
+        unit={unit}
+        axis={{ min, max, flat, highY, lowY, first, last }}
+        guideX={dateXs[picked]}
       >
-        <Svg width={width} height={HEIGHT} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {flat ? (
-            <SvgText x={4} y={HEIGHT / 2} alignmentBaseline="middle" {...labelProps}>
-              {`${min} ${unit}`}
-            </SvgText>
-          ) : (
-            <>
-              <SvgText x={4} y={highY} alignmentBaseline="middle" {...labelProps}>
-                {`${max} ${unit}`}
-              </SvgText>
-              <SvgText x={4} y={lowY} alignmentBaseline="middle" {...labelProps}>
-                {`${min} ${unit}`}
-              </SvgText>
-            </>
-          )}
-          <SvgText x={BOX.padLeft} y={HEIGHT - 2} {...labelProps}>
-            {first}
-          </SvgText>
-          <SvgText x={width - BOX.padX} y={HEIGHT - 2} textAnchor="end" {...labelProps}>
-            {last}
-          </SvgText>
-          <Line x1={dateXs[picked]} x2={dateXs[picked]} y1={4} y2={HEIGHT - 18} stroke={theme.colorTextMuted} strokeDasharray="4 4" />
-          {lines.map((l) => (
-            <SideLine key={l.side} side={l.side} points={l.points} color={theme.colorAccent} />
-          ))}
-          {lines.flatMap((l) =>
-            l.points
-              .filter((p) => p.date === pick)
-              .map((p) => (
-                <Rect
-                  key={`picked-${l.side}`}
-                  x={p.x - 7}
-                  y={p.y - 7}
-                  width={14}
-                  height={14}
-                  rx={l.side === 'right' ? 0 : 7}
-                  fill="none"
-                  stroke={theme.colorText}
-                  strokeWidth={2}
-                />
-              )),
-          )}
-        </Svg>
-      </Pressable>
+        {lines.map((l) => (
+          <SideLine key={l.side} side={l.side} points={l.points} color={theme.colorAccent} />
+        ))}
+        {lines.flatMap((l) =>
+          l.points
+            .filter((p) => p.date === pick)
+            .map((p) => (
+              <Rect
+                key={`picked-${l.side}`}
+                x={p.x - 7}
+                y={p.y - 7}
+                width={14}
+                height={14}
+                rx={l.side === 'right' ? 0 : 7}
+                fill="none"
+                stroke={theme.colorText}
+                strokeWidth={2}
+              />
+            )),
+        )}
+      </TimeChartFrame>
       {sided ? (
         <View accessibilityLabel="Lines" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
           {series.map((s) => (

@@ -37,6 +37,8 @@ function Harness({ method = 'estimate' as DiscoveryMethod }: { method?: Discover
         )
       }
       onRemove={(index) => setLifts((prev) => prev.filter((_, i) => i !== index))}
+      removed={null}
+      onUndo={() => {}}
     />
   );
 }
@@ -67,6 +69,8 @@ describe('StepLifts — add a lift', () => {
         onChange={() => {}}
         onAdd={() => {}}
         onRemove={() => {}}
+        removed={null}
+        onUndo={() => {}}
       />,
     );
     expect(screen.getByRole('spinbutton', { name: 'Dumbbell Bench Press weight, one dumbbell' })).toBeInTheDocument();

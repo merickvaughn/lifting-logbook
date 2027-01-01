@@ -1,5 +1,14 @@
 import type { GoogleSheetTab, ImportKind } from '@lifting-logbook/types';
-import { ALL_IMPORT_KINDS, IMPORT_KIND_LABEL, previewKey, type TabPreview } from '@lifting-logbook/view-models/import';
+import {
+  IMPORT_KIND_LABEL,
+  initialTabKind,
+  nextTabToPreview,
+  previewKey,
+  tabPreviewColumns,
+  tabPreviewKeys,
+  toggleTabChoice,
+  type TabPreview,
+} from '@lifting-logbook/view-models/import';
 import { tabFileName } from '@lifting-logbook/view-models/importWizard';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
@@ -8,11 +17,6 @@ import type { MobileImportWizard } from '../../lib/useImportWizard';
 import { useTheme } from '../../theme';
 import { ChoiceSheet } from '../ChoiceSheet';
 import { CheckRow, Hint, Note, NoteText, StepTitle } from './parts';
-
-/** The kind a tab is offered as. Every tab with a CSV has a `suggestedKind`, so the fallback is never reached for one that can be checked. */
-function suggestedKind(tab: GoogleSheetTab): ImportKind {
-  return tab.suggestedKind ?? 'lift-records';
-}
 
 /**
  * A Google Sheet's tabs, as the web's overview has them (#1111, #3291): each importable tab with
@@ -29,18 +33,13 @@ export function SheetTabs({ w }: { w: MobileImportWizard }) {
   // A second request for the same key before its 'loading' entry has rendered.
   const inFlight = useRef<string | null>(null);
   const keyFor = (name: string, kind: ImportKind) => previewKey(workbookId, programId, name, kind);
-  const initialKind = (tab: GoogleSheetTab): ImportKind =>
-    kinds.includes(suggestedKind(tab)) ? suggestedKind(tab) : (kinds[0] ?? suggestedKind(tab));
 
-  // Preview the checked tabs under their chosen kinds, one request at a time, as the web does.
+  // Preview the checked tabs under their chosen kinds, one request at a time, as the web does (`nextTabToPreview`).
   useEffect(() => {
-    if (inFlight.current || Object.values(previews).some((p) => p.status === 'loading')) return;
-    const pending = Object.entries(choices).find(([name, kind]) => !previews[previewKey(workbookId, programId, name, kind)]);
-    if (!pending) return;
-    const [name, kind] = pending;
-    const tab = tabs.find((t) => t.name === name);
-    if (!tab) return;
-    const key = previewKey(workbookId, programId, name, kind);
+    if (inFlight.current) return;
+    const next = nextTabToPreview(tabs, choices, previews, workbookId, programId);
+    if (!next) return;
+    const { key, tab, kind } = next;
     const set = (preview: TabPreview) => dispatch({ type: 'tabPreviewSet', key, preview });
     inFlight.current = key;
     set({ status: 'loading' });
@@ -59,15 +58,12 @@ export function SheetTabs({ w }: { w: MobileImportWizard }) {
 
   // A failed preview isn't retried on its own (it would loop); toggling the tab or its kind clears it.
   function clearFailed(name: string) {
-    dispatch({ type: 'failedTabPreviewsCleared', keys: ALL_IMPORT_KINDS.map((kind) => keyFor(name, kind)) });
+    dispatch({ type: 'failedTabPreviewsCleared', keys: tabPreviewKeys(workbookId, programId, name) });
   }
 
   function toggle(tab: GoogleSheetTab, checked: boolean) {
     clearFailed(tab.name);
-    const next = { ...choices };
-    if (checked) next[tab.name] = initialKind(tab);
-    else delete next[tab.name];
-    dispatch({ type: 'tabChoicesChanged', choices: next });
+    dispatch({ type: 'tabChoicesChanged', choices: toggleTabChoice(choices, tab, checked, kinds) });
   }
 
   return (
@@ -104,7 +100,7 @@ export function SheetTabs({ w }: { w: MobileImportWizard }) {
                             : ''
                         }`,
                       }))}
-                      value={kind ?? initialKind(tab)}
+                      value={kind ?? initialTabKind(tab, kinds)}
                       onChange={(value) => {
                         const picked = kinds.find((k) => k === value);
                         if (!picked) return;
@@ -159,10 +155,7 @@ function PreviewLine({ preview }: { preview: TabPreview | undefined }) {
     );
   }
   const { res } = preview;
-  const mappings = res.columnMappings ?? [];
-  const mapped = mappings.filter((m) => m.sourceHeader && m.destinationField).length;
-  const missing = mappings.filter((m) => m.required && !m.sourceHeader).length;
-  const columns = `${mapped} ${mapped === 1 ? 'column' : 'columns'} matched${missing > 0 ? `, ${missing} required missing` : ''}`;
+  const columns = tabPreviewColumns(res).summary;
   return (
     <View style={{ gap: 4 }}>
       {res.preview ? (

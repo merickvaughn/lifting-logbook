@@ -2726,7 +2726,7 @@ includes it.
 
 ### requirement-320
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 Skipping a workout, on web and mobile, asks for a reason from a fixed list: Injury, Excessive
 fatigue, Illness, Travel, Schedule conflict or Other, with the optional note kept. A skip saved
@@ -2734,14 +2734,14 @@ before the list has no reason, and its text reads as the note.
 
 ### requirement-321
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 Settings, on web and mobile, has one compliance goal per lifter: a whole percent from 1 to 100,
 90% until the lifter changes it.
 
 ### requirement-322
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 The web dashboard and the mobile Today tab show one line of compliance ([rule-331](rules.md#rule-331)): the
 percentage, the goal, and whether it meets the goal. With nothing due in the window, the line is
@@ -2749,7 +2749,7 @@ not shown.
 
 ### requirement-323
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 History, on web and mobile, shows compliance against the goal, the number of missed workouts and
 how many of them were legitimate ([rule-332](rules.md#rule-332)), and the count of each skip reason across
@@ -2757,7 +2757,7 @@ all the lifter's programs.
 
 ### requirement-324
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-333)) with a note: Excessive
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
@@ -2773,6 +2773,15 @@ per movement pattern, counted by the web dashboard's rules with the lifter's mus
 lifts. When either read fails, the counts go on without it and the tab says what they miss. Above the
 grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
 where there is one, else the web page, and says "On the web" before the tap.
+
+### requirement-341
+
+**Status:** accepted · **Authority:** [#3322][i-3322] (2026-12-30)
+
+On Get Started's lifts step ([requirement-74](#requirement-74)), on web and mobile, removing a lift
+shows "Removed <lift>." with an Undo, kept until the next change; Undo puts the lift back in its
+place with its entries. A weight above 1,000 lb, or reps above 30 for a method that takes reps,
+shows a note on that lift asking the lifter to check it, and doesn't stop them going on.
 
 ### requirement-347
 
@@ -2794,6 +2803,16 @@ macrocycle is in progress, and when none is and the lifter has training maxes. A
 the program, length, training maxes and start date with training days, each changed in its own step,
 with the web form's rules and words, and starts it with the request the web form sends. A switch to
 another program asks first, and a start refused because the macrocycle changed elsewhere says so.
+
+### requirement-349
+
+**Status:** accepted · **Authority:** [#3451][i-3451] (2026-12-31)
+
+The mobile app's next-macrocycle Review also shows the training phase on the start date, the focus
+blocks during the macrocycle and the strength goals for the program's lifts, each changed in its own
+step as on the web: a training phase begun on the start date, a new focus block that can run for the
+macrocycle, and the goals of the lifts the program starts with a max. Each saves when it is made, not
+at Start, and a save whose answer is lost is read back before it is called a failure or sent again.
 
 ### requirement-354
 
@@ -3016,10 +3035,12 @@ rest of that proposal does.
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
+[i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
+[i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
 [i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
 [i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
