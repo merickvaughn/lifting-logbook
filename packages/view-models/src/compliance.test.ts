@@ -80,13 +80,26 @@ describe('complianceDetail', () => {
       { date: '2026-11-04', program: 'stronglifts', macrocycleNum: 1, workoutNum: 2, skipReason: null, skipped: true, current: false },
       { date: '2026-10-07', program: unread, macrocycleNum: 1, workoutNum: 1, skipReason: 'injury' as const, skipped: true, current: false },
     ];
-    const detail = complianceDetail(compliance({ missedWorkouts }), [{ id: custom, name: 'My program' }]);
+    // Seen from 2027, last year's dates carry their year.
+    const detail = complianceDetail(compliance({ missedWorkouts, windowEnd: '2027-01-02' }), [{ id: custom, name: 'My program' }]);
     expect(detail.missed).toEqual([
-      { key: `${custom}:2:4`, date: 'Mon, Dec 28', workout: 'My program · macrocycle 2, workout 4', status: 'Not logged', opens: { macrocycleNum: 2, workoutNum: 4 } },
-      { key: `${custom}:2:3`, date: 'Sat, Dec 26', workout: 'My program · macrocycle 2, workout 3', status: 'Skipped: Travel', opens: { macrocycleNum: 2, workoutNum: 3 } },
-      { key: 'stronglifts:1:2', date: 'Wed, Nov 4', workout: 'StrongLifts 5×5 · macrocycle 1, workout 2', status: 'Skipped, with no reason given', opens: null },
-      { key: `${unread}:1:1`, date: 'Wed, Oct 7', workout: 'A custom program · macrocycle 1, workout 1', status: 'Skipped: Injury', opens: null },
+      { key: `${custom}:2:4`, date: 'Mon, Dec 28, 2026', workout: 'My program · macrocycle 2, workout 4', status: 'Not logged', opens: { macrocycleNum: 2, workoutNum: 4 } },
+      { key: `${custom}:2:3`, date: 'Sat, Dec 26, 2026', workout: 'My program · macrocycle 2, workout 3', status: 'Skipped: Travel', opens: { macrocycleNum: 2, workoutNum: 3 } },
+      { key: 'stronglifts:1:2', date: 'Wed, Nov 4, 2026', workout: 'StrongLifts 5×5 · macrocycle 1, workout 2', status: 'Skipped, with no reason given', opens: null },
+      { key: `${unread}:1:1`, date: 'Wed, Oct 7, 2026', workout: 'A custom program · macrocycle 1, workout 1', status: 'Skipped: Injury', opens: null },
     ]);
+  });
+
+  it('drops this year from a date, and says why some can’t be opened only when some can’t', () => {
+    const missed = (current: boolean) => [
+      { date: '2026-12-28', program: 'stronglifts', macrocycleNum: 2, workoutNum: 4, skipReason: null, skipped: false, current },
+    ];
+    const linked = complianceDetail(compliance({ missedWorkouts: missed(true) }), []);
+    expect(linked.missed[0]?.date).toBe('Mon, Dec 28');
+    expect(linked.missedNote).toBeNull();
+    expect(complianceDetail(compliance({ missedWorkouts: missed(false) }), []).missedNote).toBe(
+      'Only your current macrocycle’s workouts can be opened.',
+    );
   });
 
   it('lists no missed workouts from an API that predates them', () => {

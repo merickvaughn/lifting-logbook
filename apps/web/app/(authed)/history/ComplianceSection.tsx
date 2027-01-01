@@ -41,6 +41,7 @@ export default function ComplianceSection({ detail }: { detail: ComplianceDetail
                   </li>
                 ))}
               </ul>
+              {detail.missedNote && <p className={styles.missedStatus}>{detail.missedNote}</p>}
             </>
           )}
           <p className={styles.goalLink}>

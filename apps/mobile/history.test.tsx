@@ -998,6 +998,7 @@ describe('program compliance on History (#3489)', () => {
     // Another program's has no workout page to open, so it's listed without a link.
     expect(missed.getByLabelText(/Wed, Nov 4, .* · macrocycle 1, workout 2, Skipped: Travel/)).toBeTruthy();
     expect(missed.getAllByRole('link')).toHaveLength(1);
+    expect(missed.getByText('Only your current macrocycle’s workouts can be opened.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Hide the missed workouts' }));
     expect(screen.queryByTestId('compliance-missed')).toBeNull();
   });

@@ -157,6 +157,7 @@ export function ComplianceCard({
                     </View>
                   );
                 })}
+                {detail.missedNote ? <Text style={muted}>{detail.missedNote}</Text> : null}
               </View>
             ) : null}
           </>

@@ -79,6 +79,7 @@ describe('ComplianceSection (#3339)', () => {
     // An older macrocycle's workout has no page to open.
     expect(items[1]).toHaveTextContent('Wed, Nov 4My RPT · macrocycle 1, workout 2Skipped: Travel');
     expect(within(items[1]).queryByRole('link')).toBeNull();
+    expect(screen.getByText('Only your current macrocycle’s workouts can be opened.')).toBeInTheDocument();
   });
 
   it('says so when compliance could not be read', () => {
