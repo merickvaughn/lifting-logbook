@@ -684,6 +684,16 @@ there is none. It logs with the max held and no planned weight, so it moves no t
 own. Until it is logged it can be taken off again, and a set past the plan that was removed
 elsewhere stays on the phone with its values to log again.
 
+### requirement-363
+
+**Status:** accepted · **Authority:** [#3437][i-3437] (mobile, 2027-01-01)
+
+A set added past the plan and not yet logged stays on the device until the workout is finished or
+ended: on the web after a reload, and on the phone after the Workout tab is left or the app is
+ended. Finishing or ending the workout clears the added sets and keeps only what else the day
+recorded, such as the sets a training-max reset answered. The web and the phone keep these under
+the same key and in the same form.
+
 ## Grouped and staged sets
 
 ### requirement-42
@@ -3145,4 +3155,5 @@ rest of that proposal does.
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
 [i-3543]: https://github.com/merickvaughn/lifting-logbook/issues/3543
+[i-3437]: https://github.com/merickvaughn/lifting-logbook/issues/3437
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133
