@@ -27,6 +27,9 @@ export function useRefreshAfterWrite(): () => void {
   // `refreshing` only turns true on the next render, so a second write in the same tick reads this.
   const running = useRef(false);
   const again = useRef(false);
+  // This page's mark, fixed on mount: by the time its last refresh returns, the address may already
+  // be the next page's.
+  const pendingKey = useRef('');
 
   useEffect(() => {
     if (refreshing) return;
@@ -38,22 +41,22 @@ export function useRefreshAfterWrite(): () => void {
       startRefresh(() => router.refresh());
       return;
     }
-    if (finished) setPending(false);
+    if (finished) setPending(pendingKey.current, false);
   }, [refreshing, router]);
 
   // On arriving at a marked page, once. After the effect above, which on mount has nothing running
   // and so leaves the mark alone. A write while mounted refreshes through the callback instead.
-  const arrived = useRef(false);
   useEffect(() => {
-    if (arrived.current) return;
-    arrived.current = true;
-    if (!isPending()) return;
+    if (pendingKey.current) return;
+    // Read in the browser only: effects never run on the server.
+    pendingKey.current = `refresh-after-write:${window.location.pathname}`;
+    if (!isPending(pendingKey.current)) return;
     running.current = true;
     startRefresh(() => router.refresh());
   }, [router]);
 
   return useCallback(() => {
-    setPending(true);
+    setPending(pendingKey.current, true);
     if (running.current) {
       again.current = true;
       return;
@@ -63,22 +66,19 @@ export function useRefreshAfterWrite(): () => void {
   }, [router]);
 }
 
-// The page's path, read in the browser only: effects and write handlers never run on the server.
-const pendingKey = () => `refresh-after-write:${window.location.pathname}`;
-
-function isPending(): boolean {
+function isPending(key: string): boolean {
   try {
-    return window.sessionStorage.getItem(pendingKey()) !== null;
+    return window.sessionStorage.getItem(key) !== null;
   } catch {
     // Storage blocked: no mark was written either, so nothing to refresh on arriving.
     return false;
   }
 }
 
-function setPending(pending: boolean): void {
+function setPending(key: string, pending: boolean): void {
   try {
-    if (pending) window.sessionStorage.setItem(pendingKey(), '1');
-    else window.sessionStorage.removeItem(pendingKey());
+    if (pending) window.sessionStorage.setItem(key, '1');
+    else window.sessionStorage.removeItem(key);
   } catch {
     // Storage blocked: Back can show the page from before a refresh the lifter left unrun.
   }

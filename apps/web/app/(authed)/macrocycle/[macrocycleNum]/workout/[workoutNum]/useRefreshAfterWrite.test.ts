@@ -97,6 +97,19 @@ describe('useRefreshAfterWrite after leaving early', () => {
     unmount();
   });
 
+  it('clears its own mark, not the next page’s, when the address changed during the refresh', () => {
+    const otherMark = 'refresh-after-write:/history';
+    window.sessionStorage.setItem(otherMark, '1');
+    const { result, unmount } = renderHook(() => useRefreshAfterWrite());
+    mockRefresh.mockImplementationOnce(() => window.history.replaceState(null, '', '/history'));
+
+    act(() => result.current());
+
+    expect(window.sessionStorage.getItem(MARK)).toBeNull();
+    expect(window.sessionStorage.getItem(otherMark)).toBe('1');
+    unmount();
+  });
+
   it('keeps the mark when the page unmounts with a refresh still owed', () => {
     const { result, unmount } = renderHook(() => useRefreshAfterWrite());
 
