@@ -276,8 +276,8 @@ describe('the calendar on the phone (#3542)', () => {
     stretches = [STRENGTH];
     stored = [SHOULDERS, BICEPS];
     act(() => router.back());
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cut, / })).toBeNull());
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Back focus block, / })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cut, / }) === null).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Back focus block, / }) === null).toBe(true));
     expect(screen.getByRole('button', { name: /^Strength, / })).toBeTruthy();
   });
 
