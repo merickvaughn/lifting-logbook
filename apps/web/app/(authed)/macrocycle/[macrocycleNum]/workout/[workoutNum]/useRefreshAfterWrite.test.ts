@@ -6,9 +6,15 @@ const mockRefresh = jest.fn();
 const mockRouter = { refresh: mockRefresh };
 jest.mock('next/navigation', () => ({
   useRouter: () => mockRouter,
+  usePathname: () => '/macrocycle/1/workout/1',
 }));
 
-beforeEach(() => mockRefresh.mockClear());
+const MARK = 'refresh-after-write:/macrocycle/1/workout/1';
+
+beforeEach(() => {
+  mockRefresh.mockClear();
+  window.sessionStorage.clear();
+});
 
 // Several refreshes in Next's router queue at once could undo Finish workout's navigation and leave
 // the logger stuck on "Finishing…" (#3525), so writes during a refresh share one refresh after it.
@@ -54,5 +60,53 @@ describe('useRefreshAfterWrite', () => {
     act(() => result.current());
 
     expect(mockRefresh).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Leaving while writes wait for a refresh leaves Next's copy of the page from before them, so Back
+// showed the workout on its old date (PR #3541's CI run). The page stays marked until its refreshes
+// have returned, and refreshes on arriving if it is still marked.
+describe('useRefreshAfterWrite after leaving early', () => {
+  it('does not refresh on arriving at a page with nothing waiting', () => {
+    renderHook(() => useRefreshAfterWrite());
+
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  it('refreshes on arriving at a page left before its refreshes returned', () => {
+    window.sessionStorage.setItem(MARK, '1');
+
+    renderHook(() => useRefreshAfterWrite());
+
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    // That refresh returned, so the next arrival has nothing to catch up on.
+    expect(window.sessionStorage.getItem(MARK)).toBeNull();
+  });
+
+  it('marks the page at a write and clears the mark once its refreshes have returned', () => {
+    const { result, unmount } = renderHook(() => useRefreshAfterWrite());
+    let markDuringRefresh: string | null = null;
+    mockRefresh.mockImplementationOnce(() => {
+      markDuringRefresh = window.sessionStorage.getItem(MARK);
+    });
+
+    act(() => result.current());
+
+    expect(markDuringRefresh).toBe('1');
+    expect(window.sessionStorage.getItem(MARK)).toBeNull();
+    unmount();
+  });
+
+  it('keeps the mark when the page unmounts with a refresh still owed', () => {
+    const { result, unmount } = renderHook(() => useRefreshAfterWrite());
+
+    // The second write waits for the first refresh; unmounting in the same tick leaves it unrun.
+    act(() => {
+      result.current();
+      result.current();
+      unmount();
+    });
+
+    expect(window.sessionStorage.getItem(MARK)).toBe('1');
   });
 });

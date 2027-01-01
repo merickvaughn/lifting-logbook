@@ -1,4 +1,4 @@
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useTransition } from 'react';
 
 /**
@@ -15,9 +15,15 @@ import { useCallback, useEffect, useRef, useTransition } from 'react';
  * (#3525). Next fetches every refresh at once, and a navigation, such as Finish workout's, doesn't
  * show until all of them have returned. With one per set, a loaded server had ten rendering the
  * workout at once, and Finish sat on "Finishing…" for more than five seconds.
+ *
+ * A lifter who leaves while writes wait for that later refresh leaves it unrun, and Next's copy of
+ * the page stays from before those writes. So the page is marked in session storage from a write
+ * until its refreshes have all returned, and a page that mounts still marked refreshes at once. Back
+ * then shows the copy from before, and the saved sets and date a moment later.
  */
 export function useRefreshAfterWrite(): () => void {
   const router = useRouter();
+  const pendingKey = `refresh-after-write:${usePathname()}`;
   const [refreshing, startRefresh] = useTransition();
   // `refreshing` only turns true on the next render, so a second write in the same tick reads this.
   const running = useRef(false);
@@ -25,19 +31,50 @@ export function useRefreshAfterWrite(): () => void {
 
   useEffect(() => {
     if (refreshing) return;
+    const finished = running.current;
     running.current = false;
-    if (!again.current) return;
-    again.current = false;
+    if (again.current) {
+      again.current = false;
+      running.current = true;
+      startRefresh(() => router.refresh());
+      return;
+    }
+    if (finished) setPending(pendingKey, false);
+  }, [refreshing, router, pendingKey]);
+
+  // On arriving at a marked page. After the effect above, which on mount has nothing running and so
+  // leaves the mark alone. A write while mounted refreshes through the callback instead.
+  useEffect(() => {
+    if (!isPending(pendingKey)) return;
     running.current = true;
     startRefresh(() => router.refresh());
-  }, [refreshing, router]);
+  }, [router, pendingKey]);
 
   return useCallback(() => {
+    setPending(pendingKey, true);
     if (running.current) {
       again.current = true;
       return;
     }
     running.current = true;
     startRefresh(() => router.refresh());
-  }, [router]);
+  }, [router, pendingKey]);
+}
+
+function isPending(key: string): boolean {
+  try {
+    return window.sessionStorage.getItem(key) !== null;
+  } catch {
+    // Storage blocked: no mark was written either, so nothing to refresh on arriving.
+    return false;
+  }
+}
+
+function setPending(key: string, pending: boolean): void {
+  try {
+    if (pending) window.sessionStorage.setItem(key, '1');
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // Storage blocked: Back can show the page from before a refresh the lifter left unrun.
+  }
 }
