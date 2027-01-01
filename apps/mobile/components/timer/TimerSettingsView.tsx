@@ -5,7 +5,14 @@ import {
   formatDuration,
   parseDuration,
 } from '@lifting-logbook/core';
-import type { TimerAlertMode, TimerDurationField, TimerSettings } from '@lifting-logbook/core';
+import type { TimerAlertMode, TimerDurationField, TimerSettings, TimerSpeech, TimerVoiceOption } from '@lifting-logbook/core';
+import {
+  TIMER_SPEAK_LABEL,
+  TIMER_VOICE_SAMPLE,
+  isKnownMaleVoice,
+  shownTimerVoice,
+  timerSpeechAudible,
+} from '@lifting-logbook/core';
 import {
   REST_END_COUNT,
   REST_END_LABEL,
@@ -28,7 +35,7 @@ import {
   withPreset,
   withPresetField,
 } from '@lifting-logbook/view-models/timer';
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Linking,
   Pressable,
@@ -42,12 +49,14 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 
+import { loadTimerVoices, readTimerVoices, speak, timerVoice } from '../../lib/timerSpeech';
 import { RevealFocusedProvider, useKeyboardRoom, useRevealFocused } from '../../lib/useKeyboardRoom';
 import type { TimerNotificationPermission } from '../../lib/useTimerNotification';
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { Card } from '../Card';
+import { ChoiceSheet } from '../ChoiceSheet';
 import { Chip } from '../Chip';
 import { SegmentedControl } from '../SegmentedControl';
 
@@ -60,11 +69,45 @@ const alwaysInFront = () => true;
 const VIEW_PADDING_BOTTOM = 32;
 
 /** What Alert says on the phone, which vibrates but has no sounds yet (#3068). */
-export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate; its sounds come with a later update, so Beep is silent here.`;
+export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate, and says the phase for Both and Beep if Voice is on; its sounds come with a later update.`;
 
 /** Where the settings the phone doesn't have yet are. */
-export const SOUNDS_ON_THE_WEB = 'Sounds and the spoken phase are set on the web for now.';
-export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds and voice on the web';
+export const SOUNDS_ON_THE_WEB = 'Sounds are set on the web for now.';
+export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds on the web';
+
+/** The spoken phase (#3396), in the web's words. */
+export const SPEAK_LABEL = TIMER_SPEAK_LABEL;
+const SPEAK_HINT = 'As each set, rest or countdown starts. Alert must be Both or Beep';
+/** The switch stays on under Vibrate or Silent, so say why nothing is heard (#3396 usability test). */
+export const SPEAK_MUTED_HINT = 'Silent for now: Alert must be Both or Beep, with the volume above 0';
+const SPEECH_SEGMENTS: { value: TimerSpeech; label: string }[] = [
+  { value: 'name', label: 'Phase name' },
+  { value: 'full', label: 'Phase and what’s next' },
+];
+export const VOICE_LABEL = 'Voice';
+const VOICE_HINT = 'Automatic picks a male voice when this phone has one. The web chooses its own';
+
+function languageName(lang: string): string {
+  return lang.toLowerCase() === 'en' ? 'English' : lang.toUpperCase();
+}
+
+/**
+ * A voice's name as the picker shows it. Android names Google's voices by code
+ * (`en-us-x-iom-local`), so those read "English (US) IOM", with "male" where the code is known and
+ * "online" for a voice that needs the internet. The engine's default voice for each language reads
+ * "English (US), the engine's default".
+ */
+export function voiceLabel(voice: TimerVoiceOption): string {
+  // The engine's default for a language is listed as a voice named `en-US-language`.
+  const fallback = /^([a-z]{2})-([a-z]{2})-language$/i.exec(voice.id);
+  if (fallback) return `${languageName(fallback[1] ?? '')} (${(fallback[2] ?? '').toUpperCase()}), the engine’s default`;
+  const google = /^([a-z]{2})-([a-z]{2})-x-([a-z]{3})-(local|network)$/i.exec(voice.id);
+  if (!google) return voice.name;
+  const [, lang = '', region = '', code = '', where] = google;
+  const language = languageName(lang);
+  const notes = [isKnownMaleVoice(voice) ? 'male' : '', where === 'network' ? 'online' : ''].filter(Boolean);
+  return `${language} (${region.toUpperCase()}) ${code.toUpperCase()}${notes.length ? `, ${notes.join(', ')}` : ''}`;
+}
 
 /** The Notification switch's label, and what it says under each of Android's answers (#3082). */
 export const NOTIFICATION_LABEL = 'Notification';
@@ -130,6 +173,19 @@ export const TimerSettingsView = memo(function TimerSettingsView({
     offset.current = e.nativeEvent.contentOffset.y;
   };
   const { keyboardHeight, contentSized, revealFocused, stopRevealing } = useKeyboardRoom(scroll, offset, viewport, alwaysInFront);
+  // The phone's voices (#3396), read once TextToSpeech has started.
+  const [voices, setVoices] = useState<TimerVoiceOption[]>(() => readTimerVoices() ?? []);
+  useEffect(() => {
+    if (readTimerVoices()) return;
+    let cancelled = false;
+    void loadTimerVoices().then((found) => {
+      if (!cancelled) setVoices(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const automaticVoice = useMemo(() => timerVoice(voices, ''), [voices]);
 
   function save(next: TimerSettings, what: string) {
     setSaved(savedSettingMessage(what, updateSettings(next)));
@@ -237,6 +293,54 @@ export const TimerSettingsView = memo(function TimerSettingsView({
         value={settings.behavior[key]}
         onChange={(value) => save(withBehavior(settings, { [key]: value }), changedSetting(label, value ? 'on' : 'off'))}
       />
+    );
+  }
+
+  function voiceFields() {
+    const behavior = settings.behavior;
+    const options = [
+      { value: '', label: `Automatic (${automaticVoice ? voiceLabel(automaticVoice) : 'the phone’s default'})` },
+      ...voices.map((v) => ({ value: v.id, label: voiceLabel(v) })),
+    ];
+    // A voice chosen on another phone that this one lacks reads as Automatic, as it speaks.
+    const chosen = shownTimerVoice(voices, behavior.voice.phone);
+    return (
+      <>
+        <View style={styles.field}>
+          <Text style={styles.label}>What to say</Text>
+          <SegmentedControl<TimerSpeech>
+            label="What to say"
+            options={SPEECH_SEGMENTS}
+            value={behavior.speech}
+            onChange={(speech) =>
+              save(
+                withBehavior(settings, { speech }),
+                changedSetting('What to say', SPEECH_SEGMENTS.find((o) => o.value === speech)?.label ?? speech),
+              )
+            }
+          />
+        </View>
+        <View style={styles.field}>
+          <Text style={styles.hint}>{VOICE_HINT}</Text>
+          <ChoiceSheet
+            label={VOICE_LABEL}
+            options={options}
+            value={chosen}
+            onChange={(phone) =>
+              save(
+                withBehavior(settings, { voice: { ...behavior.voice, phone } }),
+                changedSetting(VOICE_LABEL, options.find((o) => o.value === phone)?.label ?? phone),
+              )
+            }
+          />
+          {/* Says a sample in the chosen voice, whatever Alert says, as the web's Preview does. */}
+          <Button
+            label="Preview voice"
+            variant="secondary"
+            onPress={() => speak(TIMER_VOICE_SAMPLE[behavior.speech], { ...behavior, alert: 'Beep' })}
+          />
+        </View>
+      </>
     );
   }
 
@@ -410,7 +514,19 @@ export const TimerSettingsView = memo(function TimerSettingsView({
         </Card>
       </Section>
 
-      <Section title="Sounds and voice">
+      <Section title="Voice">
+        <Card>
+          <SwitchRow
+            label={SPEAK_LABEL}
+            hint={timerSpeechAudible(settings.behavior) ? SPEAK_HINT : SPEAK_MUTED_HINT}
+            value={settings.behavior.speak}
+            onChange={(speak) => save(withBehavior(settings, { speak }), changedSetting(SPEAK_LABEL, speak ? 'on' : 'off'))}
+          />
+          {settings.behavior.speak ? voiceFields() : null}
+        </Card>
+      </Section>
+
+      <Section title="Sounds">
         <Text style={styles.hint}>{SOUNDS_ON_THE_WEB}</Text>
         <Button label={SOUNDS_ON_THE_WEB_BUTTON} variant="secondary" opensBrowser onPress={onOpenWebSettings} />
       </Section>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { currentMaxLookup, formatWeight } from '@lifting-logbook/core';
-import type { MaxResetRow } from '@lifting-logbook/view-models';
+import { maxResetIntro, type MaxResetRow } from '@lifting-logbook/view-models';
 import {
   fetchBarbellComplexes,
   fetchTrainingMaxes,
@@ -248,15 +248,7 @@ export default function MaxResetDialog({
           {allAnswered ? 'Your answers are saved' : 'Reset training maxes?'}
         </h2>
         <p id={`${id}-intro`} className={styles.intro}>
-          {allAnswered ? 'Finishing your workout…' : intro ?? (
-            <>
-              {proposals.some((p) => p.complexId !== undefined)
-                ? 'You changed these lifts and complexes today.'
-                : 'You changed these lifts today.'}{' '}
-              Choose whether each one&apos;s training max follows what you lifted. Either way, today&apos;s sets
-              won&apos;t move the max again at the end of the macrocycle.
-            </>
-          )}
+          {allAnswered ? 'Finishing your workout…' : intro ?? maxResetIntro(proposals)}
         </p>
         <p role="status" className={styles.notice}>
           {notice}

@@ -449,6 +449,15 @@ describe('normalizeTimerSettings', () => {
       expect([bad.speak, bad.speech, bad.keepBeep]).toEqual([true, 'full', true]);
     });
 
+    // spec: requirement-337
+    it('keeps the web and phone voices apart, Automatic by default (#3396)', () => {
+      expect(defaultTimerSettings().behavior.voice).toEqual({ web: '', phone: '' });
+      const saved = normalizeTimerSettings({ behavior: { voice: { web: 'Microsoft David', phone: 'en-us-x-iom-local' } } });
+      expect(saved.behavior.voice).toEqual({ web: 'Microsoft David', phone: 'en-us-x-iom-local' });
+      expect(normalizeTimerSettings({ behavior: { voice: 'David' } }).behavior.voice).toEqual({ web: '', phone: '' });
+      expect(normalizeTimerSettings({ behavior: { voice: { web: 3 } } }).behavior.voice).toEqual({ web: '', phone: '' });
+    });
+
     it('keeps a lifter’s saved volume when the default changes (#2712)', () => {
       expect(normalizeTimerSettings({ behavior: { volume: 70 } }).behavior.volume).toBe(70);
       expect(normalizeTimerSettings({ behavior: { volume: 0 } }).behavior.volume).toBe(0);
