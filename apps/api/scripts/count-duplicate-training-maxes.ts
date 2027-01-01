@@ -18,11 +18,10 @@
  *     -c "BEGIN" \
  *     -c "SET LOCAL lock_timeout = '1s'" \
  *     -c "ALTER TABLE training_max NO FORCE ROW LEVEL SECURITY" \
- *     -c "COPY (SELECT dense_rank() OVER (ORDER BY \"userId\") AS account,
- *                      dense_rank() OVER (ORDER BY \"userId\", program) AS program,
- *                      lift
- *                 FROM training_max) TO STDOUT WITH (FORMAT csv, HEADER)" \
+ *     -c "COPY (SELECT dense_rank() OVER (ORDER BY \"userId\") AS account, dense_rank() OVER (ORDER BY \"userId\", program) AS program, lift FROM training_max) TO STDOUT WITH (FORMAT csv, HEADER)" \
  *     -c "ROLLBACK" > training-max-lifts.csv
+ *
+ * The query inside COPY is `TRAINING_MAX_LIFTS_QUERY` below; the DB test runs it on Postgres.
  *
  * Then, from apps/api, after building packages/core:
  *
@@ -35,6 +34,10 @@
 import * as fs from 'fs';
 import { parse } from 'csv-parse/sync';
 import { builtInLiftFor, liftIdFor } from '@lifting-logbook/core';
+
+/** The query the header's psql command copies out, word for word (the unit test checks). */
+export const TRAINING_MAX_LIFTS_QUERY =
+  'SELECT dense_rank() OVER (ORDER BY "userId") AS account, dense_rank() OVER (ORDER BY "userId", program) AS program, lift FROM training_max';
 
 export interface TrainingMaxLiftRow {
   account: string;

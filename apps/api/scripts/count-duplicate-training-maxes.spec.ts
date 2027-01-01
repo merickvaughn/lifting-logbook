@@ -1,7 +1,10 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   countDuplicateTrainingMaxes,
   formatCount,
   parseTrainingMaxLifts,
+  TRAINING_MAX_LIFTS_QUERY,
   TrainingMaxLiftRow,
 } from './count-duplicate-training-maxes';
 
@@ -73,6 +76,11 @@ describe('parseTrainingMaxLifts and formatCount', () => {
 
   it('refuses a file with no rows, which is what FORCE ROW LEVEL SECURITY left on gives', () => {
     expect(() => parseTrainingMaxLifts('account,program,lift\n')).toThrow(/no rows/);
+  });
+
+  it('gives in its header the same query the DB test runs', () => {
+    const source = fs.readFileSync(path.join(__dirname, 'count-duplicate-training-maxes.ts'), 'utf8');
+    expect(source).toContain(`COPY (${TRAINING_MAX_LIFTS_QUERY.replace(/"/g, '\\"')}) TO STDOUT`);
   });
 
   it('refuses a file without the lift column', () => {
