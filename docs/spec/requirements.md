@@ -2867,6 +2867,18 @@ step as on the web: a training phase begun on the start date, a new focus block 
 macrocycle, and the goals of the lifts the program starts with a max. Each saves when it is made, not
 at Start, and a save whose answer is lost is read back before it is called a failure or sent again.
 
+### requirement-354
+
+**Status:** accepted · **Authority:** [#3422][i-3422] (2027-01-01)
+
+The mobile app shows the macrocycle in progress's plan and program as the web does, opened from the
+Today tab. The plan shows the start date, estimated completion and weeks, then each mesocycle, or
+week for a repeating program, with its type and whether it is completed, in progress or upcoming.
+The program shows its name (never a custom program's id), a way into its editor, its length,
+frequency, current week type and sets, its lifts with what the saved equipment can't do
+([requirement-103](#requirement-103)), its weekly working sets, and focus work. Choosing a swap and
+importing historical lift records open the web.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3076,6 +3088,7 @@ rest of that proposal does.
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
+[i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330

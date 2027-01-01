@@ -1,4 +1,4 @@
-import { catalogProgramFor } from '@lifting-logbook/view-models';
+import { catalogProgramFor, programEditorTarget } from '@lifting-logbook/view-models';
 import { isCustomProgramId } from './user-programs';
 
 /**
@@ -29,12 +29,9 @@ export function parseEditorDeepLink(params: {
  * customize a copy of a built-in one. An id that is neither goes to the Programs page.
  */
 export function programEditorLink(programId: string): { href: string; label: string } {
-  if (isCustomProgramId(programId)) {
-    return { href: `/programs?edit=${programId}`, label: 'Edit Program' };
-  }
-  const template = catalogProgramFor(programId);
-  if (template) {
-    return { href: `/programs?clone=${encodeURIComponent(template.id)}`, label: 'Customize Program' };
-  }
+  // The phone's Program screen opens its editor the same way (#3422).
+  const target = programEditorTarget(programId);
+  if (target?.mode === 'edit') return { href: `/programs?edit=${target.id}`, label: target.label };
+  if (target?.mode === 'clone') return { href: `/programs?clone=${encodeURIComponent(target.template)}`, label: target.label };
   return { href: '/programs', label: 'Edit Program' };
 }

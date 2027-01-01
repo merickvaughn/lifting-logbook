@@ -3,7 +3,7 @@ import { expandComplexSlots, withMacrocycleLength } from '@lifting-logbook/core'
 import { notFound, redirect } from 'next/navigation';
 import { fetchCustomPrograms, fetchProgramSpec } from '@/lib/api';
 import { readMacrocycleDashboard } from '@/lib/currentDashboard';
-import { catalogProgramFor, liftDisplayName } from '@lifting-logbook/view-models';
+import { NO_EQUIPMENT_LIST_NOTE, liftDisplayName, programDisplayName } from '@lifting-logbook/view-models';
 import { getActiveProgram } from '@/lib/active-program';
 import { programEditorLink } from '@/lib/program-editor-link';
 import { isCustomProgramId } from '@/lib/user-programs';
@@ -30,15 +30,14 @@ export async function generateMetadata({ params }: { params: Promise<{ macrocycl
  * "Custom program"; an id that is neither is shown as it is.
  */
 async function loadProgramName(program: string): Promise<string> {
-  const builtIn = catalogProgramFor(program);
-  if (builtIn) return builtIn.name;
-  if (!isCustomProgramId(program)) return program;
+  // Only a custom program's name needs the read; the rule is shared with the phone (#3422).
+  if (!isCustomProgramId(program)) return programDisplayName(program, []);
   // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/program/page.test.tsx
   const custom = await fetchCustomPrograms().catch((err: unknown) => {
     console.error('[MacrocycleProgramPage] custom programs fetch failed, the heading says Custom program', err);
-    return [];
+    return null;
   });
-  return custom.find((p) => p.id === program)?.name ?? 'Custom program';
+  return programDisplayName(program, custom);
 }
 
 export default async function MacrocycleProgramPage({
@@ -114,7 +113,7 @@ export default async function MacrocycleProgramPage({
       {/* Not after a failed read: a list may be saved (#2534). */}
       {equipmentMark === NO_SAVED_LIST && (
         <p className={styles.focusNote}>
-          Save the equipment you have, and this list marks the lifts you can’t do.{' '}
+          {NO_EQUIPMENT_LIST_NOTE}{' '}
           <Link href="/settings/equipment">Set your equipment</Link>
         </p>
       )}
