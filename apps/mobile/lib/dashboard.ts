@@ -22,9 +22,17 @@ export function dayPrefix(cell: Pick<WorkoutCell, 'dayNumber'>): string {
   return cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ` : '';
 }
 
-/** The web's workout detail page, where a workout the phone can't open yet is shown (#3199). */
-export function workoutDetailPath(macrocycleNum: number, workoutNum: number): string {
-  return `${workoutWebPath({ macrocycleNum, workoutNum })}/detail`;
+/** A workout's detail screen (#3420). */
+export function workoutDetailHref(macrocycleNum: number, workoutNum: number): Href {
+  return {
+    pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
+    params: { macrocycleNum: String(macrocycleNum), workoutNum: String(workoutNum) },
+  };
+}
+
+/** The web's lift page under a workout, until the phone has its own lift detail (#3423). */
+export function liftDetailWebPath(macrocycleNum: number, workoutNum: number, lift: string): string {
+  return `${workoutWebPath({ macrocycleNum, workoutNum })}/detail/${encodeURIComponent(lift)}`;
 }
 
 /**

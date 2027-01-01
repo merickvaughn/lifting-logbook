@@ -180,7 +180,8 @@ describe('Settings → Training Maxes (#3163)', () => {
   it('sets up a missing max, then the table shows it', async () => {
     await show();
     const card = within(screen.getByTestId('missing-maxes-card'));
-    expect(card.getByText('3 sets, last on 10 Dec')).toBeTruthy();
+    // The year shows once the fixture's 2026 date is no longer in the current year (#3487).
+    expect(card.getByText(/^3 sets, last on 10 Dec( 2026)?$/)).toBeTruthy();
     const settingsReads = reads('/users/me/settings');
     fireEvent.press(card.getByRole('button', { name: 'Set up Front Squat' }));
     expect(await card.findByText('Training max set up for Front Squat.')).toBeTruthy();

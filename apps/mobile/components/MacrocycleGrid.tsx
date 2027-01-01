@@ -10,11 +10,11 @@ import {
   type WorkoutCell,
   withUnderWay,
 } from '@lifting-logbook/view-models/dashboard';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { dayPrefix, startShown, workoutDetailPath } from '../lib/dashboard';
-import { openWeb } from '../lib/openWeb';
+import { dayPrefix, startShown, workoutDetailHref } from '../lib/dashboard';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
 import { VolumeSummary } from './VolumeSummary';
@@ -37,9 +37,10 @@ type Props = {
  * The web dashboard's macrocycle grid on the Today tab (#3195): the macrocycle's progress, then its
  * weeks under their mesocycles, each opening to its workouts' days, statuses and planned sets. The
  * open week is the current one, or the first with a missed workout (#2926). The phone logs only the
- * Workout tab's workout, so the Up next card's workout opens it and every other workout opens on the
- * web until the tab can open any workout (#3199). An open week ends with its working sets, Planned
- * and Done, per muscle group and per pattern, as on the web (#3198).
+ * Workout tab's workout, so only the Up next card's workout offers Start until the tab can open any
+ * workout (#3199). Every card's Details opens the workout's detail screen (#3420). An open week
+ * ends with its working sets, Planned and Done, per muscle group and per pattern, as on the web
+ * (#3198).
  */
 export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upNextWorkoutNum, upNextUnderWay = false, onStart }: Props) {
   const { theme } = useTheme();
@@ -69,17 +70,13 @@ export function MacrocycleGrid({ macrocycleNum, weeks, unit, mesocycleWeeks, upN
           <Text style={styles.day}>{which}</Text>
           <WorkoutStatusBadge status={status} />
         </View>
-        {upNext ? (
-          <Button label={startLabel} accessibilityLabel={`${startLabel}, ${which}`} onPress={onStart} />
-        ) : (
-          <Button
-            label="Details"
-            variant="secondary"
-            opensBrowser
-            accessibilityLabel={`Details, ${which}`}
-            onPress={() => openWeb(workoutDetailPath(macrocycleNum, cell.workoutNum))}
-          />
-        )}
+        {upNext ? <Button label={startLabel} accessibilityLabel={`${startLabel}, ${which}`} onPress={onStart} /> : null}
+        <Button
+          label="Details"
+          variant="secondary"
+          accessibilityLabel={`Details, ${which}`}
+          onPress={() => router.push(workoutDetailHref(macrocycleNum, cell.workoutNum))}
+        />
         {cell.lifts.map((lift, i) => (
           <View key={`${lift.name}:${i}`} style={styles.lift}>
             <Text style={styles.liftName}>{lift.name}</Text>
