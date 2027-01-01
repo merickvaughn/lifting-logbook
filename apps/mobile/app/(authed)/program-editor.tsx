@@ -54,7 +54,8 @@ import {
 import { switchProgramError } from '@lifting-logbook/view-models/programBrowse';
 import { orderProposedAdditions, proposedLiftChoices } from '@lifting-logbook/view-models/proposedAdditions';
 import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
+import { Stack, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
@@ -70,7 +71,6 @@ import { SegmentedControl } from '../../components/SegmentedControl';
 import { TextField } from '../../components/TextField';
 import { useOpenWeb } from '../../open-web';
 import { programsChanged } from '../../lib/programsChanged';
-import { useAskBeforeLeaving } from '../../lib/useAskBeforeLeaving';
 import { useUserSettings } from '../../lib/useUserSettings';
 import { useTheme, type Theme } from '../../theme';
 
@@ -230,16 +230,21 @@ function ProgramEditor() {
   liveForm.current = formKey({ name, description, lengthText, days });
   const unsentFixes = useRef(false);
   unsentFixes.current = listFailure !== null;
+  const navigation = useNavigation();
   const changed = () => savedForm.current !== null && savedForm.current !== liveForm.current;
-  // A save that just ended leaves before this screen renders again; the hold is read as it leaves,
-  // so it goes without asking.
-  useAskBeforeLeaving(() => changed() || unsentFixes.current, (leave) => {
+  // Kept on while anything could be lost, so iOS holds its swipe and back button for the question.
+  usePreventRemove(changed() || unsentFixes.current, ({ data }) => {
+    // A save that just ended leaves before this screen renders again: nothing is lost then.
+    if (!changed() && !unsentFixes.current) {
+      navigation.dispatch(data.action);
+      return;
+    }
     const [title, message] = unsentFixes.current
       ? ['Leave without updating the list?', 'The program is saved, but your proposed additions weren’t updated with it. Leaving now leaves them as they are.']
       : ['Leave without saving?', 'Your changes to this program aren’t saved yet.'];
     Alert.alert(title, message, [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: leave },
+      { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
     ]);
   });
 
