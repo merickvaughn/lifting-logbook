@@ -1,5 +1,5 @@
 import { defaultMuscleTargetsFor } from '@lifting-logbook/core';
-import type { LiftMetadataResponse, LiftModificationResponse } from '@lifting-logbook/types';
+import type { LiftMetadataResponse, LiftModificationResponse, MuscleTargets } from '@lifting-logbook/types';
 import {
   demoUrlToSave,
   emptyLiftMetadata,
@@ -45,7 +45,7 @@ describe('liftEditorForm (#3523)', () => {
 });
 
 describe('muscleSource', () => {
-  const defaults = { primary: ['Chest'], secondary: ['Triceps'] };
+  const defaults: MuscleTargets = { primary: ['Chest'], secondary: ['Triceps'] };
 
   it('counts lists equal to the defaults, in any case or order, as the defaults', () => {
     expect(sameMuscles(['chest', 'Triceps'], ['Triceps', 'Chest'])).toBe(true);

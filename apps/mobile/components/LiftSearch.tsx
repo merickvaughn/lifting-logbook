@@ -1,3 +1,4 @@
+import { liftMatchesQuery, matchedSpelling } from '@lifting-logbook/view-models';
 import { matchingLifts } from '@lifting-logbook/view-models/proposedAdditions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -28,18 +29,45 @@ type Props = {
   /** What to fix about this lift, shown under it and announced. */
   error?: string | null;
   disabled?: boolean;
+  /**
+   * Match any spelling of a catalog lift (its id or an alias), so "RDL" finds Romanian Deadlift,
+   * and show the spelling that matched, as the web's catalog pickers do (#2506, #2164).
+   */
+  matchSpellings?: boolean;
 };
 
 /**
  * A lift chosen by searching for it, since a list of every catalog lift is too long to scroll: the
  * chosen lift by name with Change, or a search over `options`. Used by a complex or saved group's
- * lifts (#3161) and by a proposed addition (#2881, #3297).
+ * lifts (#3161), by a proposed addition (#2881, #3297) and by the lift editor's substitutions (#3523).
  */
-export function LiftSearch({ label, accessibilityLabel, options, value, fallbackName, onChange, error, disabled }: Props) {
+export function LiftSearch({
+  label,
+  accessibilityLabel,
+  options,
+  value,
+  fallbackName,
+  onChange,
+  error,
+  disabled,
+  matchSpellings = false,
+}: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [query, setQuery] = useState('');
-  const matches = useMemo(() => matchingLifts(options, query, MATCHES), [options, query]);
+  const matches = useMemo(
+    () =>
+      !matchSpellings
+        ? matchingLifts(options, query, MATCHES)
+        : query.trim() === ''
+          ? []
+          : options.filter((o) => liftMatchesQuery(o.label, query)).slice(0, MATCHES),
+    [options, query, matchSpellings],
+  );
+  const optionText = (label: string) => {
+    const spelling = matchSpellings ? matchedSpelling(label, query) : undefined;
+    return spelling ? `${label} (${spelling})` : label;
+  };
   const hasError = error !== undefined && error !== null && error !== '';
   const field = useRef<View>(null);
   const showView = useShowView();
@@ -89,7 +117,7 @@ export function LiftSearch({ label, accessibilityLabel, options, value, fallback
             <Pressable
               key={m.value}
               accessibilityRole="button"
-              accessibilityLabel={m.label}
+              accessibilityLabel={optionText(m.label)}
               disabled={disabled}
               onPress={() => {
                 // The search box goes away once a lift is chosen; without this, Android hands its
@@ -100,7 +128,7 @@ export function LiftSearch({ label, accessibilityLabel, options, value, fallback
               }}
               style={styles.option}
             >
-              <Text style={styles.optionText}>{m.label}</Text>
+              <Text style={styles.optionText}>{optionText(m.label)}</Text>
             </Pressable>
           ))}
         </>

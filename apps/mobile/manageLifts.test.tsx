@@ -9,6 +9,7 @@ import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import ManageLiftsScreen from './app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/index';
+import EditLiftScreen from './app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/edit/[lift]';
 import PickLiftScreen from './app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/pick';
 import RootLayout from './app/_layout';
 import { LiftPicker } from './components/LiftPicker';
@@ -125,6 +126,7 @@ const ROUTES = {
   '(authed)/(tabs)/index': HomeScreen,
   '(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/index': ManageLiftsScreen,
   '(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/pick': PickLiftScreen,
+  '(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/edit/[lift]': EditLiftScreen,
 };
 
 async function openManageLifts() {
@@ -307,13 +309,11 @@ describe('Manage Lifts on the phone (#3168)', () => {
     expect(await screen.findByText('Yoke Walk')).toBeTruthy();
   });
 
-  it('opens a lift’s settings on the web', async () => {
-    await openManageLifts();
-    fireEvent.press(screen.getByRole('link', { name: 'Edit Back Squat' }));
-    await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
-    expect(String(jest.mocked(Linking.openURL).mock.calls[0]?.[0])).toContain(
-      '/macrocycle/1/workout/2/detail/manage-lifts/edit/Back%20Squat',
-    );
+  it('opens a lift’s settings in the app’s lift editor, not the web (#3523)', async () => {
+    const router = await openManageLifts();
+    fireEvent.press(screen.getByRole('button', { name: 'Edit Back Squat' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/macrocycle/1/workout/2/manage-lifts/edit/Back Squat'));
+    expect(Linking.openURL).not.toHaveBeenCalled();
   });
 });
 
