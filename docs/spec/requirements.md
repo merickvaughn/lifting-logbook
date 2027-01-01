@@ -2726,7 +2726,7 @@ includes it.
 
 ### requirement-320
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 Skipping a workout, on web and mobile, asks for a reason from a fixed list: Injury, Excessive
 fatigue, Illness, Travel, Schedule conflict or Other, with the optional note kept. A skip saved
@@ -2734,14 +2734,14 @@ before the list has no reason, and its text reads as the note.
 
 ### requirement-321
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 Settings, on web and mobile, has one compliance goal per lifter: a whole percent from 1 to 100,
 90% until the lifter changes it.
 
 ### requirement-322
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 The web dashboard and the mobile Today tab show one line of compliance ([rule-331](rules.md#rule-331)): the
 percentage, the goal, and whether it meets the goal. With nothing due in the window, the line is
@@ -2749,7 +2749,7 @@ not shown.
 
 ### requirement-323
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 History, on web and mobile, shows compliance against the goal, the number of missed workouts and
 how many of them were legitimate ([rule-332](rules.md#rule-332)), and the count of each skip reason across
@@ -2757,7 +2757,7 @@ all the lifter's programs.
 
 ### requirement-324
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-333)) with a note: Excessive
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
