@@ -4,7 +4,7 @@ import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import { liftDetail, lifterDemoUrlFor, toCustomLiftName, type LiftDetail } from '@lifting-logbook/view-models';
 
 import { programOf } from './program';
-import { inTime } from './useVolumeInputs';
+import { soft } from './macrocycleViews';
 
 /** The web's lift page under a workout, on the phone (#3423). */
 export interface LiftDetailView {
@@ -26,7 +26,7 @@ export interface LiftDetailView {
  */
 export function liftDetailLoader(lift: string): (client: ApiClient) => Promise<LiftDetailView | null> {
   return async (client) => {
-    const links = inTime(client.fetchAllLiftMetadata());
+    const links = soft(client.fetchAllLiftMetadata(), [], 'no how-to link of the lifter’s own', 'lift detail');
     const settings = await client.fetchUserSettings();
     const program = programOf(settings);
     const [maxes, history, records, customLifts, metadata] = await Promise.all([
@@ -40,14 +40,13 @@ export function liftDetailLoader(lift: string): (client: ApiClient) => Promise<L
       }),
       links,
     ]);
-    if (metadata === null) console.warn('[lift detail] the lift settings read failed or ran slow: no how-to link of the lifter’s own');
     const names = customLifts.map(toCustomLiftName);
     const detail = liftDetail(lift, { maxes, maxHistory: history.entries, records, customLifts: names });
     if (detail === null) return null;
     return {
       detail,
       unit: settings.unit ?? DEFAULT_WEIGHT_UNIT,
-      demoUrl: lifterDemoUrlFor(metadata ?? [], names)(lift),
+      demoUrl: lifterDemoUrlFor(metadata, names)(lift),
     };
   };
 }

@@ -1,6 +1,5 @@
 import type { LiftRecordResponse, TrainingMaxHistoryEntryResponse } from '@lifting-logbook/types';
 
-import { accessibleNameInApp, liftDemoLink } from './liftDemo';
 import { filterLiftSets, liftDetail } from './liftDetail';
 
 const set = (over: Partial<LiftRecordResponse> & { id: string }): LiftRecordResponse =>
@@ -65,13 +64,5 @@ describe('filterLiftSets', () => {
 
   it('keeps the sets whose date contains the text', () => {
     expect(filterLiftSets(sets, { minWeight: '', dateContains: '2026-04' }, 'lbs').map((r) => r.id)).toEqual(['heavy']);
-  });
-});
-
-describe('accessibleNameInApp', () => {
-  it('drops "opens in a new tab", and only that', () => {
-    const link = liftDemoLink('Landmine Press', 'https://www.instagram.com/p/form/');
-    expect(link.accessibleName).toMatch(/, opens in a new tab$/);
-    expect(accessibleNameInApp(link)).toBe('How to (instagram.com): Landmine Press, your video link');
   });
 });

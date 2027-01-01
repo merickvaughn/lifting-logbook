@@ -2,7 +2,7 @@ import type { LiftRecordResponse, TrainingMaxHistoryEntryResponse, TrainingMaxRe
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -136,6 +136,30 @@ describe('a lift’s detail on the phone (#3423)', () => {
     expect(screen.getByTestId('set-b2')).toBeTruthy();
     act(() => router.setParams({ lift: 'Squat' }));
     expect(await screen.findByRole('header', { name: 'Squat' })).toBeTruthy();
+  });
+
+  it('doesn’t read the program’s sets again on coming back from the browser', async () => {
+    const add = jest.spyOn(AppState, 'addEventListener');
+    open('Squat');
+    await screen.findByRole('header', { name: 'Squat' });
+    const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/lift-records')).length;
+    const before = reads();
+    act(() => {
+      for (const [event, listener] of add.mock.calls) if (event === 'change') listener('active');
+    });
+    await act(async () => {});
+    expect(reads()).toBe(before);
+  });
+
+  it('offers Retry, and logs under [lift detail], when the sets can’t be read', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const stub = global.fetch;
+    global.fetch = jest.fn((input: unknown, init?: RequestInit) =>
+      String(input).endsWith('/lift-records') ? json({ code: 'internal', message: 'x' }, 500) : stub(input as RequestInfo, init),
+    ) as typeof fetch;
+    open('Squat');
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(warn).toHaveBeenCalledWith('[lift detail] lift detail read failed', expect.anything());
   });
 
   it('says so for a lift that isn’t in the logbook, as the web’s page is not found', async () => {

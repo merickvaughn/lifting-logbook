@@ -16,17 +16,19 @@ export interface LiftDemoLink {
   label: string;
   /** The link's full accessible name: the lift, what it opens and that it opens in a new tab. */
   accessibleName: string;
+  /**
+   * The same name without "opens in a new tab", for the phone, whose link button says itself that
+   * it opens the browser (#3522).
+   */
+  accessibleNameInApp: string;
+}
+
+/** A link with both accessible names, from the one without the new tab. */
+function named(link: Omit<LiftDemoLink, 'accessibleName' | 'accessibleNameInApp'>, name: string): LiftDemoLink {
+  return { ...link, accessibleName: `${name}, ${NEW_TAB}`, accessibleNameInApp: name };
 }
 
 const NEW_TAB = 'opens in a new tab';
-
-/**
- * A link's accessible name without "opens in a new tab", for the phone, whose link button says
- * itself that it opens the browser (#3423).
- */
-export function accessibleNameInApp(link: Pick<LiftDemoLink, 'accessibleName'>): string {
-  return link.accessibleName.replace(new RegExp(`, ${NEW_TAB}$`), '');
-}
 
 /** The search the fallback link runs. */
 export function liftDemoSearchUrl(liftName: string): string {
@@ -58,27 +60,15 @@ export function liftDemoLink(liftName: string, lifterUrl?: string | null): LiftD
   const own = lifterLink(lifterUrl);
   if (own && lifterUrl) {
     const host = own.hostname.replace(/^www\./, '');
-    return {
-      href: lifterUrl,
-      kind: 'lifter',
-      label: `How to (${host})`,
-      // Starts with the visible label, so a voice user can say what they see (WCAG 2.5.3).
-      accessibleName: `How to (${host}): ${liftName}, your video link, ${NEW_TAB}`,
-    };
+    // Starts with the visible label, so a voice user can say what they see (WCAG 2.5.3).
+    return named({ href: lifterUrl, kind: 'lifter', label: `How to (${host})` }, `How to (${host}): ${liftName}, your video link`);
   }
   const demo = builtInLiftFor(liftName)?.demo;
   if (demo) {
-    return {
-      href: demo.url,
-      kind: 'curated',
-      label: 'How to',
-      accessibleName: `How to: ${liftName}, video, ${videoLengthWords(demo.durationSec)}, ${demo.source} on YouTube, ${NEW_TAB}`,
-    };
+    return named(
+      { href: demo.url, kind: 'curated', label: 'How to' },
+      `How to: ${liftName}, video, ${videoLengthWords(demo.durationSec)}, ${demo.source} on YouTube`,
+    );
   }
-  return {
-    href: liftDemoSearchUrl(liftName),
-    kind: 'search',
-    label: 'How to',
-    accessibleName: `How to: ${liftName}, search YouTube for form videos, ${NEW_TAB}`,
-  };
+  return named({ href: liftDemoSearchUrl(liftName), kind: 'search', label: 'How to' }, `How to: ${liftName}, search YouTube for form videos`);
 }

@@ -18,6 +18,7 @@ describe('liftDemoLink', () => {
       kind: 'lifter',
       label: 'How to (instagram.com)',
       accessibleName: 'How to (instagram.com): Back Squat, your video link, opens in a new tab',
+      accessibleNameInApp: 'How to (instagram.com): Back Squat, your video link',
     });
   });
 
@@ -77,6 +78,7 @@ describe('liftDemoLink', () => {
       kind: 'search',
       label: 'How to',
       accessibleName: 'How to: Landmine Press & Twist, search YouTube for form videos, opens in a new tab',
+      accessibleNameInApp: 'How to: Landmine Press & Twist, search YouTube for form videos',
     });
     expect(link.href).toBe(liftDemoSearchUrl('Landmine Press & Twist'));
   });

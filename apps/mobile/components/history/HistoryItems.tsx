@@ -20,8 +20,8 @@ import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { Card } from '../Card';
 
-/** "PR", filled with the accent: the word says it, so it isn't told by color alone. */
-function PrBadge() {
+/** "PR", filled with the accent: the word says it, so it isn't told by color alone. Also on a lift's detail (#3522). */
+export function PrBadge() {
   const { theme } = useTheme();
   return (
     <Text

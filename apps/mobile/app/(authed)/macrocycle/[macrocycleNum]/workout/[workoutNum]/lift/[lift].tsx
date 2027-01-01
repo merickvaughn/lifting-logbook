@@ -1,7 +1,6 @@
 import { formatWeight } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
 import {
-  accessibleNameInApp,
   addedLoadNote,
   filterLiftSets,
   liftDemoLink,
@@ -10,11 +9,12 @@ import {
 } from '@lifting-logbook/view-models';
 import { complexTag, setStructureTags } from '@lifting-logbook/view-models/history';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../../../../../../components/Button';
 import { SectionHeading } from '../../../../../../../components/DataRow';
+import { PrBadge } from '../../../../../../../components/history/HistoryItems';
 import { LoadState } from '../../../../../../../components/LoadState';
 import { Screen } from '../../../../../../../components/Screen';
 import { TextField } from '../../../../../../../components/TextField';
@@ -35,7 +35,9 @@ export default function LiftDetailScreen() {
   const { lift: liftParam } = useLocalSearchParams<{ lift: string }>();
   const lift = liftParam ?? '';
   const loader = useMemo(() => liftDetailLoader(lift), [lift]);
-  const { load, retry } = useMacrocycleView('lift detail', loader);
+  // Nothing on the web changes a lift's detail while it's open, and the how-to link sends the lifter
+  // there, so coming back to the app doesn't read the whole program's sets again.
+  const { load, retry } = useMacrocycleView('lift detail', loader, { tag: 'lift detail', onAppReturn: false });
   const view = load.status === 'loaded' ? load.view : null;
 
   return (
@@ -71,7 +73,7 @@ function LiftDetailBody({ view: { detail, unit, demoUrl }, styles }: { view: Lif
         label={link.label}
         variant="secondary"
         opensBrowser
-        accessibilityLabel={accessibleNameInApp(link)}
+        accessibilityLabel={link.accessibleNameInApp}
         onPress={() => openInBrowser(link.href)}
       />
 
@@ -95,7 +97,7 @@ function LiftDetailBody({ view: { detail, unit, demoUrl }, styles }: { view: Lif
                 <Text style={styles.body}>{entry.date}</Text>
                 <View style={styles.rowEnd}>
                   <Text style={styles.body}>{weight}</Text>
-                  {entry.isPR ? <Text style={styles.badge}>PR</Text> : null}
+                  {entry.isPR ? <PrBadge /> : null}
                 </View>
               </View>
             );
@@ -122,7 +124,7 @@ function SetHistory({
 }) {
   const [minWeight, setMinWeight] = useState('');
   const [dateContains, setDateContains] = useState('');
-  const shown = filterLiftSets(sets, { minWeight, dateContains }, unit);
+  const shown = useMemo(() => filterLiftSets(sets, { minWeight, dateContains }, unit), [sets, minWeight, dateContains, unit]);
   return (
     <View style={styles.page}>
       <View style={styles.filters}>
@@ -132,30 +134,43 @@ function SetHistory({
       {shown.length === 0 ? (
         <Text style={styles.muted}>No sets match the current filters.</Text>
       ) : (
-        shown.map((r) => {
-          const heading = `${r.date}, Workout ${r.workoutNum}, Set ${r.setNum}`;
-          const work = `${formatWeight(loggedTotalLoad(r), 'lbs', unit)} × ${r.reps}${modificationSuffix(r)}`;
-          const notes = [
-            ...(r.loggedBodyWeight !== undefined ? [addedLoadNote(r.weight, unit)] : []),
-            ...[complexTag(r)].filter((tag): tag is string => tag !== null),
-            ...setStructureTags(r, partners[r.id] ?? [], unit),
-          ];
-          return (
-            <View key={r.id} accessible accessibilityLabel={[heading, work, ...notes].join(', ')} testID={`set-${r.id}`} style={styles.set}>
-              <Text style={styles.setHeading}>{heading}</Text>
-              <Text style={styles.value}>{work}</Text>
-              {notes.map((note) => (
-                <Text key={note} style={styles.muted}>
-                  {note}
-                </Text>
-              ))}
-            </View>
-          );
-        })
+        shown.map((r) => <SetRow key={r.id} record={r} partners={partners[r.id]} unit={unit} styles={styles} />)
       )}
     </View>
   );
 }
+
+/** One set, read as one line; memoised, so typing in a filter redraws only the rows it changes. */
+const SetRow = memo(function SetRow({
+  record: r,
+  partners = [],
+  unit,
+  styles,
+}: {
+  record: LiftRecordResponse;
+  partners?: string[];
+  unit: WeightUnit;
+  styles: Styles;
+}) {
+  const heading = `${r.date}, Workout ${r.workoutNum}, Set ${r.setNum}`;
+  const work = `${formatWeight(loggedTotalLoad(r), 'lbs', unit)} × ${r.reps}${modificationSuffix(r)}`;
+  const notes = [
+    ...(r.loggedBodyWeight !== undefined ? [addedLoadNote(r.weight, unit)] : []),
+    ...[complexTag(r)].filter((tag): tag is string => tag !== null),
+    ...setStructureTags(r, partners, unit),
+  ];
+  return (
+    <View accessible accessibilityLabel={[heading, work, ...notes].join(', ')} testID={`set-${r.id}`} style={styles.set}>
+      <Text style={styles.setHeading}>{heading}</Text>
+      <Text style={styles.value}>{work}</Text>
+      {notes.map((note) => (
+        <Text key={note} style={styles.muted}>
+          {note}
+        </Text>
+      ))}
+    </View>
+  );
+});
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
@@ -166,16 +181,6 @@ function makeStyles(theme: Theme) {
     muted: { fontSize: 14, color: theme.colorTextMuted },
     row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
     rowEnd: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    badge: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: theme.colorText,
-      borderWidth: 1,
-      borderColor: theme.colorBorderField,
-      borderRadius: 4,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-    },
     filters: { gap: 8 },
     set: {
       gap: 2,
