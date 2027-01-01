@@ -43,11 +43,12 @@ import {
   OVERLAP_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
-  dropUnusedStandIns,
+  changePoolLift,
   focusLiftGroups,
   focusLiftOptions,
   focusRuleLines,
   isUsableStart,
+  removePoolLift,
   runLabel,
   shortDate,
   suggestDeload,
@@ -200,11 +201,8 @@ export default function FocusBlockCard({
   const [addedHere, setAddedHere] = useState<ReadonlySet<string>>(() => new Set());
   const markAdded = (lift: string) => setAddedHere((before) => new Set(before).add(lift));
   /** Saves a row's change, dropping a stand-in its old substitute added that nothing uses now. */
-  const changeRow = (index: number, next: FocusPoolEntry, added?: FocusPoolEntry) => {
-    const before = block.pool[index];
-    const pool = [...block.pool.map((other, i) => (i === index ? next : other)), ...(added ? [added] : [])];
-    setPool(dropUnusedStandIns(pool, [before?.ruleInstead, before?.swapTo], area));
-  };
+  const changeRow = (index: number, next: FocusPoolEntry, added?: string) =>
+    setPool(changePoolLift(block, index, next, added));
   // A collapsed card still says which lifts sit out when (#2606).
   const ruleLines = open ? [] : focusRuleLines(block, storedIdListing(programLifts));
   const setTimer = (key: keyof FocusBlock['timer'], value: number) =>
@@ -429,7 +427,7 @@ export default function FocusBlockCard({
                   onChange={(next) => changeRow(index, next)}
                   onChangeLift={(next) => setPool(block.pool.map((other) => (other.lift === next.lift ? next : other)))}
                   onAddLift={(next, added) => {
-                    markAdded(added.lift);
+                    markAdded(added);
                     changeRow(index, next, added);
                   }}
                   liftChoices={poolFull ? [] : liftChoices}
@@ -438,17 +436,8 @@ export default function FocusBlockCard({
                   onRemove={() => {
                     // Focus was on the lift's own button, which goes with it.
                     poolHeading.current?.focus();
-                    // A lift that swapped to the removed one keeps itself instead, and a rule lift
-                    // that did the removed one instead goes back to skipping.
-                    setPool(
-                      block.pool
-                        .filter((_, i) => i !== index)
-                        .map((other) => {
-                          const { ruleInstead, ...rest } = other;
-                          const kept = ruleInstead === entry.lift ? rest : other;
-                          return kept.swapTo === entry.lift ? { ...kept, swapTo: '' } : kept;
-                        }),
-                    );
+                    // What pointed at it lets go (`removePoolLift`).
+                    setPool(removePoolLift(block.pool, index));
                   }}
                 />
               ))}

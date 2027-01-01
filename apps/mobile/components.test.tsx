@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { Card } from './components/Card';
+import { ChoiceSheet } from './components/ChoiceSheet';
 import { ListRow } from './components/ListRow';
 import { LoadState } from './components/LoadState';
 import { SegmentedControl } from './components/SegmentedControl';
@@ -114,5 +115,29 @@ describe('the shared components (#3128)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load.');
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalled();
+  });
+});
+
+describe('ChoiceSheet (#3376)', () => {
+  const options = [
+    { value: 'a', label: 'Apple' },
+    { value: 'b', label: 'Banana' },
+  ];
+
+  it('closes without a change when the option already chosen is chosen, as a web select does', () => {
+    const onChange = jest.fn();
+    inTheme(<ChoiceSheet label="Fruit" options={options} value="a" onChange={onChange} />);
+    fireEvent.press(screen.getByRole('button', { name: 'Fruit: Apple' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Apple' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('radio', { name: 'Banana' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Fruit: Apple' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Banana' }));
+    expect(onChange).toHaveBeenCalledWith('b');
+  });
+
+  it('shows the placeholder as the choice when no option is chosen', () => {
+    inTheme(<ChoiceSheet label="Add" options={options} value="" placeholder="choose one" onChange={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'Add: choose one' })).toBeTruthy();
   });
 });

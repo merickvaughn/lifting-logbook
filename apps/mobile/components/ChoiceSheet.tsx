@@ -15,6 +15,8 @@ type Props = {
   onChange: (value: string) => void;
   /** The sheet can't be opened, such as while a save is running; announced as disabled and dimmed. */
   disabled?: boolean;
+  /** Shown as the choice when no option is chosen, for a sheet that picks something to add: "choose one". */
+  placeholder?: string;
 };
 
 /**
@@ -22,10 +24,10 @@ type Props = {
  * that names the choice ("Lift: Squat") and opens the options in a sheet, each a radio button at
  * least 48 dp tall. Choosing one, or Cancel, closes the sheet; Android's Back closes it too.
  */
-export function ChoiceSheet({ label, options, value, onChange, disabled = false }: Props) {
+export function ChoiceSheet({ label, options, value, onChange, disabled = false, placeholder }: Props) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
-  const chosen = options.find((o) => o.value === value)?.label ?? value;
+  const chosen = options.find((o) => o.value === value)?.label ?? placeholder ?? value;
   return (
     <>
       <Pressable
@@ -95,7 +97,8 @@ export function ChoiceSheet({ label, options, value, onChange, disabled = false 
                     accessibilityLabel={item.label}
                     onPress={() => {
                       setOpen(false);
-                      onChange(item.value);
+                      // Like a web <select>, choosing what is already chosen changes nothing.
+                      if (!selected) onChange(item.value);
                     }}
                     style={({ pressed }) => ({
                       minHeight: 48,
