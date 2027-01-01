@@ -44,7 +44,7 @@ import { useLatestRequest } from '../../lib/useLatestRequest';
 import { useUserSettings } from '../../lib/useUserSettings';
 import { useOpenWeb } from '../../open-web';
 import { useTheme, type Theme } from '../../theme';
-import { DEFAULT_PROGRAM } from '../../workout';
+import { programOf } from '../../lib/program';
 
 const STEPS = ['Choose Method', 'Choose Program', 'Enter Lifts', 'Confirm Maxes'] as const;
 
@@ -101,7 +101,7 @@ export default function OnboardingScreen() {
     return () => cancelAnimationFrame(frame);
   }, [step]);
 
-  const program = settings.status === 'loaded' ? (settings.settings.activeProgram ?? DEFAULT_PROGRAM) : null;
+  const program = settings.status === 'loaded' ? (programOf(settings.settings)) : null;
 
   // With a macrocycle under way the lifter goes to Today; with training maxes but none, to Programs
   // to start the next from them. A failed read shows Retry, never the flow, which would write new

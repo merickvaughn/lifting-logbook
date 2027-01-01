@@ -10,6 +10,7 @@ import MoreScreen from './app/(authed)/(tabs)/more';
 import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import { clerkTheme } from './clerk-theme';
 import { Button } from './components/Button';
+import { PHONE_ALERT_HINT, SOUNDS_ON_THE_WEB } from './components/timer/TimerSettingsView';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
 import type { WorkoutTimer } from './lib/useWorkoutTimer';
 import { installPhysiqueApi, physique } from './physique.stub';
@@ -21,7 +22,13 @@ const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks
 
 // A tab reads only while it is the tab shown: the workout tab, or Physique in its own tests.
 let mockPath = '/workout';
-jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => mockPath }));
+jest.mock('expo-router', () => ({
+  Redirect: () => null,
+  usePathname: () => mockPath,
+  // Physique reads History's ask to open its measurements form (#3367); none is made here.
+  useLocalSearchParams: () => ({}),
+  router: { navigate: jest.fn(), push: jest.fn(), setParams: jest.fn() },
+}));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
@@ -174,6 +181,9 @@ describe.each([
     overrun: false,
     setOrdinal: { current: 1, total: 1 },
     settings,
+    effectiveLifts: [],
+    updateSettings: () => undefined,
+    settingsReady: true,
     hydrated: true,
     finished: false,
     setIndexOf: () => null,
@@ -202,11 +212,18 @@ describe.each([
       'Working set',
       '0:42',
       'Bench Press',
-      'Sounds, voice cues and the timer’s settings are on the web for now.',
       /^Workout set/,
     ]) {
       expect([String(text), contrast(color(text), theme.colorBg) >= 4.5]).toEqual([String(text), true]);
     }
+
+    // The timer's settings (#3374): headings and notes on the sheet, hints inside a card.
+    fireEvent.press(screen.getByRole('button', { name: 'Timer settings' }));
+    for (const text of ['Timer settings', 'Per-lift overrides', SOUNDS_ON_THE_WEB]) {
+      expect([text, contrast(color(text), theme.colorBg) >= 4.5]).toEqual([text, true]);
+    }
+    expect(contrast(color(PHONE_ALERT_HINT), theme.colorSurface)).toBeGreaterThanOrEqual(4.5);
+    fireEvent.press(screen.getByRole('button', { name: 'Back to the timer' }));
 
     view.rerender(
       <ThemeProvider>

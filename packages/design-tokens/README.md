@@ -12,13 +12,13 @@ TypeScript objects, the one source for web and mobile
 One entry, `@lifting-logbook/design-tokens`, built from [`src/index.ts`](src/index.ts) to `dist/`.
 It re-exports [`src/tokens.ts`](src/tokens.ts):
 
-| # | Export | What it is |
-|---|---|---|
-| 1 | `sharedTokens` | The `:root` tokens that are the same in every theme |
-| 2 | `themes` | `navy`, `iron` and their dark variants `navy-dark`, `iron-dark`, each a `ThemeTokens` object (ADR-057) |
-| 3 | `ThemeTokens` | The keys every theme defines; a theme missing one is a type error |
-| 4 | `THEME_NAMES`, `ThemeName` | The theme names, as `[data-theme="…"]` writes them |
-| 5 | `DEFAULT_THEME` | `navy`, the theme `globals.css` applies to `:root` |
+| Export | What it is |
+|---|---|
+| `sharedTokens` | The `:root` tokens that are the same in every theme |
+| `themes` | `navy`, `iron` and their dark variants `navy-dark`, `iron-dark`, each a `ThemeTokens` object (ADR-057) |
+| `ThemeTokens` | The keys every theme defines; a theme missing one is a type error |
+| `THEME_NAMES`, `ThemeName` | The theme names, as `[data-theme="…"]` writes them |
+| `DEFAULT_THEME` | `navy`, the theme `globals.css` applies to `:root` |
 
 Keys are the camelCase form of the CSS name: `colorTextInverted` is `--color-text-inverted`,
 `space10` is `--space-10`. Values are the CSS values as written, so some (`rem` sizes, `oklch()`

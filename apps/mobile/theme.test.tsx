@@ -1,4 +1,5 @@
-import { themes } from '@lifting-logbook/design-tokens';
+import { sharedTokens, themes } from '@lifting-logbook/design-tokens';
+import { FOCUS_AREAS } from '@lifting-logbook/types/values';
 import { render, screen } from '@testing-library/react-native';
 import type { ComponentType } from 'react';
 import { StyleSheet, useColorScheme } from 'react-native';
@@ -7,6 +8,7 @@ import HomeScreen from './app/(authed)/(tabs)/index';
 import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import { installPhysiqueApi } from './physique.stub';
+import { areaColor, oklchToHex } from './lib/areaColor';
 import { ThemeProvider } from './theme';
 
 // expo-status-bar renders nothing under Jest; record its props instead.
@@ -95,5 +97,18 @@ describe.each<[string, Row]>([
 describe('the two schemes', () => {
   it('give different backgrounds', () => {
     expect(themes['navy-dark'].colorBg).not.toBe(themes.navy.colorBg);
+  });
+});
+
+describe('the focus areas’ colors on the phone', () => {
+  it('converts oklch to the sRGB color it names', () => {
+    // CSS Color 4's oklch for pure red and for white (https://www.w3.org/TR/css-color-4/#specifying-oklab-oklch).
+    expect(oklchToHex('oklch(0.62796 0.25768 29.2339)')).toBe('#ff0000');
+    expect(oklchToHex('oklch(1 0 0)')).toBe('#ffffff');
+  });
+
+  it.each(Object.keys(themes) as (keyof typeof themes)[])('gives every area a color React Native can draw in %s', (name) => {
+    const theme = { ...sharedTokens, ...themes[name] };
+    for (const area of FOCUS_AREAS) expect(areaColor(theme, area)).toMatch(/^#[0-9a-f]{6}$/);
   });
 });

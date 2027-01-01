@@ -1,5 +1,5 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
-import { complexIdOf, localToday } from '@lifting-logbook/core';
+import { complexIdOf, localToday, macrocycleLengthStepWeeks } from '@lifting-logbook/core';
 import type { BarbellComplexResponse, CustomLiftResponse, WeightUnit } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
@@ -9,10 +9,12 @@ import {
   type WeekRow,
   type WorkoutCell,
 } from '@lifting-logbook/view-models/dashboard';
+import { currentLengthWeeks } from '@lifting-logbook/view-models';
 import { currentWorkoutCandidates, isUnderWay } from '@lifting-logbook/view-models/logger';
 import type { Href } from 'expo-router';
 
-import { DEFAULT_PROGRAM, workoutWebPath } from '../workout';
+import { workoutWebPath } from '../workout';
+import { programOf } from './program';
 import { inTime } from './useVolumeInputs';
 
 /** "Day N · " for a workout the program numbers by day, else nothing: how a card leads its date. */
@@ -20,9 +22,17 @@ export function dayPrefix(cell: Pick<WorkoutCell, 'dayNumber'>): string {
   return cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ` : '';
 }
 
-/** The web's workout detail page, where a workout the phone can't open yet is shown (#3199). */
-export function workoutDetailPath(macrocycleNum: number, workoutNum: number): string {
-  return `${workoutWebPath({ macrocycleNum, workoutNum })}/detail`;
+/** A workout's detail screen (#3420). */
+export function workoutDetailHref(macrocycleNum: number, workoutNum: number): Href {
+  return {
+    pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
+    params: { macrocycleNum: String(macrocycleNum), workoutNum: String(workoutNum) },
+  };
+}
+
+/** The web's lift page under a workout, until the phone has its own lift detail (#3423). */
+export function liftDetailWebPath(macrocycleNum: number, workoutNum: number, lift: string): string {
+  return `${workoutWebPath({ macrocycleNum, workoutNum })}/detail/${encodeURIComponent(lift)}`;
 }
 
 /**
@@ -67,6 +77,11 @@ export type DashboardResult =
       muscleSettingsFailed: boolean;
       /** Workouts with sets logged that no week lists, so their sets aren't counted (#1019). */
       unlistedLogged: { workoutNum: number; sets: number }[];
+      /**
+       * The macrocycle's length, for the Length card (#3449): its weeks, the weeks a length is typed
+       * in, and the last workout's day. Absent when the program's length can't be changed.
+       */
+      length?: { weeks: number; stepWeeks: number; lastDate: string | null };
     };
 
 /**
@@ -86,7 +101,7 @@ export type DashboardResult =
 export async function loadDashboard(client: ApiClient): Promise<DashboardResult> {
   const today = localToday();
   const settings = await client.fetchUserSettings();
-  const program = settings.activeProgram ?? DEFAULT_PROGRAM;
+  const program = programOf(settings);
   const unit = settings.unit ?? DEFAULT_WEIGHT_UNIT;
   // Started with the dashboard, and the spec and complexes awaited only once there is a macrocycle,
   // so with none a deleted program's failed spec read isn't this read's failure. The maxes are
@@ -143,6 +158,7 @@ export async function loadDashboard(client: ApiClient): Promise<DashboardResult>
   const underWay = lastLogged !== undefined && isUnderWay(lastWorkout);
   const nextNum = underWay ? lastLogged.workoutNum : upNext?.workoutNum;
   const next = weeks.flatMap((w) => w.workouts).find((c) => c.workoutNum === nextNum);
+  const stepWeeks = macrocycleLengthStepWeeks(program, programSpecs);
   return {
     kind: 'dashboard',
     macrocycleNum: dashboard.macrocycleNum,
@@ -154,6 +170,10 @@ export async function loadDashboard(client: ApiClient): Promise<DashboardResult>
     customLiftsFailed: customLifts === null,
     muscleSettingsFailed: overrides === null,
     unlistedLogged: built.unlistedLogged,
+    // As the web's card: none for a program whose length can't be changed.
+    ...(stepWeeks > 0 && {
+      length: { weeks: currentLengthWeeks(program, programSpecs, dashboard.lengthWeeks), stepWeeks, lastDate: built.lastDate },
+    }),
   };
 }
 

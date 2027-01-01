@@ -12,7 +12,8 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { macrocycleChanged, refusal } from '../lib/useSetLogger';
+import { macrocycleChanged } from '../lib/macrocycleChanged';
+import { refusal } from '../lib/useSetLogger';
 import { useTheme, type Theme } from '../theme';
 import type { CurrentWorkoutView } from '../workout';
 import { Button } from './Button';

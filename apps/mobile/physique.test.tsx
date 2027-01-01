@@ -7,6 +7,7 @@ import {
   physiqueView,
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Keyboard, Linking, ScrollView, Text, View } from 'react-native';
 
@@ -348,20 +349,20 @@ describe('the Physique screen (#2277)', () => {
   });
 
   // spec: requirement-279
-  it('opens focus setup on the web for an area, pre-filled, and the block an area already has, signed in', async () => {
+  // spec: requirement-329
+  it('opens Focus work in the app for an area, pre-filled, and on the block an area already has (#3377)', async () => {
+    const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
     await show();
-    fireEvent.press(screen.getByRole('link', { name: 'Start a Forearms focus block on the web' }));
-    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/programs/focus?area=Forearms')));
-    expect(screen.getByRole('link', { name: 'Start a Forearms focus block on the web' }).props.accessibilityHint).toBe('Opens in your browser');
+    fireEvent.press(screen.getByRole('button', { name: 'Start a Forearms focus block' }));
+    expect(push).toHaveBeenLastCalledWith({ pathname: '/programs/focus', params: { area: 'Forearms' } });
 
     expect(screen.getByText('Biceps already has a focus block, running Dec 1 – Dec 31, 2026.')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Start a Biceps focus block on the web' })).toBeNull();
-    fireEvent.press(screen.getByRole('link', { name: 'Open the Biceps focus block on the web' }));
-    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(signedIn('/programs/focus?block=block-1')));
-    // Nothing on this screen writes: the only requests are reads, and the sign-in token for each link.
-    for (const [url, init] of jest.mocked(global.fetch).mock.calls) {
-      expect(init?.method ?? 'GET').toBe(String(url).endsWith('/web-sign-in-tokens') ? 'POST' : 'GET');
-    }
+    expect(screen.queryByRole('button', { name: 'Start a Biceps focus block' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Open the Biceps focus block' }));
+    expect(push).toHaveBeenLastCalledWith({ pathname: '/programs/focus', params: { block: 'block-1' } });
+    // Neither opens the browser, and nothing on this screen writes: the only requests are reads.
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    for (const [, init] of jest.mocked(global.fetch).mock.calls) expect(init?.method ?? 'GET').toBe('GET');
   });
 
   // spec: requirement-279
@@ -379,6 +380,33 @@ describe('the Physique screen (#2277)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Save measurements' }));
     expect(await screen.findByText(`Saved 1 measurement for ${localToday()}: Neck (collar) 15.5 in.`)).toBeTruthy();
     await waitFor(() => expect(physiqueReads().length).toBe(reads + 1));
+  });
+
+  // spec: requirement-339
+  it('opens the measurements form when History’s Open Physique asks for it, and only that once (#3367)', async () => {
+    mockPath = undefined;
+    const router = renderRouter(TAB_ROUTES, { initialUrl: '/physique?record=1' });
+    const record = await screen.findByRole('button', { name: 'Record measurements' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Record measurements' }).props.accessibilityState).toMatchObject({ expanded: true }));
+    expect(await screen.findByRole('button', { name: 'Save measurements' })).toBeTruthy();
+    expect(record).toBeTruthy();
+    // The ask is taken: the tab's address no longer carries it.
+    await waitFor(() => expect(router.getSearchParams().record).toBeUndefined());
+  });
+
+  it('clears a save’s message once its tab is left, so a value deleted on History isn’t still read as saved (#3367)', async () => {
+    mockPath = undefined;
+    renderRouter(TAB_ROUTES, { initialUrl: '/physique' });
+    fireEvent.press(await screen.findByRole('button', { name: 'Record measurements' }));
+    fireEvent.press(await screen.findByRole('button', { name: /^Around the body, / }));
+    fireEvent.changeText(screen.getByLabelText('Neck (collar) (in)'), '15.5');
+    fireEvent.press(screen.getByRole('button', { name: 'Save measurements' }));
+    const message = `Saved 1 measurement for ${localToday()}: Neck (collar) 15.5 in.`;
+    expect(await screen.findByText(message)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Today' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Physique' }));
+    await screen.findByRole('button', { name: 'Save measurements' });
+    await waitFor(() => expect(screen.queryByText(message) === null).toBe(true));
   });
 
   it('opens the settings signed in, and a source’s own page as it is', async () => {

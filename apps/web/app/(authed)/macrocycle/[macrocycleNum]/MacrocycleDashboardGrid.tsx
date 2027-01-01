@@ -20,6 +20,7 @@ import {
   type WeekRow,
   type WorkoutCell,
 } from '@lifting-logbook/view-models/dashboard';
+import type { ComplianceSummary } from '@lifting-logbook/view-models';
 import styles from './MacrocycleDashboardGrid.module.css';
 
 function StatusBadge({ status }: { status: WorkoutCell['status'] }) {
@@ -139,6 +140,7 @@ export default function MacrocycleDashboardGrid({
   unlistedLogged = [],
   today,
   finishedWorkoutNum = null,
+  compliance = null,
   volumeNotes = {},
 }: {
   macrocycleNum: number;
@@ -152,6 +154,8 @@ export default function MacrocycleDashboardGrid({
   finishedWorkoutNum?: number | null;
   /** The lifter's today (YYYY-MM-DD), so the Up next card can say a workout is today's (#3057). */
   today?: string;
+  /** Compliance over the quarter, against the goal (#3339); null when nothing was due or it didn't load. */
+  compliance?: ComplianceSummary | null;
   /** Which of the lifter's muscle settings and custom lifts failed to load for the counts. */
   volumeNotes?: { muscleSettingsFailed?: boolean; customLiftsFailed?: boolean };
 }) {
@@ -264,6 +268,14 @@ export default function MacrocycleDashboardGrid({
             />
           </div>
         </div>
+      )}
+      {compliance && (
+        <p className={styles.compliance}>
+          <Link href="/history#compliance">{compliance.text}</Link>
+          <span className={compliance.meetsGoal ? styles.complianceMet : styles.complianceBelow}>
+            {compliance.verdict}
+          </span>
+        </p>
       )}
       <nav aria-label="Macrocycle pages" className={styles.quickNav}>
         <Link href={`/macrocycle/${macrocycleNum}/program`}>📋 Current Program</Link>

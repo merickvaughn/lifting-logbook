@@ -3,7 +3,7 @@ import type { CustomProgramResponse, CustomProgramSummaryResponse, UserSettingsR
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, Platform, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -192,7 +192,9 @@ describe('My Programs (#3251)', () => {
     expect(saves()).toEqual([]);
     fireEvent.press(within(card).getByRole('button', { name: 'Delete My Squat Plan' }));
     answer('Delete');
-    await waitFor(() => expect(screen.queryByTestId('my-program-custom-1')).toBeNull());
+    // A boolean, not `toBeNull()`: each failed check of the latter prints the card it found, which
+    // took 1.9 s here locally and ran this test past its 15 s limit on a loaded CI runner (#3433).
+    await waitFor(() => expect(screen.queryByTestId('my-program-custom-1') === null).toBe(true));
     expect(saves()).toEqual([{ method: 'DELETE', path: '/programs/custom/custom-1', body: undefined }]);
     expect(screen.getByText(/No programs of your own yet/)).toBeTruthy();
   });
@@ -373,7 +375,9 @@ describe('the program editor (#3251)', () => {
     expect(saves()).toEqual([]);
   });
 
-  it('asks before leaving with unsaved changes, and leaves without asking when nothing changed', async () => {
+  // Android holds Back with a listener and iOS with usePreventRemove (#3459), so the leave tests run on both.
+  it.each(['ios', 'android'] as const)('asks before leaving with unsaved changes, and leaves without asking when nothing changed, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     const router = renderRouter(ROUTES, { initialUrl: '/programs' });
     fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
@@ -399,7 +403,8 @@ describe('the program editor (#3251)', () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
-  it('leaves without asking once the changes are saved', async () => {
+  it.each(['ios', 'android'] as const)('leaves without asking once the changes are saved, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     const router = renderRouter(ROUTES, { initialUrl: '/programs' });
     fireEvent.press(await screen.findByRole('tab', { name: 'My Programs' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Edit My Squat Plan' }));
@@ -438,7 +443,7 @@ describe('the program editor (#3251)', () => {
     // The days are still there under the picker, so closing it doesn't move them.
     expect(screen.getByTestId('day-1-lift-1')).toBeTruthy();
     fireEvent.press(within(screen.getByTestId('lift-picker-sheet')).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' }) === null).toBe(true));
   });
 
   it('refuses a back-off past its bound before sending anything', async () => {
@@ -510,7 +515,8 @@ describe('the program editor (#3251)', () => {
     expect(writes.filter((w) => w.method === 'PATCH')).toEqual([]);
   });
 
-  it('holds Save while a proposed addition’s day is unsent, and goes on without it when asked', async () => {
+  it.each(['ios', 'android'] as const)('holds Save while a proposed addition’s day is unsent, and goes on without it when asked, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     proposed = [{ id: 'pa-2', lift: 'Curl', liftName: 'Curl', programId: 'custom-3', day: 1 }];
     failPatches = 1;
     const router = renderRouter(ROUTES, { initialUrl: '/program-editor?mode=edit&id=custom-3' });
@@ -680,7 +686,7 @@ describe('the program editor (#3251)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Add a lift to Day 1' }));
     await screen.findByRole('header', { name: 'Add a lift to Day 1' });
     act(() => screen.UNSAFE_getByProps({ testID: 'lift-picker-modal' }).props.onRequestClose());
-    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Add a lift to Day 1' }) === null).toBe(true));
     expect(screen.queryByTestId('day-1-lift-2')).toBeNull();
   });
 

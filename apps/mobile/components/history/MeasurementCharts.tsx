@@ -1,7 +1,9 @@
 import { BODY_FAT_KIND, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
 import type { BodyFatMethod, BodyMeasurementResponse, BodyMeasurementSide, BodyMeasurementUnit, LengthUnit } from '@lifting-logbook/types';
 import {
+  bodyFatMethodOf,
   bodyFatSourcesKey,
+  bodyWeightError,
   chartBodyFatMethodLabel,
   chartBodyFatMethods,
   chartMeasurementKinds,
@@ -9,6 +11,7 @@ import {
   MEASUREMENT_SIDE_LABELS,
   measurementChartLabel,
   measurementReadout,
+  measurementRowName,
   measurementSeries,
   MIN_MEASUREMENT_SPAN,
   nearestIndex,
@@ -17,13 +20,15 @@ import {
   shownBodyFatMethod,
   type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { useApiClient } from '../../api';
 import type { BodyMeasurementsState } from '../../lib/useBodyMeasurements';
 import { useTheme } from '../../theme';
+import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
 import { LoadState } from '../LoadState';
 import { ChartReadout } from './ChartReadout';
@@ -47,20 +52,60 @@ const SIDE_LEGEND: Record<BodyMeasurementSide, string> = {
  * measurement at a time, picked from those recorded, one line per side with a legend, body fat one
  * method at a time, a calculated method's readings read from the API. The line under the chart
  * reads one date, the newest until a tap or Earlier and Later picks another, and the values by date
- * follow. Recording is on Physique, so this only reads.
+ * follow, each recorded value with a Delete that asks first, as on the web (#3367); a calculated
+ * method's readings have none. Recording is on Physique, which the section names and opens (#3367).
  */
 export function MeasurementCharts({
   state,
   lengthUnit,
   onRetry,
+  onDeleted,
+  headingRef,
 }: {
   state: BodyMeasurementsState;
   lengthUnit: LengthUnit;
   onRetry: () => void;
+  /** Called once the API has deleted a value. */
+  onDeleted: (entry: BodyMeasurementResponse) => void;
+  /** The heading, for a screen reader's focus after a jump to this section. */
+  headingRef?: RefObject<Text | null>;
 }) {
   const { theme } = useTheme();
+  const client = useApiClient();
+  const [busy, setBusy] = useState(false);
+  /** What the last Delete did, or why it failed; here, so it stays when a kind's last value goes. */
+  const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
+  const remove = useCallback<RemoveValue>(
+    (entry, name, shown) => {
+      Alert.alert(`Delete ${name}?`, `${shown}. This can’t be undone.`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            setBusy(true);
+            setNote(null);
+            const method = bodyFatMethodOf(entry);
+            client.deleteMeasurement(entry.date, entry.kind, entry.side, ...(method ? [method] : [])).then(
+              () => {
+                setBusy(false);
+                onDeleted(entry);
+                setNote({ text: `Deleted ${name}.`, failed: false });
+              },
+              (err: unknown) => {
+                setBusy(false);
+                console.warn('[history] deleteMeasurement failed', { date: entry.date, kind: entry.kind, side: entry.side, method }, err);
+                setNote({ text: bodyWeightError(err, 'Deleting the measurement failed. Try again in a moment.'), failed: true });
+              },
+            );
+          },
+        },
+      ]);
+    },
+    [client, onDeleted],
+  );
   const heading = (
-    <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600', color: theme.colorTextHeading }}>
+    <Text ref={headingRef} accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600', color: theme.colorTextHeading }}>
       Body measurements
     </Text>
   );
@@ -79,27 +124,39 @@ export function MeasurementCharts({
   }
   const kinds = chartMeasurementKinds(state.entries, state.calculated);
   return (
-    <View style={{ gap: 12, marginTop: 12 }}>
+    <View testID="measurement-chart-section" style={{ gap: 12, marginTop: 12 }}>
       {heading}
       {state.failed ? (
         <Text accessibilityRole="alert" style={{ fontSize: 14, color: theme.colorWarnText }}>
           Couldn’t refresh your body measurements, so this is what was loaded before. Pull down to try again.
         </Text>
       ) : null}
+      <View accessibilityLiveRegion="polite">
+        {note ? <Text style={{ fontSize: 14, color: note.failed ? theme.colorErrorText : theme.colorText }}>{note.text}</Text> : null}
+      </View>
       {kinds.length === 0 ? (
         <Text style={{ fontSize: 16, color: theme.colorText }}>No body measurements yet. Record them on Physique.</Text>
       ) : (
-        <MeasurementChart
-          options={kinds}
-          entries={state.entries}
-          calculated={state.calculated}
-          newestMethod={state.newestMethod}
-          lengthUnit={lengthUnit}
-        />
+        <>
+          <MeasurementChart
+            options={kinds}
+            entries={state.entries}
+            calculated={state.calculated}
+            newestMethod={state.newestMethod}
+            lengthUnit={lengthUnit}
+            busy={busy}
+            onDelete={remove}
+          />
+          <Text style={{ fontSize: 16, color: theme.colorText }}>Record new measurements on Physique.</Text>
+        </>
       )}
+      <Button label="Open Physique" variant="secondary" onPress={() => router.navigate({ pathname: '/physique', params: { record: '1' } })} />
     </View>
   );
 }
+
+/** Asks to delete one stored value, named with its date, and shown as `shown` (its value and unit). */
+type RemoveValue = (entry: BodyMeasurementResponse, name: string, shown: string) => void;
 
 /** A calculated method's readings as the API gave them, or why there are none to show. */
 type Fetched = { method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null;
@@ -110,12 +167,16 @@ function MeasurementChart({
   calculated,
   newestMethod,
   lengthUnit,
+  busy,
+  onDelete,
 }: {
   options: readonly MeasurementKindDef[];
   entries: BodyMeasurementResponse[];
   calculated: readonly BodyFatMethod[];
   newestMethod: BodyFatMethod | undefined;
   lengthUnit: LengthUnit;
+  busy: boolean;
+  onDelete: RemoveValue;
 }) {
   const { theme } = useTheme();
   const client = useApiClient();
@@ -205,7 +266,14 @@ function MeasurementChart({
         kind={kind}
         method={isFat ? method : undefined}
       />
-      <ByDate series={series} unit={unit} />
+      <ByDate
+        series={series}
+        unit={unit}
+        // A calculated method's readings are worked out, not stored, so they have no Delete.
+        stored={fetchMethod === null ? { entries, kind, method: isFat ? method : undefined } : null}
+        busy={busy}
+        onDelete={onDelete}
+      />
     </View>
   );
 }
@@ -352,19 +420,64 @@ function SidePoint({ side, x, y, color }: { side: BodyMeasurementSide; x: number
   );
 }
 
-/** The measurement's values by date, newest first, each side named, so one date's readings still show (#2862). */
-function ByDate({ series, unit }: { series: MeasurementSeries[]; unit: BodyMeasurementUnit }) {
+const SIDE_ORDER: readonly BodyMeasurementSide[] = ['none', 'left', 'right'];
+
+/**
+ * The measurement's values by date, newest first, each side named, so one date's readings still
+ * show (#2862). With `stored`, each recorded value on a date has its own Delete (#3367), named by
+ * side when the date has sides, as the web's table does.
+ */
+function ByDate({
+  series,
+  unit,
+  stored,
+  busy,
+  onDelete,
+}: {
+  series: MeasurementSeries[];
+  unit: BodyMeasurementUnit;
+  stored: { entries: readonly BodyMeasurementResponse[]; kind: MeasurementKindDef; method: BodyFatMethod | undefined } | null;
+  busy: boolean;
+  onDelete: RemoveValue;
+}) {
   const { theme } = useTheme();
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort().reverse();
+  const valuesOn = (date: string) =>
+    stored === null
+      ? []
+      : stored.entries
+          .filter((e) => e.kind === stored.kind.id && e.date === date && (stored.method === undefined || bodyFatMethodOf(e) === stored.method))
+          .sort((a, b) => SIDE_ORDER.indexOf(a.side) - SIDE_ORDER.indexOf(b.side));
   return (
     <View style={{ gap: 4 }}>
       <Text accessibilityRole="header" style={{ fontSize: 16, fontWeight: '600', color: theme.colorTextHeading }}>
         By date, newest first
       </Text>
       {dates.map((date) => (
-        <Text key={date} testID={`measurement-${date}`} style={{ fontSize: 16, color: theme.colorText }}>
-          {measurementReadout(series, date, unit)}
-        </Text>
+        <View key={date} style={{ gap: 8, marginBottom: 8 }}>
+          <Text testID={`measurement-${date}`} style={{ fontSize: 16, color: theme.colorText }}>
+            {measurementReadout(series, date, unit)}
+          </Text>
+          {stored === null ? null : (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {valuesOn(date).map((entry) => {
+                const name = `${measurementRowName({ kind: stored.kind, side: entry.side, method: stored.method })} of ${date}`;
+                const point = series.find((s) => s.side === entry.side)?.points.find((p) => p.date === date);
+                return (
+                  <View key={entry.side} style={{ flex: 1 }}>
+                    <Button
+                      label={entry.side === 'none' ? 'Delete' : `Delete ${MEASUREMENT_SIDE_LABELS[entry.side].toLowerCase()}`}
+                      variant="secondary"
+                      disabled={busy}
+                      accessibilityLabel={`Delete ${name}`}
+                      onPress={() => onDelete(entry, name, point ? `${point.value} ${unit}` : `${entry.value} ${entry.unit}`)}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </View>
       ))}
     </View>
   );

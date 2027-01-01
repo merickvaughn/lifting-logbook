@@ -11,10 +11,11 @@ import {
   type StageEntries,
   type WorkingSetData,
 } from '@lifting-logbook/view-models/logger';
-import { randomUUID } from 'expo-crypto';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import type { CurrentWorkoutView, LoggableLift } from '../workout';
+import { pastPlan, type CurrentWorkoutView, type LoggableLift } from '../workout';
+import { forgetIdempotencyKey, idempotencyKeyFor } from './idempotencyKeys';
+import { macrocycleChanged } from './macrocycleChanged';
 
 /** Which write failed, so its Retry sends the same write again. */
 type WriteOp ='log' | 'save' | 'remove';
@@ -27,18 +28,6 @@ export type SetEntryText = { weight: string; reps: string };
 
 /** What a save of a logged set came to: saved, failed with a reason, or found removed elsewhere. */
 type EditOutcome ='saved' | 'failed' | 'removed';
-
-/** The refusals that mean the workout's macrocycle changed since it was read (`checkMacrocycleId`). */
-const MACROCYCLE_CHANGED = new Set(['macrocycle-id-required', 'macrocycle-not-found', 'macrocycle-moved', 'macrocycle-not-current']);
-
-/**
- * Whether a write was refused because the workout's macrocycle changed since it was read (deleted,
- * renumbered, no longer current, or read with no id during an import, #1200): a resend carries the
- * same stale ids, and the API's text says to reload a page the phone doesn't have.
- */
-export function macrocycleChanged(e: unknown): boolean {
-  return e instanceof ApiClientError && typeof e.body?.code === 'string' && MACROCYCLE_CHANGED.has(e.body.code);
-}
 
 /** The API's own words for a write it refuses (a 4xx with a message), else undefined. */
 export function refusal(e: unknown): string | undefined {
@@ -83,6 +72,14 @@ function maybeStaleModification(e: unknown, sent: readonly string[] | undefined,
   );
 }
 
+/**
+ * The request each set's failed Log was sent as, by the screen's identity for its workout, then by
+ * `setKey`, so its key in `lib/idempotencyKeys` can be dropped once the set is stored, removed or
+ * refused. Kept for the app's life, like the keys (#3183): a Log retried after the Workout tab was
+ * closed and opened again goes under the same key, as on the web (#1662).
+ */
+const heldLogs = new Map<string, Map<string, unknown>>();
+
 /** The workout a write is for: what its request names. */
 type Workout = Pick<CurrentWorkoutView, 'program' | 'macrocycleNum' | 'macrocycleId' | 'workoutNum' | 'date' | 'bodyWeight'>;
 
@@ -111,14 +108,17 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
    * shows another workout (the refusal's own, or a newer one) shows the change the message is about.
    */
   const [changedFrom, setChangedFrom] = useState<string | null>(null);
-  /**
-   * Each set's idempotency key and the request it was made for, kept across retries of that request.
-   * Unlike the web's, which outlive the page (#1662), these last until the app closes (the tab
-   * stays mounted): an outbox that keeps a set through that is #2809.
-   */
-  const keys = useRef(new Map<string, { body: string; key: string }>());
   /** The workout on screen, as the screen identifies it, so a write's answer for another is dropped. */
   const showing = useRef<string | undefined>(undefined);
+
+  /** Drops the key a failed Log of set `key` holds, for the workout `identity` (default: the one shown). */
+  const forgetKey = useCallback((key: string, identity = showing.current) => {
+    const sets = heldLogs.get(identity ?? '');
+    const request = sets?.get(key);
+    if (request === undefined) return;
+    forgetIdempotencyKey(request);
+    sets?.delete(key);
+  }, []);
 
   const send = useCallback((key: string, state: SendState) => setSends((s) => ({ ...s, [key]: state })), []);
 
@@ -135,11 +135,11 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
   /** Reads the workout again for a write whose answer showed it changed. */
   const reread = useCallback(
     (key: string) => {
-      keys.current.delete(key);
+      forgetKey(key);
       send(key, { status: 'idle' });
       readAgain();
     },
-    [send, readAgain],
+    [forgetKey, send, readAgain],
   );
 
   /**
@@ -156,10 +156,10 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
       // A refused request stored nothing, so its key goes: a retry is a new request (one replayed
       // under a reused key would be refused again).
       const refused = refusal(e);
-      if (refused !== undefined) keys.current.delete(key);
+      if (refused !== undefined) forgetKey(key);
       send(key, { status: 'failed', op, message: refused ?? fallback });
     },
-    [send, reread],
+    [forgetKey, send, reread],
   );
 
   /**
@@ -209,24 +209,28 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         // A drop or rest-pause set is one set, its later stages on it (#1741).
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
         ...(setGroup !== undefined && { setGroup }),
-        // An added lift's sets move no max (#1579); a planned set says what it was offered at (#1609).
-        ...(lift.added ? { holdsMax: true } : { plannedWeight }),
+        // An added lift's sets, and a set added past the plan, move no max (#1579, #3330), as the
+        // web's held sets log; a planned set says what it was offered at (#1609).
+        ...(lift.added || pastPlan(lift, set) ? { holdsMax: true } : { plannedWeight }),
         // A bodyweight lift logs the added load with the body weight it took off (#1613).
         ...(lift.isBodyweightComponent && workout.bodyWeight !== null && { loggedBodyWeight: workout.bodyWeight }),
       };
-      const json = JSON.stringify(body);
-      const held = keys.current.get(key);
-      // A key per request, from the device's secure random source (#2878).
-      const idempotencyKey = held?.body === json ? held.key : randomUUID();
-      keys.current.set(key, { body: json, key: idempotencyKey });
-      send(key, { status: 'sending', op: 'log' });
       // A read may change the workout on screen while the Log is on its way; its answer is then for a
       // workout no longer shown, whose set keys can name another workout's sets.
       const at = showing.current;
+      // The same request sent again goes under the same key; a changed one drops the old key.
+      const request = ['log', workout.macrocycleId, body];
+      const sets = heldLogs.get(at ?? '') ?? new Map<string, unknown>();
+      heldLogs.set(at ?? '', sets);
+      const before = sets.get(key);
+      if (before !== undefined && JSON.stringify(before) !== JSON.stringify(request)) forgetIdempotencyKey(before);
+      sets.set(key, request);
+      const idempotencyKey = idempotencyKeyFor(request);
+      send(key, { status: 'sending', op: 'log' });
       try {
         const record = await client.createLiftRecord(workout.program, body, workout.macrocycleId, idempotencyKey);
         if (showing.current !== at) return false;
-        keys.current.delete(key);
+        forgetKey(key);
         stored(key, record);
         return true;
       } catch (e) {
@@ -249,7 +253,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         return false;
       }
     },
-    [client, failed, readAgain, reread, send, stored],
+    [client, failed, forgetKey, readAgain, reread, send, stored],
   );
 
   /**
@@ -312,7 +316,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         // The client treats a set already gone as removed.
         await client.deleteLiftRecord(workout.program, record.id, workout.macrocycleId);
         if (showing.current !== at) return false;
-        keys.current.delete(key);
+        forgetKey(key);
         stored(key, null);
         return true;
       } catch (e) {
@@ -321,7 +325,7 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
         return false;
       }
     },
-    [client, failed, send, stored],
+    [client, failed, forgetKey, send, stored],
   );
 
   /**
@@ -332,10 +336,11 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
    * edited or removed on the web shows as it now is. A set stored while it was on its way is kept.
    * A stored set's held key goes: a Log whose answer was lost and then stored, if removed on the web
    * and logged again with the same values, would otherwise replay the removed record. Another
-   * workout starts clean.
+   * workout starts clean; the first read after the screen mounts keeps the keys held for its
+   * workout, so a Log retried after the tab was opened again sends the same key (#3183).
    */
   const shown = useCallback((identity: string, read: number, storedKeys: readonly string[]): boolean => {
-    for (const key of storedKeys) keys.current.delete(key);
+    for (const key of storedKeys) forgetKey(key, identity);
     const before = showing.current;
     if (identity === before) {
       setWritten((w) => Object.fromEntries(Object.entries(w).filter(([, set]) => set.read >= read)));
@@ -352,10 +357,13 @@ export function useSetLogger(client: ApiClient, readAgain: () => void, latestRea
     showing.current = identity;
     setWritten({});
     setSends({});
-    keys.current.clear();
+    if (before !== undefined) {
+      for (const request of heldLogs.get(before)?.values() ?? []) forgetIdempotencyKey(request);
+      heldLogs.delete(before);
+    }
     setChangedFrom((from) => (from !== null && from === before ? from : null));
     return true;
-  }, []);
+  }, [forgetKey]);
 
   /** The workout on screen, as the screen identified it in its last {@link shown}. */
   const showingNow = useCallback(() => showing.current, []);

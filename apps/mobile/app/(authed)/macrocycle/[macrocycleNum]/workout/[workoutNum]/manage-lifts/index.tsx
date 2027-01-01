@@ -8,7 +8,8 @@ import { useApiClient } from '../../../../../../../api';
 import { Button } from '../../../../../../../components/Button';
 import { LoadState } from '../../../../../../../components/LoadState';
 import { Screen } from '../../../../../../../components/Screen';
-import { loadWorkoutLifts, macrocycleChanged, WORKOUT_CHANGED_MESSAGE, type WorkoutLifts } from '../../../../../../../lib/manageLifts';
+import { macrocycleChanged } from '../../../../../../../lib/macrocycleChanged';
+import { loadWorkoutLifts, WORKOUT_CHANGED_MESSAGE, type WorkoutLifts } from '../../../../../../../lib/manageLifts';
 import { openWeb } from '../../../../../../../lib/openWeb';
 import { useLatestRequest } from '../../../../../../../lib/useLatestRequest';
 import { useTheme, type Theme } from '../../../../../../../theme';
@@ -203,7 +204,8 @@ function Loaded({ data, styles, theme, pending, error, message, onRemove, onRepl
               <View key={row.key} style={styles.row} testID={`lift-row-${row.key}`}>
                 <View style={styles.rowHead}>
                   <Text style={styles.name}>{row.name}</Text>
-                  {row.planned ? <Text style={styles.tag}>planned</Text> : null}
+                  {/* No set logged yet: "planned" read as if its sets were planned (#3330). */}
+                  {row.planned ? <Text style={styles.tag}>not started</Text> : null}
                 </View>
                 <View style={styles.actions}>
                   {row.editable ? (

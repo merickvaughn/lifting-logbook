@@ -2,7 +2,6 @@ import { localToday } from '@lifting-logbook/core';
 import type { PhysiqueFocusOffer, UserSettingsResponse } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
-  focusBlockPath,
   focusBlockText,
   missingText,
   noFocusAreaText,
@@ -11,21 +10,20 @@ import {
   PHYSIQUE_SETTINGS_PATH,
   physiqueView,
   sourceParts,
-  startFocusPath,
   type PhysiqueFindingView,
   type PhysiqueTableRowView,
   type PhysiqueView,
 } from '@lifting-logbook/view-models/physique';
-import { usePathname } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { MeasurementsForm } from '../../../components/MeasurementsForm';
 import { PhysiqueBodyMap } from '../../../components/PhysiqueBodyMap';
-import { Screen } from '../../../components/Screen';
+import { Screen, useShowView } from '../../../components/Screen';
 import { WeighInForm } from '../../../components/WeighInForm';
 import { WeighInNoteScan } from '../../../components/WeighInNoteScan';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
@@ -39,9 +37,10 @@ type State = { view: PhysiqueView | null; settings: UserSettingsResponse | null;
 /**
  * The physique explorer on the phone (#2277): the web page's findings, from the same response and
  * view-model, list first. It records weigh-ins and body measurements itself, today's or an earlier
- * day's (#2882, #3001, #3210); it has no focus setup or Physique settings yet, so those buttons open
- * the web pages, signed in as the app's user (#2997). Coming back to the app reads the findings again,
- * since the browser may have changed what they say.
+ * day's (#2882, #3001, #3210). A finding's focus buttons open the app's Focus work screen (#3377); it
+ * has no Physique settings yet, so that button opens the web page, signed in as the app's user
+ * (#2997). Coming back to this tab, or to the app, reads the findings again, since Focus work or the
+ * browser may have changed what they say.
  */
 export default function PhysiqueScreen() {
   const { theme, scheme } = useTheme();
@@ -153,6 +152,22 @@ function Loaded({
 }) {
   const openWeb = useOpenWeb();
   const [measuring, setMeasuring] = useState(false);
+  // History's Open Physique (#3367) asks for the measurements form with `?record=1`: it opens, and is
+  // scrolled to, since this tab keeps wherever it was last scrolled. The ask is cleared once taken,
+  // so coming back to the tab later doesn't open the form again.
+  const { record } = useLocalSearchParams<{ record?: string }>();
+  const recording = useRef<View>(null);
+  const showView = useShowView();
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (record === undefined) return;
+    setMeasuring(true);
+    setAsked((n) => n + 1);
+    router.setParams({ record: undefined });
+  }, [record]);
+  useEffect(() => {
+    if (asked > 0 && recording.current !== null) showView(recording.current);
+  }, [asked, showView]);
   // Each of the two weigh-in entries counts its saves for the other (#3336 review): after a notes save
   // the form reads again what its save would replace, and after a form save a found notes list, read
   // before it, is dropped. Neither needs its own count: each already knows what it saved.
@@ -171,8 +186,10 @@ function Loaded({
         {/* Under the weigh-in it adds to, as on web History (#3211). */}
         <WeighInNoteScan unit={settings.unit ?? DEFAULT_WEIGHT_UNIT} onSaved={savedBy(setScanSaves)} active={onScreen} weighInsSaved={formSaves} />
         {/* In the app (#3210), closed until wanted: it is several screens long, and the weigh-in is the everyday entry. */}
-        <Button label="Record measurements" variant="secondary" expanded={measuring} onPress={() => setMeasuring((m) => !m)} />
-        {measuring ? <MeasurementsForm settings={settings} onSaved={onSaved} /> : null}
+        <View ref={recording} style={styles.section}>
+          <Button label="Record measurements" variant="secondary" expanded={measuring} onPress={() => setMeasuring((m) => !m)} />
+          {measuring ? <MeasurementsForm settings={settings} onSaved={onSaved} active={onScreen} /> : null}
+        </View>
         <Button label="Physique settings on the web" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
       </Section>
 
@@ -251,19 +268,18 @@ function Finding({ finding, rank, styles }: { finding: PhysiqueFindingView; rank
   );
 }
 
+/** A finding's focus offer: a new block for the area, filled in on Focus work, or the one it has (#3377). */
 function FocusOffer({ offer: { area, block }, styles }: { offer: PhysiqueFocusOffer; styles: Styles }) {
-  const openWeb = useOpenWeb();
   if (block === null) {
-    return <Button label={`Start a ${area} focus block on the web`} opensBrowser onPress={() => openWeb(startFocusPath(area))} />;
+    return <Button label={`Start a ${area} focus block`} onPress={() => router.push({ pathname: '/programs/focus', params: { area } })} />;
   }
   return (
     <>
       <Text style={styles.text}>{focusBlockText(area, block)}</Text>
       <Button
-        label={`Open the ${area} focus block on the web`}
+        label={`Open the ${area} focus block`}
         variant="secondary"
-        opensBrowser
-        onPress={() => openWeb(focusBlockPath(block.id))}
+        onPress={() => router.push({ pathname: '/programs/focus', params: { block: block.id } })}
       />
     </>
   );

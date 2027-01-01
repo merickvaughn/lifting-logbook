@@ -12,7 +12,7 @@ import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
+import { AccessibilityInfo, Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
 import { Text as SvgText } from 'react-native-svg';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
@@ -647,6 +647,119 @@ describe('body measurement charts in Measurements (#3353)', () => {
     // The weigh-ins loaded, so the only Retry is the measurements'.
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('2026-12-01: 40 in')).toBeTruthy();
+  });
+});
+
+// spec: requirement-339
+describe('finding body measurements in Measurements (#3367)', () => {
+  beforeEach(() => {
+    measurements = [{ date: '2026-12-01', kind: 'chest', side: 'none', value: 40, unit: 'in' }];
+  });
+
+  it('jumps from the top of the weigh-ins to the body measurements', async () => {
+    const offset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    const end = jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => {});
+    await show('/history?tab=measurements');
+    await screen.findByTestId('weigh-in-2026-12-15');
+    // Before anything is measured it can only go to the end, where the section is.
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(end).toHaveBeenCalledTimes(1);
+    // Measured: the section starts its height, and the list's padding, above the end.
+    fireEvent(screen.UNSAFE_getByType(FlatList), 'contentSizeChange', 400, 2000);
+    fireEvent(screen.getByTestId('weigh-ins-footer'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(offset).toHaveBeenCalledWith({ offset: 2000 - 16 - 600, animated: true });
+  });
+
+  it('takes a screen reader to the body measurements’ heading when it jumps', async () => {
+    jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => {});
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    await show('/history?tab=measurements');
+    await screen.findByTestId('weigh-in-2026-12-15');
+    // Other parts of the screen send focus events as they load: only the press's own call counts.
+    const before = focus.mock.calls.length;
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(focus.mock.calls.slice(before)).toEqual([
+      [expect.objectContaining({ props: expect.objectContaining({ children: 'Body measurements' }) }), 'focus'],
+    ]);
+  });
+
+  it('offers no jump when there are no weigh-ins to pass', async () => {
+    weighIns = [];
+    await show('/history?tab=measurements');
+    expect(await screen.findByTestId('measurement-chart-section')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Jump to body measurements' })).toBeNull();
+  });
+
+  it('says where to record new measurements, and opens Physique', async () => {
+    const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => undefined);
+    await show('/history?tab=measurements');
+    expect(await screen.findByText('Record new measurements on Physique.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Open Physique' }));
+    // With the measurements form asked for, open and in view (#3367 usability run).
+    expect(navigate).toHaveBeenCalledWith({ pathname: '/physique', params: { record: '1' } });
+  });
+});
+
+// spec: requirement-339
+describe('deleting a body measurement value (#3367)', () => {
+  const m = (date: string, kind: string, value: number, side: BodyMeasurementResponse['side'] = 'none', unit: BodyMeasurementResponse['unit'] = 'in'): BodyMeasurementResponse => ({
+    date,
+    kind,
+    side,
+    value,
+    unit,
+  });
+  const byDate = () => screen.getAllByTestId(/^measurement-\d/).map((v) => v.props.children as string);
+  const arms = [m('2026-12-01', 'upper_arm', 14, 'left'), m('2026-12-11', 'upper_arm', 15, 'left'), m('2026-12-11', 'upper_arm', 36.83, 'right', 'cm')];
+
+  beforeEach(() => {
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    measurements = arms;
+  });
+
+  it('deletes one side’s value only once the confirmation’s Delete is pressed', async () => {
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Upper arm (right) of 2026-12-11' }));
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.slice(0, 2)).toEqual(['Delete Upper arm (right) of 2026-12-11?', '14.5 in. This can’t be undone.']);
+    expect(writes).toEqual([]);
+    // Each side of a date has its own Delete, named by side.
+    expect(screen.getAllByText(/^Delete (left|right)$/).map((t) => [t.props.children].flat().join(''))).toEqual(['Delete left', 'Delete right', 'Delete left']);
+    measurements = arms.slice(0, 2);
+    confirmAlert();
+    expect(await screen.findByText('Deleted Upper arm (right) of 2026-12-11.')).toBeTruthy();
+    expect(writes).toEqual([{ method: 'DELETE', url: expect.stringMatching(/\/measurements\/2026-12-11\/upper_arm\?side=right$/), body: undefined }]);
+    expect(byDate()).toEqual(['2026-12-11: Left 15 in', '2026-12-01: Left 14 in']);
+  });
+
+  it('names a recorded body-fat method in what it deletes, and offers no Delete for a calculated one', async () => {
+    measurements = [{ ...m('2026-12-01', 'body_fat', 20, 'none', '%'), method: 'dexa' }];
+    bodyFat = {
+      formula: null,
+      methods: ['dexa', 'us_navy'],
+      method: null,
+      byMethod: { us_navy: [{ date: '2026-12-02', method: 'us_navy', percent: 18, calculated: true }] },
+    };
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Body fat: DEXA (dual-energy X-ray absorptiometry) of 2026-12-01' }));
+    confirmAlert();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.url).toMatch(/\/measurements\/2026-12-01\/body_fat\?side=none&method=dexa$/);
+    measurements = [{ ...m('2026-12-01', 'body_fat', 20, 'none', '%'), method: 'dexa' }];
+    fireEvent.press(await screen.findByRole('button', { name: /^Body-fat method/ }));
+    fireEvent.press(screen.getByRole('radio', { name: 'US Navy tape method (calculated)' }));
+    expect(await screen.findByText('2026-12-02: 18 %')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Delete Body fat/ })).toBeNull();
+  });
+
+  it('says so when a delete fails, and keeps the value', async () => {
+    writeFailure = { status: 500, body: { code: 'internal-error', message: 'x' } };
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }));
+    confirmAlert();
+    expect(await screen.findByText('Deleting the measurement failed. Try again in a moment.')).toBeTruthy();
+    expect(byDate()).toEqual(['2026-12-11: Left 15 in, Right 14.5 in', '2026-12-01: Left 14 in']);
+    expect(screen.getByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }).props.accessibilityState?.disabled).toBeFalsy();
   });
 });
 

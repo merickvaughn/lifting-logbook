@@ -39,6 +39,7 @@ import {
   liftOffTarget,
   offTargetText,
 } from '@lifting-logbook/view-models';
+import type { WaveIncrements } from '@lifting-logbook/view-models/focus';
 import styles from './focus.module.css';
 
 const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MIN_WAVE_RAISE, MAX_WAVE_RAISE } = FOCUS_LIMITS;
@@ -46,15 +47,8 @@ const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MIN_WAVE_RAISE, MAX_WAVE_RAISE } = FOCUS
 /** "Lateral Raise and Face Pull": the lifts a stand-in stands in for. */
 const LIFT_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
 
-/**
- * What a wave lift's preview works out with (#2582): `plate`, the increment its weights round to,
- * as the program's. `plateVaries` when the program's rows round to different increments: the API
- * rounds a day's focus weights to that day's first row's, so a workout can differ from the preview.
- */
-export interface WaveIncrements {
-  plate: number;
-  plateVaries: boolean;
-}
+// Moved to the view-models package so the mobile app's Focus work screen works it out too (#3377).
+export type { WaveIncrements } from '@lifting-logbook/view-models/focus';
 
 /** "Side Delts, Traps (2°)": the catalog's muscles for a lift, secondary ones marked. */
 function muscleTags(lift: string): string {

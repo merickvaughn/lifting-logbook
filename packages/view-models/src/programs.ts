@@ -300,7 +300,7 @@ const PROGRAM_CATALOG: Program[] = [
     weeks: 12,
     daysPerWeek: 4,
     progression:
-      'The main sets climb through 85%, 90% and 95% of the training max over three weeks, then deload. The training max rises after each 4-week cycle: 5 lb for press and bench, 10 lb for deadlift and squat. The 5×10 sets never change it. Wendler builds each week up to the heaviest set; this app plans it first, with the same weights.',
+      'The main sets climb through 85%, 90% and 95% of the training max over three weeks, then deload. The training max rises after each 4-week cycle: 5 lb for press and bench, 10 lb for deadlift and squat. The 5×10 sets never change it. As Wendler writes it, each day’s main sets climb to the heaviest, the last, which you do for as many reps as you can (5+, 3+ or 1+; not in the deload).',
     deloads:
       'Week 4 of every cycle is a deload: main sets at 60/50/40% of the training max, and the 5×10 cut to 3×10.',
     periodization:

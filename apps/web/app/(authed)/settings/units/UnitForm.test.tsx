@@ -18,6 +18,7 @@ const SETTINGS = {
   bodyFatFormula: null,
   midThighDistanceCm: 15,
   phaseSuggestionDays: 14,
+  complianceGoal: 90,
 };
 
 describe('UnitForm', () => {
@@ -106,6 +107,7 @@ describe('UnitForm', () => {
       bodyFatFormula: null,
       midThighDistanceCm: 15,
       phaseSuggestionDays: 14,
+      complianceGoal: 90,
     });
 
     render(<UnitForm initialUnit="lbs" />);
