@@ -49,11 +49,13 @@ describe('font-scale config plugin', () => {
     ].join('\n');
 
     // spec: quality-21
-    it('re-measures the React surface after a font-scale change', () => {
+    it('re-measures the React surface with the keyboard closed after a font-scale change', () => {
       const out = applyFontScaleRemeasure(ACTIVITY);
       expect(out).toContain('override fun onConfigurationChanged');
       expect(out).toContain('is com.facebook.react.runtime.ReactSurfaceView');
-      expect(out).toContain('config.fontScale = fontScale + 0.001f');
+      expect(out).toContain('config.fontScale = fontScale + 0.01f');
+      expect(out).toContain('hideSoftInputFromWindow');
+      expect(out).toContain('showSoftInput(input, 0)');
       expect(out).toContain('override fun getMainComponentName');
     });
 

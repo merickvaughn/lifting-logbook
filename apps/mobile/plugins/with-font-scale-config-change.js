@@ -16,16 +16,17 @@ const { withAndroidManifest, withMainActivity } = require('expo/config-plugins')
 const REMEASURE_MARKER = '// font-scale text re-measure (#3320)';
 
 /**
- * Kotlin added to `MainActivity`: after a font-scale change, re-measure React Native's text once
- * JavaScript has settled.
+ * Kotlin added to `MainActivity`: after a font-scale change made while the keyboard is open,
+ * re-measure React Native's text with the keyboard closed.
  *
- * Fabric re-measures text only when the surface's `fontSizeMultiplier` changes
- * (`SurfaceHandler::constraintLayout` in React Native 0.83). With the keyboard open, a JavaScript
- * commit that lands after that native commit replaces the re-measured text with nodes still
- * measured at the old scale, and nothing re-measures them again, so every line stays clipped.
- * Measuring the surface once at a scale 0.001 away and then at the real scale gives Fabric two
- * multiplier changes from the current tree. `ReactSurfaceImpl` reads the scale from its context's
- * live `Configuration`, so it is changed for the one synchronous measure and put back.
+ * Fabric re-measures text when the surface's `fontSizeMultiplier` changes
+ * (`SurfaceHandler::constraintLayout` in React Native 0.83). On an emulator, a change made while
+ * the keyboard is open left every text line at its old height, and so did a second change made
+ * before the keyboard closed; with the keyboard closed, the same change lays out correctly. So the
+ * keyboard is hidden for a moment, with focus and typed text kept, the surface is measured once at
+ * a scale 0.01 away (text measurements are cached within 0.005) and then at the real scale, which gives Fabric two multiplier changes, and
+ * the keyboard is shown again. `ReactSurfaceImpl` reads the scale from its context's live
+ * `Configuration`, so it is changed for the one synchronous measure and put back.
  */
 const REMEASURE_KOTLIN = `
   ${REMEASURE_MARKER}
@@ -35,8 +36,29 @@ const REMEASURE_KOTLIN = `
     super.onConfigurationChanged(newConfig)
     if (newConfig.fontScale == remeasuredFontScale) return
     remeasuredFontScale = newConfig.fontScale
-    window.decorView.postDelayed({ remeasureReactText(window.decorView) }, 500)
+    window.decorView.postDelayed({ remeasureWithKeyboardClosed() }, 500)
   }
+
+  private fun remeasureWithKeyboardClosed() {
+    val input = currentFocus
+    if (input == null || !keyboardShown()) {
+      remeasureReactText(window.decorView)
+      return
+    }
+    val keyboard = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+    keyboard.hideSoftInputFromWindow(input.windowToken, 0)
+    window.decorView.postDelayed({
+      remeasureReactText(window.decorView)
+      if (input.hasFocus()) keyboard.showSoftInput(input, 0)
+    }, 500)
+  }
+
+  private fun keyboardShown(): Boolean =
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+      window.decorView.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+    } else {
+      currentFocus?.onCheckIsTextEditor() == true
+    }
 
   private fun remeasureReactText(view: android.view.View) {
     if (view is com.facebook.react.runtime.ReactSurfaceView) {
@@ -46,7 +68,7 @@ const REMEASURE_KOTLIN = `
       val config = view.context.resources.configuration
       val fontScale = config.fontScale
       try {
-        config.fontScale = fontScale + 0.001f
+        config.fontScale = fontScale + 0.01f
         view.forceLayout()
         view.measure(width, height)
       } finally {
