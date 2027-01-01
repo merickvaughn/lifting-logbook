@@ -654,11 +654,20 @@ describe('the Today tab’s quick links (#3198)', () => {
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
+  // spec: requirement-354
   it.each([
-    ['Current Program', '/macrocycle/2/program'],
-    ['Macrocycle Plan', '/macrocycle/2/plan'],
-    ['Focus Work', '/programs/focus'],
-  ])('opens %s on the web, as it says before the tap', async (label, path) => {
+    ['Current Program', '/macrocycle/[macrocycleNum]/program'],
+    ['Macrocycle Plan', '/macrocycle/[macrocycleNum]/plan'],
+  ])('opens %s in the app, for the macrocycle in progress (#3422)', async (label, pathname) => {
+    install();
+    renderHome();
+    const links = within(await screen.findByTestId('quick-links'));
+    fireEvent.press(links.getByRole('button', { name: label }));
+    expect(router.push).toHaveBeenCalledWith({ pathname, params: { macrocycleNum: '2' } });
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it.each([['Focus Work', '/programs/focus']])('opens %s on the web, as it says before the tap', async (label, path) => {
     install();
     renderHome();
     const links = within(await screen.findByTestId('quick-links'));

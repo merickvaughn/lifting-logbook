@@ -5,6 +5,7 @@ export * from './groupPicking';
 export * from './groups';
 export * from './loggerLift';
 export * from './modifications';
+export * from './resetBasis';
 export * from './sets';
 export * from './stages';
 export * from './timedGroups';

@@ -2238,6 +2238,20 @@ lifter can finish the workout; with some sets logged and others not, they can en
 confirmation that says how many are left. Either marks the workout ended, as the web's Finish and
 End workout do, and the tab then shows the next workout.
 
+### requirement-359
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3543][i-3543]
+
+Finish workout and End workout on the mobile Workout tab ask the web's Finish questions before the
+next workout shows, in the web's order. First, for each lift whose working sets changed today and
+each complex with its own max whose rounds did, whether its training max follows what was lifted:
+its max now and the proposed one, with No, keep and Yes, set. Either answer holds the sets so the
+end of the macrocycle doesn't read them again, and Yes writes the max. Nothing is asked in a test
+or deload week, for a row that holds the max, or for a lift's second occurrence. Then, for each
+lift the workout logged that plans from a training max and has none, a weight to set one up, with
+Don't ask again; a read that fails or takes over 5 seconds asks nothing. Not now leaves the rest
+unanswered. The end mark is sent when Finish starts, as on the web.
+
 ### requirement-289
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
@@ -2584,7 +2598,7 @@ once and is kept on that phone only.
 
 ### requirement-319
 
-**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
+**Status:** superseded by [requirement-362](#requirement-362) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
 
 On the mobile Workout tab a superset or circuit is one card, as on the web: a group the program's
 rows or a program day plan, or lifts paired for the workout on the web by the group their logged
@@ -2597,6 +2611,22 @@ saved round lets the workout be ended early, as on the web. A group with a time 
 with any lift the phone sends to the web, are still logged on the web, and their cards say so.
 Finishing on the phone doesn't offer the web's reset of a complex's own training max (#1594),
 since training-max changes after a workout are on the web for now.
+
+### requirement-362
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107], [#3543][i-3543]
+
+On the mobile Workout tab a superset or circuit is one card, as on the web: a group the program's
+rows or a program day plan, or lifts paired for the workout on the web by the group their logged
+sets carry. The card names the group and where it comes from, says an interval or work/rest
+group's timing, shows each lift's modifications and warm-ups, then the sets round by round, and a
+set logged on it carries the group. A complex is a card of its own: its lifts and reps, its
+planned rounds and the max they come from, one weight in lbs, rounds added with each lift's reps
+to change, saved as one set per lift per round, and a logged round removed after a confirm. A
+saved round lets the workout be ended early, as on the web. A group with a time cap, and a group
+with any lift the phone sends to the web, are still logged on the web, and their cards say so.
+Finishing on the phone offers the web's reset of a complex's own training max
+([requirement-359](#requirement-359)).
 
 ### requirement-327
 
@@ -2877,6 +2907,18 @@ step as on the web: a training phase begun on the start date, a new focus block 
 macrocycle, and the goals of the lifts the program starts with a max. Each saves when it is made, not
 at Start, and a save whose answer is lost is read back before it is called a failure or sent again.
 
+### requirement-354
+
+**Status:** accepted · **Authority:** [#3422][i-3422] (2027-01-01)
+
+The mobile app shows the macrocycle in progress's plan and program as the web does, opened from the
+Today tab. The plan shows the start date, estimated completion and weeks, then each mesocycle, or
+week for a repeating program, with its type and whether it is completed, in progress or upcoming.
+The program shows its name (never a custom program's id), a way into its editor, its length,
+frequency, current week type and sets, its lifts with what the saved equipment can't do
+([requirement-103](#requirement-103)), its weekly working sets, and focus work. Choosing a swap and
+importing historical lift records open the web.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3086,9 +3128,11 @@ rest of that proposal does.
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
+[i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
 [i-3476]: https://github.com/merickvaughn/lifting-logbook/issues/3476
+[i-3543]: https://github.com/merickvaughn/lifting-logbook/issues/3543
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133

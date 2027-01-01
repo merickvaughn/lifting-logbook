@@ -663,7 +663,7 @@ describe('Manage Lifts from the workout (#3190)', () => {
     await show();
     expect(
       screen.getByText(
-        'Training-max changes after a workout and logging a lift your plan doesn’t have are on the web for now. To add a lift to this workout here, use Manage Lifts at the top.',
+        'Logging a lift your plan doesn’t have is on the web for now. To add a lift to this workout here, use Manage Lifts at the top.',
       ),
     ).toBeTruthy();
   });
