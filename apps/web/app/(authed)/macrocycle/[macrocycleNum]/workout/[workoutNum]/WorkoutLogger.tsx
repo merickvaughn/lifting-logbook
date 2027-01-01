@@ -196,6 +196,13 @@ export default function WorkoutLogger({
 
   // initialBodyWeight is non-null (and in lbs) when the server found a same-day body weight entry.
   const [bodyWeight, setBodyWeight] = useState<number | null>(initialBodyWeight);
+  // Back can show the page as it was before a weigh-in was saved, and the refresh on arriving then
+  // reads it (#3573): take it, so the prompt doesn't keep asking for a weight the date already has.
+  const [readBodyWeight, setReadBodyWeight] = useState(initialBodyWeight);
+  if (initialBodyWeight !== readBodyWeight) {
+    setReadBodyWeight(initialBodyWeight);
+    if (bodyWeight === null && initialBodyWeight !== null) setBodyWeight(initialBodyWeight);
+  }
   // Asked whenever the workout has a bodyweight lift and no body weight, including one a swap or
   // + Lift brings in: without it the logger would offer the total load as the added load (#1608).
   const needsBodyWeight = hasBodyweightComponent && !isReadOnly && bodyWeight === null;

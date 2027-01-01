@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Text, TextInput, View, type TextInputProps } from 'react-native';
 
+import { useRevealFocused } from '../lib/useKeyboardRoom';
 import { useTheme } from '../theme';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel' | 'onChangeText' | 'value'> & {
@@ -21,8 +22,9 @@ type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel' | 'onChangeText
  * against the background (WCAG SC 1.4.11), as the sign-in and weigh-in fields do (#2231, #2543).
  * The label names the field for a screen reader too, unless `accessibilityLabel` gives a fuller name.
  */
-export function TextField({ label, error, accessibilityLabel, ...input }: Props) {
+export function TextField({ label, error, accessibilityLabel, onFocus, ...input }: Props) {
   const { theme } = useTheme();
+  const revealFocused = useRevealFocused();
   const labelId = `field-${useId()}`;
   const hasError = error !== undefined && error !== null && error !== '';
   return (
@@ -32,6 +34,10 @@ export function TextField({ label, error, accessibilityLabel, ...input }: Props)
       </Text>
       <TextInput
         {...input}
+        onFocus={(e) => {
+          revealFocused();
+          onFocus?.(e);
+        }}
         accessibilityLabel={accessibilityLabel ?? label}
         // Android reads a labelled-by field by its label's text, so a fuller name drops the link.
         {...(accessibilityLabel === undefined && { accessibilityLabelledBy: labelId })}
