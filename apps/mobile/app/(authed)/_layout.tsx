@@ -17,7 +17,7 @@ export const unstable_settings = { initialRouteName: '(tabs)' };
  */
 export const AUTH_LOAD_TIMEOUT_MS = 8000;
 
-export const CANT_CONNECT_MESSAGE = 'Can’t connect to Lifting Logbook. Check your connection, then retry.';
+export const CANT_CONNECT_MESSAGE = 'Can’t connect to Lifting Logbook. It will keep trying, or you can retry now.';
 
 /**
  * Asks Clerk to load again. A failed load doesn't retry by itself when the connection comes back
