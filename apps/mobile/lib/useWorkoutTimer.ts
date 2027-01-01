@@ -3,9 +3,10 @@
 // functions (`reduceTimerRun`, `timerTickCue`, `buildTimerQueue`), so the phone times a workout as
 // the web does; this hook only owns the clock, the storage and the alerts.
 //
-// Not yet here, each its own follow-up of #3127: sounds and the spoken phase (they need expo-audio
-// and expo-speech), and the phone notification with its buttons (#3082, #3068). Until then a tick alerts by vibrating, and a run left in the background
-// catches up when the app comes back, as a hidden web tab does.
+// Each phase is said aloud as it starts, in the web's words (#3396). Not yet here, each its own
+// follow-up of #3127: sounds, and the phone notification with its buttons (#3082, #3068). Until
+// then a tick alerts by vibrating, and a run left in the background catches up when the app comes
+// back, as a hidden web tab does.
 import type { ApiClient } from '@lifting-logbook/api-client';
 import {
   activeTimerPhase,
@@ -16,12 +17,14 @@ import {
   formatDuration,
   phaseProgress,
   phaseRemaining,
+  phaseSpeech,
   phaseSubject,
   reanchorIndex,
   reduceTimerRun,
   setProgress,
   startedNewPhase,
   timerTickCue,
+  WORKOUT_DONE_SPEECH,
 } from '@lifting-logbook/core';
 import type {
   TimerEvent,
@@ -43,6 +46,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Vibration } from 'react-native';
 
+import { cancelSpeech, loadTimerVoices, speak } from './timerSpeech';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerStorage';
 
 /** How often the dial re-renders. Every value is recomputed from `Date.now()`, so this is smoothness only. */
@@ -141,6 +145,11 @@ export function useWorkoutTimer(
     void timerStorage.saveRun(next);
   }, []);
 
+  // The phone's voices, read before the first phase is said, so it speaks in the chosen one (#3396).
+  useEffect(() => {
+    void loadTimerVoices();
+  }, []);
+
   // The saved settings and this workout's run, read once per workout. A run the lifter started
   // while the read was in flight is theirs, and is kept over what the read found. Another workout
   // starts from nothing: the last one's run and Done aren't its own.
@@ -230,6 +239,18 @@ export function useWorkoutTimer(
         (event.type === 'next' || event.type === 'tick' || event.type === 'finishSet');
       setFinished(ranOut);
       if (ranOut) announce(WORKOUT_FINISHED_LABEL);
+      // The phase said aloud (#3396), as on the web: a tap or the clock moving on speaks; a queue
+      // rebuilt under the run doesn't. Ending, pausing, or anything that leaves no phase stops it.
+      const behavior = settingsRef.current.behavior;
+      if (next === null || (next.pausedAt !== null && previous?.pausedAt == null)) cancelSpeech();
+      if (behavior.speak && event.type !== 'reanchor') {
+        if (ranOut) speak(WORKOUT_DONE_SPEECH, behavior);
+        const started = began ? activeTimerPhase(queue, next) : null;
+        if (started) {
+          const words = phaseSpeech(started.phase, behavior.speech);
+          speak(next?.pausedAt != null ? `${PAUSED_ANNOUNCEMENT}. ${words}` : words, behavior);
+        }
+      }
       commitRun(next);
       return began || ranOut;
     },

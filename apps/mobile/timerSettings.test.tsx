@@ -3,8 +3,11 @@ import { TIMER_FIELD_COPY, TIMER_STORAGE_KEY, defaultTimerSettings, type TimerLi
 import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
-import { SOUNDS_ON_THE_WEB_BUTTON } from './components/timer/TimerSettingsView';
+import * as Speech from 'expo-speech';
+
+import { SOUNDS_ON_THE_WEB_BUTTON, SPEAK_LABEL, VOICE_LABEL } from './components/timer/TimerSettingsView';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
+import { loadTimerVoices, resetTimerVoices } from './lib/timerSpeech';
 import { useWorkoutTimer, type WorkoutTimer } from './lib/useWorkoutTimer';
 import { ThemeProvider } from './theme';
 
@@ -93,6 +96,10 @@ async function openSettings() {
   await waitFor(() => expect(current?.settingsReady).toBe(true));
   fireEvent.press(screen.getByRole('button', { name: 'Timer settings' }));
   expect(screen.getByRole('header', { name: 'Timer settings' })).toBeTruthy();
+  // The phone's voices, which the Voice picker lists once read (#3396).
+  await act(async () => {
+    await loadTimerVoices();
+  });
 }
 
 const saved = () => screen.getByTestId('timer-settings-saved').props.children as string;
@@ -105,6 +112,7 @@ beforeEach(() => {
   fetchTimerSettings.mockClear();
   onOpenSettings.mockClear();
   current = null;
+  resetTimerVoices();
 });
 
 // spec: requirement-293
@@ -235,7 +243,33 @@ describe('the timer’s settings on the phone (#3374)', () => {
     expect(saved()).toMatch(/, saved\. .+ in progress now ends in \d+:\d\d$/);
   });
 
-  it('leaves sounds, voice and the notification on the web, behind a link', async () => {
+  // spec: requirement-337
+  it('offers the phone’s voices, Automatic naming the male one it picks, and saves the choice (#3396)', async () => {
+    await openSettings();
+    expect(screen.getByRole('switch', { name: SPEAK_LABEL })).toBeTruthy();
+    const picker = await screen.findByRole('button', { name: `${VOICE_LABEL}: Automatic (English (US) IOM, male)` });
+    fireEvent.press(picker);
+    fireEvent.press(screen.getByRole('radio', { name: 'English (US) SFG' }));
+    expect(saved()).toBe('Voice: English (US) SFG, saved');
+    await waitFor(() => expect(savedOnPhone().behavior.voice).toEqual({ web: '', phone: 'en-us-x-sfg-local' }));
+    // German voices aren't listed: the app speaks English.
+    fireEvent.press(screen.getByRole('button', { name: `${VOICE_LABEL}: English (US) SFG` }));
+    expect(screen.queryByRole('radio', { name: /DE/ })).toBeNull();
+
+    jest.mocked(Speech.speak).mockClear();
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Preview voice' }));
+    expect(Speech.speak).toHaveBeenCalledWith('Get ready: Squat, Set 1', expect.objectContaining({ voice: 'en-us-x-sfg-local' }));
+  });
+
+  it('hides the voice’s choices while Say the phase aloud is off, and saves that', async () => {
+    await openSettings();
+    fireEvent.press(screen.getByRole('switch', { name: SPEAK_LABEL }));
+    expect(screen.queryByRole('button', { name: 'Preview voice' })).toBeNull();
+    await waitFor(() => expect(savedOnPhone().behavior.speak).toBe(false));
+  });
+
+  it('leaves sounds and the notification on the web, behind a link', async () => {
     await openSettings();
     fireEvent.press(screen.getByRole('link', { name: SOUNDS_ON_THE_WEB_BUTTON }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);

@@ -821,6 +821,15 @@ the run ends.
 When the timer says a rest aloud in full, the set it names as up next comes with its weight and
 reps, as the screen shows them ("Rest, 2 minutes. Up next: Bench Press, Set 1, 200 lbs for 5").
 
+### requirement-337
+
+**Status:** accepted · **Authority:** owner request, [#3396][i-3396] (2026-12-30: "Allow voice to be chosen; default to male."; mobile speech in this stream)
+
+The timer says each phase aloud on the web and on the phone, in the same words and under the same
+Say the phase aloud setting. The lifter chooses the voice from the device's voices in the app's
+language, separately on the web and on the phone. With no voice chosen, or one the device lacks, a
+voice known by name to be male is used where the device has one, else the device's default voice.
+
 ### requirement-278
 
 **Status:** accepted · **Authority:** owner decisions on [#3067][i-3067] (2026-12-27)
@@ -2985,6 +2994,7 @@ rest of that proposal does.
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
+[i-3396]: https://github.com/merickvaughn/lifting-logbook/issues/3396
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3395]: https://github.com/merickvaughn/lifting-logbook/issues/3395
