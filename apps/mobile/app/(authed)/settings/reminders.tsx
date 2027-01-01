@@ -13,6 +13,7 @@ import { useTheme } from '../../../theme';
 
 export const SWITCH_LABEL = 'Remind me about an unfinished workout';
 export const TIME_ERROR = 'Enter a time as hours and minutes, such as 07:30.';
+export const TIMES_OFF = 'Reminders are off. Turn them on to change these times.';
 
 /**
  * Settings → Reminders on a phone (#3395), the web's `/settings/reminders`: the switch for
@@ -60,8 +61,10 @@ export default function RemindersScreen() {
     void save({ ...saved.current, on }, on ? 'Reminders on' : 'Reminders off');
   }
 
-  function changeTime(field: 'morning' | 'evening', value: string) {
+  function changeTime(field: 'morning' | 'evening', typed: string) {
     if (!shown || !saved.current) return;
+    // The number pad has no colon, so four digits read as HH:MM.
+    const value = /^\d{4}$/.test(typed) ? `${typed.slice(0, 2)}:${typed.slice(2)}` : typed;
     setShown({ ...shown, [field]: value });
     if (isReminderTime(value)) {
       void save({ ...saved.current, [field]: value }, field === 'morning' ? 'Morning time' : 'Evening time');
@@ -100,6 +103,7 @@ export default function RemindersScreen() {
                 <Text style={hint}>Off also hides a reminder banner that’s showing on the web.</Text>
               </View>
               <Switch
+                focusable={false}
                 importantForAccessibility="no-hide-descendants"
                 accessibilityElementsHidden
                 value={shown.on}
@@ -107,24 +111,30 @@ export default function RemindersScreen() {
                 trackColor={{ true: theme.colorAccent, false: theme.colorBorderStrong }}
               />
             </Pressable>
-            <View accessibilityLiveRegion="polite">{status ? <Text style={hint}>{status}</Text> : null}</View>
+            {/* Room kept for the status, so the fields don't jump down when it appears. */}
+            <View accessibilityLiveRegion="polite" style={{ minHeight: 20 }}>
+              {status ? <Text style={hint}>{status}</Text> : null}
+            </View>
             <Text accessibilityRole="header" style={{ ...text, fontWeight: '600' }}>
               Phone app notification times
             </Text>
-            <TimeField
-              label="Next morning"
-              hint="The morning after the workout was left unfinished."
-              value={shown.morning}
-              enabled={shown.on}
-              onChange={(value) => changeTime('morning', value)}
-            />
-            <TimeField
-              label="Evening before the next workout"
-              hint="The evening before your next scheduled workout, when the macrocycle has dates."
-              value={shown.evening}
-              enabled={shown.on}
-              onChange={(value) => changeTime('evening', value)}
-            />
+            {shown.on ? null : <Text style={hint}>{TIMES_OFF}</Text>}
+            <View style={{ gap: 12, opacity: shown.on ? 1 : 0.6 }}>
+              <TimeField
+                label="Next morning"
+                hint="The morning after the workout was left unfinished."
+                value={shown.morning}
+                enabled={shown.on}
+                onChange={(value) => changeTime('morning', value)}
+              />
+              <TimeField
+                label="Evening before the next workout"
+                hint="The evening before your next scheduled workout, when the macrocycle has dates."
+                value={shown.evening}
+                enabled={shown.on}
+                onChange={(value) => changeTime('evening', value)}
+              />
+            </View>
           </>
         )}
       </Card>
@@ -154,7 +164,7 @@ function TimeField({
         label={`${label} (24-hour)`}
         value={value}
         editable={enabled}
-        keyboardType="numbers-and-punctuation"
+        keyboardType="number-pad"
         maxLength={5}
         accessibilityHint={hint}
         error={isReminderTime(value) ? null : TIME_ERROR}

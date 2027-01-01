@@ -80,7 +80,7 @@ const rows = () =>
 describe('the Settings hub (#3160)', () => {
   it('opens from More, no longer marked as on the web', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/more' });
-    fireEvent.press(await screen.findByRole('button', { name: 'Settings, Units, maxes, schedule and more' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Settings, Units, maxes, schedule, reminders and more' }));
     expect(await screen.findByTestId('settings-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/settings');
   });

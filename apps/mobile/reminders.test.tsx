@@ -1,7 +1,7 @@
 import { TIMER_STORAGE_KEY, defaultTimerSettings, type TimerSettings } from '@lifting-logbook/core';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
-import RemindersScreen, { SWITCH_LABEL, TIME_ERROR } from './app/(authed)/settings/reminders';
+import RemindersScreen, { SWITCH_LABEL, TIME_ERROR, TIMES_OFF } from './app/(authed)/settings/reminders';
 import { timerStorage } from './lib/timerStorage';
 import { ThemeProvider } from './theme';
 
@@ -108,6 +108,34 @@ describe('Settings → Reminders on a phone (#3395)', () => {
     await act(async () => fireEvent.changeText(screen.getByDisplayValue('7:3'), '07:30'));
     expect(await screen.findByText('Morning time, saved')).toBeOnTheScreen();
     expect(storedSettings().reminders).toEqual(expect.objectContaining({ morning: '07:30', evening: '20:15' }));
+  });
+
+  it('announces the saved status and a time error to a screen reader', async () => {
+    renderScreen();
+    const morning = await screen.findByDisplayValue('08:00');
+    await act(async () => fireEvent.changeText(morning, '7:3'));
+    expect(screen.getByRole('alert')).toHaveTextContent(TIME_ERROR);
+    await act(async () => fireEvent.changeText(screen.getByDisplayValue('7:3'), '07:30'));
+    const status = await screen.findByText('Morning time, saved');
+    expect(status.parent?.parent).toHaveProp('accessibilityLiveRegion', 'polite');
+  });
+
+  it('reads four digits from the number pad as hours and minutes', async () => {
+    renderScreen();
+    const morning = await screen.findByDisplayValue('08:00');
+    await act(async () => fireEvent.changeText(morning, '0730'));
+    expect(await screen.findByText('Morning time, saved')).toBeOnTheScreen();
+    expect(screen.getByDisplayValue('07:30')).toBeOnTheScreen();
+    expect(storedSettings().reminders.morning).toBe('07:30');
+  });
+
+  it('says the times wait for the switch while reminders are off', async () => {
+    renderScreen();
+    const toggle = await screen.findByRole('switch', { name: SWITCH_LABEL });
+    expect(screen.queryByText(TIMES_OFF)).toBeNull();
+    await act(async () => fireEvent.press(toggle));
+    expect(await screen.findByText(TIMES_OFF)).toBeOnTheScreen();
+    expect(screen.getByDisplayValue('08:00')).toHaveProp('editable', false);
   });
 
   it('keeps a timer change made elsewhere when saving a reminder', async () => {
