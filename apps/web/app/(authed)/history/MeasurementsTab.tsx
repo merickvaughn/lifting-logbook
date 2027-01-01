@@ -28,6 +28,8 @@ import {
   chartMeasurementKinds,
   collectMeasurements,
   bodyFatSourcesKey,
+  calculatedReadings,
+  calculatedReadingsShown,
   convertMeasurement,
   displayUnitFor,
   flatToAround,
@@ -50,6 +52,7 @@ import {
   shownBodyFatMethod,
   SKINFOLD_BODY_FAT_METHOD as SKINFOLD_METHOD,
   withoutValueIndex,
+  type CalculatedReadings,
   type LatestMeasurement,
   type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
@@ -918,7 +921,7 @@ function MeasurementChart({
   const method = shownBodyFatMethod(methods, pickedMethod, newestMethod, measurements);
   const isFat = kind?.id === BODY_FAT_KIND;
   const fetchMethod = isFat && method !== undefined && isCalculatedBodyFatMethod(method) ? method : null;
-  const [fetched, setFetched] = useState<{ method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null>(null);
+  const [fetched, setFetched] = useState<CalculatedReadings>(null);
   useEffect(() => {
     if (fetchMethod === null) return;
     let live = true;
@@ -927,8 +930,7 @@ function MeasurementChart({
     fetchBodyFatHistory(fetchMethod)
       .then((history) => {
         if (!live) return;
-        const points = history.readings.map((p) => ({ date: p.date, value: p.percent }));
-        setFetched({ method: fetchMethod, series: points.length === 0 ? [] : [{ side: 'none', points }] });
+        setFetched(calculatedReadings(fetchMethod, history.readings));
       })
       .catch((e: unknown) => {
         logClientError('fetchBodyFatHistory', e, { method: fetchMethod });
@@ -984,13 +986,9 @@ function MeasurementChart({
   );
   let series: MeasurementSeries[];
   if (fetchMethod !== null) {
-    if (fetched === null || fetched === 'failed' || fetched.method !== fetchMethod || fetched.series.length === 0) {
-      const message =
-        fetched === 'failed'
-          ? 'We couldn’t load this method’s readings just now. Try again in a moment.'
-          : fetched === null || fetched.method !== fetchMethod
-            ? 'Loading…'
-            : 'No readings for this method yet.';
+    const shown = calculatedReadingsShown(fetched, fetchMethod);
+    if ('message' in shown) {
+      const { message } = shown;
       return (
         <div className={styles.measureChart}>
           {kindPicker}
@@ -1001,7 +999,7 @@ function MeasurementChart({
         </div>
       );
     }
-    series = fetched.series;
+    series = shown.series;
   } else {
     series = measurementSeries(measurements, kind.id, unit, isFat ? method : undefined);
   }

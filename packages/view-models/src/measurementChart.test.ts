@@ -2,6 +2,8 @@ import { getMeasurementKind } from '@lifting-logbook/core';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
 import {
   bodyFatSourcesKey,
+  calculatedReadings,
+  calculatedReadingsShown,
   chartBodyFatMethodLabel,
   chartBodyFatMethods,
   chartMeasurementKinds,
@@ -157,5 +159,35 @@ describe('bodyFatSourcesKey', () => {
     expect(bodyFatSourcesKey([...base, m('2026-02-01', 'chest', 41)])).toBe(key);
     expect(bodyFatSourcesKey([...base, m('2026-02-01', 'neck', 15.5)])).not.toBe(key);
     expect(bodyFatSourcesKey([m('2026-01-01', 'neck', 15.5), m('2026-01-01', 'chest', 40)])).not.toBe(key);
+  });
+});
+
+describe('a calculated body-fat method\'s readings (#3361)', () => {
+  it('turns the API\'s readings into the chart\'s one series, oldest first as given', () => {
+    expect(
+      calculatedReadings('us_navy', [
+        { date: '2026-01-01', percent: 18.2 },
+        { date: '2026-02-01', percent: 17.6 },
+      ]),
+    ).toEqual({
+      method: 'us_navy',
+      series: [{ side: 'none', points: [{ date: '2026-01-01', value: 18.2 }, { date: '2026-02-01', value: 17.6 }] }],
+    });
+  });
+
+  it('gives no series when the method has no readings', () => {
+    expect(calculatedReadings('us_navy', [])).toEqual({ method: 'us_navy', series: [] });
+  });
+
+  it('shows the readings, or says why there are none to draw', () => {
+    const some = calculatedReadings('us_navy', [{ date: '2026-01-01', percent: 18 }]);
+    expect(calculatedReadingsShown('failed', 'us_navy')).toEqual({
+      message: 'We couldn’t load this method’s readings just now. Try again in a moment.',
+    });
+    expect(calculatedReadingsShown(null, 'us_navy')).toEqual({ message: 'Loading…' });
+    // An answer for the method shown before still reads as loading for the new one.
+    expect(calculatedReadingsShown(some, 'relative_fat_mass')).toEqual({ message: 'Loading…' });
+    expect(calculatedReadingsShown(calculatedReadings('us_navy', []), 'us_navy')).toEqual({ message: 'No readings for this method yet.' });
+    expect(calculatedReadingsShown(some, 'us_navy')).toEqual({ series: [{ side: 'none', points: [{ date: '2026-01-01', value: 18 }] }] });
   });
 });

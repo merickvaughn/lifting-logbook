@@ -3309,7 +3309,7 @@ Code: `packages/view-models/src/workoutStatus.ts` (`workoutStatus`),
 
 ### rule-331
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 Compliance covers a rolling quarter: the 91 days ending on the lifter's today, across macrocycle
 and program boundaries. A workout is due when its day (its reschedule override, else its scheduled
@@ -3329,7 +3329,7 @@ Code: `packages/core/src/compliance/index.ts` (`computeCompliance`),
 
 ### rule-332
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 A skip is legitimate when its reason is Injury, Excessive fatigue or Illness. A skip for Travel,
 Schedule conflict or Other, a skip with no reason, and a workout missed without a skip are not. A
@@ -3340,7 +3340,7 @@ Code: `packages/core/src/compliance/index.ts` (`isLegitimateSkipReason`)
 
 ### rule-333
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 A legitimate skip reason ([rule-332](#rule-332)) recurs when skips with that reason fall in two or
 more different macrocycles, of any program, over all the lifter's history. The rolling quarter

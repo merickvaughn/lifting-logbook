@@ -1,11 +1,11 @@
 import { isCalculatedBodyFatMethod } from '@lifting-logbook/core';
 import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
 import type { BodyFatMethod, BodyMeasurementResponse } from '@lifting-logbook/types';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { useApiClient } from '../api';
 import { useLatestRequest } from './useLatestRequest';
+import { useReadOnOpen } from './useReadOnOpen';
 
 export type BodyMeasurementsState =
   | { status: 'loading' }
@@ -33,7 +33,6 @@ export function useBodyMeasurements(active: boolean) {
   const client = useApiClient();
   const requests = useLatestRequest();
   const [state, setState] = useState<BodyMeasurementsState>({ status: 'loading' });
-  const [asked, setAsked] = useState(false);
 
   const refresh = useCallback(() => {
     const id = requests.begin();
@@ -79,30 +78,7 @@ export function useBodyMeasurements(active: boolean) {
     );
   }, [client, requests]);
 
-  useEffect(() => {
-    if (active && !asked) {
-      setAsked(true);
-      refresh();
-    }
-  }, [active, asked, refresh]);
-
-  // Coming back to the tab reads again, so measurements recorded on Physique show: now if
-  // Measurements is open, else when it next opens. Through a ref, so a change of view doesn't re-run this.
-  const focused = useRef(false);
-  const latest = useRef({ active, asked, refresh });
-  useEffect(() => {
-    latest.current = { active, asked, refresh };
-  });
-  useFocusEffect(
-    useCallback(() => {
-      const now = latest.current;
-      if (focused.current && now.asked) {
-        if (now.active) now.refresh();
-        else setAsked(false);
-      }
-      focused.current = true;
-    }, []),
-  );
+  useReadOnOpen(active, refresh);
 
   // A value deleted in the chart's list (#3367) goes at once, as on the web; then a read, so an answer
   // already on its way can't bring it back, and calculated body fat is worked out again without it.
