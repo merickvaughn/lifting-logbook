@@ -83,6 +83,7 @@ export default function HomeScreen() {
     [client, dashboardRequests],
   );
   const startLogging = useCallback(() => router.navigate('/workout'), []);
+  const openNextMacrocycle = useCallback(() => router.push('/next-macrocycle'), []);
 
   // Read again on coming back from another screen: home stays mounted under the other tabs, and
   // Physique records weigh-ins (#2882) and the Workout tab logs sets. Another screen's path doesn't read.
@@ -104,8 +105,8 @@ export default function HomeScreen() {
     if (!shown) return;
     loadDashboardView(!readOnce.current);
     readOnce.current = true;
-    // Back from the browser, where Details and Start the next macrocycle go, read again behind what's
-    // shown: the lifter may have logged a workout or started the next macrocycle there.
+    // Back from the browser, where Details and the quick links go, read again behind what's shown:
+    // the lifter may have logged a workout or started the next macrocycle there.
     let left = false;
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'background') left = true;
@@ -121,12 +122,6 @@ export default function HomeScreen() {
       subscription.remove();
     };
   }, [loadDashboardView, shown, dashboardRequests, reloadCompliance]);
-
-  // The web dashboard, for what the phone doesn't show yet. Only the loaded-dashboard branch below
-  // uses it; it is worked out here because its press handlers can't see that branch's narrowing, so
-  // the empty path is never opened.
-  const dashboardPath =
-    dashboard.status === 'loaded' && dashboard.result.kind === 'dashboard' ? `/macrocycle/${dashboard.result.macrocycleNum}` : '';
 
   // The unit too, since Settings → Units can change it (#3179). The hook reads it on mount, so
   // only a return reads it again: being shown after having been hidden, which includes a first
@@ -200,8 +195,10 @@ export default function HomeScreen() {
         <Card testID="no-macrocycle">
           {dashboard.result.hasTrainingMaxes ? (
             <>
-              <Text style={styles.body}>No macrocycle is under way. Choose a program to start one.</Text>
-              <Button label="Choose a program" onPress={() => router.push('/programs')} />
+              <Text style={styles.body}>No macrocycle is under way. Start the next one, or choose a program first.</Text>
+              {/* As the web's start page offers it to a lifter with training maxes (#3450). */}
+              <Button label="Start your next macrocycle" onPress={openNextMacrocycle} />
+              <Button label="Choose a program" variant="secondary" onPress={() => router.push('/programs')} />
             </>
           ) : (
             <>
@@ -217,12 +214,7 @@ export default function HomeScreen() {
               <Text style={styles.body}>
                 Every workout in Macrocycle {dashboard.result.macrocycleNum} is logged or skipped.
               </Text>
-              <Button
-                label="Start the next macrocycle"
-                variant="secondary"
-                opensBrowser
-                onPress={() => openWeb(dashboardPath)}
-              />
+              <Button label="Start the next macrocycle" variant="secondary" onPress={openNextMacrocycle} />
             </Card>
           )}
           {/* Where the web dashboard has it: under Up next, above the quick links (#3489). */}
@@ -272,6 +264,17 @@ export default function HomeScreen() {
             // Below the weeks it changes (#3449).
             <LengthCard macrocycleNum={dashboard.result.macrocycleNum} length={dashboard.result.length} />
           )}
+          {/* The web dashboard's Next macrocycle card, shown while a macrocycle runs (#1862, #3450). */}
+          <Card testID="next-macrocycle-card" style={styles.nextCard}>
+            <Text accessibilityRole="header" style={styles.label}>
+              Next macrocycle
+            </Text>
+            <Text style={styles.body}>
+              Finished with this one? Review what the next macrocycle starts with, change the program, your training maxes or the start
+              date, then start it.
+            </Text>
+            <Button label="Start next macrocycle…" variant="secondary" onPress={openNextMacrocycle} />
+          </Card>
         </>
       )}
       {/* Light status-bar content on the dark theme, dark content on the light one. */}
@@ -289,5 +292,6 @@ function makeStyles(theme: Theme) {
     label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
     value: { fontSize: 20, fontWeight: '600', color: theme.colorText },
     nav: { marginBottom: 24, gap: 8 },
+    nextCard: { marginTop: 24, gap: 8 },
   });
 }
