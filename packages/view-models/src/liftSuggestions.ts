@@ -1,5 +1,46 @@
-import { liftIdFor, suggestCatalogLifts } from '@lifting-logbook/core';
+import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG, builtInLiftFor, liftIdFor, liftSpellings, suggestCatalogLifts } from '@lifting-logbook/core';
 import type { ImportDelta, ImportKind, ImportUnknownLift } from '@lifting-logbook/types';
+
+/** One lift a Review lift box offers: the name it fills in, and every spelling that finds it. */
+export interface LiftBoxChoice {
+  name: string;
+  spellings: readonly string[];
+}
+
+/**
+ * What a Review lift box offers, one entry per lift (#3304): each catalog lift by its catalog name,
+ * a slot-map name no catalog lift has, and the lifter's custom lifts. A catalog lift's aliases
+ * ("CBL Curls", "cable-curl") find it but aren't offered beside it, so typing "Curl" no longer
+ * lists one lift under four spellings. Web and phone both offer this list.
+ */
+export function liftBoxChoices(customLifts: readonly { name: string }[]): LiftBoxChoice[] {
+  const choices = new Map<string, LiftBoxChoice>();
+  for (const lift of LIFT_CATALOG) choices.set(lift.name, { name: lift.name, spellings: liftSpellings(lift.name) });
+  for (const alias of ALL_SLOT_MAP_ALIASES) {
+    if (!builtInLiftFor(alias) && !choices.has(alias)) choices.set(alias, { name: alias, spellings: [alias] });
+  }
+  for (const { name } of customLifts) {
+    if (!choices.has(name)) choices.set(name, { name, spellings: [name] });
+  }
+  return [...choices.values()];
+}
+
+/**
+ * The lift names a box offers for what's typed (#3304), each lift once: those whose name or any
+ * spelling contains it, ignoring case. None once the box is empty or already holds a spelling
+ * exactly.
+ */
+export function liftBoxMatches(value: string, choices: readonly LiftBoxChoice[], limit: number): string[] {
+  const typed = value.trim().toLowerCase();
+  if (typed === '') return [];
+  const hits: string[] = [];
+  for (const { name, spellings } of choices) {
+    const lower = spellings.map((s) => s.toLowerCase());
+    if (name.toLowerCase() === typed || lower.includes(typed)) return [];
+    if (name.toLowerCase().includes(typed) || lower.some((s) => s.includes(typed))) hits.push(name);
+  }
+  return hits.slice(0, limit);
+}
 
 /**
  * The catalog lift Review pre-fills for each name in a preview the app doesn't know, keyed by the

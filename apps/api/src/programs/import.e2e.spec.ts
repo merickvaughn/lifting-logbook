@@ -2065,7 +2065,8 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect((await inject('GET', `/programs/${program}/import/batches`)).json()).toEqual([]);
 
       const undo = (await undoImport(program, listedUpdate?.id ?? '')).json();
-      expect(undo).toMatchObject({ batchId: update.batchId, restored: 2, skipped: 0, flagged: [] });
+      // One max it created is removed; the one it updated is put back (#3460).
+      expect(undo).toMatchObject({ batchId: update.batchId, restored: 2, removed: 1, skipped: 0, flagged: [] });
       expect(await readMaxes()).toEqual(before);
       // Undone, it leaves the list.
       expect((await listTm()).map((b) => b.id)).toEqual([earlier?.id]);

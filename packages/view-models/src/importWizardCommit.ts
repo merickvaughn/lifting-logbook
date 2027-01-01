@@ -1,6 +1,7 @@
 import { importErrorList } from '@lifting-logbook/core';
 import { buildBreakdown } from './assignDraft';
 import { ImportStep } from './importSteps';
+import { alreadyGoneUndo, isUndoAlreadyGone } from './importUndo';
 import type { ImportAssignActions } from './importWizardAssign';
 import { changedCounts, regroupFor, withoutOk } from './importWizardErrors';
 import { type ImportRequestOpts, type ImportWizardContext, messageOf } from './importWizardPorts';
@@ -133,6 +134,12 @@ export function createCommitActions<F>(ctx: ImportWizardContext<F>, assign: Impo
       const result = await client.undoImport(programId, batchId, ports.today());
       dispatch({ type: 'set', patch: { undoResult: result } });
     } catch (e) {
+      // Gone already, undone elsewhere or reset: nothing is left to undo, so Done says that in
+      // place of Undo rather than "HTTP 404" (#3460).
+      if (isUndoAlreadyGone(e)) {
+        dispatch({ type: 'set', patch: { undoResult: alreadyGoneUndo(batchId) } });
+        return;
+      }
       ports.logError('undoImport', e, { programId, batchId });
       dispatch({ type: 'requestFailed', message: messageOf(e, 'Undo failed') });
     } finally {

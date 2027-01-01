@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import type { ImportPreviewResponse } from '@lifting-logbook/types';
-import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG } from '@lifting-logbook/core';
-import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
+import { IMPORT_KIND_LABEL, liftBoxChoices } from '@lifting-logbook/view-models/import';
 import { CappedList } from '@/components/CappedList';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
@@ -18,11 +17,9 @@ export function ReviewStep({ w, preview }: { w: ImportWizardController; preview:
   const liftCatalog = useMemo(
     () => (
       <datalist id="lift-catalog">
-        {[...new Set([...ALL_SLOT_MAP_ALIASES, ...LIFT_CATALOG.map((lift) => lift.name), ...state.customLifts.map((lift) => lift.name)])].map(
-          (name) => (
-            <option key={name} value={name} />
-          ),
-        )}
+        {liftBoxChoices(state.customLifts).map(({ name }) => (
+          <option key={name} value={name} />
+        ))}
       </datalist>
     ),
     [state.customLifts],
@@ -59,11 +56,10 @@ export function ReviewStep({ w, preview }: { w: ImportWizardController; preview:
       ) : previewBody ? (
         <>
           {/* Lift catalog datalist for ambiguous lift-history rows and unrecognised training
-              maxes (#1512): DEFAULT_SLOT_MAP's names (ALL_SLOT_MAP_ALIASES), every catalog lift's
-              display name (#1116), and this user's custom lifts (#911). A catalog id still
-              resolves when typed; it isn't listed because each lift would then show up twice.
-              Deduplicated on the exact value: a custom lift with a built-in's exact name would
-              otherwise list that name twice. A case variant ("squat" vs. "Squat") stays listed,
+              maxes (#1512): each lift once, by its catalog name (#1116) or this user's custom
+              lift's name (#911), and a slot-map name no catalog lift has (#3304). An alias or a
+              catalog id still resolves when typed; it isn't listed, because each lift would then
+              show up under several spellings. A case variant ("squat" vs. "Squat") stays listed,
               because it is a distinct, reachable key on the server (#911 review, third pass). */}
           {liftCatalog}
 

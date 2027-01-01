@@ -10,11 +10,11 @@ import type {
   ImportPreview,
   ImportPreviewResponse,
   ImportSpellingCollision,
-  ImportUndoResponse,
   LiftClassification,
   LiftProgressionType,
 } from '@lifting-logbook/types';
 import type { ImportStepValue } from './importSteps';
+import type { WizardUndoResult } from './importUndo';
 import type {
   CompletedTab,
   ImportWizardState,
@@ -54,7 +54,7 @@ export type ImportWizardAction<F, O> =
   | { type: 'failedTabPreviewsCleared'; keys: readonly string[] }
   | { type: 'workbookFetched'; tabs: GoogleSheetTab[]; choices: SheetTabChoices }
   | { type: 'tabCompleted'; tab: CompletedTab }
-  | { type: 'completedTabUndone'; entry: CompletedTab; undo: ImportUndoResponse }
+  | { type: 'completedTabUndone'; entry: CompletedTab; undo: WizardUndoResult }
   // Previews
   | { type: 'previewLoaded'; res: ImportPreviewResponse }
   | { type: 'previewRowsCleared' }

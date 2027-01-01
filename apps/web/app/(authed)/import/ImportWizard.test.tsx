@@ -31,6 +31,7 @@ import { parseCsvText } from '@lifting-logbook/core/csv';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { ImportWizard } from './ImportWizard';
 import { RANGE_COUNT_DELAY_MS } from '@lifting-logbook/view-models/import';
+import { UNDO_ALREADY_GONE } from '@lifting-logbook/view-models/importUndo';
 import {
   assignImport,
   commitImport,
@@ -620,6 +621,42 @@ describe('ImportWizard', () => {
     mockFetchMissing.mockResolvedValue([]);
   });
 
+  // The usability tester's file against Squat 315, Bench Press 225 and Deadlift 405 (#3518).
+  it('says at Review which maxes are stored unchanged, and names the file’s spelling at Preview (#3518)', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue({
+      ...TM_PREVIEW,
+      preview: {
+        creates: 0,
+        updates: 2,
+        skips: 1,
+        unresolved: 0,
+        deltas: [
+          { key: 'Squat', label: 'Squat', kind: 'update', before: '315', after: '325', fileLift: 'Back Squat' },
+          { key: 'Bench Press', label: 'Bench Press', kind: 'update', before: '225', after: '235' },
+          { key: 'Deadlift', label: 'Deadlift', kind: 'skip', before: '405', after: '405' },
+        ],
+      },
+    });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await navigateToReview(user, new File(['Date Updated,Lift,Weight\n1/1/2026,Back Squat,325'], 'tm.csv', { type: 'text/csv' }));
+
+    expect(screen.getByTestId('import-unchanged-maxes')).toHaveTextContent(
+      '1 max in this file is already stored with the same weight, so it isn’t listed here and won’t be written: Deadlift 405 lbs.',
+    );
+
+    await nextToPreview(user);
+    expect(
+      within(screen.getByRole('list', { name: 'Training maxes in this import' }))
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'Squat (Back Squat in your file): 325 lbs, replacing 315 lbs',
+      'Bench Press: 235 lbs, replacing 225 lbs',
+      'Deadlift: 405 lbs, the same as stored, so skipped',
+    ]);
+  });
+
   it('walks Source → Classify → Review → Preview → Done for a confident classification', async () => {
     const user = userEvent.setup();
     mockPreview.mockResolvedValue(TM_PREVIEW);
@@ -674,7 +711,7 @@ describe('ImportWizard', () => {
       ok: true,
       data: { destination: 'training-maxes', created: 2, updated: 1, skipped: 0, batchId: 'batch-2209' },
     });
-    mockUndo.mockResolvedValue({ batchId: 'batch-2209', restored: 3, skipped: 0, flagged: [] });
+    mockUndo.mockResolvedValue({ batchId: 'batch-2209', restored: 3, removed: 0, skipped: 0, flagged: [] });
 
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
     await navigateToReview(user, new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }));
@@ -689,6 +726,38 @@ describe('ImportWizard', () => {
     expect(screen.getByText('Step 7 of 7 · Undone')).toBeInTheDocument();
     expect(screen.queryByText('Step 7 of 7 · Done')).not.toBeInTheDocument();
     expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Undone');
+  });
+
+  describe('undo wording (#3460)', () => {
+    async function commitAndUndo(user: ReturnType<typeof userEvent.setup>) {
+      mockPreview.mockResolvedValue(TM_PREVIEW);
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'training-maxes', created: 2, updated: 1, skipped: 0, batchId: 'batch-3460' },
+      });
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToReview(user, new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }));
+      await nextToPreview(user);
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+      await screen.findByText('Import complete');
+      await user.click(screen.getByRole('button', { name: 'Undo this import' }));
+    }
+
+    it('names created rows removed and changed rows restored', async () => {
+      const user = userEvent.setup();
+      mockUndo.mockResolvedValue({ batchId: 'batch-3460', restored: 3, removed: 2, skipped: 0, flagged: [] });
+      await commitAndUndo(user);
+      expect(await screen.findByText('Undo complete: 2 removed, 1 restored.')).toBeInTheDocument();
+    });
+
+    it('says in plain words that an import already gone had nothing to undo, and stops offering Undo', async () => {
+      const user = userEvent.setup();
+      mockUndo.mockRejectedValue(new ApiClientError('Undo import failed (HTTP 404)', 404));
+      await commitAndUndo(user);
+      expect(await screen.findByText(UNDO_ALREADY_GONE)).toBeInTheDocument();
+      expect(screen.queryByText(/HTTP 404/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Undo this import' })).not.toBeInTheDocument();
+    });
   });
 
   // A file with no column information reached Map columns showing only "No column information
@@ -2443,7 +2512,7 @@ describe('ImportWizard', () => {
 
     it('drops the block once the import is undone', async () => {
       mockFetchMissing.mockResolvedValue([RDL]);
-      mockUndo.mockResolvedValue({ batchId: 'batch-mm', restored: 3, skipped: 0, flagged: [] });
+      mockUndo.mockResolvedValue({ batchId: 'batch-mm', restored: 3, removed: 0, skipped: 0, flagged: [] });
       const user = await commitWithLifts(['romanian-deadlift']);
       await screen.findByRole('heading', HEADING);
 
@@ -4210,14 +4279,26 @@ describe('ImportWizard', () => {
 
       const options = datalistOptionValues(container);
       expect(options).toContain('Drag Curls');
-      // A canonical *value* (id) — this alone would still pass against the
-      // pre-fix CANONICAL_LIFT_IDS-only implementation, so it is NOT
-      // sufficient proof of the fix by itself; the assertion below on a
-      // canonical *key* (human-typed alias) is what actually distinguishes
-      // ALL_SLOT_MAP_ALIASES from CANONICAL_LIFT_IDS (#911 review, second
-      // pass — this test previously only asserted the former).
-      expect(options).toContain('bench-press');
-      expect(options).toContain('Squat');
+      // Each lift once, by its catalog name (#3304): an id or alias still resolves when typed
+      // (the next test), but isn't listed beside it.
+      expect(options).toContain('Bench Press');
+      expect(options).not.toContain('bench-press');
+      // The catalog names it Back Squat; "Squat" is one of its aliases.
+      expect(options).toContain('Back Squat');
+      expect(options).not.toContain('Squat');
+    });
+
+    it('lists each lift once, not once per alias (#3304)', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
+
+      const { container } = render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+
+      const options = datalistOptionValues(container);
+      expect(options).toContain('Cable Curl');
+      for (const alias of ['Cable Curls', 'CBL Curls', 'cable-curl']) expect(options).not.toContain(alias);
+      expect(new Set(options).size).toBe(options.length);
     });
 
     // Regression guard (#911 review, second pass): this is the behavioral
@@ -6637,6 +6718,7 @@ describe('ImportWizard Done: why an undo flagged rows (#1795)', () => {
     mockUndo.mockResolvedValue({
       batchId: 'batch-1795',
       restored: 1,
+      removed: 0,
       skipped: 0,
       flagged: [
         { key: '1:0:squat:1', reason: UPDATED },

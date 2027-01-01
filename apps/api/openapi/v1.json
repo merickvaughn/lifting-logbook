@@ -11908,6 +11908,9 @@
           },
           "date": {
             "type": "string"
+          },
+          "fileLift": {
+            "type": "string"
           }
         },
         "required": [
@@ -12698,6 +12701,9 @@
           "restored": {
             "type": "number"
           },
+          "removed": {
+            "type": "number"
+          },
           "skipped": {
             "type": "number"
           },
@@ -12723,6 +12729,7 @@
         "required": [
           "batchId",
           "restored",
+          "removed",
           "skipped",
           "flagged"
         ]

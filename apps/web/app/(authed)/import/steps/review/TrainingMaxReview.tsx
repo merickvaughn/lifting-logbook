@@ -1,6 +1,6 @@
 import type { ImportPreview } from '@lifting-logbook/types';
 import { formatWeight } from '@lifting-logbook/core';
-import { remainingCollisionRows, type EditableMax } from '@lifting-logbook/view-models/import';
+import { remainingCollisionRows, unchangedMaxesNote, type EditableMax } from '@lifting-logbook/view-models/import';
 import SpellingCollisionNotice from '../../SpellingCollisionNotice';
 import type { ImportWizardController } from '../../wizard/useImportWizard';
 import styles from '../../import.module.css';
@@ -19,9 +19,16 @@ export function TrainingMaxReview({
   const { state, dispatch, model, review, props } = w;
   const { excludedKeys } = state;
   const exactKnownLiftKeys = model.lifts.exact;
+  // Rows stored unchanged aren't listed, so the list says why it's shorter than the file (#3518).
+  const unchanged = unchangedMaxesNote(reviewMaxes, previewBody.deltas, excludedKeys);
   return (
     <>
       <p className={styles.stepHint}>Edit weights or remove rows before committing.</p>
+      {unchanged && (
+        <p className={styles.stepHint} data-testid="import-unchanged-maxes">
+          {unchanged}
+        </p>
+      )}
       {reviewMaxes.some((row) => !excludedKeys.has(row.lift) && !exactKnownLiftKeys.has(row.lift)) && (
         <p className={styles.stepHint}>
           A lift with a box beside it isn&apos;t one the app knows. Where a catalog lift is

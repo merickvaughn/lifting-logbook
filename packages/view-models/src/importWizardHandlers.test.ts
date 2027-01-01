@@ -6,6 +6,7 @@ import type {
   ImportUndoResponse,
 } from '@lifting-logbook/types';
 import { ImportStep } from './importSteps';
+import { UNDO_ALREADY_GONE, alreadyGoneUndo, completedTabSummary, undoSummary } from './importUndo';
 import {
   createImportWizardHandlers,
   createImportWizardRefs,
@@ -106,6 +107,59 @@ describe('createImportWizardHandlers (#3279)', () => {
     expect(client.undoImport).toHaveBeenCalledWith('p1', 'b1', TODAY);
     expect(h.state().undoResult).toBe(undone);
     expect(h.logError).not.toHaveBeenCalled();
+  });
+
+  // #3460: an import undone elsewhere, or reset, answers 404. That's not a failure to show as
+  // "HTTP 404": the import is gone, so the entry stops offering Undo and says so.
+  describe('an undo of an import that is already gone (#3460)', () => {
+    const gone = Object.assign(new Error('Undo import failed (HTTP 404)'), { name: 'ApiClientError', status: 404 });
+
+    it('marks Done’s import as already undone, with no error', async () => {
+      const h = harness({ undoImport: jest.fn().mockRejectedValue(gone) });
+      h.dispatch({ type: 'set', patch: { batchId: 'b1' } });
+
+      await h.handlers().commit.handleUndo();
+
+      expect(h.state().undoResult).toEqual(alreadyGoneUndo('b1'));
+      const result = h.state().undoResult;
+      expect(result && undoSummary(result)).toBe(UNDO_ALREADY_GONE);
+      expect(h.state().error).toBeNull();
+      expect(h.logError).not.toHaveBeenCalled();
+    });
+
+    it('marks an earlier tab as already undone, so it no longer offers Undo', async () => {
+      const h = harness({ undoImport: jest.fn().mockRejectedValue(gone) });
+      const tab = {
+        name: 'Maxes',
+        workbookId: 1,
+        kind: 'training-maxes' as const,
+        programId: 'p1',
+        result: { destination: 'training-maxes', batchId: 'b2', created: 1, updated: 0, skipped: 0 } as ImportCommitResponse,
+        batchId: 'b2',
+        undo: null,
+      };
+      h.dispatch({ type: 'tabCompleted', tab });
+
+      const [queued] = h.state().completedTabs;
+      if (!queued) throw new Error('the tab was not recorded');
+      await h.handlers().source.handleUndoCompletedTab(queued);
+
+      const [entry] = h.state().completedTabs;
+      expect(entry?.undo).toEqual(alreadyGoneUndo('b2'));
+      expect(entry && completedTabSummary(entry).undone).toBe('Already undone: nothing was left to undo.');
+      expect(h.state().error).toBeNull();
+    });
+
+    it('still shows any other failure as one', async () => {
+      const failure = Object.assign(new Error('Undo import failed (HTTP 500)'), { name: 'ApiClientError', status: 500 });
+      const h = harness({ undoImport: jest.fn().mockRejectedValue(failure) });
+      h.dispatch({ type: 'set', patch: { batchId: 'b1' } });
+
+      await h.handlers().commit.handleUndo();
+
+      expect(h.state().undoResult).toBeNull();
+      expect(h.state().error).toBe('Undo import failed (HTTP 500)');
+    });
   });
 
   it('logs a failed request by its op, and returns to Source with its message', async () => {

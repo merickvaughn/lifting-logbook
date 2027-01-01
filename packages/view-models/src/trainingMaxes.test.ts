@@ -163,7 +163,7 @@ describe('the max history', () => {
 describe('an undone import', () => {
   it('says what was restored, skipped and flagged, and why rows were flagged', () => {
     const flagged = [{ reason: 'edited' }, { reason: 'deleted' }, { reason: 'edited' }];
-    const result = { restored: 3, skipped: 1, flagged } as unknown as Parameters<typeof undoSummary>[0];
+    const result = { restored: 3, removed: 0, skipped: 1, flagged } as unknown as Parameters<typeof undoSummary>[0];
     expect(undoSummary(result)).toBe('Undo complete: 3 restored, 1 skipped, 3 flagged.');
     expect(undoSummary({ ...result, skipped: 0, flagged: [] })).toBe('Undo complete: 3 restored.');
     expect(flaggedReasons(result)).toEqual([

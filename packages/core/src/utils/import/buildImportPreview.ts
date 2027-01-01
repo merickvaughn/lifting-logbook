@@ -16,6 +16,7 @@ import { normalizeAmrap } from './normalize-amrap';
 import { formatDateYYYYMMDD, toIsoDate } from '../dates';
 import { LiftImportSoftResult } from './validateLiftImportSoft';
 import { onStoredTrainingMaxLifts } from './storedTrainingMaxLifts';
+import { liftIdFor } from '../../catalog/liftIdentity';
 
 /**
  * Pure before→after diff builders for the Smart Import preview step (#477).
@@ -259,9 +260,18 @@ export function buildTrainingMaxPreview(
   const existingByLift = new Map(existing.map((m) => [m.lift, m.weight]));
   const deltas: ImportDelta[] = [];
   const seenCounts = new Map<string, number>();
+  // The file's own spelling of each row written under a stored max spelled another way, so
+  // Preview can name both (#3518). The parser already turns a slot-map name into its id, so a
+  // bare id isn't the file's spelling and isn't kept.
+  const onStored = onStoredTrainingMaxLifts(incoming, existing);
+  const fileLift = new Map<TrainingMax, string>();
+  onStored.forEach((m, i) => {
+    const written = incoming[i]?.lift;
+    if (written !== undefined && written !== m.lift && written !== liftIdFor(written)) fileLift.set(m, written);
+  });
 
   for (const { row: m, kind, key } of classifyImportRows(
-    latestTrainingMaxFirst(onStoredTrainingMaxLifts(incoming, existing)),
+    latestTrainingMaxFirst(onStored),
     (m) => m.lift,
     (m) => trainingMaxRowKind(m, existingByLift),
   )) {
@@ -271,11 +281,16 @@ export function buildTrainingMaxPreview(
     const before = existingByLift.get(m.lift);
     // The parser stores the file's day as UTC midnight, so this is that day.
     const date = toIsoDate(m.dateUpdated);
-    deltas.push(
-      before === undefined
-        ? { key: displayKey, label, kind, after, date }
-        : { key: displayKey, label, kind, before: `${before}`, after, date },
-    );
+    const spelled = fileLift.get(m);
+    deltas.push({
+      key: displayKey,
+      label,
+      kind,
+      ...(before === undefined ? {} : { before: `${before}` }),
+      after,
+      date,
+      ...(spelled === undefined ? {} : { fileLift: spelled }),
+    });
   }
   return tally(deltas);
 }
