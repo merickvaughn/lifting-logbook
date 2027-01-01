@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import type { LiftEditorView } from '../../lib/liftEditor';
+import { useSingleFlight } from '../../lib/useSingleFlight';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { Chip } from '../Chip';
@@ -48,7 +49,7 @@ export function LiftEditorForm({ view, onSaved }: Props) {
     }),
   );
   const [demoUrl, setDemoUrl] = useState(metadata.demoUrl ?? '');
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, run } = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   // The API refused the save over the link typed, so the field is marked until it changes (#2565).
   const [linkRefused, setLinkRefused] = useState(false);
@@ -63,31 +64,33 @@ export function LiftEditorForm({ view, onSaved }: Props) {
       metadata.demoUrl ?? null,
     );
     if ('error' in patch) {
+      // Not about the link, so it shows as the form's alert.
+      setLinkRefused(false);
       setError(patch.error);
       return;
     }
-    setSaving(true);
-    setError(null);
-    setLinkRefused(false);
-    try {
-      await client.patchLiftMetadata(metadata.lift, patch.body);
-      // After the lift's own save, so a refused one loses no stored link. A failure here shows the
-      // error, and saving again repeats both steps.
-      if (patch.linkChanged) {
-        await Promise.all(otherLinks.map((lift) => client.patchLiftMetadata(lift, { demoUrl: null })));
+    // One save at a time, so a quick double tap sends one request (#3306).
+    await run(async () => {
+      setError(null);
+      setLinkRefused(false);
+      try {
+        await client.patchLiftMetadata(metadata.lift, patch.body);
+        // After the lift's own save, so a refused one loses no stored link. A failure here shows the
+        // error, and saving again repeats both steps.
+        if (patch.linkChanged) {
+          await Promise.all(otherLinks.map((lift) => client.patchLiftMetadata(lift, { demoUrl: null })));
+        }
+        onSaved(view.name);
+      } catch (err) {
+        console.warn('[lift editor] save failed', err);
+        // A 400 says what to fix, such as a how-to link that isn't https (#2293).
+        const refused = err instanceof ApiClientError && err.status === 400;
+        setError(refused ? err.message : 'Failed to save. Please try again.');
+        // The link is the one field typed freely that the form doesn't check, so a 400 to a save
+        // that changed it is taken as about the link.
+        setLinkRefused(refused && patch.linkChanged && patch.link !== null);
       }
-      setSaving(false);
-      onSaved(view.name);
-    } catch (err) {
-      console.warn('[lift editor] save failed', err);
-      setSaving(false);
-      // A 400 says what to fix, such as a how-to link that isn't https (#2293).
-      const refused = err instanceof ApiClientError && err.status === 400;
-      setError(refused ? err.message : 'Failed to save. Please try again.');
-      // The link is the one field typed freely that the form doesn't check, so a 400 to a save
-      // that changed it is taken as about the link.
-      setLinkRefused(refused && patch.linkChanged && patch.link !== null);
-    }
+    });
   }
 
   function reset() {
@@ -229,7 +232,8 @@ type Styles = ReturnType<typeof makeStyles>;
 
 /**
  * One muscle list: a chip for each muscle the other list hasn't taken, on when chosen, and any
- * chosen muscle outside the list (a legacy free-text tag), which can be turned off.
+ * chosen muscle outside the list (a legacy free-text tag), which can be turned off. A muscle is
+ * never in both lists: the resolver drops a secondary one that is also primary.
  */
 function MuscleChips({
   title,

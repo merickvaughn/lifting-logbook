@@ -210,6 +210,51 @@ describe('the phone’s lift editor (#3523)', () => {
     ]);
   });
 
+  it('sends one save for a quick double tap, on the form and on a modification (review of #3547)', async () => {
+    await openEditor();
+    const save = screen.getByRole('button', { name: 'Save Changes' });
+    fireEvent.press(save);
+    fireEvent.press(save);
+    expect(await screen.findByText('Saved Bench Press’s settings.')).toBeTruthy();
+    expect(writes().filter((w) => w.path === '/lifts/Bench Press/metadata')).toHaveLength(1);
+  });
+
+  it('sends one modification save for a quick double tap', async () => {
+    await openEditor();
+    fireEvent.changeText(await screen.findByLabelText('Paused: name'), 'Long pause');
+    const save = screen.getByRole('button', { name: 'Save Paused' });
+    fireEvent.press(save);
+    fireEvent.press(save);
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('shows a progression error as the form’s alert after the link was refused', async () => {
+    await openEditor();
+    patchAnswer = 'refuse';
+    fireEvent.changeText(screen.getByLabelText('Your how-to video link (optional)'), 'http://x.example');
+    fireEvent.press(screen.getByRole('button', { name: 'Save Changes' }));
+    await screen.findByText('demoUrl must use https.');
+    fireEvent.press(screen.getByRole('button', { name: 'Progression: Use my default progression' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Double: work up a rep range, then add weight' }));
+    fireEvent.changeText(screen.getByLabelText('Rep range bottom'), '12');
+    fireEvent.changeText(screen.getByLabelText('Rep range top'), '8');
+    fireEvent.press(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(screen.queryByText('demoUrl must use https.')).toBeNull();
+  });
+
+  it('matches each word of a substitution search against any spelling', async () => {
+    await openEditor();
+    fireEvent.changeText(screen.getByLabelText('Add a substitution, search by name'), 'deadlift romanian');
+    expect(screen.getByRole('button', { name: 'Romanian Deadlift' })).toBeTruthy();
+  });
+
+  it('has no editor for a workout number the web would refuse', async () => {
+    renderRouter(ROUTES, { initialUrl: '/macrocycle/1/workout/x/manage-lifts/edit/Bench%20Press' });
+    expect(await screen.findByText('Workout x doesn’t plan a lift called “Bench Press”.')).toBeTruthy();
+  });
+
   it('says so for a lift the workout doesn’t plan', async () => {
     renderRouter(ROUTES, { initialUrl: '/macrocycle/1/workout/2/manage-lifts/edit/Dips' });
     expect(await screen.findByText('Workout 2 doesn’t plan a lift called “Dips”.')).toBeTruthy();

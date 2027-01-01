@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
+import { useSingleFlight } from '../../lib/useSingleFlight';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
@@ -97,7 +98,7 @@ function ModificationRow({
   const [takesAmount, setTakesAmount] = useState(initial.takesAmount);
   const [defaultInput, setDefaultInput] = useState(initial.defaultAmount === null ? '' : String(initial.defaultAmount));
   const [maxInput, setMaxInput] = useState(initialMax === undefined ? '' : String(initialMax));
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, run } = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const editedSinceSave = useRef(false);
@@ -112,7 +113,8 @@ function ModificationRow({
     };
 
   async function save() {
-    // The fields stay editable while saving; a second press waits.
+    // The fields stay editable while saving; a second press, even a quick double tap, does nothing
+    // until the first save ends (#3306).
     if (saving) return;
     const result = modificationSave(saved, {
       name,
@@ -127,40 +129,39 @@ function ModificationRow({
       return;
     }
     const { changes, weight } = result;
-    setSaving(true);
-    setError(null);
-    setDone(false);
-    editedSinceSave.current = false;
-    // The mode goes first: the API takes a max only for a modification that has its own.
-    let op = 'update';
-    try {
-      if (Object.keys(changes).length > 0) {
-        const res = await client.updateLiftModification(saved.id, changes);
-        if (!res.ok) {
-          setError(res.conflictMessage);
-          return;
+    await run(async () => {
+      setError(null);
+      setDone(false);
+      editedSinceSave.current = false;
+      // The mode goes first: the API takes a max only for a modification that has its own.
+      let op = 'update';
+      try {
+        if (Object.keys(changes).length > 0) {
+          const res = await client.updateLiftModification(saved.id, changes);
+          if (!res.ok) {
+            setError(res.conflictMessage);
+            return;
+          }
+          setSaved(res.data);
         }
-        setSaved(res.data);
-      }
-      if (weight !== undefined && weight !== savedMax) {
-        op = 'max';
-        setSavedMax((await client.putModificationMax(program, saved.id, { weight })).weight);
-      } else if (weight === undefined && changes.maxMode === 'own') {
-        // A max it had before its mode changed is still stored, and plans again now.
-        op = 'max read';
-        const restored = (await client.fetchModificationMaxes(program)).find((m) => m.modificationId === saved.id);
-        if (restored) {
-          setSavedMax(restored.weight);
-          setMaxInput(String(restored.weight));
+        if (weight !== undefined && weight !== savedMax) {
+          op = 'max';
+          setSavedMax((await client.putModificationMax(program, saved.id, { weight })).weight);
+        } else if (weight === undefined && changes.maxMode === 'own') {
+          // A max it had before its mode changed is still stored, and plans again now.
+          op = 'max read';
+          const restored = (await client.fetchModificationMaxes(program)).find((m) => m.modificationId === saved.id);
+          if (restored) {
+            setSavedMax(restored.weight);
+            setMaxInput(String(restored.weight));
+          }
         }
+        if (!editedSinceSave.current) setDone(true);
+      } catch (err) {
+        console.warn(`[lift editor] modification ${op} failed`, err);
+        setError(err instanceof ApiClientError && err.status === 400 ? err.message : 'Failed to save. Please try again.');
       }
-      if (!editedSinceSave.current) setDone(true);
-    } catch (err) {
-      console.warn(`[lift editor] modification ${op} failed`, err);
-      setError(err instanceof ApiClientError && err.status === 400 ? err.message : 'Failed to save. Please try again.');
-    } finally {
-      setSaving(false);
-    }
+    });
   }
 
   return (

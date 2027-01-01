@@ -61,7 +61,10 @@ export function LiftSearch({
         ? matchingLifts(options, query, MATCHES)
         : query.trim() === ''
           ? []
-          : options.filter((o) => liftMatchesQuery(o.label, query)).slice(0, MATCHES),
+          : // Each word may match any spelling, in any order, as `matchingLifts` matches labels.
+            options
+              .filter((o) => query.split(/\s+/).filter(Boolean).every((word) => liftMatchesQuery(o.label, word)))
+              .slice(0, MATCHES),
     [options, query, matchSpellings],
   );
   const optionText = (label: string) => {

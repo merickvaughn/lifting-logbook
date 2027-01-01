@@ -30,8 +30,12 @@ export function liftEditorLoader(workoutNum: number, lift: string): (client: Api
       'custom lifts show by their id, and no other name’s link is cleared',
       'lift editor',
     );
+    // A workout number the web's page would refuse, from a bad deep link: nothing to read.
+    if (!Number.isInteger(workoutNum) || workoutNum < 1) return null;
     const rowsRead = client.fetchAllLiftMetadata();
-    // Read alongside the workout, so a lift that isn't editable doesn't leave a failed read unheard.
+    // Started alongside the workout. When the lift isn't editable it is never awaited, so a failure
+    // then is caught here rather than left as an unhandled rejection; an editable lift's failure
+    // still rejects the read below.
     rowsRead.catch(() => undefined);
     const program = await readProgram(client);
     const workout = await client.fetchWorkout(program, workoutNum);
