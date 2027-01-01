@@ -1,5 +1,5 @@
 import type { CustomLiftResponse } from '@lifting-logbook/types';
-import { ImportStep, importStepLabel, openDecisions } from '@lifting-logbook/view-models/import';
+import { anyTabPreviewLoading, ImportStep, importStepLabel, openDecisions } from '@lifting-logbook/view-models/import';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
 import { usePreventRemove } from '@react-navigation/native';
 import { useNavigation } from 'expo-router';
@@ -183,7 +183,7 @@ function ImportActions({ w, setPreviewing }: { w: MobileImportWizard; setPreview
           onPress: () => void source.handleStartSheetImport(),
           // A preview still loading would land after the first tab's commit and be taken as the
           // later tab's analysis (#3415 review).
-          disabled: !programId || count === 0 || busy || Object.values(state.tabPreviews).some((p) => p.status === 'loading'),
+          disabled: !programId || count === 0 || busy || anyTabPreviewLoading(state.tabPreviews),
         };
       }
       break;

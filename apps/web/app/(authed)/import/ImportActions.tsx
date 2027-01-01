@@ -1,4 +1,4 @@
-import { ImportStep, openDecisions } from '@lifting-logbook/view-models/import';
+import { anyTabPreviewLoading, ImportStep, openDecisions } from '@lifting-logbook/view-models/import';
 import type { ImportWizardController } from './wizard/useImportWizard';
 import styles from './import.module.css';
 
@@ -47,7 +47,9 @@ export function ImportActions({ w }: { w: ImportWizardController }) {
           type="button"
           className={styles.btnPrimary}
           onClick={source.handleStartSheetImport}
-          disabled={!programId || pendingSheetTabs.length === 0 || busy}
+          // A preview still loading would land after the first tab's commit and be taken as the
+          // later tab's analysis (#3415 review, #3417).
+          disabled={!programId || pendingSheetTabs.length === 0 || busy || anyTabPreviewLoading(state.tabPreviews)}
         >
           Import {pendingSheetTabs.length} tab{pendingSheetTabs.length === 1 ? '' : 's'}
         </button>

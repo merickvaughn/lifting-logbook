@@ -495,4 +495,22 @@ describe('Google Sheets import (#1111)', () => {
     await screen.findByText('Choose tabs to import');
     expect(screen.getByLabelText('Google Sheets link')).toBeEnabled();
   });
+
+  // A preview landing after the first tab's commit would be taken as the later tab's analysis, so
+  // "Import N tabs" waits for every preview, as the phone's does (#3415 review, #3417).
+  it('keeps Import N tabs disabled while a tab preview is loading', async () => {
+    const user = userEvent.setup();
+    mockFetchSheet.mockResolvedValue({ tabs: TABS });
+    let resolve: (value: ImportPreviewResponse) => void = () => undefined;
+    mockPreview.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await fetchWorkbook(user);
+
+    expect(within(rowFor('LIFT_RECORDS')).getByText('Previewing…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeDisabled();
+
+    resolve(PREVIEWS['lift-records']);
+    await waitFor(() => expect(within(rowFor('TRAINING_MAXES')).getByText('1 new · 0 updated · 0 skipped')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled();
+  });
 });

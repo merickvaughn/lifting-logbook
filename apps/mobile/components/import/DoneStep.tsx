@@ -1,6 +1,6 @@
 import type { ImportCommitResponse, ImportKind } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
-import { flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
+import { completedTabSummary, flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { router, type Href } from 'expo-router';
 import { useRef } from 'react';
 import { Alert, View } from 'react-native';
@@ -149,16 +149,12 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
         // Every tab imported this run, including from an earlier fetch, so each keeps its Undo.
         <View style={{ gap: 8 }} testID="import-completed-tabs">
           <Hint>Tabs imported earlier</Hint>
-          {state.completedTabs.map((t, i) => (
+          {state.completedTabs.map((t, i) => {
+            const { written, undone } = completedTabSummary(t);
+            return (
             // A tab can be imported again after an undo, so the name alone isn't unique.
             <View key={`${t.name}:${t.kind}:${i}`} style={{ gap: 8 }}>
-              <Hint>
-                {`${t.name} — ${IMPORT_KIND_LABEL[t.result.destination]}: ${t.result.created} created, ${t.result.updated} updated, ${t.result.skipped} skipped.${
-                  t.undo
-                    ? ` Undone (${t.undo.restored} restored${t.undo.flagged.length > 0 ? `, ${t.undo.flagged.length} flagged: ${flaggedReasons(t.undo).map((f) => f.reason).join('; ')}` : ''}).`
-                    : ''
-                }`}
-              </Hint>
+              <Hint>{undone ? `${written} ${undone}` : written}</Hint>
               {!t.undo && t.batchId ? (
                 <Button
                   label={`Undo ${t.name}`}
@@ -168,7 +164,8 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
                 />
               ) : null}
             </View>
-          ))}
+            );
+          })}
         </View>
       ) : null}
 
