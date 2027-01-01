@@ -6,6 +6,8 @@
  * template doesn't list `fontScale`, so changing Settings → Display → Font size restarted the app
  * and lost whatever the open screen held. With `fontScale` listed, React Native's
  * `DeviceInfoModule` sends the new scale to JavaScript and the screen redraws with its state.
+ * Known limit: if the size changes while the on-screen keyboard is open, text lines keep their old
+ * height until the next size change made with the keyboard closed (#3545).
  *
  * `density` (Settings → Display size) is left out: React Native's Fabric surface takes its pixel
  * density when it starts, so handling that change in place would draw at the old density.
