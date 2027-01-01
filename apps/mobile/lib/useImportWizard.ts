@@ -33,11 +33,15 @@ export type ImportWizardProps = {
 /**
  * A CSV the wizard sends in place of the picked file: a training-max file rebuilt from Review's
  * edits, or a Google Sheets tab. Written to the app's cache, which the system clears when it needs
- * the space; each write replaces the last of the same name.
+ * the space. Each write gets a path of its own: a tab, its overview preview and the maxes file
+ * rebuilt from it share a name, and one written over another would change what a later preview
+ * reads, or what an upload still in flight sends (#3415 review).
  */
+let writes = 0;
 export function writeCsvFile(csv: string, name: string): ImportFile {
   // The name keeps the picked file's for the server; the cache path drops a separator it may hold.
-  const file = new File(Paths.cache, `import-${name.replace(/[\\/]/g, '_')}`);
+  writes += 1;
+  const file = new File(Paths.cache, `import-${writes}-${name.replace(/[\\/]/g, '_')}`);
   if (file.exists) file.delete();
   file.create();
   file.write(csv);

@@ -1,8 +1,8 @@
+import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { dayPrefix, startShown, workoutDetailPath, type UpNext } from '../lib/dashboard';
-import { openWeb } from '../lib/openWeb';
+import { dayPrefix, startShown, workoutDetailHref, type UpNext } from '../lib/dashboard';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
 import { Card } from './Card';
@@ -20,8 +20,8 @@ type Props = {
 /**
  * The web dashboard's Up next card (#3057, #3070) at the top of the Today tab, so the next
  * workout's Start is on the first screen. Lift names only, each once; its week in the grid below
- * lists the sets. The phone has no timer yet, so there is no Start timed workout; Details is the
- * web's workout detail page until the app has its own.
+ * lists the sets. The phone has no timer yet, so there is no Start timed workout; Details opens the
+ * workout's detail screen (#3420).
  */
 export function UpNextCard({ macrocycleNum, upNext, today, onStart }: Props) {
   const { theme } = useTheme();
@@ -51,9 +51,8 @@ export function UpNextCard({ macrocycleNum, upNext, today, onStart }: Props) {
       <Button
         label="Details"
         variant="secondary"
-        opensBrowser
         accessibilityLabel={`Details, ${which}`}
-        onPress={() => openWeb(workoutDetailPath(macrocycleNum, cell.workoutNum))}
+        onPress={() => router.push(workoutDetailHref(macrocycleNum, cell.workoutNum))}
       />
     </Card>
   );

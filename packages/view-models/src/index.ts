@@ -1,4 +1,5 @@
 export * from './bodyweightLoad';
+export * from './compliance';
 export * from './equipmentSwaps';
 export * from './focusLifts';
 export * from './focusSetup';
@@ -6,6 +7,7 @@ export * from './glossary';
 export * from './liftDemo';
 export * from './liftNames';
 export * from './macrocycleDates';
+export * from './macrocycleLength';
 export * from './nonCycleMaxReset';
 export * from './phaseFocus';
 export * from './programs';

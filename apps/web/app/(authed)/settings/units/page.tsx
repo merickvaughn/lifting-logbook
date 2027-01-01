@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   bodyFatFormula: null,
   midThighDistanceCm: 15.24,
   phaseSuggestionDays: 14,
+  complianceGoal: 90,
 };
 
 export const metadata: Metadata = { title: sectionTitle('/settings/units') };

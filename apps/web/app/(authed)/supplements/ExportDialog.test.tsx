@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { dose, item } from '@lifting-logbook/view-models/test-support/supplementsTestStack';
-import type { Stack } from '@lifting-logbook/view-models/supplements';
+import { EXPORT_COLUMNS_KEY, type Stack } from '@lifting-logbook/view-models/supplements';
 
 jest.mock('@/lib/calendarDay', () => ({ localToday: () => '2026-12-13' }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
@@ -9,7 +9,7 @@ jest.mock('../settings/data/saveFile', () => ({ saveFile: jest.fn() }));
 
 import { logClientError } from '@/lib/log-client-error';
 import { saveFile } from '../settings/data/saveFile';
-import ExportDialog, { EXPORT_COLUMNS_KEY } from './ExportDialog';
+import ExportDialog from './ExportDialog';
 
 // Fixture stack: product names, makers and amounts only.
 const stack: Stack = {

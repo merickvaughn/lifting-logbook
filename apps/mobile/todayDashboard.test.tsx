@@ -13,6 +13,7 @@ import {
 } from '@lifting-logbook/core';
 import type { LiftingProgramSpecResponse, LoggedSetCountResponse } from '@lifting-logbook/types';
 import type { WeekRow } from '@lifting-logbook/view-models/dashboard';
+import { formatDay } from '@lifting-logbook/view-models/scheduleSettings';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AppState, Linking } from 'react-native';
@@ -175,9 +176,13 @@ describe('the Today tab’s Up next card (#3195)', () => {
     expect(card.getByText('Upcoming')).toBeTruthy();
     fireEvent.press(card.getByRole('button', { name: `Start Logging, up next, Day 2 · ${day(1)}` }));
     expect(router.navigate).toHaveBeenCalledWith('/workout');
-    // Details is the web's workout detail page for now.
-    fireEvent.press(card.getByRole('link', { name: `Details, up next, Day 2 · ${day(1)}` }));
-    expect(String(jest.mocked(Linking.openURL).mock.calls.at(-1)?.[0])).toContain('/macrocycle/2/workout/2/detail');
+    // Details opens the workout's detail screen (#3420).
+    fireEvent.press(card.getByRole('button', { name: `Details, up next, Day 2 · ${day(1)}` }));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
+      params: { macrocycleNum: '2', workoutNum: '2' },
+    });
+    expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
   it('says Today when the workout is today’s', async () => {
@@ -210,6 +215,18 @@ describe('the Today tab’s Up next card (#3195)', () => {
   });
 });
 
+// spec: requirement-347
+describe('the Today tab’s Length card (#3449)', () => {
+  it('says how long the macrocycle runs and when it ends, and opens Change length', async () => {
+    install();
+    renderHome();
+    const card = within(await screen.findByTestId('length-card'));
+    expect(card.getByText(`Macrocycle 2 runs 1 mesocycle (2 weeks), last workout ${formatDay(day(8))}.`)).toBeTruthy();
+    fireEvent.press(card.getByRole('button', { name: 'Change length…' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/macrocycle/[macrocycleNum]/length', params: { macrocycleNum: '2' } });
+  });
+});
+
 describe('the Today tab’s macrocycle grid (#3195)', () => {
   it('lists the open week’s workouts with their statuses and planned sets, and opens another week on a tap', async () => {
     install({ completed: [1], ended: [1] });
@@ -223,9 +240,21 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     expect(first.getByText('Completed')).toBeTruthy();
     expect(first.getByText('Squat')).toBeTruthy();
     expect(first.getAllByText(/: \d+ lbs × 5$/).length).toBeGreaterThan(0);
-    // The Up next card's workout opens the Workout tab; another opens on the web.
+    // The Up next card's workout opens the Workout tab; every card's Details opens its detail
+    // screen (#3420).
     expect(within(grid.getByTestId('workout-2')).getByRole('button', { name: `Start Logging, Day 2 · ${day(1)}` })).toBeTruthy();
-    expect(first.getByRole('link', { name: `Details, Day 1 · ${day(-1)}` })).toBeTruthy();
+    expect(first.queryByRole('button', { name: /^Start Logging/ })).toBeNull();
+    fireEvent.press(first.getByRole('button', { name: `Details, Day 1 · ${day(-1)}` }));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
+      params: { macrocycleNum: '2', workoutNum: '1' },
+    });
+    fireEvent.press(within(grid.getByTestId('workout-2')).getByRole('button', { name: `Details, Day 2 · ${day(1)}` }));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
+      params: { macrocycleNum: '2', workoutNum: '2' },
+    });
+    expect(Linking.openURL).not.toHaveBeenCalled();
     // Week 2 is closed until tapped.
     expect(grid.queryByTestId('workout-3')).toBeNull();
     fireEvent.press(grid.getByRole('button', { name: 'Week 2' }));

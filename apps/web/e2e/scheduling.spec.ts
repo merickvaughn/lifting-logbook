@@ -25,12 +25,13 @@ test('skip a workout from detail page — Skipped badge shown', async ({ page })
   // Expanded form appears with confirm button
   const confirmBtn = page.getByRole('button', { name: 'Skip Workout' });
   await expect(confirmBtn).toBeVisible();
-  await page.getByLabel(/Reason/).fill('Travel');
+  await page.getByLabel('Reason (optional)').selectOption('Travel');
+  await page.getByLabel('Note (optional)').fill('Flight delayed');
   await confirmBtn.click();
 
-  // After refresh, page shows Skipped badge, and the reason given (#2492)
+  // After refresh, page shows Skipped badge, and the reason and note given (#2492, #3339)
   await expect(page.getByText('⊘ Skipped')).toBeVisible();
-  await expect(page.getByText('Reason for skipping: Travel')).toBeVisible();
+  await expect(page.getByText('Reason for skipping: Travel: Flight delayed')).toBeVisible();
   // Start Logging link hidden for skipped workouts
   await expect(page.getByRole('link', { name: 'Start Logging' })).not.toBeVisible();
   // Undo button is now shown

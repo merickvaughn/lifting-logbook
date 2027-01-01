@@ -57,6 +57,7 @@ module.exports = {
     '^@lifting-logbook/view-models/dashboard$': '<rootDir>/../../packages/view-models/src/dashboard.ts',
     '^@lifting-logbook/view-models/history$': '<rootDir>/../../packages/view-models/src/history.ts',
     '^@lifting-logbook/view-models/phases$': '<rootDir>/../../packages/view-models/src/phases.ts',
+    '^@lifting-logbook/view-models/focus$': '<rootDir>/../../packages/view-models/src/focus.ts',
     '^@lifting-logbook/view-models/userPrograms$': '<rootDir>/../../packages/view-models/src/userPrograms.ts',
     '^@lifting-logbook/view-models/programBrowse$': '<rootDir>/../../packages/view-models/src/programBrowse.ts',
     '^@lifting-logbook/view-models/volume$': '<rootDir>/../../packages/view-models/src/volume.ts',
@@ -72,6 +73,7 @@ module.exports = {
     '^@lifting-logbook/view-models/scheduleSettings$': '<rootDir>/../../packages/view-models/src/scheduleSettings.ts',
     '^@lifting-logbook/view-models/dataExport$': '<rootDir>/../../packages/view-models/src/dataExport.ts',
     '^@lifting-logbook/view-models/supplements$': '<rootDir>/../../packages/view-models/src/supplements.ts',
+    '^@lifting-logbook/view-models/physiqueSettings$': '<rootDir>/../../packages/view-models/src/physiqueSettings.ts',
     '^@lifting-logbook/view-models/weighInNotes$': '<rootDir>/../../packages/view-models/src/weighInNotes.ts',
     '^@/(.*)$': '<rootDir>/$1',
     // `server-only` throws under Jest; stubbed so server-side lib modules

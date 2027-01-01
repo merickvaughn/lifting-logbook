@@ -8,7 +8,9 @@
 // Hermes (#1640).
 import * as z from 'zod/mini';
 import { SET_STYLES, STAGE_RULES } from './domain';
+import { SKIP_REASONS } from './api';
 import type {
+  ComplianceResponse,
   LiftModificationRef,
   LiftRecordResponse,
   SetResponse,
@@ -144,10 +146,31 @@ export const workoutResponseSchema = z.object({
   overrideDate: z.exactOptional(z.string()),
   skipped: z.boolean(),
   skipReason: z.exactOptional(z.string()),
+  skipReasonCode: z.exactOptional(z.enum(SKIP_REASONS)),
   ended: z.exactOptional(z.boolean()),
   lifts: z.array(workoutLiftResponseSchema),
   duplicateLifts: z.exactOptional(z.array(z.string())),
   bodyWeightEntry: z.exactOptional(z.object({ weight: z.number(), unit: weightUnit })),
+});
+
+// Program compliance (#3339): the dashboard, Today and History read it.
+export const complianceResponseSchema = z.object({
+  windowStart: z.string(),
+  windowEnd: z.string(),
+  due: z.number(),
+  done: z.number(),
+  missed: z.number(),
+  legitimateMisses: z.number(),
+  percent: z.nullable(z.number()),
+  goal: z.number(),
+  reasons: z.array(
+    z.object({
+      reason: z.nullable(z.enum(SKIP_REASONS)),
+      count: z.number(),
+      macrocycles: z.number(),
+      recurring: z.boolean(),
+    }),
+  ),
 });
 
 /**
@@ -227,4 +250,5 @@ type _ResponseSchemasMatchTypes = [
   Assert<Same<z.infer<typeof setResponseSchema>, SetResponse>>,
   Assert<Same<z.infer<typeof workoutLiftResponseSchema>, WorkoutLiftResponse>>,
   Assert<Same<z.infer<typeof workoutResponseSchema>, WorkoutResponse>>,
+  Assert<Same<z.infer<typeof complianceResponseSchema>, ComplianceResponse>>,
 ];
