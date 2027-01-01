@@ -106,9 +106,10 @@ export function SkipForm({ program, macrocycleNum, macrocycleId, workoutNum, ski
               <Text style={{ fontSize: 15, color: theme.colorText }}>
                 The dashboard will show this workout as skipped. It won’t count as done in your progress.
               </Text>
+              {/* The label sits outside the group, which a screen reader names by it, as EquipmentChoice does. */}
+              <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colorText }}>Reason (optional)</Text>
+              <Text style={muted}>Injury, excessive fatigue and illness still count as missed, but History shows them apart.</Text>
               <View accessibilityRole="radiogroup" accessibilityLabel="Reason (optional)" style={{ gap: 8 }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colorText }}>Reason (optional)</Text>
-                <Text style={muted}>Injury, excessive fatigue and illness still count as missed, but History shows them apart.</Text>
                 <RadioOption label="No reason" checked={reasonCode === null} disabled={busy} onPress={() => setReasonCode(null)} />
                 {SKIP_REASONS.map((code) => (
                   <RadioOption
