@@ -12,7 +12,7 @@ import {
 } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
-import { makeBlock } from '@/lib/__tests__/focusBlockFixture';
+import { makeBlock } from '@lifting-logbook/view-models/test-support/focusBlockFixture';
 
 jest.mock('@/lib/client-api', () => ({
   createFocusBlock: jest.fn(),

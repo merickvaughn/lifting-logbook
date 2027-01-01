@@ -4,7 +4,7 @@ import { fetchBodyWeights, fetchPhaseStretches, fetchProgramSpec } from '@/lib/a
 import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { addDaysUTC, parseIsoDate, toIsoDate, withMacrocycleLength } from '@lifting-logbook/core';
 import { getActiveProgram } from '@/lib/active-program';
-import { calendarWindow, datedProgramPhases, type DatedPhase } from '@/lib/focusCalendar';
+import { calendarWindow, datedProgramPhases, type DatedPhase } from '@lifting-logbook/view-models/calendar';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
 import { buildPhaseTemplate, resolveProgramPlanMeta } from '@/lib/programPlan';

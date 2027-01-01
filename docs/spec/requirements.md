@@ -2879,6 +2879,19 @@ frequency, current week type and sets, its lifts with what the saved equipment c
 ([requirement-103](#requirement-103)), its weekly working sets, and focus work. Choosing a swap and
 importing historical lift records open the web.
 
+### requirement-356
+
+**Status:** accepted · **Authority:** [#3542][i-3542] (2027-01-01)
+
+The mobile app's More → Calendar shows what the web's calendar does ([requirement-127](#requirement-127)),
+placed by the same rules: the current macrocycle's phases, the diet and training phases, a line
+through the weigh-ins and a lane per focus block series, over seven months from the month before
+today, with the months and a Today line. Tapping a bar shows its card: a program phase's dates and
+weeks; a phase's dates, with a way to Settings → Phases; and a focus block's dates and status, with a
+running block's settings, a way to edit it in Focus work and, when it is about to end, the offer to
+renew it or queue another area, a queued block's removal, and an ended block's summary. A row whose
+read fails says so, and the rest still show.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3094,3 +3107,4 @@ rest of that proposal does.
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133
+[i-3542]: https://github.com/merickvaughn/lifting-logbook/issues/3542
