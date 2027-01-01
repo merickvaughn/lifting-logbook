@@ -31,11 +31,14 @@ export const RevealFocusedProvider = RevealFocusedContext.Provider;
  * `inFront` acts: a modal's over the screen under it, and the screen in front over the stack and
  * tabs below it.
  *
- * `offset` is how far `scroll` is scrolled, which its owner keeps up to date.
+ * `offset` is how far `scroll` is scrolled, which its owner keeps up to date from scroll events, and
+ * `viewport` the scroll view's height, from its layout. Pass `contentSized` as the scroll view's
+ * `onContentSizeChange`.
  */
 export function useKeyboardRoom(
   scroll: RefObject<ScrollView | null>,
   offset: RefObject<number>,
+  viewport: RefObject<number>,
   inFront: () => boolean,
 ) {
   const keyboardTop = useRef<number | null>(null);
@@ -91,5 +94,16 @@ export function useKeyboardRoom(
     if (keyboardTop.current !== null) revealNowAndSettled();
   }, [revealNowAndSettled]);
 
-  return { keyboardHeight, reveal, revealFocused };
+  // Content that shrinks (a list closing above the field) pulls the scroll back with no scroll
+  // event, and the reveal, which adds to `offset`, then scrolled too little: on the emulator, Note
+  // stayed under the keyboard after a lift was picked in the Add form (#3137).
+  const contentSized = useCallback(
+    (_width: number, height: number) => {
+      offset.current = Math.min(offset.current, Math.max(0, height - viewport.current));
+      reveal();
+    },
+    [offset, viewport, reveal],
+  );
+
+  return { keyboardHeight, contentSized, revealFocused };
 }

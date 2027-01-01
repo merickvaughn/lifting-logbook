@@ -84,7 +84,8 @@ export const TimerSettingsView = memo(function TimerSettingsView({
   // keyboard and scroll the duration being typed into view (#3137). A modal is always in front.
   const scroll = useRef<ScrollView | null>(null);
   const offset = useRef(0);
-  const { keyboardHeight, reveal, revealFocused } = useKeyboardRoom(scroll, offset, alwaysInFront);
+  const viewport = useRef(0);
+  const { keyboardHeight, contentSized, revealFocused } = useKeyboardRoom(scroll, offset, viewport, alwaysInFront);
 
   function save(next: TimerSettings, what: string) {
     setSaved(savedSettingMessage(what, updateSettings(next)));
@@ -106,7 +107,10 @@ export const TimerSettingsView = memo(function TimerSettingsView({
             offset.current = e.nativeEvent.contentOffset.y;
           }}
           scrollEventThrottle={64}
-          onContentSizeChange={reveal}
+          onContentSizeChange={contentSized}
+          onLayout={(e) => {
+            viewport.current = e.nativeEvent.layout.height;
+          }}
           testID="timer-settings-sheet"
         >
           <Text accessibilityRole="header" style={styles.title}>

@@ -68,6 +68,21 @@ describe('a field focused while the keyboard is open (#3137)', () => {
     expect(scrollTo).toHaveBeenCalledWith({ y: OVERLAP, animated: false });
   });
 
+  it('counts from where the content was pulled back to when it shrank, with no scroll event', () => {
+    render(<Form />);
+    const view = screen.getByTestId('form').findByType(ScrollView);
+    act(() => {
+      view.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+      view.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 184 } } });
+    });
+    openKeyboard();
+    // A list above the field closes: the content now fits, so the view is back at its top.
+    act(() => view.props.onContentSizeChange(400, 500));
+    scrollTo.mockClear();
+    fireEvent(screen.getByLabelText('Note'), 'focus');
+    expect(scrollTo).toHaveBeenCalledWith({ y: OVERLAP, animated: false });
+  });
+
   it('leaves the scrolling to keyboardDidShow while the keyboard is closed', () => {
     render(<Form />);
     fireEvent(screen.getByLabelText('Note'), 'focus');
@@ -92,7 +107,8 @@ describe('a scroll area over a screen, as a modal is (#3137)', () => {
   function Over() {
     const scroll = useRef<ScrollView | null>(null);
     const offset = useRef(0);
-    const { keyboardHeight } = useKeyboardRoom(scroll, offset, () => true);
+    const viewport = useRef(0);
+    const { keyboardHeight } = useKeyboardRoom(scroll, offset, viewport, () => true);
     return (
       <ScrollView ref={scroll} testID="over" contentContainerStyle={keyboardHeight > 0 && { paddingBottom: keyboardHeight }}>
         <Text>Over</Text>
