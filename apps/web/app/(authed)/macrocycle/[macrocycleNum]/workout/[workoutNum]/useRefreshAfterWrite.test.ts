@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { startTransition } from 'react';
 import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 
 const mockRefresh = jest.fn();
@@ -43,5 +44,15 @@ describe('useRefreshAfterWrite', () => {
     act(() => result.current());
 
     expect(mockRefresh).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps refreshing after a write made inside another transition', () => {
+    const { result } = renderHook(() => useRefreshAfterWrite());
+
+    // Inside a transition the pending state never shows as true, so nothing changes to watch.
+    act(() => startTransition(() => result.current()));
+    act(() => result.current());
+
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
   });
 });
