@@ -73,30 +73,45 @@ export function timerVoice(available: readonly TimerVoiceOption[], chosen: strin
   return pickTimerVoice(available, chosen, LANGUAGE, deviceLocale());
 }
 
-/** Stops anything being said, so a new phase never talks over the last. */
+/** A phase waiting for the end sound before it (#3082), so it doesn't talk over the bell. */
+let pendingSpeech: ReturnType<typeof setTimeout> | null = null;
+
+/** Stops anything being said or waiting to be, so a new phase never talks over the last. */
 export function cancelSpeech(): void {
+  if (pendingSpeech !== null) clearTimeout(pendingSpeech);
+  pendingSpeech = null;
   Speech.stop().catch(() => undefined);
 }
 
 /**
- * Says `text` in the timer's voice at the master volume, if the alert mode allows sound, after
- * stopping whatever was being said. Before the voices are read, the phone's default voice speaks.
+ * Says `text` after `delaySeconds` (the end sound that leads into it, #3082), in the timer's voice
+ * at the master volume, if the alert mode allows sound, after stopping whatever was being said.
+ * Before the voices are read, the phone's default voice speaks.
  */
-export function speak(text: string, behavior: Pick<TimerBehavior, 'alert' | 'volume' | 'voice'>): void {
+export function speak(
+  text: string,
+  behavior: Pick<TimerBehavior, 'alert' | 'volume' | 'voice'>,
+  delaySeconds = 0,
+): void {
   cancelSpeech();
   if (!text || !audible(behavior)) return;
-  const voice = voices ? timerVoice(voices, behavior.voice.phone) : null;
   if (!voices) void loadTimerVoices();
-  try {
-    Speech.speak(text, {
-      language: voice?.lang ?? LANGUAGE,
-      volume: Math.min(100, behavior.volume) / 100,
-      ...(voice ? { voice: voice.id } : {}),
-    });
-  } catch (err) {
-    // A refused or missing voice must not break the tick.
-    console.warn('[timer] speech failed', err);
-  }
+  const say = () => {
+    pendingSpeech = null;
+    const voice = voices ? timerVoice(voices, behavior.voice.phone) : null;
+    try {
+      Speech.speak(text, {
+        language: voice?.lang ?? LANGUAGE,
+        volume: Math.min(100, behavior.volume) / 100,
+        ...(voice ? { voice: voice.id } : {}),
+      });
+    } catch (err) {
+      // A refused or missing voice must not break the tick.
+      console.warn('[timer] speech failed', err);
+    }
+  };
+  if (delaySeconds > 0) pendingSpeech = setTimeout(say, delaySeconds * 1000);
+  else say();
 }
 
 /** Forgets the voices read, and any read in flight. @internal For tests. */

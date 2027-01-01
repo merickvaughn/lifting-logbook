@@ -367,6 +367,28 @@ side, with the module mocked, and an emulator check covers the Kotlin.
   the alerts itself. That is a second timer state machine to keep in step with `core`'s, and every
   timer feature would need it twice.
 
+**Amendment: the timer's sounds (#3082, 2027-01-01).** The same module plays the rest timer's
+sounds. The tones stay data in `packages/view-models` (`TIMER_SOUND_RECIPES`): each cue is a list of
+oscillators with a pitch, start, length, peak and shape, which the web renders with Web Audio
+oscillators and the module renders to 16-bit PCM and plays through an
+[`AudioTrack`](https://developer.android.com/reference/android/media/AudioTrack). The module draws
+the web's envelope (a 10 ms rise, then an exponential ring-down, or a held peak and a 20 ms release),
+and a band-limited square wave, so a cue sounds the same on both. JavaScript still decides every cue,
+from `core`'s `timerTickCue` on the tick; in the background the service's heartbeat runs that tick,
+as it does for the vibration, and the service keeps the process alive and awake. JavaScript passes
+the volume and the With music playing setting, which maps to
+[audio focus](https://developer.android.com/media/optimize/audio-focus): mix asks for none, lower the
+music asks to duck it, and pause the music asks for transient focus. The sounds play at the media
+volume. The phase said aloud (#3396, through `expo-speech`) waits for the end sound that leads into
+it, or takes its place with Keep the beep off, as on the web.
+
+Rejected for the sounds:
+- **`expo-audio` playing recorded files.** It is one more native dependency, the tones would be
+  recorded twice (once per pitch and length), and a change to a recipe would mean new files.
+- **The service playing each phase end by itself**, from the `endsAt` it already has. It would need
+  each phase's countdown, tick and end sounds and the last phase's done sound, which is `core`'s
+  `timerTickCue` again in Kotlin: the second state machine rejected above.
+
 ## Consequences
 
 ### Positive
@@ -412,6 +434,9 @@ side, with the module mocked, and an emulator check covers the Kotlin.
 - [Expo — Expo Modules API: overview](https://docs.expo.dev/modules/overview/) — the local module the app writes for native behaviour no library gives (decision 7).
 - [Android — Foreground services overview](https://developer.android.com/develop/background-work/services/fgs) — the service that keeps the timer running and its notification up with the app in the background (decision 7).
 - [Notifee — Android foreground service](https://notifee.app/react-native/docs/android/foreground-service) — the third-party library rejected (decision 7).
+- [Android — AudioTrack](https://developer.android.com/reference/android/media/AudioTrack) — plays the timer's tones as PCM the module renders (decision 7, #3082 sounds amendment).
+- [Android — Manage audio focus](https://developer.android.com/media/optimize/audio-focus) — how the timer's sounds lower or pause other apps' music (decision 7, #3082 sounds amendment).
+- [Expo — Audio (expo-audio)](https://docs.expo.dev/versions/latest/sdk/audio/) — the audio library rejected for the timer's sounds (decision 7, #3082 sounds amendment).
 - [React Native — Appearance](https://reactnative.dev/docs/appearance) — `useColorScheme`, for when dark mode lands (decision 5).
 - [React Native — Introduction](https://reactnative.dev/docs/0.83/getting-started) — React Native 0.83, the version `apps/mobile` uses.
 - [Expo — Documentation](https://docs.expo.dev) — the Expo SDK 55 managed workflow `apps/mobile` is built on.

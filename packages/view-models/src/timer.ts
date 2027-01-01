@@ -7,3 +7,4 @@ export * from './timerNotification';
 export * from './timerPlan';
 export * from './timerSettingsForm';
 export * from './timerSettingsSync';
+export * from './timerSounds';

@@ -300,7 +300,7 @@ describe('the timer’s settings on the phone (#3374)', () => {
     await waitFor(() => expect(savedOnPhone().behavior.speak).toBe(false));
   });
 
-  it('leaves sounds and the notification on the web, behind a link', async () => {
+  it('leaves sounds on the web, behind a link, where the phone can’t play them', async () => {
     await openSettings();
     fireEvent.press(screen.getByRole('link', { name: SOUNDS_ON_THE_WEB_BUTTON }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);

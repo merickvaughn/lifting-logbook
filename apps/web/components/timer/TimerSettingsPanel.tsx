@@ -31,10 +31,12 @@ import {
   REST_END_LABEL,
   REST_END_NEXT,
   REST_END_OPTIONS,
+  PHASE_SOUND_COPY,
   TIMER_ALERT_MODES as ALERT_MODES,
   TIMER_SETTINGS_COPY as COPY,
   changedSetting as changed,
   cloneTimerSettings as clone,
+  countdownText,
   groupedOverrideNote,
   restEndHint,
   savedSettingMessage,
@@ -599,15 +601,6 @@ export default function TimerSettingsPanel({
 // Sounds (#1584)
 // ---------------------------------------------------------------------------
 
-/** Each phase kind's heading and what it covers, in `TIMER_PHASE_KINDS` order. */
-const PHASE_SOUND_COPY = {
-  prep: { title: 'Prepare', hint: 'The setup countdown before a set' },
-  set: { title: 'Set', hint: 'Warm-up and working sets, and a complex’s work' },
-  rest: { title: 'Rest', hint: 'Between sets, and between a complex’s rounds' },
-  activation: { title: 'Activation', hint: 'Before a lift with an activation movement' },
-  liftChange: { title: LIFT_CHANGE_NAME, hint: 'Before each lift’s first set, to load the bar' },
-} satisfies Record<TimerPhaseKind, { title: string; hint: string }>;
-
 const SOUND_OPTIONS = TIMER_SOUNDS.map((sound) => [sound, TIMER_SOUND_LABELS[sound]] as const);
 
 const AUDIO_SESSION_OPTIONS = [
@@ -617,8 +610,6 @@ const AUDIO_SESSION_OPTIONS = [
 ] as const satisfies readonly (readonly [TimerAudioSession, string])[];
 
 const AUDIO_SESSION_LABELS = Object.fromEntries(AUDIO_SESSION_OPTIONS) as Record<TimerAudioSession, string>;
-
-const countdownText = (seconds: number) => (seconds === 0 ? 'Off' : `${seconds} s`);
 
 /** What the timer says as a phase starts (#2712), as the "What to say" choice names it. */
 const SPEECH_OPTIONS = [

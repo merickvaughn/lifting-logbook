@@ -26,9 +26,22 @@ class TimerContentRecord : Record {
   fun toContent() = TimerContent(title, body, endsAt?.toLong(), actions.map { it.id to it.label })
 }
 
+/** One tone of a cue, as JS sends it (view-models' `TimerTone`). */
+class TimerToneRecord : Record {
+  @Field val hz: Double = 0.0
+  @Field val at: Double = 0.0
+  @Field val dur: Double = 0.0
+  @Field val peak: Double = 0.0
+  @Field val wave: String = "sine"
+  @Field val hold: Boolean = false
+
+  fun toTone() = TimerTone(hz, at, dur, peak, wave == "square", hold)
+}
+
 /**
  * The workout timer's native side on Android (#3082): `show` starts the foreground service or
  * updates its notification, and `stop` ends it, both as intents the service handles in order.
+ * `play` sounds one of the timer's cues.
  * Its events are a notification button tapped and the service's once-a-second heartbeat.
  */
 class WorkoutTimerModule : Module() {
@@ -79,6 +92,11 @@ class WorkoutTimerModule : Module() {
 
     Function("stop") {
       stopService(context)
+    }
+
+    // A cue's tones, rendered and played here (TimerTones), with the service running or not.
+    Function("play") { tones: List<TimerToneRecord>, scale: Double, session: String ->
+      TimerTones.play(context, tones.map { it.toTone() }, scale, session)
     }
 
     // Notifications off for the app, or this channel blocked, in Android's settings.

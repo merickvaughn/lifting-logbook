@@ -4,11 +4,11 @@
 // the web does; this hook only owns the clock, the storage and the alerts.
 //
 // On Android, a run shows an ongoing notification with its buttons (`useTimerNotification`,
-// #3082), whose service sends a heartbeat that keeps the run ticking, vibrating and speaking in the
-// background. Without it (iOS, the notification turned off), a run left in the background catches
-// up when the app comes back, as a hidden web tab does. Each phase is said aloud as it starts, in
-// the web's words (#3396). Not yet here: sounds (#3082's sound criterion), so a tick alerts by
-// vibrating.
+// #3082), whose service sends a heartbeat that keeps the run ticking, sounding, vibrating and
+// speaking in the background. Without it (iOS, the notification turned off), a run left in the
+// background catches up when the app comes back, as a hidden web tab does. A tick plays the web's
+// sounds (`playTimerCue`, Android only, #3082), and each phase is said aloud as it starts, in the
+// web's words (#3396), after the end sound that led into it or in its place, as on the web.
 import type { ApiClient } from '@lifting-logbook/api-client';
 import {
   activeTimerPhase,
@@ -26,6 +26,7 @@ import {
   reduceTimerRun,
   setProgress,
   startedNewPhase,
+  timerSpeechAudible,
   timerTickCue,
   WORKOUT_DONE_SPEECH,
 } from '@lifting-logbook/core';
@@ -42,6 +43,7 @@ import {
   RESET_ANNOUNCEMENT,
   RESUMED_ANNOUNCEMENT,
   WORKOUT_FINISHED_LABEL,
+  cueSeconds,
   runningPhaseChange,
   type PhoneTimerAction,
   type RunningPhaseChange,
@@ -51,6 +53,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Vibration } from 'react-native';
 
 import { cancelSpeech, loadTimerVoices, speak } from './timerSpeech';
+import { canPlayTimerSounds, playTimerCue } from './timerSounds';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerStorage';
 import { useTimerNotification, type TimerNotificationControls } from './useTimerNotification';
 
@@ -107,7 +110,7 @@ function announce(text: string): void {
   AccessibilityInfo.announceForAccessibility(text);
 }
 
-/** Vibrates when the alert mode allows it; sounds come with expo-audio. */
+/** Vibrates when the alert mode allows it. */
 function buzz(mode: TimerSettings['behavior']['alert'], pattern: number | number[]): void {
   if (mode !== 'Both' && mode !== 'Vibrate') return;
   Vibration.vibrate(typeof pattern === 'number' ? pattern : [0, ...pattern]);
@@ -228,14 +231,14 @@ export function useWorkoutTimer(
     [setIndexes],
   );
 
-  // `say` is whether the phase the run moves to is said aloud (#3396): a tap speaks; a tick speaks
-  // only when it is the phase's own end, not catching up on phases that ended while the app slept,
-  // as on the web.
+  // `say` is whether the phase the run moves to is said aloud (#3396), and after how many seconds:
+  // a tap speaks at once; a tick speaks only when it is the phase's own end, not catching up on
+  // phases that ended while the app slept, and after the end sound it played (#3082), as on the web.
   const dispatch = useCallback(
     (
       event: TimerEvent,
       now: number = Date.now(),
-      say: boolean = event.type !== 'tick' && event.type !== 'reanchor',
+      say: number | false = event.type !== 'tick' && event.type !== 'reanchor' ? 0 : false,
     ): boolean => {
       if (!lifts) return false;
       const previous = runRef.current;
@@ -258,12 +261,12 @@ export function useWorkoutTimer(
       // The phase said aloud (#3396). Ending, pausing, or anything that leaves no phase stops it.
       const behavior = settingsRef.current.behavior;
       if (next === null || (next.pausedAt !== null && previous?.pausedAt == null)) cancelSpeech();
-      if (behavior.speak && say) {
-        if (ranOut) speak(WORKOUT_DONE_SPEECH, behavior);
+      if (behavior.speak && say !== false) {
+        if (ranOut) speak(WORKOUT_DONE_SPEECH, behavior, say);
         const started = began ? activeTimerPhase(queue, next) : null;
         if (started) {
           const words = phaseSpeech(started.phase, behavior.speech);
-          speak(next?.pausedAt != null ? `${PAUSED_ANNOUNCEMENT}. ${words}` : words, behavior);
+          speak(next?.pausedAt != null ? `${PAUSED_ANNOUNCEMENT}. ${words}` : words, behavior, say);
         }
       }
       commitRun(next);
@@ -322,20 +325,23 @@ export function useWorkoutTimer(
   // A run starting is a tap, where Android may ask; asked once, never on opening the screen.
   const { askPermission } = notification;
   const notifyOn = settings.behavior.notify;
-  const askAtStart = useCallback(() => {
-    if (notifyOn && runRef.current === null) askPermission({ once: true });
+  // The web's start chime too, on the tap that starts a run.
+  const atStartTap = useCallback(() => {
+    if (runRef.current !== null) return;
+    playTimerCue('start', settingsRef.current.behavior);
+    if (notifyOn) askPermission({ once: true });
   }, [notifyOn, askPermission]);
 
   const next = useCallback(() => {
-    askAtStart();
+    atStartTap();
     return dispatch({ type: 'next', paused: false });
-  }, [dispatch, askAtStart]);
+  }, [dispatch, atStartTap]);
   const startAtSet = useCallback(
     (setIndex: number) => {
-      askAtStart();
+      atStartTap();
       return dispatch({ type: 'startAtSet', setIndex });
     },
-    [dispatch, askAtStart],
+    [dispatch, atStartTap],
   );
   const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
@@ -383,9 +389,14 @@ export function useWorkoutTimer(
       });
       alertedAtRef.current = cue.alertedAt;
       // The phase's own end cue, not a stale one settled silently on coming back: the next phase is
-      // said then, as on the web.
+      // said then, as on the web. Its end sound leads into the voice (#3082); with Keep the beep off
+      // the voice takes its place, but only when the run moves on and the voice will be heard.
+      // Countdown ticks play always.
       const ending = cue.alertedAt === 0 && cue.vibrate !== null;
-      dispatch({ type: 'tick' }, now, ending);
+      const replaced = ending && behavior.speak && timerSpeechAudible(behavior) && !behavior.keepBeep;
+      const lead = cue.sound !== null && canPlayTimerSounds() ? cueSeconds(cue.sound) : 0;
+      const moved = dispatch({ type: 'tick' }, now, ending ? (replaced ? 0 : lead) : false);
+      if (cue.sound !== null && !(replaced && moved)) playTimerCue(cue.sound, behavior);
       if (cue.vibrate !== null) buzz(behavior.alert, cue.vibrate);
     };
   }, [queue, dispatch]);

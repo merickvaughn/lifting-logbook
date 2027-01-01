@@ -2333,9 +2333,10 @@ closes and opens again, and the screen stays on while it runs. The timer's setti
 sheet, with the web's duration and behaviour settings: the preset, set and rest durations, when a
 rest ends, between lifts, setup, activation, lift change, per-lift overrides, deload and accessory
 defaults, the alert, keeping the screen awake and skipping warm-up timers. A change saves on the
-phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds
-and voice cues are on the web until the app has them ([#3082][i-3082]). On Android a run also shows
-an ongoing notification ([requirement-350](#requirement-350)).
+phone and to the account at once, and applies to the phase running now. Its alerts vibrate; on
+Android they also sound ([requirement-361](#requirement-361)), and each phase is said aloud
+([requirement-337](#requirement-337)). On Android a run also shows an ongoing notification
+([requirement-350](#requirement-350)).
 
 ### requirement-350
 
@@ -2350,6 +2351,20 @@ the run keeps moving on and vibrating with the app in the background and the scr
 notification permission is asked at the first Start or when the setting is turned on, never on
 opening a screen; refused, the timer still keeps going and vibrating in the background, and the
 setting says it is blocked, with a way to Android's settings.
+
+### requirement-361
+
+**Status:** accepted · **Authority:** [#3082][i-3082], under mobile parity [#3127][i-3127] (2027-01-01)
+
+On Android, the mobile app's workout timer plays the web's sounds: the start chime on Start, each
+phase's countdown ticks and end sound, and the workout's done sound, built from the same tones and
+envelope as the web's. They play with the app in the background and the screen off while the
+notification's service runs, at the timer's volume, and only when the Alert setting is Both or Beep.
+The timer's settings have the web's Sounds settings: the volume with a preview, how sounds meet music
+(mix, lower or pause it), and each phase's countdown, tick sound and end sound, and the done sound;
+choosing a sound plays it. As on the web, a phase's end sound plays before the next phase is said
+aloud ([requirement-337](#requirement-337)), and with Keep the beep off the voice takes its place.
+Where the phone can't play sounds, the settings say so and link to the web.
 
 ### requirement-300
 
@@ -3159,8 +3174,8 @@ rest of that proposal does.
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
-[i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3396]: https://github.com/merickvaughn/lifting-logbook/issues/3396
+[i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367
