@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { expandComplexSlots, withMacrocycleLength } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
 import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
-import { liftDisplayName, programDisplayName } from '@lifting-logbook/view-models';
+import { NO_EQUIPMENT_LIST_NOTE, liftDisplayName, programDisplayName } from '@lifting-logbook/view-models';
 import { getActiveProgram } from '@/lib/active-program';
 import { programEditorLink } from '@/lib/program-editor-link';
 import { isCustomProgramId } from '@/lib/user-programs';
@@ -112,7 +112,7 @@ export default async function MacrocycleProgramPage({
       {/* Not after a failed read: a list may be saved (#2534). */}
       {equipmentMark === NO_SAVED_LIST && (
         <p className={styles.focusNote}>
-          Save the equipment you have, and this list marks the lifts you can’t do.{' '}
+          {NO_EQUIPMENT_LIST_NOTE}{' '}
           <Link href="/settings/equipment">Set your equipment</Link>
         </p>
       )}

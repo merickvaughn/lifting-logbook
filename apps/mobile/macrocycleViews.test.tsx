@@ -1,4 +1,5 @@
 import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
+import { NO_EQUIPMENT_LIST_NOTE } from '@lifting-logbook/view-models';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
@@ -197,7 +198,7 @@ describe('the Program on the phone (#3422)', () => {
     equipment = null;
     const push = jest.spyOn(router, 'push').mockImplementation(() => {});
     open('/macrocycle/2/program');
-    expect(await screen.findByText('Save the equipment you have, and this list marks the lifts you can’t do.')).toBeTruthy();
+    expect(await screen.findByText(NO_EQUIPMENT_LIST_NOTE)).toBeTruthy();
     expect(screen.queryByText(/^Needs /)).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Set your equipment' }));
     expect(push).toHaveBeenCalledWith('/settings/equipment');
@@ -209,7 +210,7 @@ describe('the Program on the phone (#3422)', () => {
     open('/macrocycle/2/program');
     expect(await screen.findByText('Squat')).toBeTruthy();
     expect(screen.queryByText(/^Needs /)).toBeNull();
-    expect(screen.queryByText('Save the equipment you have, and this list marks the lifts you can’t do.')).toBeNull();
+    expect(screen.queryByText(NO_EQUIPMENT_LIST_NOTE)).toBeNull();
     expect(warn).toHaveBeenCalledWith('[macrocycle] an equipment read failed or ran slow: no lift is marked');
   });
 
@@ -251,7 +252,7 @@ describe('the Program on the phone (#3422)', () => {
         .mocked(AppState.addEventListener)
         .mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)('active'));
     });
-    expect(await screen.findByText('Save the equipment you have, and this list marks the lifts you can’t do.')).toBeTruthy();
+    expect(await screen.findByText(NO_EQUIPMENT_LIST_NOTE)).toBeTruthy();
   });
 
   it('keeps what it shows when a re-read fails', async () => {
