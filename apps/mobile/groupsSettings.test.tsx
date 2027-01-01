@@ -2,7 +2,7 @@ import type { BarbellComplexResponse, CustomLiftResponse, SavedGroupResponse } f
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, Keyboard, type AlertButton } from 'react-native';
+import { Alert, Keyboard, Platform, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -394,7 +394,9 @@ describe('Settings → Complexes & Groups on the phone (#3161)', () => {
     expect(screen.getByLabelText('Lift 1, search by name').props.value).toBe('');
   });
 
-  it('asks before leaving with a changed form, and leaves without asking when nothing changed', async () => {
+  // Android holds Back with a listener and iOS with usePreventRemove (#3459), so both are run.
+  it.each(['ios', 'android'] as const)('asks before leaving with a changed form, and leaves without asking when nothing changed, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     const rendered = renderRouter(
       {
         _layout: RootLayout,
