@@ -43,12 +43,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useApiClient } from '../api';
 import { readLetItEnd, writeLetItEnd } from './focusLetItEnd';
-import { forgetIdempotencyKey, forgetIdempotencyKeysOf, idempotencyKeyFor } from './idempotencyKeys';
+import { FOCUS_BLOCK_CREATE, forgetIdempotencyKey, forgetIdempotencyKeysOf, idempotencyKeyFor } from './idempotencyKeys';
 import { programOf } from './program';
 import { useLatestRequest } from './useLatestRequest';
-
-/** The first element of a create's idempotency request, as Settings → Phases' offer sends it. */
-const FOCUS_BLOCK_CREATE = 'focus-block-create';
 
 /** What the Focus work screen plans against, read once when it opens (#3377). */
 export type FocusScreenContext = FocusProgramContext & {

@@ -16,7 +16,6 @@ import ProgramsScreen from './app/(authed)/programs';
 import SettingsScreen from './app/(authed)/settings';
 import SupplementsScreen from './app/(authed)/supplements';
 import RootLayout from './app/_layout';
-import { MORE_SECTIONS } from './lib/sections';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
@@ -61,15 +60,14 @@ describe('the tab bar (#3128)', () => {
 });
 
 describe('the More tab (#3128)', () => {
-  // A place built in the app (Proposed additions) is tested with its screen.
-  it.each(MORE_SECTIONS.filter((s) => s.webOnly).map((s) => [s.title, s] as const))('opens %s over the tabs, with a header that goes back', async (title, section) => {
+  // Each place's screen is tested with it; this checks the stack's header and going back, with Calendar.
+  it('opens a More place over the tabs, with a header that goes back', async () => {
+    const title = 'Calendar';
     const router = renderRouter(ROUTES, { initialUrl: '/' });
     fireEvent.press(await screen.findByRole('button', { name: 'More' }));
-    // The list says it's on the web before the tap, without naming internal work.
-    fireEvent.press(await screen.findByRole('button', { name: `${title}, ${section.detail} · on the web for now` }));
-    expect(await screen.findByRole('header', { name: `${title} isn’t in the app yet` })).toBeTruthy();
-    expect(router.getPathname()).toBe(section.path);
-    expect(screen.getByText('It’s coming to the app. Until then, it’s on the web.')).toBeTruthy();
+    fireEvent.press(await screen.findByRole('button', { name: `${title}, Your training calendar` }));
+    expect(await screen.findByTestId('calendar-screen')).toBeTruthy();
+    expect(router.getPathname()).toBe('/calendar');
     // The stack's native header, a host element with its title as a prop; going back lands on More.
     const headers = screen.root.findAll(
       (n: { type: unknown; props: Record<string, unknown> }) => String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === title,
