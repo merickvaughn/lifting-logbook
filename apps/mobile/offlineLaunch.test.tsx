@@ -7,7 +7,7 @@ import RootLayout from './app/_layout';
 
 // Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
-const { clerk, clerkInstance, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
+const { clerk, clerkInstance, finishLoading, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
 const ROUTES = {
   _layout: RootLayout,
@@ -79,6 +79,19 @@ describe('launching while Clerk can’t load (#3133)', () => {
     // The message stays up between tries, rather than flashing the spinner every 10 seconds.
     expect(screen.getByText(CANT_CONNECT_MESSAGE)).toBeTruthy();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('opens the signed-in screens once an automatic try loads Clerk, and stops trying', async () => {
+    // The connection is back: the automatic try loads Clerk, with no tap.
+    clerkInstance.__internal_reloadInitialResources.mockImplementationOnce(async () => finishLoading());
+    renderRouter(ROUTES, { initialUrl: '/' });
+    act(() => jest.advanceTimersByTime(AUTH_LOAD_TIMEOUT_MS));
+    expect(screen.getByText(CANT_CONNECT_MESSAGE)).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(AUTO_RETRY_MS));
+    expect(clerkInstance.__internal_reloadInitialResources).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Today')).toBeTruthy();
+    act(() => jest.advanceTimersByTime(3 * AUTO_RETRY_MS));
+    expect(clerkInstance.__internal_reloadInitialResources).toHaveBeenCalledTimes(1);
   });
 
   it('shows the signed-in screens when Clerk has loaded', () => {
