@@ -94,8 +94,13 @@ jobs:
       # about 22 processes shared this runner's 4 cores and a 1.4 s test took over 5 s, Jest's limit.
       # At 4 it still happened in 1 of 28 jobs. At 2 that test took at most 1.8 s over 18 CI runs, and
       # the step took about as long (#2430 has the measurements). Measure before raising this.
+      # timeout-minutes: over the 58 Lint & Test jobs before 2027-01-01 10:30 UTC this step took a
+      # median 6.4 min and at most 9.5 min when it passed, and a run with no turbo cache hits
+      # passed every test and still hit the old 10-minute limit (#3512). 15 leaves about half again
+      # for an uncached run. The other steps took at most 2.5 min together, so a hung step still
+      # fails here, below the job's 20-minute limit.
       - name: Lint, Typecheck & Test
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: npx turbo run lint typecheck test --concurrency=2 --summarize
 
       # The cache is restored by prefix and saved whole, so without this every old task hash
