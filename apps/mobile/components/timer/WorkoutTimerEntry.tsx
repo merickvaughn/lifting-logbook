@@ -51,7 +51,17 @@ interface Props {
    * focuses its reps field. Called once the timer sheet is closed, not behind it.
    */
   onRepsDue?: (set: LoggedSetRef) => void;
+  /**
+   * The timed run ended (#3416, as the web's #3394): it ran out after its last phase (`ran-out`), or
+   * the lifter tapped End timer (`ended`). The tab asks then whether to finish the workout. Called
+   * once the timer sheet is closed, not behind it. `null` when a new run starts: a question still
+   * waiting is dropped.
+   */
+  onRunEnded?: (how: RunEnd | null) => void;
 }
+
+/** How the timed run ended: it ran out after its last phase, or End timer ended it (#3416). */
+export type RunEnd = 'ran-out' | 'ended';
 
 /** Where a set's Log stands: not sent, on its way, or refused or lost with the reason. */
 export type SetLogState = { status: 'idle' } | { status: 'sending' } | { status: 'failed'; message: string };
@@ -65,7 +75,7 @@ const loggedKey = ({ lift, occurrence, setNum }: LoggedSetRef) => `${liftOccurre
  * plan is read when the lifter opens the timer, or at once when a run they left going is saved for
  * this workout. A set logged on the tab moves the timer on to that set's rest, as on the web.
  */
-export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf, canLog, stagedOf, onRepsDue }: Props) {
+export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf, canLog, stagedOf, onRepsDue, onRunEnded }: Props) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<Plan>({ status: 'idle' });
@@ -280,6 +290,47 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
     else dueRef.current?.(was.ref);
   }, [current, runIdx, finished, open, workSetOf]);
 
+  // The run's end (#3416, as the web's #3394), for the tab's question whether to finish. Behind the
+  // open sheet it waits for the sheet to close, as due reps do, so nothing opens under it.
+  const endedRef = useRef(onRunEnded);
+  endedRef.current = onRunEnded;
+  const endBehindSheet = useRef<RunEnd | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const markEnded = useCallback((how: RunEnd) => {
+    if (openRef.current) endBehindSheet.current = how;
+    else endedRef.current?.(how);
+  }, []);
+  useEffect(() => {
+    if (open || endBehindSheet.current === null) return;
+    const how = endBehindSheet.current;
+    endBehindSheet.current = null;
+    endedRef.current?.(how);
+  }, [open]);
+  // Only a run that runs out while the tab watches: `finished` is set by the run's own last step.
+  const wasFinished = useRef(finished);
+  useEffect(() => {
+    const was = wasFinished.current;
+    wasFinished.current = finished;
+    if (finished && !was) markEnded('ran-out');
+  }, [finished, markEnded]);
+  // A new run drops an end still held behind the sheet, and a question the tab still waits to ask.
+  const wasRunning = useRef(isRunning);
+  useEffect(() => {
+    const was = wasRunning.current;
+    wasRunning.current = isRunning;
+    if (!isRunning || was) return;
+    endBehindSheet.current = null;
+    endedRef.current?.(null);
+  }, [isRunning]);
+  // End timer, on the sheet, ends the run and then asks.
+  const { end } = timer;
+  const endAndAsk = useCallback(() => {
+    end();
+    markEnded('ended');
+  }, [end, markEnded]);
+  const shown = useMemo(() => ({ ...timer, end: endAndAsk }), [timer, endAndAsk]);
+
   function openTimer() {
     setOpen(true);
     if (plan.status === 'idle' || plan.status === 'error') read();
@@ -302,7 +353,7 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
       <Button label="Open the timer" variant="secondary" onPress={openTimer} />
       <WorkoutTimerSheet
         visible={open}
-        timer={timer}
+        timer={shown}
         plan={plan.status === 'ready' ? 'ready' : plan.status === 'error' ? 'error' : 'loading'}
         onRetry={read}
         startSet={startSet}

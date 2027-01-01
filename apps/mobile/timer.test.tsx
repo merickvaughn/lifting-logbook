@@ -485,7 +485,7 @@ describe('WorkoutTimerEntry (#3110)', () => {
   } as unknown as ApiClient;
 
   type Extra = Partial<
-    Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf' | 'canLog' | 'stagedOf' | 'client' | 'workout' | 'onRepsDue'>
+    Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf' | 'canLog' | 'stagedOf' | 'client' | 'workout' | 'onRepsDue' | 'onRunEnded'>
   >;
   function show(loggedSets: LoggedSetRef[], log: Extra = {}) {
     return (
@@ -614,6 +614,50 @@ describe('WorkoutTimerEntry (#3110)', () => {
       // The tab's Log moves the timer on; that set's row is logged, so it has no field to focus.
       view.rerender(show([{ lift: 'Bench Press', setNum: 1 }], { onRepsDue }));
       expect(onRepsDue).toHaveBeenCalledWith({ lift: 'Bench Press', setNum: 1 });
+    });
+  });
+
+  describe('the run’s end, for the finish question (#3416)', () => {
+    // spec: requirement-333
+    async function start() {
+      fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+      fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+    }
+
+    it('says End timer ended it once the sheet closes, not behind it', async () => {
+      const onRunEnded = jest.fn();
+      render(show([], { onRunEnded }));
+      await start();
+      onRunEnded.mockClear();
+      fireEvent.press(screen.getByRole('button', { name: 'End timer' }));
+      expect(onRunEnded).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByRole('button', { name: 'Back to workout' }));
+      expect(onRunEnded).toHaveBeenCalledTimes(1);
+      expect(onRunEnded).toHaveBeenCalledWith('ended');
+    });
+
+    it('says the run ran out once it passes its last phase', async () => {
+      const onRunEnded = jest.fn();
+      render(show([], { onRunEnded }));
+      await start();
+      for (let i = 0; i < 60 && !screen.queryByRole('header', { name: 'Done' }); i += 1) {
+        fireEvent.press(screen.getByRole('button', { name: /^(Skip [a-z ]+|End set|Start next set)$/ }));
+      }
+      expect(screen.getByRole('header', { name: 'Done' })).toBeTruthy();
+      fireEvent.press(screen.getByRole('button', { name: 'Back to workout' }));
+      expect(onRunEnded).toHaveBeenLastCalledWith('ran-out');
+      expect(onRunEnded.mock.calls.filter(([how]) => how !== null)).toEqual([['ran-out']]);
+    });
+
+    it('drops an end held behind the sheet when a new run starts, and says a new run began', async () => {
+      const onRunEnded = jest.fn();
+      render(show([], { onRunEnded }));
+      await start();
+      expect(onRunEnded).toHaveBeenLastCalledWith(null);
+      fireEvent.press(screen.getByRole('button', { name: 'End timer' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Start' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Back to workout' }));
+      expect(onRunEnded).not.toHaveBeenCalledWith('ended');
     });
   });
 
