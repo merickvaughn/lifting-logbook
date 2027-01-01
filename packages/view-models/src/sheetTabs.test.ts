@@ -7,6 +7,7 @@ import {
   nextTabToPreview,
   tabPreviewColumns,
   tabPreviewKeys,
+  tabPreviewsPending,
   toggleTabChoice,
 } from './sheetTabs';
 
@@ -41,6 +42,34 @@ describe('anyTabPreviewLoading', () => {
     expect(anyTabPreviewLoading({})).toBe(false);
     expect(anyTabPreviewLoading({ a: READY, b: { status: 'error', message: 'x' } })).toBe(false);
     expect(anyTabPreviewLoading({ a: READY, b: { status: 'loading' } })).toBe(true);
+  });
+});
+
+describe('tabPreviewsPending', () => {
+  const logKey = previewKey(1, 'prog-1', 'Log', 'lift-records');
+  const maxesKey = previewKey(1, 'prog-1', 'Maxes', 'training-maxes');
+  const choices = { Log: 'lift-records', Maxes: 'training-maxes' } as const;
+
+  // The usability test of #3417 caught "Import N tabs" on for a render between one preview
+  // settling and the next starting, when nothing was loading yet.
+  it('is pending while a checked tab has no preview yet, even with none loading', () => {
+    expect(tabPreviewsPending(choices, { [logKey]: READY }, 1, 'prog-1')).toBe(true);
+  });
+
+  it('is pending while a preview loads', () => {
+    expect(tabPreviewsPending(choices, { [logKey]: READY, [maxesKey]: { status: 'loading' } }, 1, 'prog-1')).toBe(true);
+  });
+
+  it('is settled once every checked tab has a ready or failed preview under its kind', () => {
+    expect(tabPreviewsPending(choices, { [logKey]: READY, [maxesKey]: { status: 'error', message: 'x' } }, 1, 'prog-1')).toBe(false);
+    expect(tabPreviewsPending({}, {}, 1, 'prog-1')).toBe(false);
+  });
+
+  it("counts a preview only under the tab's chosen kind, workbook and program", () => {
+    const previews = { [logKey]: READY, [maxesKey]: READY };
+    expect(tabPreviewsPending({ Log: 'training-maxes' }, previews, 1, 'prog-1')).toBe(true);
+    expect(tabPreviewsPending(choices, previews, 2, 'prog-1')).toBe(true);
+    expect(tabPreviewsPending(choices, previews, 1, 'prog-2')).toBe(true);
   });
 });
 

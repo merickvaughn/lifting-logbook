@@ -195,7 +195,8 @@ describe('Google Sheets import (#1111)', () => {
     const liftFile = mockPreview.mock.calls.find(([, , kind]) => kind === 'lift-records')?.[1];
     expect((liftFile as File | undefined)?.name).toBe('LIFT_RECORDS.csv');
 
-    expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled();
+    // It waits for every checked tab's preview (#3417).
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled());
   });
 
   it('shows rows that still need a lift apart from new rows in the tab preview (#1114)', async () => {
@@ -356,8 +357,8 @@ describe('Google Sheets import (#1111)', () => {
     await screen.findByText('Choose tabs to import');
     expect(screen.getAllByText('Import preview failed (HTTP 500)').length).toBeGreaterThan(0);
 
-    // Only the uncommitted tab is offered again.
-    expect(screen.getByRole('button', { name: 'Import 1 tab' })).toBeEnabled();
+    // Only the uncommitted tab is offered again, once the checked tabs' previews are back (#3417).
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import 1 tab' })).toBeEnabled());
     mockCommit.mockResolvedValueOnce({
       ok: true,
       data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-tms' },

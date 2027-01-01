@@ -1,5 +1,5 @@
 import type { CustomLiftResponse } from '@lifting-logbook/types';
-import { anyTabPreviewLoading, ImportStep, importStepLabel, openDecisions } from '@lifting-logbook/view-models/import';
+import { ImportStep, importStepLabel, openDecisions, tabPreviewsPending } from '@lifting-logbook/view-models/import';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
 import { usePreventRemove } from '@react-navigation/native';
 import { useNavigation } from 'expo-router';
@@ -181,9 +181,9 @@ function ImportActions({ w, setPreviewing }: { w: MobileImportWizard; setPreview
         next = {
           label: `Import ${count} ${count === 1 ? 'tab' : 'tabs'}`,
           onPress: () => void source.handleStartSheetImport(),
-          // A preview still loading would land after the first tab's commit and be taken as the
+          // A preview still to come would land after the first tab's commit and be taken as the
           // later tab's analysis (#3415 review).
-          disabled: !programId || count === 0 || busy || anyTabPreviewLoading(state.tabPreviews),
+          disabled: !programId || count === 0 || busy || tabPreviewsPending(state.tabChoices, state.tabPreviews, state.workbookId, programId),
         };
       }
       break;

@@ -17,9 +17,22 @@ export function initialTabKind(tab: Pick<GoogleSheetTab, 'suggestedKind'>, kinds
   return kinds.includes(suggested) ? suggested : (kinds[0] ?? suggested);
 }
 
-/** Whether any tab preview is still loading. "Import N tabs" waits for it: a preview landing after the first tab's commit would be taken as a later tab's analysis (#3415 review). */
+/** Whether any tab preview is still loading. */
 export function anyTabPreviewLoading(previews: TabPreviews): boolean {
   return Object.values(previews).some((p) => p.status === 'loading');
+}
+
+/**
+ * Whether a checked tab still has no settled preview (none yet, or loading). "Import N tabs"
+ * waits for them all: a preview landing after the first tab's commit would be taken as a later
+ * tab's analysis (#3415 review). Checking only for a loading preview left the button on for a
+ * render between one preview settling and the next starting (#3417 usability test).
+ */
+export function tabPreviewsPending(choices: SheetTabChoices, previews: TabPreviews, workbookId: number, programId: string): boolean {
+  return (
+    anyTabPreviewLoading(previews) ||
+    Object.entries(choices).some(([name, kind]) => !previews[previewKey(workbookId, programId, name, kind)])
+  );
 }
 
 /**
