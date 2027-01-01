@@ -19,7 +19,7 @@ import {
 import { phaseTag, type PhaseTagText } from '@lifting-logbook/view-models/phases';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useDeferredValue, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useDeferredValue, useMemo, useRef, useState, type ReactElement } from 'react';
 import { FlatList, KeyboardAvoidingView, RefreshControl, Text, View, type ListRenderItem } from 'react-native';
 
 import { Button } from '../../../components/Button';
@@ -68,7 +68,8 @@ const itemKey = (item: Item) => item.key;
  * again, since PRs and % of TM come from every set.
  *
  * Measurements shows the weigh-in chart and list, with an Edit and a Delete for each (#3284), then
- * a chart of one body measurement at a time and its values by date (#3353).
+ * a chart of one body measurement at a time and its values by date (#3353), each recorded value
+ * with a Delete (#3367).
  */
 export default function HistoryScreen() {
   const { theme, scheme } = useTheme();
@@ -142,6 +143,8 @@ function HistoryList({
   // Read when Measurements first opens, and kept when another view is shown, as on the web (#3284).
   const weighIns = useWeighIns(tab === 'measurements');
   const measurements = useBodyMeasurements(tab === 'measurements');
+  // The body measurements' heading, where Jump to body measurements puts a screen reader (#3367).
+  const measurementsHeading = useRef<Text>(null);
   const [search, setSearch] = useState('');
   // The list filters behind the typing, so the field stays quick on a long history.
   const deferredSearch = useDeferredValue(search);
@@ -422,7 +425,16 @@ function HistoryList({
     return (
       <WeighInsView
         header={header}
-        footer={<MeasurementCharts state={measurements.state} lengthUnit={data.lengthUnit} onRetry={measurements.refresh} />}
+        footer={
+          <MeasurementCharts
+            state={measurements.state}
+            lengthUnit={data.lengthUnit}
+            onRetry={measurements.refresh}
+            onDeleted={measurements.deleted}
+            headingRef={measurementsHeading}
+          />
+        }
+        footerHeading={measurementsHeading}
         footerRefreshing={measurements.state.status === 'loaded' && measurements.state.refreshing}
         unit={unit}
         state={weighIns.state}
