@@ -156,6 +156,9 @@ export function shownTimerVoice(voices: readonly TimerVoiceOption[], chosen: str
   return voices.some((voice) => voice.id === chosen) ? chosen : '';
 }
 
+/** The setting that turns the spoken phase on, on both apps. */
+export const TIMER_SPEAK_LABEL = 'Say the phase aloud';
+
 /** What the voice's Preview says, in each What to say choice's words, on both apps. */
 export const TIMER_VOICE_SAMPLE: Readonly<Record<TimerSpeech, string>> = {
   name: 'Get ready',

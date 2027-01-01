@@ -8,6 +8,7 @@ import {
   TIMER_SOUNDS,
   LIFT_CHANGE_NAME,
   TIMER_SOUND_LABELS,
+  TIMER_SPEAK_LABEL,
   TIMER_VOICE_SAMPLE,
   formatDuration,
   parseDuration,
@@ -729,7 +730,7 @@ function SoundSettings({
       <section className={styles.card} aria-label="Voice">
         <h3 className={styles.soundTitle}>Voice</h3>
         <ToggleRow
-          label="Say the phase aloud"
+          label={TIMER_SPEAK_LABEL}
           hint={
             canSpeak ?
               'As each set, rest or countdown starts, at the volume above'

@@ -6,7 +6,7 @@ import {
   parseDuration,
 } from '@lifting-logbook/core';
 import type { TimerAlertMode, TimerDurationField, TimerSettings, TimerSpeech, TimerVoiceOption } from '@lifting-logbook/core';
-import { TIMER_VOICE_SAMPLE, isKnownMaleVoice, shownTimerVoice } from '@lifting-logbook/core';
+import { TIMER_SPEAK_LABEL, TIMER_VOICE_SAMPLE, isKnownMaleVoice, shownTimerVoice } from '@lifting-logbook/core';
 import {
   REST_END_COUNT,
   REST_END_LABEL,
@@ -50,7 +50,7 @@ export const SOUNDS_ON_THE_WEB = 'Sounds are set on the web for now.';
 export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds on the web';
 
 /** The spoken phase (#3396), in the web's words. */
-export const SPEAK_LABEL = 'Say the phase aloud';
+export const SPEAK_LABEL = TIMER_SPEAK_LABEL;
 const SPEAK_HINT = 'As each set, rest or countdown starts. Alert must be Both or Beep';
 const SPEECH_SEGMENTS: { value: TimerSpeech; label: string }[] = [
   { value: 'name', label: 'Phase name' },
