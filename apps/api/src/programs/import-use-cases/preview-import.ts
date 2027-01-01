@@ -13,6 +13,7 @@ import {
   validateStrengthGoalImport,
   buildLiftRecordsPreviewSoft,
   buildTrainingMaxPreview,
+  storedTrainingMaxLift,
   type StrengthGoalSpellingCollision,
   type TrainingMaxSpellingCollision,
   withImportProgram,
@@ -185,12 +186,9 @@ async function previewRows(
     destination === 'program-spec' || destination === 'strength-goals'
       ? await liftNameContext(destination, repos, program)
       : undefined;
-  const {
-    valid,
-    errors,
-    spellingCollisions = [],
-    goalSpellingCollisions = [],
-  } = await parseAndValidate(destination, table, repos, liftOverrides, context?.slotMap);
+  const parsed = await parseAndValidate(destination, table, repos, liftOverrides, context?.slotMap);
+  const { valid, errors, goalSpellingCollisions = [] } = parsed;
+  let spellingCollisions = parsed.spellingCollisions ?? [];
   if (errors.length) return { errors, preview: null };
   const handler = IMPORT_HANDLERS[destination]!;
   const specRows =
@@ -216,6 +214,15 @@ async function previewRows(
   }
 
   const liftNames = await liftNamesFor(repos);
+  // Each row names the max it writes, as the preview's deltas do (#3303), so Review's "keep as a
+  // custom lift" finds the row that takes over from it.
+  if (spellingCollisions.length > 0) {
+    const storedLift = storedTrainingMaxLift(await repos.trainingMax.getTrainingMaxes(program));
+    spellingCollisions = spellingCollisions.map((collision) => ({
+      ...collision,
+      rows: collision.rows.map((row) => ({ ...row, lift: storedLift(row.lift) })),
+    }));
+  }
   const labelled = <C extends { key: string }>(collisions: C[]) =>
     collisions.map((collision) => ({ ...collision, label: liftNames.get(collision.key) ?? collision.key }));
   return {

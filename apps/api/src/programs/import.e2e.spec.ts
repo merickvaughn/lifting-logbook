@@ -894,6 +894,33 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       ]);
     });
 
+    // #3303 review: the file spells the stored lift two ways. The collision's rows name the max
+    // they write, the stored `Squat`, as the deltas do, so Review's keep-as-custom finds it.
+    // spec: rule-336
+    it('names the stored max in a spelling collision against a stored lift', async () => {
+      const program = 'import-tm-stored-collision';
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      await repos.trainingMax.saveTrainingMaxes(program, [
+        { lift: 'Squat', weight: 235, dateUpdated: new Date('2026-01-01T00:00:00.000Z') },
+      ]);
+      const csv = ['Date Updated,Lift,Weight', '1/1/2026,Squat,300', '1/5/2026,Back Squat,305'].join('\n');
+
+      const preview = (
+        await importCsv(program, csv, '?mode=preview&destination=training-maxes')
+      ).json() as ImportPreviewResponse;
+      expect(preview.preview?.deltas.filter((d) => d.kind !== 'skip').map((d) => [d.key, d.after])).toEqual([
+        ['Squat', '305'],
+      ]);
+      expect(preview.preview?.spellingCollisions?.map((c) => c.rows.map((r) => [r.spelling, r.lift]))).toEqual([
+        [
+          ['Back Squat', 'Squat'],
+          ['Squat', 'Squat'],
+        ],
+      ]);
+    });
+
     // #1512: Review maps a max the file spells its own way to a catalog lift, and the wizard
     // rebuilds the file with that lift's name, as buildTrainingMaxesCsv writes it.
     it('stores a mapped training max as the catalog lift it was mapped to', async () => {

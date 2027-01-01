@@ -1,7 +1,7 @@
 import { buildTrainingMaxPreview, parseTrainingMaxes, validateTrainingMaxImport, type TrainingMax } from '@lifting-logbook/core';
 import { parseCsvText } from '@lifting-logbook/core/csv';
-import type { ImportDelta } from '@lifting-logbook/types';
-import { initialReviewMaxes } from './importReviewEdits';
+import type { ImportDelta, ImportSpellingCollision } from '@lifting-logbook/types';
+import { initialReviewMaxes, keepCollisionRow } from './importReviewEdits';
 import { trainingMaxPreviewLines, type EditableMax } from './trainingMaxCommit';
 
 const NOT_MAPPED = { mappedMaxLifts: new Map<string, string>(), maxLiftText: new Map<string, string>() };
@@ -20,6 +20,24 @@ describe('trainingMaxPreviewLines (#3303)', () => {
       'Bench Press: 215 lbs, replacing 195 lbs',
       // The stored id: this preview has no lift names, where the server's labels say Deadlift.
       'deadlift: 405 lbs, a new max',
+    ]);
+  });
+
+  it('keeps a collision row as a custom lift, and the other row writes the stored max', () => {
+    // The server names both rows' max as the stored Squat (#3303 review).
+    const collision: ImportSpellingCollision = {
+      key: 'back-squat',
+      label: 'Back Squat',
+      rows: [
+        { spelling: 'Back Squat', lift: 'Squat', weight: 305, dateUpdated: '2026-01-05' },
+        { spelling: 'Squat', lift: 'Squat', weight: 300, dateUpdated: '2026-01-01' },
+      ],
+    };
+    const review: EditableMax[] = [{ lift: 'Squat', label: 'Squat', weight: '305', date: '2026-01-05' }];
+    const { maxes } = keepCollisionRow(review, new Set(), collision, collision.rows[0]!, { id: 'custom-1', name: 'My Back Squat' });
+    expect(maxes).toEqual([
+      { lift: 'Squat', label: 'Squat', weight: '300', date: '2026-01-01' },
+      { lift: 'custom-1', label: 'My Back Squat', weight: '305', date: '2026-01-05' },
     ]);
   });
 
