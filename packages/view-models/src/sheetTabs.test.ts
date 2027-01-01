@@ -74,7 +74,7 @@ describe('nextTabToPreview', () => {
     expect(nextTabToPreview(tabs, { Log: 'lift-records' }, previews, 1, 'prog-2')?.key).toBe(previewKey(1, 'prog-2', 'Log', 'lift-records'));
   });
 
-  it('skips nothing for a choice whose tab is gone', () => {
+  it('stops at a choice whose tab is gone, as the apps always have', () => {
     expect(nextTabToPreview(tabs, { Gone: 'lift-records' }, {}, 1, 'prog-1')).toBeNull();
   });
 });
