@@ -9,7 +9,7 @@ import { install, row, type WorkoutApi } from './workoutApi.stub';
 
 // Supersets, circuits and complexes on the Workout tab (#3107), which used to send the lifter to
 // the web: each plans and logs the sets the web logger shows, with the same request bodies.
-// spec: requirement-319
+// spec: requirement-358
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), usePathname: () => '/workout' }));
