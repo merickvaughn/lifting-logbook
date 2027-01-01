@@ -299,7 +299,7 @@ export function install(): WorkoutApi {
     }
     // The Today tab's compliance line (#3489): nothing due, so no line.
     if (url.includes('/compliance?today=')) {
-      const today = url.split('today=')[1]!;
+      const today = new URL(url).searchParams.get('today');
       return json({ windowStart: today, windowEnd: today, due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, goal: 90, reasons: [] });
     }
     return Promise.reject(new Error(`No stub for ${url}`));
