@@ -1,4 +1,4 @@
-import { WEEK_TYPE_LABELS, equipmentNoteText, glossaryTerm, type LiftEquipmentMark } from '@lifting-logbook/view-models';
+import { NO_EQUIPMENT_LIST_NOTE, WEEK_TYPE_LABELS, equipmentNoteText, glossaryTerm, type LiftEquipmentMark } from '@lifting-logbook/view-models';
 import { programVolume, volumeInputNotes } from '@lifting-logbook/view-models/volume';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo } from 'react';
@@ -91,7 +91,7 @@ function ProgramDetails({ view, styles }: { view: ProgramView; styles: Styles })
       <SectionHeading title="Lifts" term={{ id: 'lift', name: glossaryTerm('lift').term }} />
       {equipment.kind === 'no-saved-list' && (
         <View style={styles.note}>
-          <Text style={styles.body}>Save the equipment you have, and this list marks the lifts you can’t do.</Text>
+          <Text style={styles.body}>{NO_EQUIPMENT_LIST_NOTE}</Text>
           <CompactButton label="Set your equipment" onPress={() => router.push('/settings/equipment')} />
         </View>
       )}

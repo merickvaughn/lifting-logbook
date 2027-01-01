@@ -69,6 +69,13 @@ export function equipmentNoteLead({ needs, swap }: Pick<LiftEquipmentMark, 'need
 /** What a marked lift's note adds when it has no swap and no lift could stand in. */
 export const NO_SWAP_FITS = 'No lift for the same muscles fits the equipment you have.';
 
+/**
+ * The Program page's note when no equipment list is saved. "I have everything" saves no list too, so
+ * it has to be true for both: a lifter who chose everything was told to save their equipment (#3515).
+ */
+export const NO_EQUIPMENT_LIST_NOTE =
+  'Every lift shows as one you can do. If you don’t have everything, save the equipment you have, and this list marks the lifts you can’t do.';
+
 /** A marked lift's note as the Program page says it, without a link or a chooser. */
 export function equipmentNoteText(mark: Pick<LiftEquipmentMark, 'needs' | 'swap' | 'suggestions'>): string {
   const lead = equipmentNoteLead(mark);
