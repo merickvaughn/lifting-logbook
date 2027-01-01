@@ -1,6 +1,6 @@
 # Proposal: Program compliance tracking
 
-**Status:** `accepted`
+**Status:** `shipped` (the API and web in PR #3474, the phone in PR #3490; skipping from the phone is #3438)
 **Date:** 2026-12-30
 **Issue:** [#3339](https://github.com/merickvaughn/lifting-logbook/issues/3339)
 
