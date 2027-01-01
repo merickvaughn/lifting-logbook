@@ -60,8 +60,8 @@ import { writeFailureMessage } from '@lifting-logbook/view-models/writeFailure';
 import { usePreventRemove } from '@react-navigation/native';
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
@@ -105,6 +105,7 @@ export default function NextMacrocycleScreen() {
   const client = useApiClient();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const requests = useLatestRequest();
+  const scroll = useRef<ScrollView>(null);
 
   const read = useCallback(() => {
     const id = requests.begin();
@@ -124,7 +125,7 @@ export default function NextMacrocycleScreen() {
   }, [read, requests]);
 
   return (
-    <Screen testID="next-macrocycle-screen" align="start">
+    <Screen testID="next-macrocycle-screen" align="start" scrollRef={scroll}>
       <Stack.Screen options={{ title: 'Next macrocycle' }} />
       {load.status === 'loading' || load.status === 'error' ? (
         <LoadState
@@ -140,7 +141,7 @@ export default function NextMacrocycleScreen() {
           <Button label="Get started" onPress={() => router.replace('/onboarding')} />
         </View>
       ) : (
-        <NextMacrocycleForm start={load.data} styles={styles} />
+        <NextMacrocycleForm start={load.data} styles={styles} scroll={scroll} />
       )}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </Screen>
@@ -171,10 +172,24 @@ type Outcome =
 
 type SpecRead = { program: string; data: LiftingProgramSpecResponse[] | null; failed: boolean };
 
-function NextMacrocycleForm({ start, styles }: { start: NextMacrocycleStart; styles: Styles }) {
+function NextMacrocycleForm({
+  start,
+  styles,
+  scroll,
+}: {
+  start: NextMacrocycleStart;
+  styles: Styles;
+  scroll: RefObject<ScrollView | null>;
+}) {
   const client = useApiClient();
   const { fromProgram, endingMacrocycleNum, progress, loggedDates, unit, today } = start;
   const [step, setStep] = useState<Step>('review');
+  // Each step, and the Review coming back, opens at its top, not at the offset the last one was scrolled to.
+  useEffect(() => {
+    // A frame later, once Android has laid out the new step: scrolled before, it keeps the old offset.
+    const frame = requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [step, scroll]);
   const [program, setProgram] = useState(fromProgram);
   const [programs, setPrograms] = useState(start.programs);
   const [schedule, setSchedule] = useState(start.schedule);

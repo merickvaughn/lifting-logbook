@@ -7,6 +7,7 @@ import type {
 } from '@lifting-logbook/types';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { ScrollView } from 'react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
@@ -372,6 +373,20 @@ describe('each row opens its step and comes back (#3450)', () => {
     });
     expect(await screen.findByText('Next macrocycle')).toBeTruthy();
     expect(rendered.getPathname()).toBe('/next-macrocycle');
+  });
+
+  it('opens each step, and Review coming back, at its top rather than where Review was scrolled to', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    await show();
+    scrollTo.mockClear();
+    press('Change training maxes');
+    await screen.findByText(/^Training maxes for /);
+    // A frame later, once the step is laid out.
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false }));
+    scrollTo.mockClear();
+    press('Back to review');
+    await screen.findByText(/^Squat: /);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false }));
   });
 });
 
