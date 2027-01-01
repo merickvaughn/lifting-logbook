@@ -1,11 +1,11 @@
 import type { AssignSession, AssignStretch, GoogleSheetTab, ImportAssignResponse, ImportPreviewResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
 import { undoSummary } from '@lifting-logbook/view-models/importUndo';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+import { Alert, Platform, type AlertButton } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -347,6 +347,10 @@ describe('Mobile import wizard (#3281)', () => {
     expect(await screen.findByText('Preview changes')).toBeTruthy();
     expect(screen.getByLabelText('Create: 1')).toBeTruthy();
     expect(screen.getByLabelText('Update: 1')).toBeTruthy();
+    // Each max the import writes, with the edited weight and what it replaces (#3303).
+    expect(screen.getByRole('header', { name: 'Training maxes in this import' })).toBeTruthy();
+    expect(screen.getByText('squat: 305 lbs, a new max')).toBeTruthy();
+    expect(screen.getByText('bench-press: 210 lbs, replacing 200 lbs')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: 'Import' }));
     expect(await screen.findByText('Import complete')).toBeTruthy();
@@ -525,13 +529,23 @@ describe('Mobile import wizard (#3281)', () => {
     expect(imports().some((r) => r.includes('mode=dry-run'))).toBe(false);
   });
 
-  it('asks before Back leaves an import part-way through', async () => {
+  // Android holds Back with a listener and iOS with usePreventRemove (#3459), so both are run.
+  it.each(['ios', 'android'] as const)('asks before Back leaves an import part-way through, and leaves on Leave, on %s', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const answer = (text: string) => {
+      const buttons = alert.mock.calls.at(-1)?.[2] as AlertButton[];
+      act(() => buttons.find((b) => b.text === text)?.onPress?.());
+    };
     await openImport();
     await toReview();
-    router.back();
+    act(() => router.back());
     await waitFor(() => expect(alert).toHaveBeenCalledWith('Leave this import?', expect.any(String), expect.any(Array)));
+    answer('Stay');
     expect(screen.getByText('Review')).toBeTruthy();
+    act(() => router.back());
+    answer('Leave');
+    await waitFor(() => expect(screen.queryByTestId('import-wizard') === null).toBe(true));
   });
 
   it('asks before Back leaves a running maxes import, and says where to undo it', async () => {

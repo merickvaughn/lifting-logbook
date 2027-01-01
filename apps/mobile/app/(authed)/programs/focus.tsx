@@ -217,7 +217,7 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
           onToggle={() => toggle(block.id)}
           onPatch={(patch) => focus.patchBlock(block.id, patch)}
           onRemove={() => focus.removeBlock(block)}
-          onLeaveForWeb={focus.leaveForWeb}
+          poolSaved={focus.poolSaved?.blockId === block.id ? focus.poolSaved.text : null}
         />
       ))}
       <Card>
@@ -251,7 +251,7 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
               onToggle={() => toggle(block.id)}
               onPatch={(patch) => focus.patchBlock(block.id, patch)}
               onRemove={() => focus.removeBlock(block)}
-              onLeaveForWeb={focus.leaveForWeb}
+              poolSaved={focus.poolSaved?.blockId === block.id ? focus.poolSaved.text : null}
             />
           ))}
         </>

@@ -2193,17 +2193,20 @@ schedule the workouts were spread by.
 
 ### requirement-329
 
-**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377]
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377], [#3376][i-3376]
 
 The mobile app has a Focus work screen, opened from Programs, that sets up focus blocks as the
 web's Focus work page does: the running blocks by priority, which the lifter can raise and lower;
 adding a block; each block's area, period, start, selection, overlap, deload, progression, timer and
-what happens when it ends, saved as each changes; removing a block after a confirmation; the
-renewal prompt for a block about to end (renew it, queue another area, or let it end); the block a
-coming training phase suggests, added or turned down for good; Up next; the daily focus guide; and
-this week's focus work. A Physique finding's Start and Open focus block buttons, and Settings →
-Phases' linked block, open this screen in the app, filled in with the area or on that block. A
-change that didn't save says so, and the screen then shows what was saved.
+what happens when it ends, saved as each changes; its lift pool, edited in the app as on the web:
+adding and removing lifts, and each lift's include, sit-out rule and substitute, overlap swap, style
+and prescription, a substitute or swap from outside the pool joining it as "Only in its place";
+removing a block after a confirmation; the renewal prompt for a block about to end (renew it, queue
+another area, or let it end); the block a coming training phase suggests, added or turned down for
+good; Up next; the daily focus guide; and this week's focus work. A Physique finding's Start and
+Open focus block buttons, and Settings → Phases' linked block, open this screen in the app, filled
+in with the area or on that block. A change that didn't save says so, and the screen then shows what
+was saved.
 
 ### requirement-286
 
@@ -3048,6 +3051,7 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3307]: https://github.com/merickvaughn/lifting-logbook/issues/3307
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3376]: https://github.com/merickvaughn/lifting-logbook/issues/3376
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
