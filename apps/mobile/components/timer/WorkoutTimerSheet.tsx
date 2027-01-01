@@ -54,6 +54,12 @@ interface Props {
   onOpenSettings: () => void;
 }
 
+/** Ready's line for the set Start begins at: no " · " when there is nothing after it, as for an activation (#3567). */
+function startsAt(first: TimerPhase, entryOfPhase: Props['entryOfPhase']): string {
+  const detail = entryOfPhase?.(first) ?? first.set.spec;
+  return detail ? `Starts at ${first.set.setLabel} · ${detail}` : `Starts at ${first.set.setLabel}`;
+}
+
 /**
  * The workout timer (#3110): the web's timer sheet on the phone, with its dial, its controls and
  * its words, which come from core and view-models so the two say the same. A work set logs from here
@@ -160,7 +166,7 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
                     {shown && !(phase && restNamesNextLift(phase)) ? <Text style={styles.lift}>{phaseSubject(shown)}</Text> : null}
                     {place ? <Text style={styles.muted}>{place}</Text> : null}
                     {/* Before Start, the set it begins at, which a lead-in's phase doesn't name. */}
-                    {!running && firstPhase ? <Text style={styles.muted}>{`Starts at ${firstPhase.set.setLabel} · ${entryOfPhase?.(firstPhase) ?? firstPhase.set.spec}`}</Text> : null}
+                    {!running && firstPhase ? <Text style={styles.muted}>{startsAt(firstPhase, entryOfPhase)}</Text> : null}
                     {shown && !(phase && (isRoundRest(phase) || restNamesNextLift(phase))) && shown.tm ? (
                       <Text style={styles.muted}>{shown.tm}</Text>
                     ) : null}
