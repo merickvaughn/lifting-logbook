@@ -1,6 +1,6 @@
 // The font-scale config plugin (#3320), run on the activity `expo prebuild` writes for Expo SDK 55.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the plugin is CommonJS, as Expo loads it
-const { applyFontScaleConfigChange } = require('./plugins/with-font-scale-config-change');
+const { applyFontScaleConfigChange, applyFontScaleRemeasure } = require('./plugins/with-font-scale-config-change');
 import appJson from './app.json';
 
 const PREBUILD_CHANGES =
@@ -36,6 +36,37 @@ describe('font-scale config plugin', () => {
     expect(() =>
       applyFontScaleConfigChange({ manifest: { application: [{ activity: [] }] } }),
     ).toThrow('no .MainActivity');
+  });
+
+  describe('text re-measure in MainActivity', () => {
+    const ACTIVITY = [
+      'package com.merickvaughn.liftinglogbook',
+      '',
+      'class MainActivity : ReactActivity() {',
+      '  override fun getMainComponentName(): String = "main"',
+      '}',
+      '',
+    ].join('\n');
+
+    // spec: quality-21
+    it('re-measures the React surface after a font-scale change', () => {
+      const out = applyFontScaleRemeasure(ACTIVITY);
+      expect(out).toContain('override fun onConfigurationChanged');
+      expect(out).toContain('is com.facebook.react.runtime.ReactSurfaceView');
+      expect(out).toContain('config.fontScale = fontScale + 0.001f');
+      expect(out).toContain('override fun getMainComponentName');
+    });
+
+    it('adds it once when prebuild runs again', () => {
+      const once = applyFontScaleRemeasure(ACTIVITY);
+      expect(applyFontScaleRemeasure(once)).toBe(once);
+    });
+
+    it('fails the build when the activity class is not found', () => {
+      expect(() => applyFontScaleRemeasure('class Other : Activity() {\n}\n')).toThrow(
+        'no `class MainActivity : ReactActivity()`',
+      );
+    });
   });
 
   it('is in app.json', () => {
