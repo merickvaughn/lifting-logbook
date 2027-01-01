@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { withMacrocycleLength } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
-import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { fetchProgramSpec } from '@/lib/api';
+import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { getActiveProgram } from '@/lib/active-program';
 import { getUserToday } from '@/lib/userToday';
 import GlossaryLink from '@/components/GlossaryLink';
@@ -39,7 +40,7 @@ export default async function ProgramPlanPage({
   const program = await getActiveProgram();
 
   const [dashboard, programSpecs, today] = await Promise.all([
-    fetchMacrocycleDashboard(program),
+    readMacrocycleDashboard(program),
     fetchProgramSpec(program),
     getUserToday(),
   ]);

@@ -5,7 +5,9 @@ import {
   TIMER_PHASE_KINDS,
   TIMER_DURATION_FIELDS,
   TIMER_PRESET_DEFAULTS,
+  DEFAULT_REMINDERS,
   defaultTimerSettings,
+  isReminderTime,
   normalizeClassifications,
   normalizeTimerSettings,
   resolveDuration,
@@ -636,5 +638,32 @@ describe('normalizeTimerSettings — duration clamp (#965)', () => {
     });
 
     expect(result.context.accessory.restWork).toBe(MAX_TIMER_DURATION_SECONDS);
+  });
+});
+
+describe('timer settings reminders (#3395)', () => {
+  it('defaults to on, 08:00 and 19:00', () => {
+    expect(defaultTimerSettings().reminders).toEqual({ on: true, morning: '08:00', evening: '19:00' });
+  });
+
+  it('reads an older blob without reminders as the defaults', () => {
+    const older: Record<string, unknown> = { ...defaultTimerSettings() };
+    delete older.reminders;
+    expect(normalizeTimerSettings(older).reminders).toEqual(DEFAULT_REMINDERS);
+  });
+
+  it('keeps a stored switch and times', () => {
+    const stored = { ...defaultTimerSettings(), reminders: { on: false, morning: '06:30', evening: '21:05' } };
+    expect(normalizeTimerSettings(stored).reminders).toEqual({ on: false, morning: '06:30', evening: '21:05' });
+  });
+
+  it('replaces a bad switch or time field by field', () => {
+    const stored = { ...defaultTimerSettings(), reminders: { on: 'yes', morning: '8:00', evening: '21:30' } };
+    expect(normalizeTimerSettings(stored).reminders).toEqual({ on: true, morning: '08:00', evening: '21:30' });
+  });
+
+  it('accepts only HH:MM, 00:00 to 23:59', () => {
+    for (const ok of ['00:00', '09:59', '23:59', '12:00']) expect(isReminderTime(ok)).toBe(true);
+    for (const bad of ['24:00', '9:00', '12:60', '12:00:00', '', 800, null]) expect(isReminderTime(bad)).toBe(false);
   });
 });

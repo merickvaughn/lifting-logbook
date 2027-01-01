@@ -15,6 +15,7 @@ import { classifyLiftRecordRows, countChangedSkips } from './liftRecordNaturalKe
 import { normalizeAmrap } from './normalize-amrap';
 import { formatDateYYYYMMDD, toIsoDate } from '../dates';
 import { LiftImportSoftResult } from './validateLiftImportSoft';
+import { onStoredTrainingMaxLifts } from './storedTrainingMaxLifts';
 
 /**
  * Pure before→after diff builders for the Smart Import preview step (#477).
@@ -246,7 +247,10 @@ export function strengthGoalRowKind(
   return goalValue(prior) === goalValue(g) ? 'skip' : 'update';
 }
 
-/** Training maxes upsert by `lift`: create if absent, update if the weight differs, else skip. */
+/**
+ * Training maxes upsert by `lift`: create if absent, update if the weight differs, else skip. A row
+ * names the lift's stored max as the write will ({@link onStoredTrainingMaxLifts}, #3303).
+ */
 export function buildTrainingMaxPreview(
   incoming: TrainingMax[],
   existing: TrainingMax[],
@@ -257,7 +261,7 @@ export function buildTrainingMaxPreview(
   const seenCounts = new Map<string, number>();
 
   for (const { row: m, kind, key } of classifyImportRows(
-    latestTrainingMaxFirst(incoming),
+    latestTrainingMaxFirst(onStoredTrainingMaxLifts(incoming, existing)),
     (m) => m.lift,
     (m) => trainingMaxRowKind(m, existingByLift),
   )) {
