@@ -1,9 +1,8 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
-import { complexIdOf, convertWeight, currentMaxLookup, localToday, setRepsTarget, topSetNum } from '@lifting-logbook/core';
+import { complexIdOf, convertWeight, currentMaxLookup, localToday } from '@lifting-logbook/core';
 import type {
   BarbellComplexResponse,
   GroupTiming,
-  LiftingProgramSpecResponse,
   LiftModificationsByLiftResponse,
   WeightUnit,
   WorkoutLiftResponse,
@@ -29,13 +28,13 @@ import {
   sessionDateOf,
   setKey,
   toCustomLiftName,
+  workingWeightBasis,
   type AddedSet,
   type ComplexSlot,
   type DayState,
   type LiftData,
   type LoggedSet,
   type LoggerGroup,
-  type ProgressionPlan,
   type WarmUpSetData,
   type WorkingSetData,
   type WorkoutStatus,
@@ -493,19 +492,4 @@ export function dayBodyWeight(client: ApiClient, date: string): Promise<number |
 /** The workout on the web, for the parts the phone can't log yet. */
 export function workoutWebPath(workout: Pick<WorkoutResponse, 'macrocycleNum'> & { workoutNum: number }): string {
   return `/macrocycle/${workout.macrocycleNum}/workout/${workout.workoutNum}`;
-}
-
-/**
- * What a lift with no max is asked for (#3544): the reps of the set it plans heaviest, and the
- * share of the max that set is planned at. A row's top set is at its load percentage
- * (`computePlannedSets`); a `double` lift plans every set there at the bottom of its range.
- */
-function workingWeightBasis(
-  spec: LiftingProgramSpecResponse,
-  progression: ProgressionPlan | undefined,
-): { share: number; reps: number } {
-  const share = spec.loadPct ?? 1;
-  const rule = progression?.rule;
-  if (rule?.type === 'double') return { share, reps: rule.repsLow ?? spec.reps ?? rule.repsHigh ?? spec.reps };
-  return { share, reps: setRepsTarget(spec, topSetNum(spec)) };
 }
