@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { convertWeight, formatWeight } from '@lifting-logbook/core';
+import { formatWeight } from '@lifting-logbook/core';
 import type { LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
-import { addedLoadNote, loggedTotalLoad, modificationSuffix } from '@lifting-logbook/view-models';
+import { addedLoadNote, filterLiftSets, filteredSetsLine, loggedTotalLoad, modificationSuffix } from '@lifting-logbook/view-models';
 import { complexTag } from '@/lib/complexTag';
 import { setStructureTags } from '@/lib/setStructureTags';
 import styles from './lift.module.css';
@@ -19,14 +19,8 @@ export default function LiftHistoryFilters({ records, unit, partners = {} }: Pro
   const [minWeight, setMinWeight] = useState('');
   const [dateFilter, setDateFilter] = useState('');
 
-  // records are always stored in lbs; the "min weight" filter is entered in the
-  // display unit, so convert each record to that unit before comparing. A bodyweight lift's set is
-  // compared as its total load, as it is shown (#2976).
-  const filtered = records.filter((r) => {
-    if (minWeight !== '' && convertWeight(loggedTotalLoad(r), 'lbs', unit) < Number(minWeight)) return false;
-    if (dateFilter !== '' && !r.date.includes(dateFilter)) return false;
-    return true;
-  });
+  const filtered = filterLiftSets(records, { minWeight, dateContains: dateFilter }, unit);
+  const count = filtered.length > 0 ? filteredSetsLine(filtered.length, records.length) : null;
 
   return (
     <div>
@@ -54,6 +48,10 @@ export default function LiftHistoryFilters({ records, unit, partners = {} }: Pro
         </label>
       </div>
 
+      {/* Always there, so a screen reader hears the count change as the filters are typed. */}
+      <div role="status" className={count ? styles.empty : undefined}>
+        {count}
+      </div>
       {filtered.length === 0 ? (
         <p className={styles.empty}>No sets match the current filters.</p>
       ) : (

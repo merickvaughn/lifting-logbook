@@ -13,7 +13,6 @@ import { currentLengthWeeks } from '@lifting-logbook/view-models';
 import { currentWorkoutCandidates, isUnderWay } from '@lifting-logbook/view-models/logger';
 import type { Href } from 'expo-router';
 
-import { workoutWebPath } from '../workout';
 import { programOf } from './program';
 import { inTime } from './useVolumeInputs';
 
@@ -30,9 +29,12 @@ export function workoutDetailHref(macrocycleNum: number, workoutNum: number): Hr
   };
 }
 
-/** The web's lift page under a workout, until the phone has its own lift detail (#3423). */
-export function liftDetailWebPath(macrocycleNum: number, workoutNum: number, lift: string): string {
-  return `${workoutWebPath({ macrocycleNum, workoutNum })}/detail/${encodeURIComponent(lift)}`;
+/** A lift's detail under a workout (#3423). */
+export function liftDetailHref(macrocycleNum: number, workoutNum: number, lift: string): Href {
+  return {
+    pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]/lift/[lift]',
+    params: { macrocycleNum: String(macrocycleNum), workoutNum: String(workoutNum), lift },
+  };
 }
 
 /**

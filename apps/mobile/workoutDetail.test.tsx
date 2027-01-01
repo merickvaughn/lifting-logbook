@@ -78,6 +78,7 @@ const ROUTES = {
   '(authed)/(tabs)/index': HomeScreen,
   '(authed)/(tabs)/workout': () => null,
   '(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/index': WorkoutDetailScreen,
+  '(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/lift/[lift]': () => null,
   '(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/index': ManageLiftsScreen,
 };
 
@@ -214,10 +215,12 @@ describe('Workout detail', () => {
     expect(rendered.getPathname()).toBe('/macrocycle/1/workout/2/manage-lifts');
   });
 
-  it('opens a lift’s history on the web until the phone has its own', async () => {
-    await openDetail(2);
-    fireEvent.press(screen.getByRole('link', { name: 'History, Deadlift' }));
-    expect(String(jest.mocked(Linking.openURL).mock.calls.at(-1)?.[0])).toContain('/macrocycle/1/workout/2/detail/Deadlift');
+  it('opens a lift’s history in the app (#3423)', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/macrocycle/1/workout/2' });
+    await screen.findByTestId('workout-detail-header');
+    fireEvent.press(screen.getByRole('button', { name: 'History, Deadlift' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/macrocycle/1/workout/2/lift/Deadlift'));
+    expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
   it('says so when the program has no such workout', async () => {

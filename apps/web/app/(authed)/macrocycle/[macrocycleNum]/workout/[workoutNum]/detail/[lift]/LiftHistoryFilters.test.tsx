@@ -91,5 +91,13 @@ describe('LiftHistoryFilters — bodyweight lifts (#2976)', () => {
 
     await user.type(screen.getByLabelText('Min weight (lbs)'), '200');
     expect(screen.getAllByRole('row')).toHaveLength(2);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('says how many sets a filter kept', async () => {
+    const user = userEvent.setup();
+    render(<LiftHistoryFilters unit="lbs" records={[record('a'), record('b', { date: '2026-12-07' })]} />);
+    await user.type(screen.getByLabelText('Date contains'), '2026-12');
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 2 sets');
   });
 });
