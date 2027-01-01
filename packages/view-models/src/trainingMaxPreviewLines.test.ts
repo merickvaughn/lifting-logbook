@@ -23,6 +23,27 @@ describe('trainingMaxPreviewLines (#3303)', () => {
     ]);
   });
 
+  it('names a stored max the file repeats unchanged, once, after the maxes it writes', () => {
+    // The usability tester's "1 SKIP" had no lift; an older row of the lift isn't listed again.
+    const file = [
+      'Date Updated,Lift,Weight',
+      '1/5/2026,Back Squat,305',
+      '1/5/2026,Deadlift,405',
+      '1/1/2026,Deadlift,405',
+    ];
+    const { valid } = validateTrainingMaxImport(parseTrainingMaxes(parseCsvText(file.join('\n'))));
+    const preview = buildTrainingMaxPreview(valid, [stored('Squat', 235), stored('deadlift', 405)], new Map());
+
+    expect(trainingMaxPreviewLines(initialReviewMaxes(preview), preview.deltas, new Set(), NOT_MAPPED)).toEqual([
+      'Squat: 305 lbs, replacing 235 lbs',
+      'deadlift: 405 lbs, the same as stored',
+    ]);
+    const deadlift = preview.deltas.find((d) => d.kind === 'skip')!.key;
+    expect(trainingMaxPreviewLines(initialReviewMaxes(preview), preview.deltas, new Set([deadlift]), NOT_MAPPED)).toEqual([
+      'Squat: 305 lbs, replacing 235 lbs',
+    ]);
+  });
+
   it('keeps a collision row as a custom lift, and the other row writes the stored max', () => {
     // The server names both rows' max as the stored Squat (#3303 review).
     const collision: ImportSpellingCollision = {

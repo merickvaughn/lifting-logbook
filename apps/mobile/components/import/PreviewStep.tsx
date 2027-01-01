@@ -1,11 +1,13 @@
 import { IMPORT_KIND_LABEL, trainingMaxPreviewLines } from '@lifting-logbook/view-models/import';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import type { MobileImportWizard } from '../../lib/useImportWizard';
+import { useTheme } from '../../theme';
 import { CountTile, ErrorList, Hint, Note, StepTitle, TileRow } from './parts';
 
 /** What the commit would do, from the dry run of the lifter's Review choices (#1123). */
 export function PreviewStep({ w }: { w: MobileImportWizard }) {
+  const { theme } = useTheme();
   const { plannedCommit, commitErrors } = w.state;
   const { unresolvedCount, changedCount } = w.model;
   const excludedCount = w.model.reviewCounts.excluded;
@@ -38,6 +40,7 @@ export function PreviewStep({ w }: { w: MobileImportWizard }) {
       ) : null}
       {maxLines.length > 0 ? (
         <View testID="import-preview-maxes" accessibilityLabel="Training maxes this import writes" style={{ gap: 4 }}>
+          <Text style={{ fontSize: 15, lineHeight: 21, fontWeight: '600', color: theme.colorText }}>Training maxes this import writes</Text>
           {maxLines.map((line, i) => (
             <Hint key={i}>{`\u2022 ${line}`}</Hint>
           ))}

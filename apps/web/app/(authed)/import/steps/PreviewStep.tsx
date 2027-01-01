@@ -60,11 +60,16 @@ export function PreviewStep({ w }: { w: ImportWizardController }) {
       )}
 
       {maxLines.length > 0 && (
-        <ul className={styles.previewMaxList} aria-label="Training maxes this import writes">
-          {maxLines.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
-        </ul>
+        <div>
+          <p id="import-preview-maxes" className={styles.deltaWeekHeading}>
+            Training maxes this import writes
+          </p>
+          <ul className={styles.previewMaxList} aria-labelledby="import-preview-maxes">
+            {maxLines.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {unresolvedCount > 0 && (
