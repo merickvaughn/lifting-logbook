@@ -22,7 +22,13 @@ const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks
 
 // A tab reads only while it is the tab shown: the workout tab, or Physique in its own tests.
 let mockPath = '/workout';
-jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => mockPath }));
+jest.mock('expo-router', () => ({
+  Redirect: () => null,
+  usePathname: () => mockPath,
+  // Physique reads History's ask to open its measurements form (#3367); none is made here.
+  useLocalSearchParams: () => ({}),
+  router: { navigate: jest.fn(), push: jest.fn(), setParams: jest.fn() },
+}));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
@@ -263,7 +269,7 @@ describe.each([
     const color = (text: string | RegExp) => StyleSheet.flatten(screen.getAllByText(text)[0]?.props.style).color;
     const readable = (text: string | RegExp, background: string) => [String(text), contrast(color(text), background) >= 4.5];
     // On the screen.
-    for (const text of [PHYSIQUE_INTRO, 'Findings', PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, 'Newest: 14.7 in, 2026-12-01', 'No measurements yet', /^Choose an area, here or on the figures/]) {
+    for (const text of [PHYSIQUE_INTRO, 'Findings', PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, 'Newest: 14.7 in, 2026-12-01 (left only)', 'No measurements yet', /^Choose an area, here or on the figures/]) {
       expect(readable(text, theme.colorBg)).toEqual([String(text), true]);
     }
     // On a finding's card.

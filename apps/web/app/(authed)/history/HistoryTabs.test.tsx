@@ -882,7 +882,7 @@ describe('HistoryTabs — Body weight', () => {
   it('shows a chart and the weigh-ins newest first', async () => {
     await openTab();
     expect(
-      screen.getByRole('img', { name: 'Body weight from 2026-11-20 to 2026-11-30, between 180.5 and 182 lbs' }),
+      screen.getByRole('img', { name: 'Body weight from 2026-11-20 to 2026-11-30, between 180.5 and 182 lbs: 3 weigh-ins, the latest 180.5 lbs' }),
     ).toBeInTheDocument();
     expect(rows()).toEqual([
       ['2026-11-30', '180.5 lbs'],

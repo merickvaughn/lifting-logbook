@@ -2,6 +2,7 @@ import type {
   BodyFatMethod,
   BodyMeasurementResponse,
   BodyWeightResponse,
+  ComplianceResponse,
   CustomProgramSummaryResponse,
   ImportBatchSummary,
   LiftRecordResponse,
@@ -12,10 +13,11 @@ import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router, Slot, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
+import { AccessibilityInfo, Alert, DeviceEventEmitter, FlatList, RefreshControl, Text } from 'react-native';
 import { Text as SvgText } from 'react-native-svg';
 
 import HistoryScreen from './app/(authed)/(tabs)/history';
+import { GOAL_HREF } from './components/Compliance';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -78,6 +80,8 @@ let writeFailure: { status: number; body: unknown } | null;
 let holdWrites: Promise<void> | null;
 /** While set, a weigh-in read waits for it, then answers with the weigh-ins as they were when asked. */
 let holdReads: Promise<void> | null;
+/** What `GET /compliance` answers (#3489), or a failure. */
+let compliance: ComplianceResponse | 'fail';
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -112,6 +116,20 @@ beforeEach(() => {
   writeFailure = null;
   holdWrites = null;
   holdReads = null;
+  compliance = {
+    windowStart: '2026-10-02',
+    windowEnd: '2026-12-31',
+    due: 14,
+    done: 12,
+    missed: 2,
+    legitimateMisses: 1,
+    percent: 86,
+    goal: 90,
+    reasons: [
+      { reason: 'injury', count: 3, macrocycles: 2, recurring: true },
+      { reason: 'travel', count: 1, macrocycles: 1, recurring: false },
+    ],
+  };
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -138,6 +156,7 @@ beforeEach(() => {
       return json({ ...bodyFat, readings: method === undefined ? [] : (bodyFat.byMethod[method] ?? []) });
     }
     if (/\/measurements(\?|$)/.test(url)) return measurements === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(measurements);
+    if (url.includes('/compliance?today=')) return compliance === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(compliance);
     if (url.includes('/import/batches')) return importBatches === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(importBatches);
     if (url.endsWith('/users/me/settings')) return json({ unit: 'lbs', lengthUnit: 'in', activeProgram: 'lg' });
     if (url.endsWith('/programs/custom')) return json([program('lg', 'LG'), program('other', 'Other')]);
@@ -236,7 +255,8 @@ describe('the History tab (#3148)', () => {
   it('shows each lift’s training maxes under it, newest first, with source and PR', async () => {
     await show('/history?tab=timeline');
     const squat = await screen.findByRole('header', { name: 'Squat' });
-    expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual(['Bench Press', 'Squat']);
+    // Program compliance heads the screen above every view (#3489).
+    expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual(['Program compliance', 'Bench Press', 'Squat']);
     expect(screen.getByText('Test Week')).toBeTruthy();
     const card = squat.parent!.parent!;
     expect(within(card).getAllByText(/^2026-/).map((t) => t.props.children)).toEqual(['2026-11-01', '2026-10-01']);
@@ -248,7 +268,7 @@ describe('the History tab (#3148)', () => {
     await screen.findByText('225 lbs × 5');
     fireEvent.press(screen.getByRole('tab', { name: 'Macrocycles' }));
     const headers = screen.getAllByRole('header').map((h) => [h.props.children].flat().join(''));
-    expect(headers).toEqual(['Macrocycle 2 (current)', 'Macrocycle 1']);
+    expect(headers).toEqual(['Program compliance', 'Macrocycle 2 (current)', 'Macrocycle 1']);
     // The mark beside the status, so it isn't told by color alone.
     expect(screen.getByText('▶ In progress')).toBeTruthy();
     expect(screen.getByText('Imported')).toBeTruthy();
@@ -356,7 +376,7 @@ describe('weigh-ins in Measurements (#3284)', () => {
     // 82 kg shows in pounds, the lifter's unit.
     expect(within(screen.getByTestId('weigh-in-2026-12-15')).getByText('180.78 lbs')).toBeTruthy();
     const chart = screen.getByTestId('weight-chart');
-    expect(chart.props.accessibilityLabel).toBe('Body weight from 2026-12-01 to 2026-12-15, between 180 and 181 lbs');
+    expect(chart.props.accessibilityLabel).toBe('Body weight from 2026-12-01 to 2026-12-15, between 180 and 181 lbs: 3 weigh-ins, the latest 180.78 lbs');
     // The svg's labels aren't host text, so they're read from its Text elements.
     expect(within(chart).UNSAFE_getAllByType(SvgText).map((t) => t.props.children)).toEqual(['181 lbs', '180 lbs', '2026-12-01', '2026-12-15']);
     // The readout starts at the newest weigh-in.
@@ -650,6 +670,119 @@ describe('body measurement charts in Measurements (#3353)', () => {
   });
 });
 
+// spec: requirement-339
+describe('finding body measurements in Measurements (#3367)', () => {
+  beforeEach(() => {
+    measurements = [{ date: '2026-12-01', kind: 'chest', side: 'none', value: 40, unit: 'in' }];
+  });
+
+  it('jumps from the top of the weigh-ins to the body measurements', async () => {
+    const offset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    const end = jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => {});
+    await show('/history?tab=measurements');
+    await screen.findByTestId('weigh-in-2026-12-15');
+    // Before anything is measured it can only go to the end, where the section is.
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(end).toHaveBeenCalledTimes(1);
+    // Measured: the section starts its height, and the list's padding, above the end.
+    fireEvent(screen.UNSAFE_getByType(FlatList), 'contentSizeChange', 400, 2000);
+    fireEvent(screen.getByTestId('weigh-ins-footer'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(offset).toHaveBeenCalledWith({ offset: 2000 - 16 - 600, animated: true });
+  });
+
+  it('takes a screen reader to the body measurements’ heading when it jumps', async () => {
+    jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => {});
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    await show('/history?tab=measurements');
+    await screen.findByTestId('weigh-in-2026-12-15');
+    // Other parts of the screen send focus events as they load: only the press's own call counts.
+    const before = focus.mock.calls.length;
+    fireEvent.press(screen.getByRole('button', { name: 'Jump to body measurements' }));
+    expect(focus.mock.calls.slice(before)).toEqual([
+      [expect.objectContaining({ props: expect.objectContaining({ children: 'Body measurements' }) }), 'focus'],
+    ]);
+  });
+
+  it('offers no jump when there are no weigh-ins to pass', async () => {
+    weighIns = [];
+    await show('/history?tab=measurements');
+    expect(await screen.findByTestId('measurement-chart-section')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Jump to body measurements' })).toBeNull();
+  });
+
+  it('says where to record new measurements, and opens Physique', async () => {
+    const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => undefined);
+    await show('/history?tab=measurements');
+    expect(await screen.findByText('Record new measurements on Physique.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Open Physique' }));
+    // With the measurements form asked for, open and in view (#3367 usability run).
+    expect(navigate).toHaveBeenCalledWith({ pathname: '/physique', params: { record: '1' } });
+  });
+});
+
+// spec: requirement-339
+describe('deleting a body measurement value (#3367)', () => {
+  const m = (date: string, kind: string, value: number, side: BodyMeasurementResponse['side'] = 'none', unit: BodyMeasurementResponse['unit'] = 'in'): BodyMeasurementResponse => ({
+    date,
+    kind,
+    side,
+    value,
+    unit,
+  });
+  const byDate = () => screen.getAllByTestId(/^measurement-\d/).map((v) => v.props.children as string);
+  const arms = [m('2026-12-01', 'upper_arm', 14, 'left'), m('2026-12-11', 'upper_arm', 15, 'left'), m('2026-12-11', 'upper_arm', 36.83, 'right', 'cm')];
+
+  beforeEach(() => {
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    measurements = arms;
+  });
+
+  it('deletes one side’s value only once the confirmation’s Delete is pressed', async () => {
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Upper arm (right) of 2026-12-11' }));
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.slice(0, 2)).toEqual(['Delete Upper arm (right) of 2026-12-11?', '14.5 in. This can’t be undone.']);
+    expect(writes).toEqual([]);
+    // Each side of a date has its own Delete, named by side.
+    expect(screen.getAllByText(/^Delete (left|right)$/).map((t) => [t.props.children].flat().join(''))).toEqual(['Delete left', 'Delete right', 'Delete left']);
+    measurements = arms.slice(0, 2);
+    confirmAlert();
+    expect(await screen.findByText('Deleted Upper arm (right) of 2026-12-11.')).toBeTruthy();
+    expect(writes).toEqual([{ method: 'DELETE', url: expect.stringMatching(/\/measurements\/2026-12-11\/upper_arm\?side=right$/), body: undefined }]);
+    expect(byDate()).toEqual(['2026-12-11: Left 15 in', '2026-12-01: Left 14 in']);
+  });
+
+  it('names a recorded body-fat method in what it deletes, and offers no Delete for a calculated one', async () => {
+    measurements = [{ ...m('2026-12-01', 'body_fat', 20, 'none', '%'), method: 'dexa' }];
+    bodyFat = {
+      formula: null,
+      methods: ['dexa', 'us_navy'],
+      method: null,
+      byMethod: { us_navy: [{ date: '2026-12-02', method: 'us_navy', percent: 18, calculated: true }] },
+    };
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Body fat: DEXA (dual-energy X-ray absorptiometry) of 2026-12-01' }));
+    confirmAlert();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.url).toMatch(/\/measurements\/2026-12-01\/body_fat\?side=none&method=dexa$/);
+    measurements = [{ ...m('2026-12-01', 'body_fat', 20, 'none', '%'), method: 'dexa' }];
+    fireEvent.press(await screen.findByRole('button', { name: /^Body-fat method/ }));
+    fireEvent.press(screen.getByRole('radio', { name: 'US Navy tape method (calculated)' }));
+    expect(await screen.findByText('2026-12-02: 18 %')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Delete Body fat/ })).toBeNull();
+  });
+
+  it('says so when a delete fails, and keeps the value', async () => {
+    writeFailure = { status: 500, body: { code: 'internal-error', message: 'x' } };
+    await show('/history?tab=measurements');
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }));
+    confirmAlert();
+    expect(await screen.findByText('Deleting the measurement failed. Try again in a moment.')).toBeTruthy();
+    expect(byDate()).toEqual(['2026-12-11: Left 15 in, Right 14.5 in', '2026-12-01: Left 14 in']);
+    expect(screen.getByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }).props.accessibilityState?.disabled).toBeFalsy();
+  });
+});
+
 /** Presses the destructive button of the confirmation `Alert.alert` was last called with. */
 function confirmAlert() {
   const call = jest.mocked(Alert.alert).mock.calls.at(-1);
@@ -819,5 +952,93 @@ describe('editing a set and undoing an import (#3267)', () => {
     await show('/history?tab=macrocycles');
     expect(await screen.findByText('Undoing an import isn’t available right now. Pull down to try again.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Undo import/ })).toBeNull();
+  });
+});
+
+describe('program compliance on History (#3489)', () => {
+  const card = () => within(screen.getByTestId('compliance-card'));
+
+  // spec: requirement-323
+  it('shows the figure against the goal, the window and the misses, and opens the goal', async () => {
+    await show();
+    expect(await screen.findByText('86% of workouts done · goal 90%')).toBeTruthy();
+    expect(card().getByText('Below your goal')).toBeTruthy();
+    expect(
+      card().getByText('12 of 14 due workouts done in the last 91 days. 2 workouts missed, 1 of them for injury, excessive fatigue or illness.'),
+    ).toBeTruthy();
+    const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
+    fireEvent.press(card().getByRole('button', { name: 'Change your goal' }));
+    expect(push).toHaveBeenCalledWith(GOAL_HREF);
+    expect(GOAL_HREF).toEqual({ pathname: '/settings/schedule', params: { show: 'goal' } });
+    push.mockRestore();
+    // Above the views, so it's there whichever one is open.
+    fireEvent.press(screen.getByRole('tab', { name: 'TM Timeline' }));
+    expect(screen.getByText('86% of workouts done · goal 90%')).toBeTruthy();
+  });
+
+  // spec: requirement-324
+  it('lists each reason with its count behind a button, marks the legitimate ones, and notes one that recurs', async () => {
+    await show();
+    const open = await screen.findByRole('button', { name: 'Why workouts were skipped' });
+    expect(open.props.accessibilityState).toMatchObject({ expanded: false });
+    expect(screen.queryByTestId('compliance-reasons')).toBeNull();
+    fireEvent.press(open);
+    const reasons = within(screen.getByTestId('compliance-reasons'));
+    expect(reasons.getByText('Why workouts were skipped, in all your programs since you started')).toBeTruthy();
+    expect(
+      reasons.getByText('Injury, excessive fatigue and illness are legitimate reasons. Workouts skipped for them still count as missed.'),
+    ).toBeTruthy();
+    expect(reasons.getByText('3 workouts')).toBeTruthy();
+    expect(reasons.getByText(' (legitimate)')).toBeTruthy();
+    expect(reasons.getByText('Injury has come up in 2 macrocycles. This can point at training intensity and volume.')).toBeTruthy();
+    expect(reasons.getByText('1 workout')).toBeTruthy();
+    // Travel isn't legitimate, so only one reason is marked.
+    expect(reasons.getAllByText(' (legitimate)')).toHaveLength(1);
+    fireEvent.press(screen.getByRole('button', { name: 'Hide why workouts were skipped' }));
+    expect(screen.queryByTestId('compliance-reasons')).toBeNull();
+  });
+
+  // spec: rule-331
+  it('shows no figure when nothing was due, and no reasons when none were given', async () => {
+    compliance = { ...(compliance as ComplianceResponse), due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, reasons: [] };
+    await show();
+    expect(await screen.findByText('No workouts were due in the last 91 days.')).toBeTruthy();
+    expect(screen.queryByText(/of workouts done/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Why workouts were skipped' })).toBeNull();
+    expect(screen.queryByText('No reason was given for the missed workouts.')).toBeNull();
+  });
+
+  it('says no reason was given when a workout was missed without one', async () => {
+    compliance = { ...(compliance as ComplianceResponse), due: 4, done: 3, missed: 1, legitimateMisses: 0, percent: 75, reasons: [] };
+    await show();
+    expect(await card().findByText('No reason was given for the missed workouts.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Why workouts were skipped' })).toBeNull();
+  });
+
+  it('says so when compliance can’t be read, keeps the rest of History, and reads again on Retry', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    compliance = 'fail';
+    await show();
+    expect(await card().findByText('We couldn’t load your compliance just now.')).toBeTruthy();
+    expect(await screen.findByText('225 lbs × 5')).toBeTruthy();
+    compliance = { windowStart: '2026-10-02', windowEnd: '2026-12-31', due: 4, done: 4, missed: 0, legitimateMisses: 0, percent: 100, goal: 90, reasons: [] };
+    fireEvent.press(card().getByRole('button', { name: 'Retry compliance' }));
+    expect(await screen.findByText('100% of workouts done · goal 90%')).toBeTruthy();
+    expect(card().getByText('Meets your goal')).toBeTruthy();
+  });
+
+  it('keeps the figure when a pull down’s read fails, says it may be out of date, and clears that on Retry', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await show();
+    await screen.findByText('86% of workouts done · goal 90%');
+    compliance = 'fail';
+    const list = screen.UNSAFE_getByType(FlatList);
+    await act(async () => list.props.refreshControl.props.onRefresh());
+    expect(await card().findByText('Couldn’t refresh your compliance, so this may be out of date.')).toBeTruthy();
+    expect(card().getByText('86% of workouts done · goal 90%')).toBeTruthy();
+    compliance = { windowStart: '2026-10-02', windowEnd: '2026-12-31', due: 4, done: 4, missed: 0, legitimateMisses: 0, percent: 100, goal: 90, reasons: [] };
+    fireEvent.press(card().getByRole('button', { name: 'Retry compliance' }));
+    expect(await screen.findByText('100% of workouts done · goal 90%')).toBeTruthy();
+    expect(card().queryByText('Couldn’t refresh your compliance, so this may be out of date.')).toBeNull();
   });
 });

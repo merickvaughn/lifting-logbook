@@ -145,6 +145,46 @@ export function canAdvanceFromLifts(lifts: readonly LiftRow[], method: Discovery
   );
 }
 
+/** A lift removed on the lifts step, with its place, so the lifter can undo the removal (#3322). */
+export type RemovedLift = { row: LiftRow; index: number };
+
+/** The rows without `lift`, and what Undo needs to put it back; `removed` is null if it isn't there. */
+export function removeLiftRow(
+  rows: readonly LiftRow[],
+  lift: string,
+): { rows: LiftRow[]; removed: RemovedLift | null } {
+  const index = rows.findIndex((row) => row.lift === lift);
+  const row = rows[index];
+  if (!row) return { rows: [...rows], removed: null };
+  return { rows: rows.filter((_, i) => i !== index), removed: { row, index } };
+}
+
+/** The rows with a removed lift back in its place, with its entries; unchanged if it is back already. */
+export function restoreLiftRow(rows: readonly LiftRow[], removed: RemovedLift): LiftRow[] {
+  if (rows.some((row) => row.lift === removed.row.lift)) return [...rows];
+  const at = Math.min(removed.index, rows.length);
+  return [...rows.slice(0, at), removed.row, ...rows.slice(at)];
+}
+
+/** Above these, an entry is far outside what a lifter enters, most likely a typing slip (#3322). */
+export const IMPLAUSIBLE_WEIGHT_LB = 1000;
+export const IMPLAUSIBLE_REPS = 30;
+
+/**
+ * A note asking the lifter to check an entry far outside a plausible range, or null. It never
+ * blocks Next: the number may be right, and the lifter decides.
+ */
+export function implausibleEntryNote(row: LiftRow, method: DiscoveryMethod): string | null {
+  const weight = Number(row.weight);
+  if (weight > IMPLAUSIBLE_WEIGHT_LB) {
+    return `Check this weight: ${row.weight} lb is more than almost anyone lifts.`;
+  }
+  if (!isWeightOnly(method) && Number(row.reps) > IMPLAUSIBLE_REPS) {
+    return `Check these reps: ${row.reps} is too many to estimate a max from.`;
+  }
+  return null;
+}
+
 /** A lift's maxes on the confirm step. `oneRm` is null when the method has no 1RM (`tm`, `import`). */
 export type ComputedMax = { lift: string; oneRm: number | null; trainingMax: number };
 

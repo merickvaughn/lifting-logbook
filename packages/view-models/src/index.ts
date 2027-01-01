@@ -8,6 +8,7 @@ export * from './liftDemo';
 export * from './liftNames';
 export * from './macrocycleDates';
 export * from './macrocycleLength';
+export * from './nextMacrocycle';
 export * from './nonCycleMaxReset';
 export * from './phaseFocus';
 export * from './programs';
