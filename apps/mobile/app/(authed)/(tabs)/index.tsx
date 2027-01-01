@@ -7,6 +7,7 @@ import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
+import { ComplianceLine } from '../../../components/ComplianceCard';
 import { ListRow } from '../../../components/ListRow';
 import { LoadState } from '../../../components/LoadState';
 import { MacrocycleGrid } from '../../../components/MacrocycleGrid';
@@ -15,6 +16,7 @@ import { UpNextCard } from '../../../components/UpNextCard';
 import { WeighInForm } from '../../../components/WeighInForm';
 import { loadDashboard, quickLinks, type DashboardResult } from '../../../lib/dashboard';
 import { openWeb } from '../../../lib/openWeb';
+import { useCompliance } from '../../../lib/useCompliance';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { useUserSettings } from '../../../lib/useUserSettings';
 import { useTheme, type Theme } from '../../../theme';
@@ -91,6 +93,12 @@ export default function HomeScreen() {
     load();
     return requests.invalidate;
   }, [load, shown, requests]);
+  // Compliance too, since a workout logged or the goal saved elsewhere changes it (#3489).
+  const compliance = useCompliance();
+  const { reload: reloadCompliance } = compliance;
+  useEffect(() => {
+    if (shown) reloadCompliance();
+  }, [shown, reloadCompliance]);
   useEffect(() => {
     if (!shown) return;
     loadDashboardView(!readOnce.current);
@@ -214,6 +222,8 @@ export default function HomeScreen() {
               />
             </Card>
           )}
+          {/* Where the web dashboard has it: under Up next, above the quick links (#3489). */}
+          <ComplianceLine state={compliance.state} />
           <View testID="quick-links" style={styles.nav}>
             {/* Above the grid, as on the web, so they aren't below every week (#3198 usability run). */}
             <Text accessibilityRole="header" style={styles.label}>
