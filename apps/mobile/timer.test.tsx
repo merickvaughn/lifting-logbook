@@ -461,7 +461,9 @@ describe('WorkoutTimerEntry (#3110)', () => {
     fetchAllLiftMetadata: jest.fn(() => Promise.resolve([])),
   } as unknown as ApiClient;
 
-  type Extra = Partial<Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf' | 'canLog' | 'stagedOf' | 'client' | 'workout'>>;
+  type Extra = Partial<
+    Pick<ComponentProps<typeof WorkoutTimerEntry>, 'onLogSet' | 'logStateOf' | 'entryOf' | 'canLog' | 'stagedOf' | 'client' | 'workout' | 'onRepsDue'>
+  >;
   function show(loggedSets: LoggedSetRef[], log: Extra = {}) {
     return (
       <ThemeProvider>
@@ -544,6 +546,52 @@ describe('WorkoutTimerEntry (#3110)', () => {
     // The sets timed past without a Log are still to log, so Start again begins at the first.
     fireEvent.press(screen.getByRole('button', { name: 'Start again' }));
     expect(screen.getByText(/^Get ready: Set 1/)).toBeTruthy();
+  });
+
+  describe('a set’s reps falling due (#3409)', () => {
+    // spec: requirement-331
+    async function toWorkingSet() {
+      fireEvent.press(screen.getByRole('button', { name: 'Open the timer' }));
+      fireEvent.press(await screen.findByRole('button', { name: 'Start' }));
+      for (let i = 0; i < 5 && !screen.queryByRole('header', { name: 'Working set' }); i += 1) {
+        fireEvent.press(screen.getByRole('button', { name: /^Skip [a-z ]+$/ }));
+      }
+      expect(screen.getByRole('header', { name: 'Working set' })).toBeTruthy();
+    }
+
+    it('waits behind the open sheet after End set, and says so once it closes', async () => {
+      const onRepsDue = jest.fn();
+      render(show([], { onRepsDue }));
+      await toWorkingSet();
+      fireEvent.press(screen.getByRole('button', { name: 'End set' }));
+      expect(screen.getByRole('header', { name: 'Rest' })).toBeTruthy();
+      expect(onRepsDue).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByRole('button', { name: 'Back to workout' }));
+      expect(onRepsDue).toHaveBeenCalledTimes(1);
+      expect(onRepsDue).toHaveBeenCalledWith({ lift: 'Bench Press', setNum: 1 });
+    });
+
+    it('drops the reps when the timer goes back to the set before the sheet closes', async () => {
+      const onRepsDue = jest.fn();
+      render(show([], { onRepsDue }));
+      await toWorkingSet();
+      fireEvent.press(screen.getByRole('button', { name: 'End set' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Previous' }));
+      expect(screen.getByRole('header', { name: 'Working set' })).toBeTruthy();
+      fireEvent.press(screen.getByRole('button', { name: 'Back to workout' }));
+      expect(onRepsDue).not.toHaveBeenCalled();
+    });
+
+    it('says so at once when the timer moves off the set with the sheet closed', async () => {
+      const onRepsDue = jest.fn();
+      const view = render(show([], { onRepsDue }));
+      await toWorkingSet();
+      fireEvent.press(screen.getByRole('button', { name: 'Back to workout' }));
+      expect(onRepsDue).not.toHaveBeenCalled();
+      // The tab's Log moves the timer on; that set's row is logged, so it has no field to focus.
+      view.rerender(show([{ lift: 'Bench Press', setNum: 1 }], { onRepsDue }));
+      expect(onRepsDue).toHaveBeenCalledWith({ lift: 'Bench Press', setNum: 1 });
+    });
   });
 
   it('starts at the first set not yet logged, for a lifter who opens the timer mid-workout', async () => {

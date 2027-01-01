@@ -195,6 +195,8 @@ export default function WorkoutScreen() {
   /** Where each lift's card and each set's row sit, for opening at the next set (#3121). */
   const cardY = useRef<Record<number, number>>({});
   const rowY = useRef<Record<string, number>>({});
+  /** The set whose reps the timer says are due, by its key; `seq` grows at each (#3409). */
+  const [repsDue, setRepsDue] = useState<{ key: string; seq: number } | null>(null);
   /** The workout the screen has already opened at its next set, so a later change doesn't move it. */
   const scrolledFor = useRef<string | undefined>(undefined);
   /** The complexes this workout's last read got, which a read again reuses (#3107). */
@@ -598,6 +600,11 @@ export default function WorkoutScreen() {
     const stages = lift ? logOptionsOf(lift, ref.setNum).stages : undefined;
     return stages !== undefined && (stages.setStyle !== null || stages.stages.length > 0);
   };
+  // The timer left a set's own time (#3409): its row focuses its reps field.
+  const timerRepsDue = (ref: LoggedSetRef) => {
+    const lift = loggableLift(ref);
+    if (lift) setRepsDue((due) => ({ key: setKey(lift, ref.setNum), seq: (due?.seq ?? 0) + 1 }));
+  };
   const timerLogState = (ref: LoggedSetRef) => {
     const lift = loggableLift(ref);
     return lift ? logger.sendOf(setKey(lift, ref.setNum)) : ({ status: 'idle' } as const);
@@ -755,6 +762,7 @@ export default function WorkoutScreen() {
           onRemove: () => confirmRemove(workout, key, setName, record),
         })}
         send={logger.sendOf(key)}
+        repsDue={repsDue?.key === key ? repsDue.seq : null}
         onLayout={(e) => {
           rowY.current[key] = e.nativeEvent.layout.y;
           openAtNext();
@@ -909,6 +917,7 @@ export default function WorkoutScreen() {
         entryOf={timerEntry}
         canLog={canLogFromTimer}
         stagedOf={timerStaged}
+        onRepsDue={timerRepsDue}
       />
       {/* What a bodyweight lift's added load is taken off, read only when the day has one. */}
       {bodyWeight !== null ? (
