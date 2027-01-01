@@ -10,7 +10,7 @@ import {
   type ComplianceWorkout,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
-import type { ComplianceResponse } from '@lifting-logbook/types';
+import type { ComplianceMissedWorkoutResponse, ComplianceResponse } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { parseToday } from '../iso-date-param';
@@ -35,6 +35,9 @@ function lastDueDay(row: MacrocycleRow, lastSession: Date | null, activeCurrent:
   return toIsoDate(lastSession ?? row.startDate);
 }
 
+/** A workout compliance counts, with what History needs to name it when it was missed (#3492). */
+type NamedWorkout = ComplianceWorkout & Omit<ComplianceMissedWorkoutResponse, 'date' | 'skipReason' | 'skipped'>;
+
 /**
  * Each workout of one macrocycle, dated as the dashboard dates it (`workoutDateResolver` in
  * view-models): the day its sets were first logged, else its reschedule, else its scheduled date,
@@ -45,7 +48,8 @@ async function macrocycleWorkouts(
   row: MacrocycleRow,
   spec: LiftingProgramSpec[],
   lastDue: string | null,
-): Promise<ComplianceWorkout[]> {
+  current: boolean,
+): Promise<NamedWorkout[]> {
   const { program, macrocycleNum } = row;
   const [scheduled, overrides, loggedSetCounts, skips] = await Promise.all([
     repos.macrocycleScheduledWorkout.getScheduledWorkouts(program, macrocycleNum),
@@ -69,7 +73,7 @@ async function macrocycleWorkouts(
     const logged = loggedDate !== undefined;
     if (!logged && lastDue !== null && date > lastDue) return [];
     const skip = skips.get(workoutNum);
-    return [{ date, logged, skipped: skip !== undefined, skipReason: skip?.reasonCode ?? null }];
+    return [{ date, logged, skipped: skip !== undefined, skipReason: skip?.reasonCode ?? null, program, macrocycleNum, workoutNum, current }];
   });
 }
 
@@ -100,7 +104,7 @@ export class ComplianceController {
     // the program reaches into the window.
     const lastSessions = new Map<string, Map<number, Date>>();
     const specs = new Map<string, LiftingProgramSpec[]>();
-    const workouts: ComplianceWorkout[] = [];
+    const workouts: NamedWorkout[] = [];
     for (const row of rows) {
       if (row.program === NON_CYCLE_PROGRAM || toIsoDate(row.startDate) > today) continue;
       let sessions = lastSessions.get(row.program);
@@ -123,15 +127,28 @@ export class ComplianceController {
         this.logger.warn(`compliance: macrocycle ${row.macrocycleNum} of program ${row.program} has no program spec; left out`);
         continue;
       }
-      workouts.push(...(await macrocycleWorkouts(repos, row, spec, lastDue)));
+      workouts.push(...(await macrocycleWorkouts(repos, row, spec, lastDue, activeCurrent)));
     }
 
-    const compliance = computeCompliance(workouts, today);
+    const { missedWorkouts, ...compliance } = computeCompliance(workouts, today);
     const reasons = skipReasonCounts(
       skips
         .filter((s) => s.program !== NON_CYCLE_PROGRAM)
         .map((s) => ({ macrocycleKey: `${s.program}:${s.macrocycleNum}`, reason: s.reasonCode })),
     );
-    return { ...compliance, goal: settings.complianceGoal, reasons };
+    return {
+      ...compliance,
+      goal: settings.complianceGoal,
+      reasons,
+      missedWorkouts: missedWorkouts.map(({ date, program, macrocycleNum, workoutNum, skipReason, skipped, current }) => ({
+        date,
+        program,
+        macrocycleNum,
+        workoutNum,
+        skipReason: skipReason ?? null,
+        skipped,
+        current,
+      })),
+    };
   }
 }

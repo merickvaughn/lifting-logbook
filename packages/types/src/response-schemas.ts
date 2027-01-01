@@ -171,6 +171,19 @@ export const complianceResponseSchema = z.object({
       recurring: z.boolean(),
     }),
   ),
+  missedWorkouts: z.optional(
+    z.array(
+      z.object({
+        date: z.string(),
+        program: z.string(),
+        macrocycleNum: z.number(),
+        workoutNum: z.number(),
+        skipReason: z.nullable(z.enum(SKIP_REASONS)),
+        skipped: z.boolean(),
+        current: z.boolean(),
+      }),
+    ),
+  ),
 });
 
 /**
