@@ -1074,6 +1074,12 @@ export interface MacrocycleDashboardResponse {
   /** `workoutNum`s with at least one logged lift record in this macrocycle. */
   completedWorkoutNums: number[];
   /**
+   * `workoutNum`s finished with Finish workout or End workout (#2850), ascending. A workout in
+   * `completedWorkoutNums` and not here was started and left unfinished (#3395). Optional: a
+   * macrocycle just started has none, and the start's response leaves it out.
+   */
+  endedWorkoutNums?: number[];
+  /**
    * Each workout's lift overrides, keyed by `workoutNum`, in the order each was last written, as
    * `applyLiftOverrides` needs them (#1019). Workouts with none are absent. The dashboard applies
    * them to its cards and its weekly set counts.

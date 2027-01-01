@@ -1,7 +1,8 @@
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import type { CustomProgramSummaryResponse } from '@lifting-logbook/types';
-import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/api';
+import { fetchCustomPrograms, fetchTrainingMaxes } from '@/lib/api';
+import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
 import { programChoices } from '@/lib/programChoices';
@@ -11,7 +12,7 @@ import type { Metadata } from 'next';
 import { pageTitle } from '@/lib/page-title';
 
 // One read per request, shared by the title and the page.
-const currentDashboard = cache(async () => fetchMacrocycleDashboard(await getActiveProgram()));
+const currentDashboard = cache(async () => readMacrocycleDashboard(await getActiveProgram()));
 
 // Named for where the page sends the lifter: Next announces this title during the redirect, so a
 // static "Start your next macrocycle" was read out on every trip to the dashboard (#2868).

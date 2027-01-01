@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { expandComplexSlots, withMacrocycleLength } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
-import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { fetchCustomPrograms, fetchProgramSpec } from '@/lib/api';
+import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { catalogProgramFor, liftDisplayName } from '@lifting-logbook/view-models';
 import { getActiveProgram } from '@/lib/active-program';
 import { programEditorLink } from '@/lib/program-editor-link';
@@ -51,7 +52,7 @@ export default async function MacrocycleProgramPage({
   const program = await getActiveProgram();
 
   const [dashboard, specs, volumeInputs, equipmentMark, programName] = await Promise.all([
-    fetchMacrocycleDashboard(program),
+    readMacrocycleDashboard(program),
     fetchProgramSpec(program),
     loadVolumeResolvers('MacrocycleProgramPage'),
     loadEquipmentMarker('MacrocycleProgramPage'),

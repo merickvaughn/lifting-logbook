@@ -1,5 +1,11 @@
 import { PrismaClient } from '@prisma/client';
-import { TrainingMax, classifyAndCount, latestTrainingMaxFirst, trainingMaxRowKind } from '@lifting-logbook/core';
+import {
+  TrainingMax,
+  classifyAndCount,
+  latestTrainingMaxFirst,
+  onStoredTrainingMaxLifts,
+  trainingMaxRowKind,
+} from '@lifting-logbook/core';
 import { ImportWriteResult } from '@lifting-logbook/types';
 import { ITrainingMaxRepository } from '../../ports/ITrainingMaxRepository';
 import { IMPORT_BATCH_TX_OPTIONS, runBatch, runInteractive } from './prisma-tx.util';
@@ -78,8 +84,9 @@ export class PrismaTrainingMaxRepository implements ITrainingMaxRepository {
 
         // Shared classify/dedupe/tally loop (#532) so every adapter reports counts
         // identically; the create/update/skip decision is trainingMaxRowKind.
+        // Under the lift's stored spelling, so a row replaces its max rather than adding one (#3303).
         return classifyAndCount(
-          latestTrainingMaxFirst(maxes),
+          latestTrainingMaxFirst(onStoredTrainingMaxLifts(maxes, existing)),
           (m) => m.lift,
           (m) => trainingMaxRowKind(m, existingByLift),
           (m) =>

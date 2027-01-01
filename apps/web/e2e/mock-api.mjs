@@ -3456,6 +3456,8 @@ const server = createServer(async (req, res) => {
         // As the API: a workout with a set kept for it is logged, on its first set's day (#2464).
         dashboard.completedWorkoutNums = [...new Set(state.keptSets.map((s) => s.workoutNum))].sort((a, b) => a - b);
         for (const workoutNum of dashboard.completedWorkoutNums) dashboard.loggedDates[workoutNum] = keptDate(workoutNum);
+        // Finished with Finish workout or End workout, so the reminder banner can tell (#3395).
+        dashboard.endedWorkoutNums = [...state.endedWorkouts].sort((a, b) => a - b);
         dashboard.macrocycleNum = state.macrocycleNum;
         if (state.macrocycleLengthWeeks !== undefined) dashboard.lengthWeeks = state.macrocycleLengthWeeks;
         json(res, dashboard);

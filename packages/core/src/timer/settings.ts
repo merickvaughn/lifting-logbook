@@ -8,6 +8,7 @@ import type {
   TimerPhaseKind,
   TimerPhaseSound,
   TimerPresetDurations,
+  TimerReminders,
   TimerSettings,
   TimerSound,
   TimerSpeech,
@@ -193,6 +194,12 @@ const DEFAULT_BEHAVIOR: Omit<TimerBehavior, 'sounds'> = {
  */
 const DEFAULT_ACCESSORY_DURATIONS: Partial<TimerPresetDurations> = { workSet: 45, restWork: 90 };
 
+/**
+ * Reminders for an unfinished workout (#3395): on, with the owner's times, 8:00
+ * the next morning and 19:00 the evening before the next workout.
+ */
+export const DEFAULT_REMINDERS: Readonly<TimerReminders> = { on: true, morning: '08:00', evening: '19:00' };
+
 /** A fresh settings blob — what a first-time user, or a corrupt blob, resolves to. */
 export function defaultTimerSettings(): TimerSettings {
   return {
@@ -211,6 +218,7 @@ export function defaultTimerSettings(): TimerSettings {
       accessory: { ...DEFAULT_ACCESSORY_DURATIONS },
     },
     behavior: { ...DEFAULT_BEHAVIOR, sounds: defaultSounds() },
+    reminders: { ...DEFAULT_REMINDERS },
   };
 }
 
@@ -396,6 +404,23 @@ function toPartialDurations(value: unknown): Partial<TimerPresetDurations> {
   return out;
 }
 
+/** A 24-hour local time, `HH:MM`, with a leading zero. */
+const REMINDER_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Whether `value` is a reminder time: `HH:MM`, 24-hour, `00:00` to `23:59`. */
+export function isReminderTime(value: unknown): value is string {
+  return typeof value === 'string' && REMINDER_TIME.test(value);
+}
+
+function toReminders(value: unknown): TimerReminders {
+  const raw = isRecord(value) ? value : {};
+  return {
+    on: toBool(raw.on, DEFAULT_REMINDERS.on),
+    morning: isReminderTime(raw.morning) ? raw.morning : DEFAULT_REMINDERS.morning,
+    evening: isReminderTime(raw.evening) ? raw.evening : DEFAULT_REMINDERS.evening,
+  };
+}
+
 function toBool(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
@@ -527,6 +552,7 @@ export function normalizeTimerSettings(raw: unknown): TimerSettings {
       liftChangeWaits: toBool(rawBehavior.liftChangeWaits, DEFAULT_BEHAVIOR.liftChangeWaits),
       notify: toBool(rawBehavior.notify, DEFAULT_BEHAVIOR.notify),
     },
+    reminders: toReminders(raw.reminders),
   };
 }
 

@@ -66,9 +66,12 @@ export interface TimerRowState {
   /**
    * The run ended (#3394): it ran out after its last set (`ran-out`), or the lifter tapped End timer
    * (`ended`). The logger asks then whether to finish the workout. `seq` grows at each end. Held
-   * while the timer sheet is open, until it closes. `null` before any.
+   * while the timer sheet is open, until it closes. `away` says whether the page was hidden or out of
+   * focus when the run ended, not when the end was delivered (#3395). `null` before any.
    */
-  runEnded: { how: 'ran-out' | 'ended'; seq: number } | null;
+  runEnded: { how: 'ran-out' | 'ended'; seq: number; away: boolean } | null;
+  /** The reminders switch (#3395): the logger may remind about an unfinished workout at the run's end. */
+  remindersOn: boolean;
   /** Opens the timer sheet over the page (#3067), on its countdown or its settings. */
   openTimer: (tab?: TimerSheetTab) => void;
   /** "4 sets · 12:20 including rest", or `null` when nothing is timed. */
@@ -292,16 +295,17 @@ export default function WorkoutTimerProvider({
   // The run's end (#3394), for the logger's question. Behind the open sheet it waits for the sheet
   // to close, as due reps do, so nothing opens under it.
   const [runEnded, setRunEnded] = useState<TimerRowState['runEnded']>(null);
-  const endBehindSheet = useRef<'ran-out' | 'ended' | null>(null);
+  const endBehindSheet = useRef<{ how: 'ran-out' | 'ended'; away: boolean } | null>(null);
   const markEnded = useCallback((how: 'ran-out' | 'ended') => {
-    if (sheetOpenRef.current) endBehindSheet.current = how;
-    else setRunEnded((was) => ({ how, seq: (was?.seq ?? 0) + 1 }));
+    const away = document.visibilityState === 'hidden' || !document.hasFocus();
+    if (sheetOpenRef.current) endBehindSheet.current = { how, away };
+    else setRunEnded((was) => ({ how, away, seq: (was?.seq ?? 0) + 1 }));
   }, []);
   useEffect(() => {
     if (sheet !== null || endBehindSheet.current === null) return;
-    const how = endBehindSheet.current;
+    const held = endBehindSheet.current;
     endBehindSheet.current = null;
-    setRunEnded((was) => ({ how, seq: (was?.seq ?? 0) + 1 }));
+    setRunEnded((was) => ({ ...held, seq: (was?.seq ?? 0) + 1 }));
   }, [sheet]);
   // Only a run that runs out while this page watches: a finished run read back on load isn't one.
   const wasFinished = useRef(finished);
@@ -346,6 +350,7 @@ export default function WorkoutTimerProvider({
       finishSet,
       repsDue,
       runEnded,
+      remindersOn: settings.reminders.on,
       openTimer,
       planSummary:
         summary.sets > 0 ?
