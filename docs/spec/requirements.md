@@ -2807,6 +2807,16 @@ frequency, current week type and sets, its lifts with what the saved equipment c
 ([requirement-103](#requirement-103)), its weekly working sets, and focus work. Choosing a swap and
 importing historical lift records open the web.
 
+### requirement-355
+
+**Status:** accepted · **Authority:** [#3522][i-3522] (2027-01-01)
+
+The mobile app shows a lift's detail as the web's lift page under a workout does, opened from the
+workout screen's History button: the lift's name (a custom lift's name, never its id) and how-to
+link, its current training max, its training-max history newest first with each record marked, and
+its logged sets newest first, which the lifter can narrow by a lightest weight and by date. A lift
+that isn't in the logbook says so.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3011,6 +3021,7 @@ rest of that proposal does.
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
 [i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
+[i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330

@@ -8,7 +8,8 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import LiftDetailScreen from './app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/lift/[lift]';
 import RootLayout from './app/_layout';
 
-// The web's lift page under a workout, on the phone (#3423).
+// spec: requirement-355
+// The web's lift page under a workout, on the phone (#3522, part of #3423).
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
