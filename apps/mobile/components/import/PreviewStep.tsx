@@ -39,10 +39,20 @@ export function PreviewStep({ w }: { w: MobileImportWizard }) {
         <Hint>{`${one(excludedCount, 'The row you excluded is', `The ${excludedCount} rows you excluded are`)} left out. The counts above are the rows this import will write or skip.`}</Hint>
       ) : null}
       {maxLines.length > 0 ? (
-        <View testID="import-preview-maxes" accessibilityLabel="Training maxes in this import" style={{ gap: 4 }}>
-          <Text style={{ fontSize: 15, lineHeight: 21, fontWeight: '600', color: theme.colorText }}>Training maxes in this import</Text>
+        <View testID="import-preview-maxes" style={{ gap: 4 }}>
+          <Text accessibilityRole="header" style={{ fontSize: 15, lineHeight: 21, fontWeight: '600', color: theme.colorText }}>
+            Training maxes in this import
+          </Text>
+          {/* The bullet is drawn apart from the line, so a screen reader reads the line alone. */}
           {maxLines.map((line, i) => (
-            <Hint key={i}>{`\u2022 ${line}`}</Hint>
+            <View key={i} style={{ flexDirection: 'row', gap: 6 }}>
+              <Text importantForAccessibility="no" accessibilityElementsHidden style={{ fontSize: 15, lineHeight: 21, color: theme.colorTextMuted }}>
+                {'\u2022'}
+              </Text>
+              <View style={{ flex: 1 }}>
+                <Hint>{line}</Hint>
+              </View>
+            </View>
           ))}
         </View>
       ) : null}
