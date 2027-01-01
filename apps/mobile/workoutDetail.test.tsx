@@ -367,6 +367,8 @@ describe('Skipping a workout on its detail screen (#3575)', () => {
     workoutOneDone();
     await openDetail(2);
     fireEvent.press(skipForm().getByRole('button', { name: 'Mark as Skipped' }));
+    // The phone has no screen called the dashboard; Today is where the skip shows.
+    expect(skipForm().getByText(/^Today will show this workout as skipped\./)).toBeTruthy();
     // No reason, then the six compliance reasons.
     expect(skipForm().getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual([
       'No reason',
@@ -386,6 +388,9 @@ describe('Skipping a workout on its detail screen (#3575)', () => {
     expect(sent).toEqual([{ method: 'POST', body: { reason: 'Flu', reasonCode: 'illness' }, macrocycleId: 'mc-1' }]);
     expect(skipForm().getByText('Workout skipped.')).toBeTruthy();
     expect(skipForm().getByRole('button', { name: 'Undo Skip' })).toBeTruthy();
+    // The confirmation sits above the button, clear of the gesture bar at the page's foot.
+    const form = JSON.stringify(screen.toJSON());
+    expect(form.indexOf('Workout skipped.')).toBeLessThan(form.indexOf('Undo Skip'));
   });
 
   it('skips with neither a reason nor a note', async () => {

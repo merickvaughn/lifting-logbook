@@ -95,6 +95,11 @@ export function SkipForm({ program, macrocycleNum, macrocycleId, workoutNum, ski
   const muted = { fontSize: 14, color: theme.colorTextMuted } as const;
   return (
     <View testID="skip-form" style={{ gap: 8 }}>
+      {/* Always rendered, so a screen reader hears its text change. Above the button, not below it:
+          the usability run found the last line of the page half under Android's gesture bar. */}
+      <Text accessibilityLiveRegion="polite" style={{ fontSize: 15, color: theme.colorText }}>
+        {said}
+      </Text>
       {open ? (
         <View style={{ gap: 12 }}>
           {skipped ? (
@@ -104,7 +109,7 @@ export function SkipForm({ program, macrocycleNum, macrocycleId, workoutNum, ski
           ) : (
             <>
               <Text style={{ fontSize: 15, color: theme.colorText }}>
-                The dashboard will show this workout as skipped. It won’t count as done in your progress.
+                Today will show this workout as skipped. It won’t count as done in your progress.
               </Text>
               {/* The label sits outside the group, which a screen reader names by it, as EquipmentChoice does. */}
               <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colorText }}>Reason (optional)</Text>
@@ -149,10 +154,6 @@ export function SkipForm({ program, macrocycleNum, macrocycleId, workoutNum, ski
           }}
         />
       )}
-      {/* Always rendered, so a screen reader hears its text change. */}
-      <Text accessibilityLiveRegion="polite" style={muted}>
-        {said}
-      </Text>
     </View>
   );
 }
