@@ -1,0 +1,50 @@
+/* A slim banner under the nav for a workout left unfinished (#3395), styled as the
+   workout-in-progress bar beside it: the message and link, then Dismiss. */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-1) var(--space-4);
+  background: var(--color-surface-alt);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.link {
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--color-accent-mark);
+  outline-offset: 2px;
+}
+
+.dismiss {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dismiss:hover {
+  background: var(--color-surface);
+}
+
+.dismiss:focus-visible {
+  outline: 2px solid var(--color-accent-mark);
+  outline-offset: 2px;
+}
