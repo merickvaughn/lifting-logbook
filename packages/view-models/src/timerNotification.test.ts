@@ -1,6 +1,12 @@
 import { buildTimerQueue, defaultTimerSettings, phaseSubLabel } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { TIMER_NOTIFICATION_TAG, isTimerNotificationAction, timerNotificationContent } from './timerNotification';
+import {
+  TIMER_NOTIFICATION_TAG,
+  isPhoneTimerAction,
+  isTimerNotificationAction,
+  phoneTimerNotification,
+  timerNotificationContent,
+} from './timerNotification';
 import { makeRun } from './timerRunFixture.test-support';
 
 const LIFTS: TimerLiftPlan[] = [
@@ -80,5 +86,43 @@ describe('timerNotificationContent (#3081)', () => {
     expect(['pause', 'resume', 'skip'].every(isTimerNotificationAction)).toBe(true);
     expect(isTimerNotificationAction('end')).toBe(false);
     expect(isTimerNotificationAction(undefined)).toBe(false);
+  });
+});
+
+describe('phoneTimerNotification (#3082)', () => {
+  const set = queue.find((phase) => phase.kind === 'set');
+  if (!set) throw new Error('the fixture plan has a set');
+
+  it('says what the web notification says, with the end time to count down to', () => {
+    const run = makeRun({ startedAt: START, bonus: 30 });
+    const web = timerNotificationContent(rest, run, START, { url: '', alert: false, formatClock: clock });
+    const phone = phoneTimerNotification(rest, run, START, { formatClock: clock });
+    expect(phone.title).toBe(web.title);
+    expect(phone.body).toBe(web.options.body);
+    expect(phone.endsAt).toBe(START + (rest.dur + 30) * 1000);
+  });
+
+  it('adds +30s on a rest only, where it changes the phase', () => {
+    const run = makeRun({ startedAt: START });
+    expect(phoneTimerNotification(rest, run, START, { formatClock: clock }).actions).toEqual([
+      { id: 'pause', label: 'Pause' },
+      { id: 'skip', label: 'Skip' },
+      { id: 'add30', label: '+30s' },
+    ]);
+    expect(phoneTimerNotification(set, run, START, { formatClock: clock }).actions.map((a) => a.id)).toEqual(['pause', 'skip']);
+  });
+
+  it('has no countdown while paused, and offers Resume', () => {
+    const phone = phoneTimerNotification(rest, makeRun({ startedAt: START, pausedAt: START + 5_000 }), START + 9_000, {
+      formatClock: clock,
+    });
+    expect(phone.endsAt).toBeNull();
+    expect(phone.actions[0]).toEqual({ id: 'resume', label: 'Resume' });
+  });
+
+  it('accepts only its own button names', () => {
+    expect(['pause', 'resume', 'skip', 'add30'].every(isPhoneTimerAction)).toBe(true);
+    expect(isPhoneTimerAction('add60')).toBe(false);
+    expect(isPhoneTimerAction(null)).toBe(false);
   });
 });

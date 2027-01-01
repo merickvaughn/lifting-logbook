@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.workouttimer'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.workouttimer"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // NotificationCompat and ServiceCompat; the app's own androidx.core version wins at resolution.
+  implementation "androidx.core:core-ktx:1.13.1"
+}

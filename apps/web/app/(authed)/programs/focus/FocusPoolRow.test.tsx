@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { buildMuscleTargetResolver, defaultPoolEntry, prescribe } from '@lifting-logbook/core';
 import type { FocusBlock, FocusPoolEntry, FocusPrescriptionResponse } from '@lifting-logbook/types';
 import { describePrescription } from '@lifting-logbook/view-models/focusWorkout';
-import { focusLiftOptions, newFocusBlock } from '@lifting-logbook/view-models';
-import FocusPoolRow, { WAVE_PLATE_NOTE } from './FocusPoolRow';
+import { WAVE_PLATE_NOTE, focusLiftOptions, newFocusBlock } from '@lifting-logbook/view-models';
+import FocusPoolRow from './FocusPoolRow';
 
 const block = newFocusBlock('Shoulders', '2026-10-01') as FocusBlock;
 
@@ -154,6 +154,13 @@ describe('FocusPoolRow rule substitute', () => {
     }
     const instead = () => screen.getByRole('combobox', { name: /^Instead, do/ });
 
+    it('lists a kept substitute from outside the pool once, where the choices already offer it', () => {
+      renderAdding({ ...ruleEntry, ruleInstead: 'Cable Lateral Raise' });
+      const options = within(instead()).getAllByRole('option').map((o) => o.textContent);
+      expect(options.filter((o) => o?.startsWith('Cable Lateral Raise'))).toHaveLength(1);
+      expect(instead()).toHaveValue('Cable Lateral Raise');
+    });
+
     it('lists the pool’s lifts first, then every other lift under a heading saying it joins the pool', () => {
       renderAdding(ruleEntry);
       const options = within(instead()).getAllByRole('option').map((o) => o.textContent);
@@ -171,7 +178,7 @@ describe('FocusPoolRow rule substitute', () => {
       await userEvent.selectOptions(instead(), 'Lateral Raise');
       expect(onAddLift).toHaveBeenCalledWith(
         { ...ruleEntry, ruleInstead: 'Lateral Raise' },
-        { ...defaultPoolEntry('Lateral Raise'), include: 'swap' },
+        'Lateral Raise',
       );
       expect(onChange).not.toHaveBeenCalled();
     });
@@ -182,7 +189,7 @@ describe('FocusPoolRow rule substitute', () => {
       await userEvent.selectOptions(swap, 'Bench Press');
       expect(onAddLift).toHaveBeenCalledWith(
         { ...defaultPoolEntry('Upright Row'), swapTo: 'Bench Press' },
-        { ...defaultPoolEntry('Bench Press'), include: 'swap' },
+        'Bench Press',
       );
       await userEvent.selectOptions(swap, 'Face Pull');
       expect(onChange).toHaveBeenCalledWith({ ...defaultPoolEntry('Upright Row'), swapTo: 'Face Pull' });

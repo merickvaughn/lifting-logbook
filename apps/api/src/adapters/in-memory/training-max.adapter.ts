@@ -1,4 +1,10 @@
-import { TrainingMax, classifyAndCount, latestTrainingMaxFirst, trainingMaxRowKind } from '@lifting-logbook/core';
+import {
+  TrainingMax,
+  classifyAndCount,
+  latestTrainingMaxFirst,
+  onStoredTrainingMaxLifts,
+  trainingMaxRowKind,
+} from '@lifting-logbook/core';
 import { ImportWriteResult } from '@lifting-logbook/types';
 import { ITrainingMaxRepository } from '../../ports/ITrainingMaxRepository';
 import { TrainingRow } from '../../ports/ITrainingDataRepository';
@@ -70,8 +76,9 @@ export class InMemoryTrainingMaxRepository implements ITrainingMaxRepository, Tr
 
     // Shared classify/dedupe/tally loop (#532) so this adapter's counts match the
     // Prisma adapter's and the preview path's for the same input.
+    // Under the lift's stored spelling, so a row replaces its max rather than adding one (#3303).
     const result = await classifyAndCount(
-      latestTrainingMaxFirst(maxes),
+      latestTrainingMaxFirst(onStoredTrainingMaxLifts(maxes, existing)),
       (m) => m.lift,
       (m) => trainingMaxRowKind(m, existingByLift),
       (m) => {

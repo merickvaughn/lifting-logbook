@@ -278,6 +278,20 @@ export interface TimerContext {
   accessory: Partial<TimerPresetDurations>;
 }
 
+/**
+ * Reminders for a workout left unfinished (#3395): started (a set logged) but not
+ * finished (no Finish workout or End workout). Kept in the timer settings so both
+ * apps share them offline; times are local `HH:MM`, 24-hour. The web shows a
+ * banner and, at the run's end, a notification; the phone schedules local
+ * notifications at `morning` the next day and at `evening` before the next
+ * scheduled workout.
+ */
+export interface TimerReminders {
+  on: boolean;
+  morning: string;
+  evening: string;
+}
+
 /** The complete persisted settings blob (`ll.timer.v1`). */
 export interface TimerSettings {
   /** Key into `presets`. */
@@ -287,6 +301,7 @@ export interface TimerSettings {
   overrides: Record<string, Partial<TimerPresetDurations>>;
   context: TimerContext;
   behavior: TimerBehavior;
+  reminders: TimerReminders;
 }
 
 /** One entry in the built session queue. */
