@@ -158,6 +158,27 @@ describe('Compliance (e2e, in-memory adapters)', () => {
     expect(await compliance()).toMatchObject({ due: 4, done: 3, missed: 1, percent: 75 });
   });
 
+  // spec: requirement-353
+  it("marks only the active program's current macrocycle's missed workouts current, not an earlier one's", async () => {
+    const { repos, request, program, compliance } = await newLifter();
+    const active = await program('Active program', [0, 2]);
+    // Its first macrocycle ended in the window with workout 2 (11-04) missed; a workout page
+    // shows only the current macrocycle, so that one mustn't link (#3492).
+    await repos.macrocycle.create({
+      program: active, macrocycleNum: 1, startDate: parseIsoDate('2026-11-02'), endDate: parseIsoDate('2026-11-04'), status: 'completed', origin: 'live',
+    });
+    expect((await request('POST', `/programs/${active}/macrocycles/initialize`, { macrocycleDate: '2026-12-28' })).statusCode).toBe(201);
+    expect((await request('PATCH', '/users/me/settings', { activeProgram: active })).statusCode).toBe(200);
+
+    const { missedWorkouts } = await compliance();
+    expect(missedWorkouts?.map(({ macrocycleNum, workoutNum, current }) => ({ macrocycleNum, workoutNum, current }))).toEqual([
+      { macrocycleNum: 2, workoutNum: 2, current: true },
+      { macrocycleNum: 2, workoutNum: 1, current: true },
+      { macrocycleNum: 1, workoutNum: 2, current: false },
+      { macrocycleNum: 1, workoutNum: 1, current: false },
+    ]);
+  });
+
   // spec: requirement-321
   it("returns the lifter's goal", async () => {
     const { request, compliance } = await newLifter();

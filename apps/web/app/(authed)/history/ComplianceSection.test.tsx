@@ -19,7 +19,7 @@ const response = (over: Partial<ComplianceResponse> = {}): ComplianceResponse =>
 describe('ComplianceSection (#3339)', () => {
   // spec: requirement-323
   it('names the section, says it meets the goal, and links to change the goal', () => {
-    render(<ComplianceSection detail={complianceDetail(response())} />);
+    render(<ComplianceSection detail={complianceDetail(response(), [])} />);
     const section = screen.getByRole('region', { name: 'Program compliance' });
     expect(within(section).getByText('90% of workouts done · goal 90%')).toBeInTheDocument();
     expect(within(section).getByText('Meets your goal')).toBeInTheDocument();
@@ -39,6 +39,7 @@ describe('ComplianceSection (#3339)', () => {
               { reason: 'other', count: 1, macrocycles: 1, recurring: false },
             ],
           }),
+          [],
         )}
       />,
     );
@@ -54,7 +55,7 @@ describe('ComplianceSection (#3339)', () => {
   });
 
   it('shows no figure, only that nothing was due, for an empty quarter', () => {
-    render(<ComplianceSection detail={complianceDetail(response({ due: 0, done: 0, missed: 0, percent: null }))} />);
+    render(<ComplianceSection detail={complianceDetail(response({ due: 0, done: 0, missed: 0, percent: null }), [])} />);
     expect(screen.queryByText(/of workouts done/)).toBeNull();
     expect(screen.getByText('No workouts were due in the last 91 days, in all your programs.')).toBeInTheDocument();
   });

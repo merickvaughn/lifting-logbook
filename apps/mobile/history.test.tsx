@@ -130,7 +130,7 @@ beforeEach(() => {
       { reason: 'travel', count: 1, macrocycles: 1, recurring: false },
     ],
     missedWorkouts: [
-      { date: '2026-12-28', program: '5-3-1', macrocycleNum: 2, workoutNum: 4, skipReason: null, skipped: false, current: true },
+      { date: '2026-12-28', program: 'lg', macrocycleNum: 2, workoutNum: 4, skipReason: null, skipped: false, current: true },
       { date: '2026-11-04', program: 'rpt', macrocycleNum: 1, workoutNum: 2, skipReason: 'travel', skipped: true, current: false },
     ],
   };
@@ -988,12 +988,13 @@ describe('program compliance on History (#3489)', () => {
     fireEvent.press(open);
     const missed = within(screen.getByTestId('compliance-missed'));
     const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
-    fireEvent.press(missed.getByRole('link', { name: /Mon, Dec 28, .* · macrocycle 2, workout 4, Not logged/ }));
+    fireEvent.press(missed.getByRole('link', { name: 'Mon, Dec 28, LG · macrocycle 2, workout 4, Not logged' }));
     expect(push).toHaveBeenCalledWith({
       pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
       params: { macrocycleNum: '2', workoutNum: '4' },
     });
     push.mockRestore();
+    // Named from History's own program list: "LG" is a custom program's name there, not its id.
     // Another program's has no workout page to open, so it's listed without a link.
     expect(missed.getByLabelText(/Wed, Nov 4, .* · macrocycle 1, workout 2, Skipped: Travel/)).toBeTruthy();
     expect(missed.getAllByRole('link')).toHaveLength(1);

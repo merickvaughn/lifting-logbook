@@ -79,9 +79,11 @@ export interface ComplianceDetail {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function missedRow(w: ComplianceMissedWorkoutResponse, programs: readonly { id: string; name: string }[]): ComplianceMissedRow {
+  // A custom program missing from the list is one History couldn't read (userPrograms leaves them
+  // out then, #3233); the API leaves out a deleted one's workouts, so it isn't called deleted.
   const program =
     programs.find((p) => p.id === w.program)?.name ??
-    (isCustomProgramId(w.program) ? 'A deleted program' : (PROGRAMS.find((p) => p.id === w.program)?.name ?? w.program));
+    (isCustomProgramId(w.program) ? 'A custom program' : (PROGRAMS.find((p) => p.id === w.program)?.name ?? w.program));
   const status = !w.skipped ? 'Not logged' : w.skipReason ? `Skipped: ${SKIP_REASON_LABELS[w.skipReason]}` : 'Skipped, with no reason given';
   return {
     key: `${w.program}:${w.macrocycleNum}:${w.workoutNum}`,
@@ -93,10 +95,10 @@ function missedRow(w: ComplianceMissedWorkoutResponse, programs: readonly { id: 
 }
 
 /**
- * History's breakdown. `programs` names the missed workouts' programs (History's own list); a
+ * History's breakdown. `programs`, History's own list, names the missed workouts' programs; a
  * built-in one missing from it takes its catalog name.
  */
-export function complianceDetail(c: ComplianceResponse, programs: readonly { id: string; name: string }[] = []): ComplianceDetail {
+export function complianceDetail(c: ComplianceResponse, programs: readonly { id: string; name: string }[]): ComplianceDetail {
   // The window covers every program, which a lifter looking at one program's progress doesn't expect (#3492).
   const window = `the last ${COMPLIANCE_WINDOW_DAYS} days, in all your programs`;
   const counts =
