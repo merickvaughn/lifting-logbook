@@ -50,7 +50,7 @@ export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds and voice on the web';
 /** The Notification switch's label, and what it says under each of Android's answers (#3082). */
 export const NOTIFICATION_LABEL = 'Notification';
 const NOTIFICATION_WHAT =
-  'While a timer runs, your phone shows the phase, a countdown and the set, with Pause and Skip, and +30s on a rest. ' +
+  'While a timer runs, your phone shows the phase, a countdown and the set, with Pause and Skip, and +30s on a rest or lift change. ' +
   'It also keeps the timer going and vibrating with the screen off. Turned off, a timer left in the background ' +
   'catches up when you open the app, with no alert meanwhile.';
 export function notificationHint(permission: TimerNotificationPermission): string {

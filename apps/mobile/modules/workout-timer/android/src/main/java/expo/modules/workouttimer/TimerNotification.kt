@@ -76,7 +76,11 @@ object TimerNotification {
       // Android 14 lets a lifter swipe even this away: the service posts it again (#3082).
       .setDeleteIntent(serviceIntent(context, WorkoutTimerService.ACTION_DISMISSED, null, 1))
     if (content.endsAt != null) {
-      builder.setWhen(content.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+      // Down to the end, then up from it: past the end, a countdown would show the overtime as
+      // "−00:30", which reads as time left. The title says "ended" from then on, so the
+      // notification is posted again as the phase runs over.
+      val counting = content.endsAt > System.currentTimeMillis()
+      builder.setWhen(content.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(counting)
     } else {
       builder.setShowWhen(false)
     }
