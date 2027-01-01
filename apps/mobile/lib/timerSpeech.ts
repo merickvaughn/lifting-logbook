@@ -45,7 +45,12 @@ export function loadTimerVoices(): Promise<TimerVoiceOption[]> {
   const read = Speech.getAvailableVoicesAsync()
     .then((found) => {
       const options = found.map((v) => ({ id: v.identifier, name: v.name, lang: v.language }));
-      const listed = timerVoicesFor(options, LANGUAGE, deviceLocale());
+      // Android lists most voices twice, on the phone (`-local`) and online (`-network`): keep the
+      // online one only where the phone has no copy, so the list isn't twice as long (#3396
+      // usability test). Automatic prefers the phone's copy anyway.
+      const ids = new Set(options.map((v) => v.id));
+      const offline = options.filter((v) => !/-network$/i.test(v.id) || !ids.has(v.id.replace(/-network$/i, '-local')));
+      const listed = timerVoicesFor(offline, LANGUAGE, deviceLocale());
       if (listed.length > 0 && mine === generation) voices = listed;
       return listed;
     })

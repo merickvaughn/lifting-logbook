@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 
 import * as Speech from 'expo-speech';
 
-import { SOUNDS_ON_THE_WEB_BUTTON, SPEAK_LABEL, VOICE_LABEL } from './components/timer/TimerSettingsView';
+import { SOUNDS_ON_THE_WEB_BUTTON, SPEAK_LABEL, SPEAK_MUTED_HINT, VOICE_LABEL } from './components/timer/TimerSettingsView';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
 import { loadTimerVoices, resetTimerVoices } from './lib/timerSpeech';
 import { useWorkoutTimer, type WorkoutTimer } from './lib/useWorkoutTimer';
@@ -260,6 +260,37 @@ describe('the timer’s settings on the phone (#3374)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.press(screen.getByRole('button', { name: 'Preview voice' }));
     expect(Speech.speak).toHaveBeenCalledWith('Get ready: Squat, Set 1', expect.objectContaining({ voice: 'en-us-x-sfg-local' }));
+  });
+
+  // The usability test (#3396) found each voice twice and the engine's defaults listed by id.
+  it('lists each voice once, online only where the phone has no copy, and names the engine’s default', async () => {
+    const voice = (identifier: string, language = 'en-US') =>
+      ({ identifier, name: identifier, language, quality: 'Enhanced' }) as Speech.Voice;
+    jest
+      .mocked(Speech.getAvailableVoicesAsync)
+      .mockResolvedValueOnce([
+        voice('en-US-language'),
+        voice('en-us-x-iom-local'),
+        voice('en-us-x-iom-network'),
+        voice('en-us-x-tpd-network'),
+      ]);
+    await openSettings();
+    fireEvent.press(await screen.findByRole('button', { name: `${VOICE_LABEL}: Automatic (English (US) IOM, male)` }));
+    const names = screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel as string);
+    // The sheet's voices come last, after the preset radios above it.
+    expect(names.slice(names.indexOf('Automatic (English (US) IOM, male)'))).toEqual([
+      'Automatic (English (US) IOM, male)',
+      'English (US), the engine’s default',
+      'English (US) IOM, male',
+      'English (US) TPD, male, online',
+    ]);
+  });
+
+  it('says the voice is silent while Alert mutes it', async () => {
+    await openSettings();
+    expect(screen.queryByText(SPEAK_MUTED_HINT)).toBeNull();
+    fireEvent.press(screen.getByRole('tab', { name: 'Vibrate' }));
+    expect(screen.getByText(SPEAK_MUTED_HINT)).toBeTruthy();
   });
 
   it('hides the voice’s choices while Say the phase aloud is off, and saves that', async () => {

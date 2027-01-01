@@ -6,7 +6,13 @@ import {
   parseDuration,
 } from '@lifting-logbook/core';
 import type { TimerAlertMode, TimerDurationField, TimerSettings, TimerSpeech, TimerVoiceOption } from '@lifting-logbook/core';
-import { TIMER_SPEAK_LABEL, TIMER_VOICE_SAMPLE, isKnownMaleVoice, shownTimerVoice } from '@lifting-logbook/core';
+import {
+  TIMER_SPEAK_LABEL,
+  TIMER_VOICE_SAMPLE,
+  isKnownMaleVoice,
+  shownTimerVoice,
+  timerSpeechAudible,
+} from '@lifting-logbook/core';
 import {
   REST_END_COUNT,
   REST_END_LABEL,
@@ -52,6 +58,8 @@ export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds on the web';
 /** The spoken phase (#3396), in the web's words. */
 export const SPEAK_LABEL = TIMER_SPEAK_LABEL;
 const SPEAK_HINT = 'As each set, rest or countdown starts. Alert must be Both or Beep';
+/** The switch stays on under Vibrate or Silent, so say why nothing is heard (#3396 usability test). */
+export const SPEAK_MUTED_HINT = 'Silent for now: Alert must be Both or Beep, with the volume above 0';
 const SPEECH_SEGMENTS: { value: TimerSpeech; label: string }[] = [
   { value: 'name', label: 'Phase name' },
   { value: 'full', label: 'Phase and what’s next' },
@@ -64,11 +72,18 @@ const VOICE_HINT = 'Automatic picks a male voice when this phone has one. The we
  * (`en-us-x-iom-local`), so those read "English (US) IOM", with "male" where the code is known and
  * "online" for a voice that needs the internet.
  */
+function languageName(lang: string): string {
+  return lang.toLowerCase() === 'en' ? 'English' : lang.toUpperCase();
+}
+
 export function voiceLabel(voice: TimerVoiceOption): string {
+  // The engine's default for a language is listed as a voice named `en-US-language`.
+  const fallback = /^([a-z]{2})-([a-z]{2})-language$/i.exec(voice.id);
+  if (fallback) return `${languageName(fallback[1] ?? '')} (${(fallback[2] ?? '').toUpperCase()}), the engine’s default`;
   const google = /^([a-z]{2})-([a-z]{2})-x-([a-z]{3})-(local|network)$/i.exec(voice.id);
   if (!google) return voice.name;
   const [, lang = '', region = '', code = '', where] = google;
-  const language = lang.toLowerCase() === 'en' ? 'English' : lang.toUpperCase();
+  const language = languageName(lang);
   const notes = [isKnownMaleVoice(voice) ? 'male' : '', where === 'network' ? 'online' : ''].filter(Boolean);
   return `${language} (${region.toUpperCase()}) ${code.toUpperCase()}${notes.length ? `, ${notes.join(', ')}` : ''}`;
 }
@@ -457,7 +472,7 @@ export const TimerSettingsView = memo(function TimerSettingsView({
         <Card>
           <SwitchRow
             label={SPEAK_LABEL}
-            hint={SPEAK_HINT}
+            hint={timerSpeechAudible(settings.behavior) ? SPEAK_HINT : SPEAK_MUTED_HINT}
             value={settings.behavior.speak}
             onChange={(speak) => save(withBehavior(settings, { speak }), changedSetting(SPEAK_LABEL, speak ? 'on' : 'off'))}
           />
