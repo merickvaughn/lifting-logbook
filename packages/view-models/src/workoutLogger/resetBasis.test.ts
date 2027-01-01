@@ -1,4 +1,4 @@
-import type { LiftingProgramSpecResponse } from '@lifting-logbook/types';
+import type { LastSetPlan, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import type { ProgressionPlan } from '../workoutPlan';
 import { complexResetBasis, isOffWeek, liftResetBasis } from './resetBasis';
 
@@ -62,7 +62,7 @@ describe('liftResetBasis', () => {
   });
 
   it("keeps the slot's last-set plan, except on a work/rest clock", () => {
-    const lastSet = { setStyle: 'drop' as const, stages: 2, dropPct: 0.2, rule: 'none' as const };
+    const lastSet: LastSetPlan = { style: 'drop', stages: 2, reps: null, dropPct: 20, rule: 'first' };
     expect(liftResetBasis({ ...base, workoutLift: { lastSet } })?.lastSet).toEqual(lastSet);
     const clock = { kind: 'workrest' as const, workSeconds: 30, restSeconds: 30, rounds: 3 };
     expect(liftResetBasis({ ...base, workoutLift: { lastSet, groupTiming: clock } })).not.toHaveProperty('lastSet');
