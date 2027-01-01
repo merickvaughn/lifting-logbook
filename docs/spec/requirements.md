@@ -2806,6 +2806,16 @@ History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
 programming's intensity and volume.
 
+### requirement-353
+
+**Status:** accepted · **Authority:** [#3492][i-3492], from the usability test of PR #3490 (2027-01-01)
+
+History, on web and mobile, says the compliance window covers all the lifter's programs, and lists
+each missed workout in it, newest first, by date, program, macrocycle and workout number, and
+whether it was skipped and why. A missed workout in the active program's current macrocycle opens
+that workout; the others are listed without a link, since the workout pages show only that
+macrocycle.
+
 ### requirement-330
 
 **Status:** accepted · **Authority:** [#3198][i-3198] (2026-12-30)
@@ -3051,6 +3061,7 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3307]: https://github.com/merickvaughn/lifting-logbook/issues/3307
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3492]: https://github.com/merickvaughn/lifting-logbook/issues/3492
 [i-3376]: https://github.com/merickvaughn/lifting-logbook/issues/3376
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
