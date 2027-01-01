@@ -2675,6 +2675,8 @@ export interface TrainingMaxImportBatchSummary {
   program: string;
   /** When the import was committed, as an ISO 8601 timestamp. */
   createdAt: string;
+  /** The lifts whose maxes the import created or changed, sorted, by stored name or custom-lift id (#3302). */
+  lifts: string[];
 }
 
 /** Request body for `POST /programs/:program/import/google-sheet` (#1111). */

@@ -35,5 +35,5 @@ export async function listTrainingMaxImportBatches(
   program: string,
 ): Promise<TrainingMaxImportBatchSummary[]> {
   const batches = await repos.importBatch.listSummaries(program, 'training-maxes');
-  return batches.map((b) => ({ id: b.id, program: b.program, createdAt: b.createdAt.toISOString() }));
+  return batches.map((b) => ({ id: b.id, program: b.program, createdAt: b.createdAt.toISOString(), lifts: b.lifts }));
 }
