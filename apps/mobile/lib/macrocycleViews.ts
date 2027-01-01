@@ -70,6 +70,14 @@ export function useMacrocycleView<T>(what: string, load: (client: ApiClient) => 
     });
     return () => subscription.remove();
   }, [read]);
+  // A new `load` on the same screen (a route reused with another lift) reads afresh, rather than
+  // keeping the last one's view. The focus effect covers the first read.
+  const shownLoad = useRef(load);
+  useEffect(() => {
+    if (shownLoad.current === load) return;
+    shownLoad.current = load;
+    read(false);
+  }, [load, read]);
   const retry = useCallback(() => read(false), [read]);
   return { load: state, retry };
 }

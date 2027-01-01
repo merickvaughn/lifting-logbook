@@ -1,5 +1,6 @@
 import type { LiftRecordResponse, TrainingMaxHistoryEntryResponse, TrainingMaxResponse } from '@lifting-logbook/types';
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
 
@@ -126,6 +127,15 @@ describe('a lift’s detail on the phone (#3423)', () => {
     expect(screen.getByTestId('set-s2')).toBeTruthy();
     fireEvent.changeText(screen.getByLabelText('Date contains'), '2025');
     expect(screen.getByText('No sets match the current filters.')).toBeTruthy();
+  });
+
+  it('opens a lift whose name has a space, and reads another lift when the route’s lift changes', async () => {
+    records = [set({ id: 'b2', lift: 'Bench Press', weight: 185 })];
+    open('Bench Press');
+    expect(await screen.findByRole('header', { name: 'Bench Press' })).toBeTruthy();
+    expect(screen.getByTestId('set-b2')).toBeTruthy();
+    act(() => router.setParams({ lift: 'Squat' }));
+    expect(await screen.findByRole('header', { name: 'Squat' })).toBeTruthy();
   });
 
   it('says so for a lift that isn’t in the logbook, as the web’s page is not found', async () => {

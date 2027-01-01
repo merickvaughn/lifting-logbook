@@ -20,7 +20,9 @@ export interface LiftDetailView {
  * own how-to links. `null` for a lift that isn't known, which the web shows as not found. The
  * custom lifts and the links only name things, so each fails soft with a `[lift detail]` warning:
  * the lift shows as stored, or with the catalog's how-to link. The links are bounded by the weekly
- * counts' time limit, as the web bounds them.
+ * counts' time limit, as the web bounds them. One difference from the web: a failed settings read
+ * fails the screen (Retry), where the web falls back to its default program and unit. The phone's
+ * other program screens do the same, since a default program could show another program's sets.
  */
 export function liftDetailLoader(lift: string): (client: ApiClient) => Promise<LiftDetailView | null> {
   return async (client) => {
