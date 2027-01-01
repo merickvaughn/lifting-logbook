@@ -27,7 +27,10 @@ import { readMacrocycleInProgress } from './program';
 import { useLatestRequest } from './useLatestRequest';
 import { inTime } from './useVolumeInputs';
 
-/** A view's read: loading, failed (with Try again), or loaded, where `null` means no macrocycle is in progress. */
+/**
+ * A view's read: loading, failed (with Retry), or loaded, where `null` means there's nothing to show:
+ * no macrocycle in progress for the Plan and Program, an unknown lift for a lift's detail.
+ */
 export type ViewLoad<T> = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; view: T | null };
 
 /**
@@ -35,9 +38,14 @@ export type ViewLoad<T> = { status: 'loading' } | { status: 'error' } | { status
  * editor or the equipment settings, which change what it shows) and when the app comes back from
  * the web, where a swap may have been chosen. Those re-reads keep what's on screen until they
  * answer, and a failed one leaves it there. `retry` reads again from the loading state. Only the
- * newest read may set state. A failed read warns `[macrocycle] <what> read failed`.
+ * newest read may set state. A failed read warns `[<tag>] <what> read failed`. `onAppReturn: false`
+ * skips the read on coming back to the app, for a screen nothing on the web changes while it's open.
  */
-export function useMacrocycleView<T>(what: string, load: (client: ApiClient) => Promise<T | null>): { load: ViewLoad<T>; retry: () => void } {
+export function useMacrocycleView<T>(
+  what: string,
+  load: (client: ApiClient) => Promise<T | null>,
+  { tag = 'macrocycle', onAppReturn = true }: { tag?: string; onAppReturn?: boolean } = {},
+): { load: ViewLoad<T>; retry: () => void } {
   const client = useApiClient();
   const requests = useLatestRequest();
   const [state, setState] = useState<ViewLoad<T>>({ status: 'loading' });
@@ -51,12 +59,12 @@ export function useMacrocycleView<T>(what: string, load: (client: ApiClient) => 
         (view) => requests.isLatest(id) && setState({ status: 'loaded', view }),
         (err: unknown) => {
           if (!requests.isLatest(id)) return;
-          console.warn(`[macrocycle] ${what} read failed`, err);
+          console.warn(`[${tag}] ${what} read failed`, err);
           setState((shown) => (shown.status === 'loaded' ? shown : { status: 'error' }));
         },
       );
     },
-    [client, requests, what],
+    [client, requests, tag, what],
   );
   useFocusEffect(
     useCallback(() => {
@@ -65,11 +73,20 @@ export function useMacrocycleView<T>(what: string, load: (client: ApiClient) => 
     }, [read, requests]),
   );
   useEffect(() => {
+    if (!onAppReturn) return undefined;
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'active') read(true);
     });
     return () => subscription.remove();
-  }, [read]);
+  }, [onAppReturn, read]);
+  // A new `load` on the same screen (a route reused with another lift) reads afresh, rather than
+  // keeping the last one's view. The focus effect covers the first read.
+  const shownLoad = useRef(load);
+  useEffect(() => {
+    if (shownLoad.current === load) return;
+    shownLoad.current = load;
+    read(false);
+  }, [load, read]);
   const retry = useCallback(() => read(false), [read]);
   return { load: state, retry };
 }
@@ -78,10 +95,10 @@ export function useMacrocycleView<T>(what: string, load: (client: ApiClient) => 
  * A read that fails soft: its answer, or `fallback` when it fails or takes longer than the weekly
  * counts wait, with a `[macrocycle]` warning saying what the view shows instead.
  */
-async function soft<T, F>(read: Promise<T>, fallback: F, instead: string): Promise<T | F> {
+export async function soft<T, F>(read: Promise<T>, fallback: F, instead: string, tag = 'macrocycle'): Promise<T | F> {
   const answer = await inTime(read);
   if (answer !== null) return answer;
-  console.warn(`[macrocycle] a read failed or ran slow: ${instead}`);
+  console.warn(`[${tag}] a read failed or ran slow: ${instead}`);
   return fallback;
 }
 

@@ -129,6 +129,22 @@ function liftResetRows(state: FinishState): MaxResetRow[] {
 }
 
 /**
+ * Why Finish workout asks about training maxes (#1580, #1594), as the reset question's intro says
+ * it on the web and the phone alike.
+ */
+export function maxResetIntro(rows: readonly Pick<MaxResetRow, 'complexId'>[]): string {
+  const what = rows.some((r) => r.complexId !== undefined) ? 'these lifts and complexes' : 'these lifts';
+  return `You changed ${what} today. Choose whether each one’s training max follows what you lifted. Either way, today’s sets won’t move the max again at the end of the macrocycle.`;
+}
+
+/**
+ * How long Finish workout waits for the missing-max read before moving on without it (#1246), on
+ * the web and the phone: shorter than the client's own timeout, as the lifter is waiting on a
+ * disabled button.
+ */
+export const MISSING_MAX_READ_TIMEOUT_MS = 5_000;
+
+/**
  * The lifts Finish workout asks to set up a training max for, once each (#1246): those this workout
  * logged a set of that plan from one. A focus lift and a `manual` one don't.
  */

@@ -5,17 +5,12 @@ import {
   convertWeight,
   currentMaxLookup,
   liftOccurrenceKey,
-  setRepsTarget,
-  topSetNum,
   withOccurrence,
 } from '@lifting-logbook/core';
 import type {
   BodyWeightResponse,
   CustomLiftResponse,
 } from '@lifting-logbook/types';
-import {
-  DEFAULT_WEIGHT_INCREMENT,
-} from '@lifting-logbook/types/values';
 import {
   fetchAllLiftMetadata,
   fetchBodyWeights,
@@ -41,7 +36,10 @@ import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
 import FinishedNotice from '@/components/FinishedNotice';
 import {
   bodyweightLift,
+  complexResetBasis,
   effectiveDateOf,
+  isOffWeek,
+  liftResetBasis,
   liftSpecsForWorkout,
   planComplex,
   planLoggerLift,
@@ -182,8 +180,8 @@ export default async function WorkoutLoggingPage({
     loadProgressionPlans(workout, liftSpecs, maxes, 'WorkoutLoggingPage', () => customLiftsRead, () => liftMetadataRead),
     loadComplexes(workout.lifts, 'WorkoutLoggingPage'),
   ]);
-  // A test or deload week, read from any row: a lift added for the day has none of its own (#1580).
-  const offWeek = liftSpecs.some((s) => s?.weekType !== undefined);
+  // A test or deload week offers no training-max reset (#1580, PR #2465).
+  const offWeek = isOffWeek(liftSpecs);
 
   const complexes: ComplexSlot[] = [];
   // The timer runs on this page (#2709), through every Log: unlike the details page, which stops
@@ -223,21 +221,15 @@ export default async function WorkoutLoggingPage({
         ? [{ id, setNum, weight, reps, lift, complexRound, ...(holdsMax && { holdsMax }) }]
         : [],
     );
-    // What Finish workout's complex-max reset reads (#1594), for a complex with a max of its own,
-    // on a row that doesn't hold the max, in a training week. A complex added for the day has no
-    // row: it is done at its max. A complex the day plans twice is asked about once, by the logger.
-    const complexId = complexIdOf(wl.lift);
-    const resetBasis =
-      complexId !== undefined && planned.complex.ownMax && spec?.holdsMax !== true && !offWeek
-        ? {
-            complexId,
-            trainingMax: planned.tm,
-            loadShare: spec?.loadPct ?? 1,
-            increment: spec?.increment ?? DEFAULT_WEIGHT_INCREMENT,
-            added: wl.added === true,
-            planned: workWeights,
-          }
-        : undefined;
+    // What Finish workout's complex-max reset reads (#1594), shared with the phone (#3543).
+    const resetBasis = complexResetBasis({
+      complexId: complexIdOf(wl.lift),
+      planned,
+      spec,
+      added: wl.added === true,
+      workWeights,
+      offWeek,
+    });
     complexes.push({
       complex: planned.complex,
       tm: planned.tm,
@@ -280,40 +272,8 @@ export default async function WorkoutLoggingPage({
     // The activation before the first set, which the timer counts down (#3067); none for a lift with
     // no sets to time, as on the details page.
     const activation = warmUpSets.length + workingSets.length > 0 ? activationExercise(spec?.activation) : undefined;
-    // A work/rest round ends on the clock (#2150): no last-set plan, and every round aims at the top set.
-    const workRest = wl.groupTiming?.kind === 'workrest';
-
-    // What Finish workout's training-max reset reads (#1580), for a lift whose sets the
-    // end-of-macrocycle pass would read as it does: a lift's first occurrence (#1027), on a row that
-    // moves its max (#1527), in a training week (`offWeek`). A swap's plan is the slot's row priced
-    // from its own max, as here, and the logger reads only the sets stored under it; a bodyweight
-    // lift is read in total load (#1608). `planned` is the plan's sets alone, before any logged past it.
-    const basis =
-      progression &&
-      !wl.occurrence &&
-      spec?.holdsMax !== true &&
-      !offWeek
-        ? {
-            type: progression.rule.type,
-            target: spec ? spec.reps : progression.rule.repsHigh,
-            increment: progression.rule.increment,
-            loadShare: spec?.loadPct ?? 1,
-            // A stored max of 0 is no max: #1246's dialog asks for one instead.
-            trainingMax: tm > 0 ? tm : null,
-            // Each set's own target when the row gives them (#1819), which the reset reads in place of `target`.
-            planned: workSets.map((p) => ({
-              setNum: p.setNum,
-              weight: p.totalLoad,
-              // A work/rest lift's rounds all aim at the top set's reps (#2150), as `updateMaxes` reads them.
-              ...(spec?.setReps && { reps: setRepsTarget(spec, workRest ? topSetNum(spec) : p.setNum) }),
-            })),
-            // The slot's last-set plan, which a swapped-in lift keeps (#1740); a clock has no room for one.
-            ...(wl.lastSet && !workRest && { lastSet: wl.lastSet }),
-            // The row's increment, which the plan's drops round to, so the reset reads the drops
-            // the set's plan could give it (#1741).
-            ...(spec && { lastSetIncrement: spec.increment }),
-          }
-        : undefined;
+    // What Finish workout's training-max reset reads (#1580), shared with the phone (#3543).
+    const basis = liftResetBasis({ workoutLift: wl, spec, progression, trainingMax: tm, workSets, offWeek });
 
     return {
       lift: wl.lift,
