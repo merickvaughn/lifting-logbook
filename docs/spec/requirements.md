@@ -2959,6 +2959,18 @@ link, its current training max, its training-max history newest first with each 
 its logged sets newest first, which the lifter can narrow by a lightest weight and by date. A lift
 that isn't in the logbook says so.
 
+### requirement-360
+
+**Status:** accepted · **Authority:** [#3523][i-3523] (2027-01-01)
+
+The mobile app edits a lift's settings as the web's lift editor does, opened from Manage Lifts'
+Edit: its primary and secondary muscles, with where they come from; its substitutions, found by any
+of a catalog lift's spellings; whether it is foundational; its progression; and the lifter's own
+how-to link. Save Changes sends the web's request, clearing the link stored under the lift's other
+names when the link changed, and goes back to Manage Lifts saying whose settings were saved; Reset
+sets the defaults. Each of the lift's modifications is edited and saved on its own, as on the web.
+A lift the workout doesn't plan, or a complex, has no editor.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3172,6 +3184,7 @@ rest of that proposal does.
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
 [i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
 [i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
+[i-3523]: https://github.com/merickvaughn/lifting-logbook/issues/3523
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330

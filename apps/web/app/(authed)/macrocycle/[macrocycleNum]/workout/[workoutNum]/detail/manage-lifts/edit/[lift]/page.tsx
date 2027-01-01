@@ -1,17 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
-import {
-  buildMuscleTargetResolver,
-  complexIdOf,
-  defaultMuscleTargetsFor,
-  isSameLift,
-  lookupByLift,
-} from '@lifting-logbook/core';
-import type { LiftMetadataResponse } from '@lifting-logbook/types';
+import { complexIdOf, isSameLift } from '@lifting-logbook/core';
+import { liftEditorForm } from '@lifting-logbook/view-models';
 import { fetchAllLiftMetadata, fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import LiftEditor from '@/components/LiftEditor';
-import { lifterDemoUrlFor, otherLinkedNames } from '@/lib/lifterDemoUrl';
 import { plannedLiftName } from '@/lib/liftNames';
 import { FROM_WORKOUT, liftVideoLinkPath, workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { readCustomLiftNames } from '@/lib/loadWorkoutPlan';
@@ -77,29 +70,8 @@ export default async function EditLiftPage({
   // fallback-covered-by: the 'when the custom-lift read fails' tests in ./page.test.tsx
   const customLifts = customLiftsRead ?? [];
   const liftName = plannedLiftName(workout.lifts, customLifts)(lift);
-  // The legacy row is the one stored under exactly the name the old editor saved, the same row
-  // the API retires on save.
-  const encoded = encodeURIComponent(lift);
-  const own =
-    rows.find((meta) => meta.lift === lift) ?? (encoded === lift ? undefined : rows.find((meta) => meta.lift === encoded));
-  // With no row of its own, the lift follows the one under its other spelling (as
-  // `loadProgressionPlans` finds it), and a save gives it a row that outranks that one. Filling the
-  // form from what applies now keeps a save of the link alone from blanking the rest (#2293).
-  const row = own ?? lookupByLift(rows.map((meta) => [meta.lift, meta] as const))(lift);
-  const metadata: LiftMetadataResponse = {
-    ...(row ?? emptyMetadata(lift)),
-    lift,
-    // The link the workouts show for the lift, under whichever of its names it is stored.
-    demoUrl: lifterDemoUrlFor(rows, customLifts)(lift) ?? null,
-  };
-  // The names a changed link is cleared from. None when the custom lifts couldn't be read: one
-  // named like a catalog lift would look like it, and lose its own link.
-  const otherLinks = customLiftsRead ? otherLinkedNames(rows, customLiftsRead, lift) : [];
-  // The muscles the lift counts toward now, which are the ones a save writes: its own row's, else
-  // what the set counts resolve, which cross fewer names than the rest (`lookupByStoredId`).
-  // Resolved here, since the resolver is a closure and can't cross to the client.
-  const muscles = buildMuscleTargetResolver(own ? [metadata] : rows.filter((meta) => isSameLift(meta.lift, lift)))(lift);
-  const defaultMuscles = defaultMuscleTargetsFor(lift) ?? null;
+  // Resolved here, since the muscle resolver is a closure and can't cross to the client.
+  const { metadata, muscles, defaultMuscles, otherLinks } = liftEditorForm(rows, customLiftsRead, lift);
 
   const workoutHref = fromWorkout ? workoutAtLiftPath(macrocycleNum, workoutNum, lift) : undefined;
 
@@ -136,19 +108,4 @@ export default async function EditLiftPage({
       />
     </div>
   );
-}
-
-function emptyMetadata(lift: string): LiftMetadataResponse {
-  return {
-    lift,
-    muscleGroups: [],
-    secondaryMuscleGroups: [],
-    substitutions: [],
-    foundational: false,
-    progression: null,
-    progressionIncrement: null,
-    repsLow: null,
-    repsHigh: null,
-    demoUrl: null,
-  };
 }
