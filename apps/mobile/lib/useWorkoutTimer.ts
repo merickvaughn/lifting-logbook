@@ -52,7 +52,7 @@ import { AccessibilityInfo, AppState, Vibration } from 'react-native';
 
 import { cancelSpeech, loadTimerVoices, speak } from './timerSpeech';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerStorage';
-import { useTimerNotification, type TimerNotificationControls } from './useTimerNotification';
+import { alertPhaseEnd, useTimerNotification, type TimerNotificationControls } from './useTimerNotification';
 
 /** How often the dial re-renders. Every value is recomputed from `Date.now()`, so this is smoothness only. */
 const TICK_MS = 200;
@@ -265,6 +265,12 @@ export function useWorkoutTimer(
           const words = phaseSpeech(started.phase, behavior.speech);
           speak(next?.pausedAt != null ? `${PAUSED_ANNOUNCEMENT}. ${words}` : words, behavior);
         }
+      }
+      // A phase's own end with the app in the background: a heads-up naming what starts (#3391).
+      // Not a tap, the notification's buttons included, and not a phase caught up on coming back.
+      if (event.type === 'tick' && say && (began || ranOut) && behavior.notify && AppState.currentState !== 'active') {
+        const ended = activeTimerPhase(queue, previous);
+        if (ended) alertPhaseEnd(ended.phase, began ? (activeTimerPhase(queue, next)?.phase ?? null) : null);
       }
       commitRun(next);
       return began || ranOut;

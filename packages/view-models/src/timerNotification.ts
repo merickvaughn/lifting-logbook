@@ -1,6 +1,8 @@
 import { formatDuration, nudgeable, phaseEndedAt, phaseRemaining, phaseSubLabel, phaseSubject } from '@lifting-logbook/core';
 import type { TimerPhase, TimerRunState } from '@lifting-logbook/core';
 
+import { WORKOUT_FINISHED_LABEL } from './timerControls';
+
 /**
  * The workout timer's phone notification (#3081): what it says and which buttons it carries.
  * Shown through the service worker (`public/sw.js`) by `useTimerNotification`.
@@ -134,5 +136,23 @@ export function phoneTimerNotification(
       ...options.actions.map(({ action, title: label }) => ({ id: action, label })),
       ...(nudgeable(phase) ? [{ id: 'add30' as const, label: '+30s' }] : []),
     ],
+  };
+}
+
+/** The phone's heads-up notification when a phase ends with the app in the background (#3391). */
+export interface PhoneTimerPhaseEndAlert {
+  title: string;
+  body: string;
+}
+
+/**
+ * What the heads-up says when `ended` runs out by its own time (#3391, requirement-336): that it
+ * ended, then the phase that starts, as the ongoing notification names it, or, after the last
+ * phase, that every timed set is done.
+ */
+export function phoneTimerPhaseEndAlert(ended: TimerPhase, started: TimerPhase | null): PhoneTimerPhaseEndAlert {
+  return {
+    title: `${ended.label} ended`,
+    body: started ? `Now: ${started.label} · ${phaseSubject(started)} · ${phaseSubLabel(started)}` : WORKOUT_FINISHED_LABEL,
   };
 }

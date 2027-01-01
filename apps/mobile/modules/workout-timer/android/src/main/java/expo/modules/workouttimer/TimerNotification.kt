@@ -100,6 +100,56 @@ object TimerNotification {
     manager.notify(ID, build(context, content))
   }
 
+  /** The heads-up at a phase end in the background (#3391): one at a time, the latest replacing it. */
+  const val ALERT_ID = 30821
+  const val ALERT_CHANNEL_ID = "workout-timer-alerts"
+
+  /**
+   * High importance, so it pops up over the screen and shows on the lock screen. No sound or
+   * vibration of its own: the run already vibrates and speaks at each phase end (#3551), as the
+   * lifter's alert settings choose, so the channel would only double them.
+   */
+  private fun ensureAlertChannel(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    if (manager.getNotificationChannel(ALERT_CHANNEL_ID) != null) return
+    val channel = NotificationChannel(ALERT_CHANNEL_ID, "Timer alerts", NotificationManager.IMPORTANCE_HIGH).apply {
+      description = "A phase of the workout timer ended while the app was in the background"
+      setSound(null, null)
+      enableVibration(false)
+      setShowBadge(false)
+      lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+    }
+    manager.createNotificationChannel(channel)
+  }
+
+  /** Posts the heads-up, replacing one still showing; a tap brings the app back. */
+  fun alert(context: Context, title: String, body: String) {
+    ensureAlertChannel(context)
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(R.drawable.workout_timer_notification)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      // Not setSilent: it keeps a notification from alerting at all, so no heads-up. The channel
+      // itself has no sound or vibration; below Android 8 these defaults say the same.
+      .setCategory(NotificationCompat.CATEGORY_REMINDER)
+      .setDefaults(0)
+      .setSound(null)
+      .setVibrate(null)
+      .setAutoCancel(true)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setContentIntent(openAppIntent(context))
+      .build()
+    manager.notify(ALERT_ID, notification)
+  }
+
+  /** Back in the app, the heads-up has said its piece. */
+  fun clearAlert(context: Context) {
+    context.getSystemService(NotificationManager::class.java)?.cancel(ALERT_ID)
+  }
+
   /** A tap on the notification brings the app back as the lifter left it. */
   private fun openAppIntent(context: Context): PendingIntent? {
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null

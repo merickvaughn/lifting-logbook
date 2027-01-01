@@ -4,7 +4,7 @@
 // timers in the background, sends the heartbeat that keeps the run ticking and alerting there.
 // What it says is view-models' `phoneTimerNotification`, the web notification's words (#3081).
 import type { TimerPhase, TimerRunState } from '@lifting-logbook/core';
-import { isPhoneTimerAction, phoneTimerNotification, type PhoneTimerAction } from '@lifting-logbook/view-models/timer';
+import { isPhoneTimerAction, phoneTimerNotification, phoneTimerPhaseEndAlert, type PhoneTimerAction } from '@lifting-logbook/view-models/timer';
 import { File, Paths } from 'expo-file-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
@@ -49,6 +49,21 @@ async function readPermission(): Promise<TimerNotificationPermission> {
   if (!granted) return wasAsked() ? 'denied' : 'default';
   // Allowed, but turned off in Android's settings: for the app (any version), or the timer's channel.
   return WorkoutTimer.notificationsEnabled() ? 'granted' : 'denied';
+}
+
+/**
+ * The heads-up when `ended` runs out by its own time with the app in the background (#3391): what
+ * starts, or that the run is done. Nothing without the module, or in a development build older
+ * than its `alert`; a failure is logged, never thrown, so it can't stop the run moving on.
+ */
+export function alertPhaseEnd(ended: TimerPhase, started: TimerPhase | null): void {
+  if (!WorkoutTimer?.alert) return;
+  const { title, body } = phoneTimerPhaseEndAlert(ended, started);
+  try {
+    WorkoutTimer.alert(title, body);
+  } catch (err) {
+    console.warn('[timer] phase end alert failed', err);
+  }
 }
 
 export interface UseTimerNotificationArgs {

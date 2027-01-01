@@ -48,6 +48,7 @@ jest.mock('./modules/workout-timer', () => {
     WorkoutTimer: {
       show: jest.fn(),
       stop: jest.fn(),
+      alert: jest.fn(),
       notificationsEnabled: jest.fn(() => true),
       addListener: jest.fn((name: string, listener: (event: unknown) => void) => {
         if (!listeners.has(name)) listeners.set(name, new Set());
@@ -64,6 +65,7 @@ const { files } = require('expo-file-system') as { files: Map<string, string> };
 const native = WorkoutTimer as unknown as {
   show: jest.Mock;
   stop: jest.Mock;
+  alert: jest.Mock;
   notificationsEnabled: jest.Mock;
   emit: (name: string, event?: unknown) => void;
 };
@@ -129,6 +131,7 @@ beforeEach(() => {
   files.clear();
   native.show.mockClear();
   native.stop.mockClear();
+  native.alert.mockClear();
   native.notificationsEnabled.mockReset().mockReturnValue(true);
   setAppState('active');
   jest.replaceProperty(Platform, 'OS', 'android');
@@ -233,6 +236,72 @@ describe('the timer’s Android notification (#3082)', () => {
     expect(result.current.phase).not.toBe(first);
     expect(Vibration.vibrate).toHaveBeenCalled();
     expect(shown().title).toContain(result.current.phase?.label);
+  });
+
+  describe('the heads-up when a phase ends in the background (#3391)', () => {
+    // spec: requirement-336
+    /** Started, with the clock held at `now()`; the first phase and the time it ends. */
+    async function running() {
+      const start = Date.parse('2026-12-31T10:00:00Z');
+      const clock = { now: start };
+      jest.spyOn(Date, 'now').mockImplementation(() => clock.now);
+      const hook = await hydrated();
+      act(() => hook.result.current.next());
+      const first = hook.result.current.phase;
+      if (!first) throw new Error('no first phase');
+      return { ...hook, clock, first, endsAt: start + first.dur * 1000 };
+    }
+
+    it('names the phase that ended and the one that starts, at its own end', async () => {
+      const { result, clock, first, endsAt } = await running();
+      setAppState('background');
+      clock.now = endsAt + 500;
+      act(() => native.emit('onHeartbeat'));
+      const started = result.current.phase;
+      expect(started).not.toBe(first);
+      expect(native.alert).toHaveBeenCalledTimes(1);
+      expect(native.alert).toHaveBeenCalledWith(`${first.label} ended`, expect.stringMatching(new RegExp(`^Now: ${started?.label} · `)));
+      // The next heartbeat, mid-phase, says nothing more.
+      clock.now += 1000;
+      act(() => native.emit('onHeartbeat'));
+      expect(native.alert).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing with the app in front, where the screen shows it', async () => {
+      const { result, clock, first, endsAt } = await running();
+      clock.now = endsAt + 500;
+      // The screen's own tick, every 200 ms, moves the run on in front.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+      expect(result.current.phase).not.toBe(first);
+      expect(native.alert).not.toHaveBeenCalled();
+    });
+
+    it('says nothing for a Skip tapped on the notification', async () => {
+      const { result, first } = await running();
+      setAppState('background');
+      act(() => native.emit('onButton', { button: 'skip', at: Date.now() }));
+      expect(result.current.phase).not.toBe(first);
+      expect(native.alert).not.toHaveBeenCalled();
+    });
+
+    it('says nothing for a phase caught up on long after its end', async () => {
+      const { clock, first, endsAt } = await running();
+      setAppState('background');
+      clock.now = endsAt + 60_000 + first.dur * 1000;
+      act(() => native.emit('onHeartbeat'));
+      expect(native.alert).not.toHaveBeenCalled();
+    });
+
+    it('says nothing with the Notification setting off', async () => {
+      const { result, clock, endsAt } = await running();
+      act(() => {
+        result.current.updateSettings({ ...result.current.settings, behavior: { ...result.current.settings.behavior, notify: false } });
+      });
+      setAppState('background');
+      clock.now = endsAt + 500;
+      act(() => native.emit('onHeartbeat'));
+      expect(native.alert).not.toHaveBeenCalled();
+    });
   });
 
   it('shows nothing with the Notification setting off', async () => {

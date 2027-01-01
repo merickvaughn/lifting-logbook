@@ -55,7 +55,10 @@ class WorkoutTimerModule : Module() {
       WorkoutTimerBus.listener = null
     }
 
-    OnActivityEntersForeground { WorkoutTimerBus.background = false }
+    OnActivityEntersForeground {
+      WorkoutTimerBus.background = false
+      appContext.reactContext?.let { TimerNotification.clearAlert(it) }
+    }
     OnActivityEntersBackground { WorkoutTimerBus.background = true }
 
     // JS gone without stopping it (a reload, a crash): the run has no one to move it on.
@@ -79,6 +82,11 @@ class WorkoutTimerModule : Module() {
 
     Function("stop") {
       stopService(context)
+    }
+
+    // A heads-up that a phase ended while the app was in the background (#3391).
+    Function("alert") { title: String, body: String ->
+      TimerNotification.alert(context, title, body)
     }
 
     // Notifications off for the app, or this channel blocked, in Android's settings.

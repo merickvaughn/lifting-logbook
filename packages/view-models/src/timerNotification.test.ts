@@ -5,6 +5,7 @@ import {
   isPhoneTimerAction,
   isTimerNotificationAction,
   phoneTimerNotification,
+  phoneTimerPhaseEndAlert,
   timerNotificationContent,
 } from './timerNotification';
 import { makeRun } from './timerRunFixture.test-support';
@@ -124,5 +125,23 @@ describe('phoneTimerNotification (#3082)', () => {
     expect(['pause', 'resume', 'skip', 'add30'].every(isPhoneTimerAction)).toBe(true);
     expect(isPhoneTimerAction('add60')).toBe(false);
     expect(isPhoneTimerAction(null)).toBe(false);
+  });
+});
+
+// spec: requirement-336
+describe('phoneTimerPhaseEndAlert (#3391)', () => {
+  it('says the phase ended and names the one that starts, as the ongoing notification does', () => {
+    const set = queue[queue.indexOf(rest) - 1];
+    if (!set) throw new Error('a phase before the rest');
+    expect(phoneTimerPhaseEndAlert(set, rest)).toEqual({
+      title: `${set.label} ended`,
+      body: `Now: ${rest.label} · ${rest.lift} · ${phaseSubLabel(rest)}`,
+    });
+  });
+
+  it('says every timed set is done after the last phase', () => {
+    const last = queue[queue.length - 1];
+    if (!last) throw new Error('a last phase');
+    expect(phoneTimerPhaseEndAlert(last, null)).toEqual({ title: `${last.label} ended`, body: 'Every timed set is done' });
   });
 });
