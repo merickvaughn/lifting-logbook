@@ -271,6 +271,8 @@ describe('Workout detail when an optional read fails', () => {
     api.weighIn = 180;
     await openDetail(2);
     expect(within(screen.getByTestId('lift-1-Dip')).queryByText(/body weight not logged/)).toBeNull();
+    // The Dip has no training max, but its 0 reads as body weight, so it gets no no-max line (#3493).
+    expect(within(screen.getByTestId('lift-1-Dip')).queryByText(/^No training max/)).toBeNull();
   });
 
   it('says a bodyweight lift has no weigh-in when it can’t be read', async () => {

@@ -484,6 +484,8 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
             lifts: [
               { name: 'Squat', noMax: true, sets: [{ setLabel: 'Set 1', type: 'work', weight: 0, reps: 5 }] },
               { name: 'Deadlift', sets: [{ setLabel: 'Set 1', type: 'work', weight: 300, reps: 5 }] },
+              // A bodyweight lift's 0 reads as body weight, so it gets no line.
+              { name: 'Dip', bodyweight: true, noMax: true, sets: [{ setLabel: 'Set 1', type: 'work', weight: 0, reps: 8 }] },
             ],
           },
         ],
