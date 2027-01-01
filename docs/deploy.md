@@ -1497,19 +1497,34 @@ proxy and removes the IP however the shell exits. From the repo root, for produc
 ```bash
 (
   set -euo pipefail
-  PROJECT=lifting-logbook-prod PREFIX=lifting-logbook-prod PORT=5433 IP_WAIT=15
+  PROJECT=lifting-logbook-prod PREFIX=lifting-logbook-prod PORT=5433 IP_WAIT=30
   cd infra/terraform
   terraform init -backend-config="bucket=${PROJECT}-tfstate" -reconfigure -input=false >/dev/null
   terraform workspace select production >/dev/null
   INSTANCE=$(terraform output -raw database_instance_name)
+  # Authorized networks take IPv4 only; stop before patching if there is none.
+  MY_IP=$(curl -4 -fsSL api4.ipify.org || curl -4 -fsSL ifconfig.me)
+  [[ "$MY_IP" =~ ^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "No IPv4 address (got '$MY_IP'); stopping." >&2; exit 1; }
+  # A patch while another operation is still running fails with HTTP 409: wait for it, then retry.
+  remove_ip() {
+    for attempt in 1 2 3 4 5 6; do
+      for i in $(seq 40); do
+        gcloud sql operations list --instance="$INSTANCE" --project="$PROJECT" --filter="status!=DONE" --format="value(name)" | grep -q . || break
+        sleep 10
+      done
+      gcloud sql instances patch "$INSTANCE" --no-assign-ip --project="$PROJECT" --quiet && return 0
+      sleep 20
+    done
+    return 1
+  }
   PROXY_PID=""
   # set +e: a proxy that already exited must not stop the trap before it removes the public IP.
   trap 'set +e; [ -n "$PROXY_PID" ] && kill "$PROXY_PID" 2>/dev/null
-        gcloud sql instances patch "$INSTANCE" --no-assign-ip --project="$PROJECT" --quiet \
+        remove_ip \
           || echo "WARNING: the public IP is still on; remove it: gcloud sql instances patch $INSTANCE --no-assign-ip --project=$PROJECT" >&2' EXIT
-  gcloud sql instances patch "$INSTANCE" --assign-ip --authorized-networks="$(curl -fsSL ifconfig.me)/32" --project="$PROJECT" --quiet
+  gcloud sql instances patch "$INSTANCE" --assign-ip --authorized-networks="$MY_IP/32" --project="$PROJECT" --quiet
   until gcloud sql instances describe "$INSTANCE" --project="$PROJECT" --format="value(state)" | grep -q RUNNABLE; do sleep 5; done
-  sleep "$IP_WAIT"  # the new public IP takes a moment to become routable
+  sleep "$IP_WAIT"  # the new public IP takes a moment to become routable; 15s was sometimes too short
   cloud-sql-proxy "$PROJECT:us-central1:$INSTANCE?port=$PORT" & PROXY_PID=$!
   for i in $(seq 30); do
     node -e "require('net').createConnection($PORT,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))" && break
@@ -1531,6 +1546,13 @@ select the `staging` workspace, as `scripts/migrate-staging-db.sh` does. To run 
 
 The proxy encrypts the connection, so if `psql` reports an SSL error, set `sslmode=disable` in the
 URL, as the staging validation gate below does.
+
+The proxy authorizes with [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc),
+which `gcloud auth login` alone doesn't set up. Without them the proxy prints "Authorizing with
+Application Default Credentials" and never listens, and the block gives up after 30 seconds. Run
+`gcloud auth application-default login` once on the machine, or start the proxy with
+[`--gcloud-auth`](https://github.com/GoogleCloudPlatform/cloud-sql-proxy#credentials) to use the
+gcloud account instead (#3583).
 
 ### Running database migrations
 
