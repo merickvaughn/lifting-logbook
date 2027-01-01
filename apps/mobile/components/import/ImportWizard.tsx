@@ -1,11 +1,10 @@
 import type { CustomLiftResponse } from '@lifting-logbook/types';
 import { ImportStep, importStepLabel, openDecisions } from '@lifting-logbook/view-models/import';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
-import { usePreventRemove } from '@react-navigation/native';
-import { useNavigation } from 'expo-router';
 import { useEffect, useState, type RefObject } from 'react';
 import { ActivityIndicator, Alert, Keyboard, ScrollView, Text, View } from 'react-native';
 
+import { useAskBeforeLeaving } from '../../lib/useAskBeforeLeaving';
 import { useImportWizard, type ImportWizardProps, type MobileImportWizard } from '../../lib/useImportWizard';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
@@ -29,7 +28,6 @@ export function ImportWizard({
   ...props
 }: ImportWizardProps & { customLifts: CustomLiftResponse[]; scrollRef: RefObject<ScrollView | null> }) {
   const { theme } = useTheme();
-  const navigation = useNavigation();
   const w = useImportWizard(props, customLifts);
   const { state, model } = w;
   const { step, preview, commitResult } = state;
@@ -51,7 +49,7 @@ export function ImportWizard({
       : destination === 'training-maxes'
         ? ' Settings → Training Maxes can undo it later.'
         : '';
-  usePreventRemove(inProgress, ({ data }) => {
+  useAskBeforeLeaving(() => inProgress, (leave) => {
     Alert.alert(
       committing ? 'Leave while the import runs?' : 'Leave this import?',
       committing
@@ -59,7 +57,7 @@ export function ImportWizard({
         : 'Your file and the choices you’ve made on these steps will be lost.',
       [
         { text: 'Stay', style: 'cancel' },
-        { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+        { text: 'Leave', style: 'destructive', onPress: leave },
       ],
     );
   });
@@ -68,6 +66,11 @@ export function ImportWizard({
       <Text style={{ fontSize: 14, color: theme.colorTextMuted }} testID="import-progress" accessibilityLiveRegion="polite">
         {`Step ${index + 1} of ${model.steps.length}: ${importStepLabel(step, state.undoResult !== null)}`}
       </Text>
+      {model.currentTab ? (
+        <Text style={{ fontSize: 14, color: theme.colorTextMuted }} testID="import-tab-progress">
+          {`Tab ${state.tabIndex + 1} of ${state.tabQueue.length}: ${model.currentTab.name}`}
+        </Text>
+      ) : null}
 
       {step === ImportStep.SOURCE ? <SourceStep w={w} /> : null}
       {step === ImportStep.ANALYZING ? (
@@ -169,6 +172,18 @@ function ImportActions({ w, setPreviewing }: { w: MobileImportWizard; setPreview
   switch (step) {
     case ImportStep.SOURCE:
       if (state.sourceMode === 'file') next = { label: 'Analyze', onPress: () => void source.handleAnalyze(), disabled: !programId || !state.file || busy };
+      else if (!state.sheetTabs)
+        next = { label: busy ? 'Fetching…' : 'Fetch workbook', onPress: () => void source.handleFetchSheet(), disabled: !programId || !state.sheetUrl.trim() || busy };
+      else {
+        const count = model.pendingSheetTabs.length;
+        next = {
+          label: `Import ${count} ${count === 1 ? 'tab' : 'tabs'}`,
+          onPress: () => void source.handleStartSheetImport(),
+          // A preview still loading would land after the first tab's commit and be taken as the
+          // later tab's analysis (#3415 review).
+          disabled: !programId || count === 0 || busy || Object.values(state.tabPreviews).some((p) => p.status === 'loading'),
+        };
+      }
       break;
     case ImportStep.CLASSIFY:
       if (model.destination && !model.destinationUnavailable)
@@ -221,7 +236,9 @@ function ImportActions({ w, setPreviewing }: { w: MobileImportWizard; setPreview
       };
       break;
     case ImportStep.DONE:
-      next = { label: 'Import another file', onPress: resets.reset, disabled: false };
+      next = model.nextTab
+        ? { label: `Next tab: ${model.nextTab.name}`, onPress: () => void source.handleNextTab(), disabled: busy }
+        : { label: 'Import another file', onPress: resets.reset, disabled: false };
       break;
   }
   if (!back && !next) return null;

@@ -2,27 +2,43 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiClientError } from '@lifting-logbook/api-client';
 import type { SupplementDayType, SupplementItem, SupplementSheetTab } from '@lifting-logbook/types';
-import {
-  EXPORT_HEADER,
-  applyImportReview,
-  defaultDecisions,
-  defaultFileDecisions,
-  doseText,
-  fileImportBody,
-  fileImportConflict,
-  mapSupplementSheet,
-  readSupplementFile,
-} from '@lifting-logbook/core';
+import { applyImportReview, defaultDecisions, defaultFileDecisions, fileImportBody, fileImportConflict, mapSupplementSheet, readSupplementFile } from '@lifting-logbook/core';
 import type { FileImportDecision, ImportDecision, SupplementExportColumn, SupplementFileRow, SupplementImportCandidate } from '@lifting-logbook/core';
-import { CsvParseError, parseCsvText } from '@lifting-logbook/core/csv';
+import {
+  DelimitedTextError,
+  FILE_TOO_LARGE,
+  MAX_IMPORT_FILE_BYTES,
+  SHEET_READ_FAILED,
+  decideSheetRow,
+  fileChoiceOf,
+  fileChoiceOptions,
+  fileDecisionOf,
+  fileImportCount,
+  fileImportLabel,
+  fileReviewHint,
+  fileRowDosage,
+  fileRowMatchText,
+  fileRowValues,
+  importFailure,
+  importMayHaveSaved,
+  importSaveFailure,
+  parseDelimitedText,
+  rowCount,
+  sheetDecisionOptions,
+  sheetImportCount,
+  sheetImportLabel,
+  sheetRowDuplicate,
+  sheetRowLine,
+} from '@lifting-logbook/view-models/supplements';
 import { localToday } from '@/lib/calendarDay';
 import { fetchSupplementSheet, importSupplements } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { BulkDialog } from './BulkDialogs';
 import importStyles from '../import/import.module.css';
 import styles from './supplements.module.css';
+
+const DECISIONS: readonly ImportDecision[] = ['active', 'pending', 'skip', 'merge'];
 
 type Step =
   | { kind: 'source' }
@@ -32,20 +48,6 @@ type Step =
   | { kind: 'file' }
   | { kind: 'fileReview'; source: string; columns: SupplementExportColumn[]; rows: SupplementFileRow[] };
 
-/** The fixed sentence, plus the API's own message when it refused the request (a 4xx), which says why. */
-const failure = (err: unknown, fixed: string) =>
-  err instanceof ApiClientError && err.status >= 400 && err.status < 500 && err.message ? `${fixed} ${err.message}` : fixed;
-
-const rowCount = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`;
-
-const DECISIONS: readonly ImportDecision[] = ['active', 'pending', 'skip', 'merge'];
-const FILE_DECISIONS: readonly FileImportDecision[] = ['update', 'active', 'pending', 'skip'];
-
-/** The text fields a file row may set, shown under its dosage in the review, in the export's column order. */
-const TEXT_DETAILS = ['manufacturer', 'keyCompound', 'purpose', 'timing', 'shortNote', 'longNote', 'category', 'typicalRange'] as const;
-
-/** A file size well past any supplement list. */
-const MAX_FILE_BYTES = 1024 * 1024;
 
 /** `File.text()` is missing from the jsdom the tests run in; FileReader works there and in every browser. */
 function readFileText(file: File): Promise<string> {
@@ -56,13 +58,6 @@ function readFileText(file: File): Promise<string> {
     reader.readAsText(file);
   });
 }
-
-/**
- * Cells of a CSV file, or of a copy for a spreadsheet, which is tab-separated. A row may be short,
- * as a hand-edited copy's can be: `readSupplementFile` leaves its missing columns as they are.
- */
-const cellsOf = (text: string) =>
-  parseCsvText(text, { bom: true, relaxColumnCount: true, ...(/^[^\n]*\t/.test(text) ? { delimiter: '\t' } : {}) });
 
 interface Props {
   /** The stack: its items, so a row already in it is flagged, and its day types, which a Dosage names. */
@@ -93,6 +88,8 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   const [fileDecisions, setFileDecisions] = useState<FileImportDecision[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // An import whose answer was lost may have saved, so Import stays off: sending again could add the rows twice.
+  const [lost, setLost] = useState(false);
 
   useEffect(() => {
     if (moves > 0) heading.current?.focus();
@@ -104,14 +101,14 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
     setMoves((n) => n + 1);
   };
 
-  const run = async (op: string, fixed: string, ctx: Record<string, unknown>, action: () => Promise<void>) => {
+  const run = async (op: string, failure: (err: unknown) => string, ctx: Record<string, unknown>, action: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
     try {
       await action();
     } catch (err) {
       logClientError(op, err, ctx);
-      setError(failure(err, fixed));
+      setError(failure(err));
     } finally {
       setBusy(false);
     }
@@ -119,7 +116,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
 
   const load = () => {
     if (busy) return;
-    return run('supplements.importFetch', 'Couldn’t read that sheet. Check the link and that it’s shared.', {}, async () => {
+    return run('supplements.importFetch', (err) => importFailure(err, SHEET_READ_FAILED), {}, async () => {
       const { tabs } = await fetchSupplementSheet(url.trim());
       go({ kind: 'tab', tabs });
     });
@@ -139,9 +136,9 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   const readText = (text: string, source: string) => {
     let read;
     try {
-      read = readSupplementFile(cellsOf(text), stack);
+      read = readSupplementFile(parseDelimitedText(text), stack);
     } catch (err) {
-      if (err instanceof CsvParseError) {
+      if (err instanceof DelimitedTextError) {
         setError(`Couldn’t read ${source}. ${err.message}`);
       } else {
         // Not the file's fault: a reader bug, so it's reported.
@@ -163,8 +160,8 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
     // Cleared, so choosing the same file again still reads it.
     input.value = '';
     if (!file) return;
-    if (file.size > MAX_FILE_BYTES) {
-      setError('That file is larger than 1 MB, more than a supplement list needs. Choose the file the export saved.');
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setError(FILE_TOO_LARGE);
       return;
     }
     try {
@@ -177,15 +174,24 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
 
   /** Sets row `i`'s decision; a row merging into a row now skipped goes back to Active. */
   const decide = (rows: SupplementImportCandidate[], i: number, d: ImportDecision) =>
-    setDecisions((prev) =>
-      prev.map((x, j) => (j === i ? d : d === 'skip' && x === 'merge' && rows[j]?.duplicateOf === i ? 'active' : x)),
-    );
+    setDecisions((prev) => decideSheetRow(prev, rows, i, d));
+
+  /** What a failed import says; one that may have saved reloads the list and keeps Import off. */
+  const saveFailure = (err: unknown, sent: boolean, updating: boolean) => {
+    if (importMayHaveSaved(err, sent)) {
+      setLost(true);
+      router.refresh();
+    }
+    return importSaveFailure(err, sent, updating);
+  };
 
   const commit = (tab: string, rows: SupplementImportCandidate[]) => {
     if (busy) return;
     const reviewed = applyImportReview(rows, decisions);
-    return run('supplements.import', 'Couldn’t import. Nothing was saved.', { rows: rows.length, imported: reviewed.length }, async () => {
+    let sent = false;
+    return run('supplements.import', (err) => saveFailure(err, sent, false), { rows: rows.length, imported: reviewed.length }, async () => {
       const skipped = decisions.filter((d) => d === 'skip').length;
+      sent = true;
       await importSupplements({ source: tab, rows: reviewed, skipped }, localToday());
       router.refresh();
       onDone(reviewed.length);
@@ -195,18 +201,20 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   const commitFile = (source: string, rows: SupplementFileRow[]) => {
     if (busy) return;
     // The body is built inside `run`, so a failure building it is reported like a failed request.
-    return run('supplements.importFile', 'Couldn’t import. Nothing was saved.', { rows: rows.length, decisions: fileDecisions.length, updates: fileDecisions.filter((d) => d === 'update').length }, async () => {
+    let sent = false;
+    let updating = false;
+    return run('supplements.importFile', (err) => saveFailure(err, sent, updating), { rows: rows.length, decisions: fileDecisions.length, updates: fileDecisions.filter((d) => d === 'update').length }, async () => {
       const body = fileImportBody(rows, fileDecisions, source);
+      updating = (body.updates ?? []).length > 0;
+      sent = true;
       await importSupplements(body, localToday());
       router.refresh();
       onDone(body.rows.length, (body.updates ?? []).length);
     });
   };
 
-  const importing = step.kind === 'review' ? applyImportReview(step.rows, decisions).length : 0;
-  // An Update that changes nothing isn't sent, so it isn't counted.
-  const fileCount =
-    step.kind === 'fileReview' ? fileDecisions.filter((d, i) => d !== 'skip' && !(d === 'update' && step.rows[i]?.unchanged)).length : 0;
+  const importing = step.kind === 'review' ? sheetImportCount(step.rows, decisions) : 0;
+  const fileCount = step.kind === 'fileReview' ? fileImportCount(step.rows, fileDecisions) : 0;
   const conflict = step.kind === 'fileReview' ? fileImportConflict(step.rows, fileDecisions) : undefined;
 
   return (
@@ -298,29 +306,25 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
           </p>
           <ul className={styles.list}>
             {step.rows.map((r, i) => {
-              const target = r.duplicateOf === undefined ? undefined : step.rows[r.duplicateOf];
-              const targetSkipped = r.duplicateOf !== undefined && decisions[r.duplicateOf] === 'skip';
+              const dup = sheetRowDuplicate(step.rows, decisions, i);
               const id = `import-row-${i}`;
-              const described = [`${id}-line`, r.inStack ? `${id}-stack` : '', target ? `${id}-dup` : ''].filter(Boolean).join(' ');
+              const described = [`${id}-line`, r.inStack ? `${id}-stack` : '', dup ? `${id}-dup` : ''].filter(Boolean).join(' ');
               return (
                 <li key={r.index} className={styles.importRow}>
                   <span>
                     <span className={styles.line2}>Row {r.sheetRow}</span> <strong>{r.name}</strong>
                   </span>
                   <span id={`${id}-line`} className={styles.line2}>
-                    {[r.amount, r.timing].filter(Boolean).join(' · ') || 'No amount or timing'}
+                    {sheetRowLine(r)}
                   </span>
                   {r.inStack && (
                     <p id={`${id}-stack`} className={styles.line2}>
                       Already in your stack.
                     </p>
                   )}
-                  {target && (
+                  {dup && (
                     <p id={`${id}-dup`} className={styles.line2}>
-                      Same supplement as {target.name} (row {target.sheetRow}).{' '}
-                      {targetSkipped
-                        ? `Row ${target.sheetRow} is skipped, so this row can’t be merged into it.`
-                        : 'Merge it into that row, or keep both.'}
+                      {dup.text}
                     </p>
                   )}
                   <select
@@ -329,22 +333,19 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
                     value={decisions[i]}
                     onChange={(e) => decide(step.rows, i, DECISIONS.find((d) => d === e.target.value) ?? 'active')}
                   >
-                    <option value="active">Active</option>
-                    <option value="pending">Pending</option>
-                    <option value="skip">Skip</option>
-                    {target && (
-                      <option value="merge" disabled={targetSkipped}>
-                        Merge into row {target.sheetRow}
+                    {sheetDecisionOptions(step.rows, decisions, i).map((o) => (
+                      <option key={o.value} value={o.value} disabled={o.disabled}>
+                        {o.label}
                       </option>
-                    )}
+                    ))}
                   </select>
                 </li>
               );
             })}
           </ul>
           <div className={styles.formButtons}>
-            <button type="button" className={styles.primary} disabled={busy || importing === 0} onClick={() => void commit(step.tab, step.rows)}>
-              {busy ? 'Importing…' : `Import ${importing} ${importing === 1 ? 'item' : 'items'}`}
+            <button type="button" className={styles.primary} disabled={busy || lost || importing === 0} onClick={() => void commit(step.tab, step.rows)}>
+              {busy ? 'Importing…' : sheetImportLabel(importing)}
             </button>
             <button type="button" disabled={busy} onClick={() => go({ kind: 'tab', tabs: step.tabs })}>
               Back
@@ -383,27 +384,24 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
             Review rows
           </h3>
           <p className={importStyles.stepHint}>
-            From {step.source}, with {step.columns.map((c) => EXPORT_HEADER[c]).join(', ')}. Updating an item changes only these; the rest
-            stays as it is.
+            {fileReviewHint(step.source, step.columns)}
           </p>
           <ul className={styles.list}>
             {step.rows.map((r, i) => {
               const id = `file-row-${i}`;
-              const dosage = r.doses?.map((d) => doseText(d, stack.dayTypes)).join('; ');
-              const values = TEXT_DETAILS.map((k) => r.details[k] ?? '')
-                .filter((v) => v !== '')
-                .join(' · ');
+              const values = fileRowValues(r);
               const described = [`${id}-line`, values ? `${id}-values` : '', `${id}-match`, r.problems.length > 0 ? `${id}-problems` : '']
                 .filter(Boolean)
                 .join(' ');
               const decision = fileDecisions[i] ?? 'skip';
+              const options = fileChoiceOptions(r);
               return (
                 <li key={r.index} className={styles.importRow}>
                   <span>
                     <span className={styles.line2}>Line {r.fileRow}</span> <strong>{r.name}</strong>
                   </span>
                   <span id={`${id}-line`} className={styles.line2}>
-                    {dosage || (r.doses ? 'No dosage' : 'Dosage not in the file')}
+                    {fileRowDosage(r, stack.dayTypes)}
                   </span>
                   {values && (
                     <span id={`${id}-values`} className={styles.line2}>
@@ -411,10 +409,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
                     </span>
                   )}
                   <p id={`${id}-match`} className={styles.line2}>
-                    {r.match
-                      ? `In your stack as ${r.match.name}.${r.unchanged ? ' The file changes nothing on it.' : r.changes ? ` Updating changes its ${r.changes.map((c) => EXPORT_HEADER[c]).join(', ')}.` : ''}`
-                      : 'New: not in your stack.'}
-                    {r.repeatOf !== undefined && ` Line ${r.repeatOf} names the same product.`}
+                    {fileRowMatchText(r)}
                   </p>
                   {r.problems.length > 0 && (
                     <ul id={`${id}-problems`} className={styles.importProblems}>
@@ -426,27 +421,17 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
                   <select
                     aria-label={`${r.name} (line ${r.fileRow})`}
                     aria-describedby={described}
-                    value={r.match && decision !== 'update' && decision !== 'skip' ? 'add' : decision}
-                    onChange={(e) =>
-                      setFileDecisions((prev) =>
-                        prev.map((x, j) =>
-                          j !== i ? x : e.target.value === 'add' ? (r.status ?? 'active') : (FILE_DECISIONS.find((d) => d === e.target.value) ?? 'skip'),
-                        ),
-                      )
-                    }
+                    value={fileChoiceOf(r, decision)}
+                    onChange={(e) => {
+                      const choice = options.find((o) => o.value === e.target.value)?.value ?? 'skip';
+                      setFileDecisions((prev) => prev.map((x, j) => (j !== i ? x : fileDecisionOf(r, choice))));
+                    }}
                   >
-                    {r.match ? (
-                      <>
-                        <option value="update">Update</option>
-                        <option value="add">Add as new</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="active">Active</option>
-                        <option value="pending">Pending</option>
-                      </>
-                    )}
-                    <option value="skip">Skip</option>
+                    {options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
                   </select>
                 </li>
               );
@@ -454,8 +439,8 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
           </ul>
           <p role="status">{conflict}</p>
           <div className={styles.formButtons}>
-            <button type="button" className={styles.primary} disabled={busy || fileCount === 0 || conflict !== undefined} onClick={() => void commitFile(step.source, step.rows)}>
-              {busy ? 'Importing…' : fileCount === 0 ? 'Nothing to import' : `Import ${fileCount} ${fileCount === 1 ? 'row' : 'rows'}`}
+            <button type="button" className={styles.primary} disabled={busy || lost || fileCount === 0 || conflict !== undefined} onClick={() => void commitFile(step.source, step.rows)}>
+              {busy ? 'Importing…' : fileImportLabel(fileCount)}
             </button>
             <button type="button" disabled={busy} onClick={() => go({ kind: 'file' })}>
               Back

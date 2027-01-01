@@ -112,6 +112,14 @@ export interface WorkoutApi {
   complexes: BarbellComplexResponse[];
   /** Makes the complexes read fail, which leaves each complex slot unknown. */
   complexesFail: boolean;
+  /** The lifts with a training max of 300 lbs; Squat, Pull-up, Deadlift and Bench Press by default. */
+  maxes: string[];
+  /** Each training-max write (`PATCH …/training-maxes`), its parsed body (#3169). */
+  maxWrites: Record<string, unknown>[];
+  /** The lifter's custom programs, by id and name; `null` makes the read fail. */
+  programs: { id: string; name: string }[] | null;
+  /** A workout's date by number, where it isn't today. */
+  dates: Record<number, string>;
 }
 
 /** A modification of `lift`, with no amount and no max of its own unless given. */
@@ -163,6 +171,10 @@ export function install(): WorkoutApi {
     created: [],
     complexes: [],
     complexesFail: false,
+    maxes: ['Squat', 'Pull-up', 'Deadlift', 'Bench Press'],
+    maxWrites: [],
+    programs: [{ id: PROGRAM, name: 'My Strength Program' }],
+    dates: {},
   };
   const today = localToday();
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
@@ -184,8 +196,18 @@ export function install(): WorkoutApi {
     if (url.endsWith(`/programs/${PROGRAM}/spec`)) {
       return api.specFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.specs);
     }
+    if (url.endsWith(`/programs/${PROGRAM}/training-maxes`) && init?.method === 'PATCH') {
+      const body = JSON.parse(String(init.body)) as { maxes: { lift: string }[] };
+      api.maxWrites.push(body);
+      api.maxes = [...api.maxes, ...body.maxes.map((m) => m.lift)];
+      return json(api.maxes.map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+    }
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
-      return json(['Squat', 'Pull-up', 'Deadlift', 'Bench Press'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+      return json(api.maxes.map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+    }
+    if (url.endsWith('/programs/custom')) {
+      if (api.programs === null) return json({ code: 'internal-error', message: 'x' }, 500);
+      return json(api.programs.map((p) => ({ ...p, description: null, baseTemplate: null, createdAt: '2026-12-01T00:00:00.000Z' })));
     }
     if (url.includes(`/programs/${PROGRAM}/macrocycles/1/workouts/`) && url.endsWith('/end') && init?.method === 'PUT') {
       const workoutNum = Number(url.split('/').slice(-2)[0]);
@@ -221,7 +243,7 @@ export function install(): WorkoutApi {
         workoutNum,
         week: 1,
         offset: workoutNum === 1 ? 0 : 2,
-        date: today,
+        date: api.dates[workoutNum] ?? today,
         skipped: false,
         ended: api.ended.includes(workoutNum),
         lifts:

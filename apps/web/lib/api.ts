@@ -137,6 +137,7 @@ export const {
   fetchPhaseStretches,
   fetchLiftAliases,
   fetchUserSettings,
+  fetchCompliance,
   updateUserSettings,
   switchProgram,
   fetchCustomPrograms,

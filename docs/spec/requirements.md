@@ -664,6 +664,17 @@ the lift's last, after saving an edit, while the lifter has gone on to another s
 set kept to send later (so "Not sent yet" stays in sight), and on a group whose time is up until
 its last set is logged.
 
+### requirement-346
+
+**Status:** accepted · **Authority:** [#1579][i-1579] (web); [#3330][i-3330] (mobile, 2026-12-31)
+
+The workout logger lets the lifter add a set after a lift's last: **+ Set** on the web, **Add a
+set** on a lift's own card on the phone, so a lift with no sets planned can still be logged. The
+added set is filled in from the set before it, as logged or else as planned, and opens empty when
+there is none. It logs with the max held and no planned weight, so it moves no training max on its
+own. Until it is logged it can be taken off again, and a set past the plan that was removed
+elsewhere stays on the phone with its values to log again.
+
 ## Grouped and staged sets
 
 ### requirement-42
@@ -1782,7 +1793,7 @@ choose a program, and with every workout logged or skipped it says so.
 **Status:** accepted · **Authority:** [#2997][i-2997] (2026-12-27)
 
 A web page the mobile app opens in the phone's browser for its signed-in user (the physique page's
-measurement form, Physique settings, and starting or opening a focus block) opens signed in as that
+measurement form, Physique settings, and a focus block's lifts) opens signed in as that
 user, with no second sign-in. When the app can't get a sign-in for the browser, it opens the page
 anyway, and the page asks the lifter to sign in.
 
@@ -2155,6 +2166,20 @@ Each program shows its details, and the lifter can switch to an available one af
 the screen then says the switch went through and, when the lifter has a workout schedule, the
 schedule the workouts were spread by.
 
+### requirement-329
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377]
+
+The mobile app has a Focus work screen, opened from Programs, that sets up focus blocks as the
+web's Focus work page does: the running blocks by priority, which the lifter can raise and lower;
+adding a block; each block's area, period, start, selection, overlap, deload, progression, timer and
+what happens when it ends, saved as each changes; removing a block after a confirmation; the
+renewal prompt for a block about to end (renew it, queue another area, or let it end); the block a
+coming training phase suggests, added or turned down for good; Up next; the daily focus guide; and
+this week's focus work. A Physique finding's Start and Open focus block buttons, and Settings →
+Phases' linked block, open this screen in the app, filled in with the area or on that block. A
+change that didn't save says so, and the screen then shows what was saved.
+
 ### requirement-286
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (mobile parity); [#3148][i-3148]
@@ -2420,6 +2445,35 @@ mix) save there, each with the web's failure message. Remove asks for a second t
 sends the lifter's date; a save goes back to the list, which reads the stack again and says what
 the save did; and a failed write or lookup logs a `[supplements] <operation> failed` line.
 
+### requirement-298
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3307][i-3307]
+
+On the phone, Supplements has Edit days, Import and Export, as the web page does. Edit days adds,
+renames and removes day types and sets each one's session time and the caffeine cutoff, with the
+web dialog's checks and messages; a time is typed as 24-hour `HH:MM`, and one that isn't is named
+before anything is sent. Export picks the web's columns, remembered on the phone, shows the web's
+preview, and hands the web's CSV file (same name and contents) to the share sheet, or shares the
+list for a spreadsheet or as text; a phone that can't share files says so. Import reads a Google
+Sheet, a CSV file chosen on the phone or a pasted copy, shows the web's review rows, choices,
+conflicts and messages, and saves with the web's request. Each write sends the lifter's date and
+goes back to the list, which says what it did. An import that gets no answer says it may have saved
+and to check before importing again, and the list reads the stack again.
+
+### requirement-299
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3306][i-3306]
+
+On the phone, Supplements has Edit stack and History, as the web page does. Edit stack makes each
+row a tick box, opens Pending, offers Select all on each card and Start on a pending row, and keeps
+a bar of what's ticked above the list with Move to…, Combine into mix…, Mark active, Mark pending,
+Remove (asked for a second tap) and Clear. Move and Combine ask what the web's dialogs ask, with
+their checks and messages; a failed write keeps the selection and says so. History shows the stack
+at the end of a chosen day and every change newest first, a page at a time, with Restore on a
+removal that can still be undone; `/supplements?history=YYYY-MM-DD` opens it at that day. Every
+write sends the lifter's date, the list reads the stack again and says what the write did, and a
+failure logs a `[supplements] <operation> failed` line.
+
 ### requirement-315
 
 **Status:** superseded by [requirement-325](#requirement-325) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3281][i-3281]; [#3276][i-3276]
@@ -2434,7 +2488,7 @@ assigned, and a Google Sheet, are finished on the web page for now.
 
 ### requirement-325
 
-**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3290][i-3290]
+**Status:** superseded by [requirement-338](#requirement-338) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3290][i-3290]
 
 The mobile app's More → Import picks a CSV on the phone and the program to import it into, then
 runs the web wizard's steps with the same requests and messages: what the file holds, its columns,
@@ -2447,6 +2501,25 @@ question, sending nothing before a yes; a refused grouping or changed counts sho
 The first step says an import's lift history can be undone later from History → Macrocycles and its
 training maxes from Settings → Training Maxes, and links to both. A Google Sheet is finished on the
 web page for now.
+
+### requirement-338
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3291][i-3291]
+
+The mobile app's More → Import picks a CSV on the phone, or reads a Google Sheet from its link, and
+the program to import it into, then runs the web wizard's steps with the same requests and
+messages: what the file holds, its columns, Review (leave a row out, pick or create a row's lift,
+map unknown lift names, edit a training max), Assign for a lift-history file that needs grouping
+into macrocycles, Preview, and Done, which shows what was written and has Undo, asked first. Assign
+loads the grouping the web's does and lets the lifter change each macrocycle's program, status,
+lifts and boundaries, file lone workouts, continue the last run, replace stored history once its
+counts are confirmed, and answer the AI suggestions question, sending nothing before a yes; a
+refused grouping or changed counts show the web's notices. A Google Sheet lists its importable tabs
+with what each was detected as, checks the web's defaults, previews each checked tab, and imports
+the checked tabs one at a time in the listed order; Done names the tab and offers the next, and
+keeps an Undo, asked first, for each tab imported earlier. The first step says an import's lift
+history can be undone later from History → Macrocycles and its training maxes from Settings →
+Training Maxes, and links to both.
 
 ### requirement-318
 
@@ -2485,6 +2558,62 @@ default progression is checked as the web checks it, and clearing it leaves each
 default; and the equipment is "I have everything" (no saved list) or the ticked items in the
 checklist's order, after which the app says how many lifts in the current program the list can't
 do.
+### requirement-328
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity)
+
+The mobile app's Settings has Physique and Lift Aliases in the app, with the web's rules: one Save
+sends the Physique settings whole and the age and maintenance range only when they changed, a bad
+value is refused with the web's message naming its field and nothing is sent, changing the range's
+unit converts the typed edges and switching back restores them exactly, and Restore defaults sends
+no settings; Lift Aliases lists each remembered import spelling with the lift it means and removes
+one, keeping it when the remove fails.
+
+### requirement-340
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3420][i-3420]
+
+The mobile app has a workout detail screen for any workout of the current macrocycle, opened by
+Details on the Today tab's Up next card and on each macrocycle grid card. It shows what the web's
+workout detail page shows from the same reads and plan: the workout's day (saying when it was
+rescheduled), week and program day, the diet and training phases that day, its status and a skipped
+workout's reason; a summary of its lifts and its sets planned, or logged against planned; and each
+planned lift with its training max, activation, warm-up and working sets, a logged working set
+marked Logged. It offers Manage Lifts, and Start or Continue Logging for the Workout tab's workout
+while it can still be logged. A lift's history opens on the web until the app has its own lift
+page.
+
+### requirement-342
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
+lift, every working set at 0), it says which lifts have none and that their weights show 0, with a
+field to set each one's max there. Saving it reads the workout again, so its sets plan from the new
+max.
+
+### requirement-343
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+The mobile Workout tab names the active program in a "Program:" line under its date, as History
+names it. A custom program whose name can't be read is left unnamed rather than shown by its id.
+
+### requirement-344
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+When the workout the mobile Workout tab shows isn't today's, it says why in a line under its date:
+an upcoming one that nothing is due today and the day it is planned for, a missed one the day it
+was due, and one under way the day it was started.
+
+### requirement-345
+
+**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+
+A lift the day plans more than once (such as 5/3/1 Boring But Big's 5×10 after the main sets) is
+named "<lift>, block 2" (3, …) on the mobile Workout tab from its second slot on: in its card title,
+its set labels and its buttons.
 
 ## Operations
 
@@ -2646,6 +2775,16 @@ per movement pattern, counted by the web dashboard's rules with the lifter's mus
 lifts. When either read fails, the counts go on without it and the tab says what they miss. Above the
 grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
 where there is one, else the web page, and says "On the web" before the tap.
+
+### requirement-347
+
+**Status:** accepted · **Authority:** [#3449][i-3449] (2026-12-31)
+
+The mobile app's Today tab shows the macrocycle in progress's length and last workout, and a Change
+length screen changes it as the web dashboard does ([requirement-236](#requirement-236)): the same
+limits and words, a check of each new length before Save, the schedule choice when a schedule is saved,
+and Keep or Move for workouts logged past a shorter end, with Shorten less when Move has no room. A save
+refused because what is logged past the end changed checks the length again.
 
 ## Proposals reviewed with nothing current
 
@@ -2835,12 +2974,20 @@ rest of that proposal does.
 [i-3225]: https://github.com/merickvaughn/lifting-logbook/issues/3225
 [i-3281]: https://github.com/merickvaughn/lifting-logbook/issues/3281
 [i-3290]: https://github.com/merickvaughn/lifting-logbook/issues/3290
+[i-3291]: https://github.com/merickvaughn/lifting-logbook/issues/3291
 [i-3276]: https://github.com/merickvaughn/lifting-logbook/issues/3276
 [i-3305]: https://github.com/merickvaughn/lifting-logbook/issues/3305
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
+[i-3307]: https://github.com/merickvaughn/lifting-logbook/issues/3307
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
+[i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
+[i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
+[i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
+[i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
+[i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169

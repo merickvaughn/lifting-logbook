@@ -8,6 +8,7 @@ import AuthedLayout from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
+import { NoMaxCard } from './components/NoMaxCard';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
 import { pressWhenReady } from './pressWhenReady';
@@ -556,6 +557,63 @@ describe('the workout screen (#3054)', () => {
     });
   });
 
+  // spec: requirement-346
+  describe('Add a set, past the plan (#3330)', () => {
+    const squatDone = [1, 2, 3].map((setNum) => ({ id: `s${setNum}`, setNum, weight: 300, reps: 5, amrap: false, notes: '' }));
+    const calf = () => within(screen.getByTestId('lift-card-Calf Raise'));
+
+    it('logs a set for an added lift with no sets planned, as the web logger sends it', async () => {
+      api.squatSets = squatDone;
+      api.extraLifts = [{ lift: 'Calf Raise', sets: [], planned: true, added: true }];
+      await show();
+      expect(calf().getByText('No sets planned.')).toBeTruthy();
+      expect(calf().queryByRole('button', { name: /^Log Calf Raise/ })).toBeNull();
+      fireEvent.press(calf().getByRole('button', { name: 'Add a set to Calf Raise' }));
+      const set1 = within(await screen.findByTestId('set-row-Calf Raise-Set 1'));
+      expect(set1.getByText('Added past the plan')).toBeTruthy();
+      // The card no longer says no sets once one is there, and Remove sits under Log, not above it.
+      expect(calf().queryByText('No sets planned.')).toBeNull();
+      const order = set1.getAllByRole('button').map((b) => b.props.accessibilityLabel as string);
+      expect(order.indexOf('Remove Calf Raise set 1, added past the plan')).toBeGreaterThan(order.indexOf('Log Calf Raise set 1'));
+      // Nothing before it to prefill from, so its fields open empty.
+      expect(set1.getByLabelText('Calf Raise set 1 weight (lbs)').props.value).toBe('');
+      expect(set1.getByLabelText('Calf Raise set 1 reps').props.value).toBe('');
+      fireEvent.changeText(set1.getByLabelText('Calf Raise set 1 weight (lbs)'), '90');
+      fireEvent.changeText(set1.getByLabelText('Calf Raise set 1 reps'), '12');
+      fireEvent.press(set1.getByRole('button', { name: 'Log Calf Raise set 1' }));
+      await waitFor(() => expect(api.logs).toHaveLength(1));
+      expect(api.logs[0]?.body).toMatchObject({ lift: 'Calf Raise', setNum: 1, weight: 90, reps: 12, holdsMax: true });
+      expect(api.logs[0]?.body).not.toHaveProperty('plannedWeight');
+      expect(await set1.findByText('✓ Logged 12 × 90 lbs')).toBeTruthy();
+    });
+
+    it('adds a set after a planned lift’s last, prefilled from what was logged, and holds its max', async () => {
+      api.pullUp = false;
+      api.squatSets = squatDone;
+      await show();
+      expect(screen.getByText('3 of 3 sets logged.')).toBeTruthy();
+      fireEvent.press(screen.getByRole('button', { name: 'Add a set to Squat' }));
+      expect(await screen.findByText('3 of 4 sets logged.')).toBeTruthy();
+      expect(squatSet(4).getByLabelText('Squat set 4 weight (lbs)').props.value).toBe('300');
+      expect(squatSet(4).getByLabelText('Squat set 4 reps').props.value).toBe('5');
+      fireEvent.press(squatSet(4).getByRole('button', { name: 'Log Squat set 4' }));
+      await waitFor(() => expect(api.logs).toHaveLength(1));
+      expect(api.logs[0]?.body).toMatchObject({ lift: 'Squat', setNum: 4, weight: 300, reps: 5, holdsMax: true });
+      expect(api.logs[0]?.body).not.toHaveProperty('plannedWeight');
+    });
+
+    it('takes an added set not logged off again', async () => {
+      api.pullUp = false;
+      api.squatSets = squatDone;
+      await show();
+      fireEvent.press(screen.getByRole('button', { name: 'Add a set to Squat' }));
+      fireEvent.press(await squatSet(4).findByRole('button', { name: 'Remove Squat set 4, added past the plan' }));
+      expect(await screen.findByText('3 of 3 sets logged.')).toBeTruthy();
+      expect(screen.queryByTestId('set-row-Squat-Set 4')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Finish workout' })).toBeTruthy();
+    });
+  });
+
   it('says a read failed and reads again on Retry', async () => {
     api.readFails = true;
     render(
@@ -608,5 +666,90 @@ describe('Manage Lifts from the workout (#3190)', () => {
         'Training-max changes after a workout and logging a lift your plan doesn’t have are on the web for now. To add a lift to this workout here, use Manage Lifts at the top.',
       ),
     ).toBeTruthy();
+  });
+});
+
+describe('guidance after a program switch (#3169)', () => {
+  // spec: requirement-342
+  it('says which lifts have no training max, and sets one here', async () => {
+    api.maxes = ['Pull-up', 'Deadlift'];
+    await show();
+    const card = within(screen.getByTestId('no-max-card'));
+    expect(card.getByText('Squat has no training max in this program yet, so its weights show 0 lbs. Set it here to plan its sets.')).toBeTruthy();
+    fireEvent.changeText(card.getByLabelText('Squat training max (lbs)'), '250');
+    fireEvent.press(card.getByRole('button', { name: 'Set Squat training max' }));
+    await waitFor(() => expect(api.maxWrites).toEqual([{ maxes: [{ lift: 'Squat', weight: 250, unit: 'lbs' }] }]));
+    await waitFor(() => expect(screen.queryByTestId('no-max-card') === null).toBe(true));
+  });
+
+  // The usability run found nothing changed after Set until the slow re-read ended (#3169).
+  it('says the max is saved while the workout is planned again', async () => {
+    const onSaved = jest.fn();
+    render(
+      <ThemeProvider>
+        <NoMaxCard program={PROGRAM} lifts={[{ lift: 'Squat', name: 'Squat' }]} unit="lbs" onSaved={onSaved} />
+      </ThemeProvider>,
+    );
+    fireEvent.changeText(screen.getByLabelText('Squat training max (lbs)'), '250');
+    fireEvent.press(screen.getByRole('button', { name: 'Set Squat training max' }));
+    expect(await screen.findByText('Saved. Planning Squat’s sets…')).toBeTruthy();
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing about maxes when every lift has one', async () => {
+    await show();
+    expect(screen.queryByTestId('no-max-card')).toBeNull();
+  });
+
+  // spec: requirement-343
+  it('names the program, and leaves the name out when it can’t be read', async () => {
+    await show();
+    expect(screen.getByText('Program: My Strength Program')).toBeTruthy();
+    screen.unmount();
+    api.programs = null;
+    await show();
+    expect(screen.queryByText(/^Program:/)).toBeNull();
+  });
+
+  // spec: requirement-344
+  it('says a later workout is the next one and when it is planned', async () => {
+    const [y, m, d] = localToday().split('-').map(Number) as [number, number, number];
+    const later = new Date(Date.UTC(y, m - 1, d + 2)).toISOString().slice(0, 10);
+    api.completed = [1];
+    api.ended = [1];
+    api.dates = { 2: later };
+    render(
+      <ThemeProvider>
+        <WorkoutScreen />
+      </ThemeProvider>,
+    );
+    await screen.findByRole('header', { name: 'Workout 2 · Week 1' });
+    expect(screen.getByText(/^Nothing is due today\. This is your next workout, planned for /)).toBeTruthy();
+  });
+
+  it('says nothing more for today’s workout', async () => {
+    await show();
+    expect(screen.queryByText(/Nothing is due today/)).toBeNull();
+  });
+
+  // spec: requirement-345
+  it('names a lift’s second block in the day, so it doesn’t read as a copy', async () => {
+    api.pullUp = false;
+    api.specs = [row('Squat', 0, { amrap: true }), row('Squat', 0, { order: 2, sets: 5, reps: 10, loadPct: 0.5 }), row('Deadlift', 2)];
+    api.extraLifts = [{ lift: 'Squat', occurrence: 1, sets: [], planned: true }];
+    await show();
+    expect(screen.getByRole('header', { name: 'Squat' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Squat, block 2' })).toBeTruthy();
+  });
+
+  it('asks once for a repeated lift’s missing max, under the lift’s own name', async () => {
+    api.pullUp = false;
+    api.maxes = ['Deadlift'];
+    api.specs = [row('Squat', 0, { amrap: true }), row('Squat', 0, { order: 2, sets: 5, reps: 10, loadPct: 0.5 }), row('Deadlift', 2)];
+    api.extraLifts = [{ lift: 'Squat', occurrence: 1, sets: [], planned: true }];
+    await show();
+    const card = within(screen.getByTestId('no-max-card'));
+    expect(card.getAllByLabelText(/training max \(lbs\)$/)).toHaveLength(1);
+    expect(card.getByLabelText('Squat training max (lbs)')).toBeTruthy();
   });
 });

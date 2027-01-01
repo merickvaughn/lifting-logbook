@@ -16,7 +16,19 @@ jest.mock('@/lib/api', () => ({
   fetchPhaseStretches: jest.fn().mockResolvedValue([]),
   // Read through the real lib/active-program, so these tests hold whichever of its reads the page uses.
   fetchUserSettings: jest.fn().mockResolvedValue({ activeProgram: '5-3-1' }),
+  fetchCompliance: jest.fn().mockResolvedValue({
+    windowStart: '2026-10-02',
+    windowEnd: '2026-12-31',
+    due: 0,
+    done: 0,
+    missed: 0,
+    legitimateMisses: 0,
+    percent: null,
+    goal: 90,
+    reasons: [],
+  }),
 }));
+jest.mock('@/lib/userToday', () => ({ getUserToday: jest.fn().mockResolvedValue('2026-12-31') }));
 jest.mock('@/lib/preferences', () => ({
   getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
   getPreferredLengthUnit: jest.fn().mockResolvedValue('cm'),
@@ -58,6 +70,7 @@ jest.mock('./HistoryTabs', () => ({
 
 import {
   fetchBodyWeights,
+  fetchCompliance,
   fetchCustomPrograms,
   fetchImportBatches,
   fetchLiftRecords,
@@ -557,5 +570,57 @@ describe('HistoryPage ?tab=', () => {
     expect(await initialTab('macrocycles')).toBe('macrocycles');
     expect(await initialTab()).toBe('history');
     expect(await initialTab('nope')).toBe('history');
+  });
+});
+
+// Program compliance across every program (#3339).
+describe('HistoryPage compliance', () => {
+  let errorSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([]);
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({ entries: [] });
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => errorSpy.mockRestore());
+
+  // spec: requirement-323, requirement-324
+  it('shows the figure against the goal, the misses, and each skip reason with a note on one that recurs', async () => {
+    (fetchCompliance as jest.Mock).mockResolvedValueOnce({
+      windowStart: '2026-10-02',
+      windowEnd: '2026-12-31',
+      due: 14,
+      done: 12,
+      missed: 2,
+      legitimateMisses: 1,
+      percent: 86,
+      goal: 90,
+      reasons: [
+        { reason: 'illness', count: 2, macrocycles: 2, recurring: true },
+        { reason: 'travel', count: 1, macrocycles: 1, recurring: false },
+      ],
+    });
+
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+
+    expect(fetchCompliance).toHaveBeenCalledWith('2026-12-31');
+    expect(html).toContain('id="compliance"');
+    expect(html).toContain('86% of workouts done · goal 90%');
+    expect(html).toContain('Below your goal');
+    expect(html).toContain('12 of 14 due workouts done in the last 91 days. 2 workouts missed, 1 of them for injury, excessive fatigue or illness.');
+    expect(html).toContain('Illness has come up in 2 macrocycles. This can point at nutrition and recovery.');
+    expect(html).toContain('Travel');
+    expect(html).not.toContain('couldn’t load your compliance');
+  });
+
+  it('says compliance couldn’t be loaded, and still shows the history, when the read fails', async () => {
+    (fetchCompliance as jest.Mock).mockRejectedValueOnce(new Error('API down'));
+
+    const html = renderToStaticMarkup((await historyPage()) as ReactElement);
+
+    expect(html).toContain('We couldn’t load your compliance just now.');
+    expect(html).toContain('data-records=');
+    expect(errorSpy).toHaveBeenCalledWith('[HistoryPage] compliance fetch failed, saying so in its section', expect.any(Error));
   });
 });

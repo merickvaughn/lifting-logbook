@@ -19,6 +19,7 @@ const settings = (phaseSuggestionDays: number): UserSettingsResponse => ({
   bodyFatFormula: null,
   midThighDistanceCm: 15.24,
   phaseSuggestionDays,
+  complianceGoal: 90,
 });
 
 const LABEL = 'Suggest a phase’s focus block on Focus work this many days before it starts';

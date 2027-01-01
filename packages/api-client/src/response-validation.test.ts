@@ -4,6 +4,7 @@
 // already saved, reports it and returns the body. apps/api/src/testing/programs-contract.ts checks the same
 // schemas against the real server's responses.
 import type {
+  ComplianceResponse,
   LiftRecordResponse,
   TrainingMaxHistoryResponse,
   TrainingMaxResponse,
@@ -67,6 +68,22 @@ const workout: WorkoutResponse = {
     },
   ],
   bodyWeightEntry: { weight: 180, unit: 'lbs' },
+};
+
+// spec: rule-331
+const compliance: ComplianceResponse = {
+  windowStart: '2026-10-02',
+  windowEnd: '2026-12-31',
+  due: 14,
+  done: 12,
+  missed: 2,
+  legitimateMisses: 1,
+  percent: 86,
+  goal: 90,
+  reasons: [
+    { reason: 'illness', count: 2, macrocycles: 2, recurring: true },
+    { reason: null, count: 1, macrocycles: 1, recurring: false },
+  ],
 };
 
 /** Returns a deep copy of `body` with the value at `path` replaced, or deleted when `value` is omitted. */
@@ -157,6 +174,14 @@ const cases: Case[] = [
     field: ['goalMet'],
     fieldName: 'goalMet',
     write: true,
+  },
+  {
+    route: 'GET /compliance',
+    call: () => client.fetchCompliance('2026-12-31'),
+    body: compliance,
+    field: ['reasons', 0, 'recurring'],
+    fieldName: 'reasons[0].recurring',
+    write: false,
   },
 ];
 

@@ -28,6 +28,7 @@ import {
   sessionDateOf,
   setKey,
   toCustomLiftName,
+  type AddedSet,
   type ComplexSlot,
   type DayState,
   type LiftData,
@@ -37,6 +38,7 @@ import {
   type WorkingSetData,
   type WorkoutStatus,
 } from '@lifting-logbook/view-models/logger';
+import { isCustomProgramId, userPrograms } from '@lifting-logbook/view-models/userPrograms';
 
 import { programOf } from './lib/program';
 
@@ -63,10 +65,12 @@ export interface LoggableLift {
   warmUpSets: WarmUpSetData[];
   workingSets: WorkingSetData[];
   /**
-   * How many of `workingSets` the plan has; those after them are sets logged past the plan (on the
-   * web, #1579), which show only while logged: the phone can't add one, so one removed goes.
+   * How many of `workingSets` the plan has; those after them are sets logged past the plan (#1579),
+   * which show only while logged, or while added on this screen (`dayAdded`).
    */
   plannedSets: number;
+  /** The set numbers added past the plan on this screen (#3330), shown until the screen leaves the workout. */
+  dayAdded?: readonly number[];
   /** Added for the day (#1578): its sets log with `holdsMax`, so they move no max (#1579). */
   added: boolean;
   /** The planned slot a swapped lift stands in, which its first set records (#2288, #2533). */
@@ -81,6 +85,11 @@ export interface LoggableLift {
   startOn?: string[];
   /** The row's weight increment, which a drop added on the phone starts under the stage before by (#1741). */
   increment: number;
+  /**
+   * No training max plans its sets (#3169): it has none, isn't a bodyweight lift and every working
+   * set planned at 0, so the screen offers to set one.
+   */
+  noMax?: boolean;
   /** The group the workout plans it in, by letter (#1739, #1743): a superset or circuit (#3107). */
   group?: string;
   /** How the program's rows time that group (#2066). */
@@ -110,6 +119,8 @@ export type WorkoutLift = LoggableLift | ComplexLift | WebOnlyLift;
 /** The current workout as the screen shows and logs it. */
 export interface CurrentWorkoutView {
   program: string;
+  /** The program's name as History names it (#3169); absent when a custom program's read failed. */
+  programName?: string;
   macrocycleNum: number;
   macrocycleId?: string;
   workoutNum: number;
@@ -156,7 +167,7 @@ function unplannedReason(wl: WorkoutLiftResponse, hasRow: boolean): WebOnlyReaso
  * since the workout's own reads are what a write changes. A failed first read leaves each complex
  * slot unplanned, named as unknown, as on the web.
  */
-function readComplexes(
+export function readComplexes(
   client: ApiClient,
   lifts: readonly WorkoutLiftResponse[],
   known: readonly BarbellComplexResponse[] | undefined,
@@ -215,6 +226,12 @@ export async function loadCurrentWorkout(
   };
   const specsRead = later(client.fetchProgramSpec(program));
   const maxesRead = later(client.fetchTrainingMaxes(program));
+  // The program's name, as History names it (#3169). Only a custom program's needs a read; a
+  // failed one shows no name rather than an id.
+  const programNameRead = (isCustomProgramId(program) ? client.fetchCustomPrograms() : Promise.resolve([])).then(
+    (custom) => userPrograms(custom, program).find((p) => p.id === program)?.name,
+    () => undefined,
+  );
   // Deleted lifts too, so a planned or logged one keeps its name, as on the web (#1293).
   const customLiftsRead = later(client.fetchCustomLifts({ includeArchived: true }));
   // Modifications' own maxes, which a toggle re-plans from (#1153). A failed read plans every lift
@@ -275,7 +292,10 @@ export async function loadCurrentWorkout(
       const slot = complexSlot(wl, complex, complexCount++);
       return { kind: 'complex', lift: wl.lift, name: complex.complex.name, slot };
     }
-    const named = { lift: wl.lift, name: name(wl.lift) };
+    // A lift the day plans again is named by its block from the second on (#3169), so 5/3/1
+    // Boring But Big's 5×10 doesn't read as a second copy of the main sets.
+    const block = workout.lifts.slice(0, i + 1).filter((l) => l.lift === wl.lift).length;
+    const named = { lift: wl.lift, name: block > 1 ? `${name(wl.lift)}, block ${block}` : name(wl.lift) };
     const unplanned = unplannedReason(wl, spec !== undefined);
     if (unplanned) return { kind: 'web', ...named, reason: unplanned };
     const liftMax = maxFor(wl.lift)?.weight ?? 0;
@@ -290,6 +310,12 @@ export async function loadCurrentWorkout(
     });
     const allLogged = planned.workingSets.length > 0 && planned.workingSets.every((s) => s.existing);
     if (bodyweight !== undefined && bodyWeight === null && !allLogged) return { kind: 'web', ...named, reason: 'body-weight' };
+    const noMax =
+      spec !== undefined &&
+      bodyweight === undefined &&
+      maxFor(wl.lift) === undefined &&
+      planned.workingSets.length > 0 &&
+      planned.workingSets.every((s) => s.totalLoad === 0);
     return {
       kind: 'sets',
       ...named,
@@ -308,6 +334,7 @@ export async function loadCurrentWorkout(
       // A modification belongs to one lift, so a swap's replacement doesn't take the slot's (#1155).
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
       increment: spec?.increment ?? progression?.rule.increment ?? DEFAULT_WEIGHT_INCREMENT,
+      ...(noMax && { noMax: true }),
       ...(wl.group !== undefined && { group: wl.group }),
       ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
@@ -325,10 +352,12 @@ export async function loadCurrentWorkout(
   });
 
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
+  const programName = await programNameRead;
   return {
     kind: 'workout',
     workout: {
       program,
+      ...(programName !== undefined && { programName }),
       macrocycleNum: workout.macrocycleNum,
       ...(workout.macrocycleId !== undefined && { macrocycleId: workout.macrocycleId }),
       workoutNum: current.workoutNum,
@@ -349,14 +378,35 @@ export async function loadCurrentWorkout(
 /** How a set stands on screen: its stored record, from a write here or else the read (`useSetLogger`). */
 export type RecordOf = (key: string, existing: LoggedSet | undefined) => LoggedSet | undefined;
 
-/** Whether `set` was logged past the lift's plan, which only the web logger adds (#1579). */
+/** Whether `set` is past the lift's plan: added with + Set on the web or Add a set here (#1579, #3330). */
 export function pastPlan(lift: Pick<LoggableLift, 'workingSets' | 'plannedSets'>, set: Pick<WorkingSetData, 'setNum'>): boolean {
   return lift.workingSets.findIndex((s) => s.setNum === set.setNum) >= lift.plannedSets;
 }
 
-/** A lift's sets the screen shows: the planned ones, and those past the plan while still logged. */
+/**
+ * A lift's sets the screen shows: the planned ones, those added on this screen, and those past the
+ * plan while still logged.
+ */
 export function shownSets(lift: LoggableLift, recordOf: RecordOf): WorkingSetData[] {
-  return lift.workingSets.filter((s, i) => i < lift.plannedSets || recordOf(setKey(lift, s.setNum), s.existing) !== undefined);
+  return lift.workingSets.filter(
+    (s, i) => i < lift.plannedSets || lift.dayAdded?.includes(s.setNum) === true || recordOf(setKey(lift, s.setNum), s.existing) !== undefined,
+  );
+}
+
+/**
+ * `lift` with the sets added on this screen (#3330), as the web logger adds them (`withAddedSets`):
+ * each after the lift's last, past its plan. One the read already has, logged, isn't added twice.
+ * A set added with nothing before it to prefill from opens with its fields empty.
+ */
+export function withDayAdded(lift: WorkoutLift, added: readonly AddedSet[] | undefined): WorkoutLift {
+  if (lift.kind !== 'sets' || added === undefined) return lift;
+  const fresh = added.filter((a) => !lift.workingSets.some((s) => s.setNum === a.setNum));
+  if (fresh.length === 0) return lift;
+  return {
+    ...lift,
+    workingSets: [...lift.workingSets, ...fresh.map((a) => ({ ...a, amrap: false, ...(a.reps === 0 && { blank: true as const }) }))],
+    dayAdded: fresh.map((a) => a.setNum),
+  };
 }
 
 /** The keys of the sets a read shows stored, whose held idempotency keys are spent (`useSetLogger`). */
@@ -427,7 +477,7 @@ export function loggedState(
  * The weigh-in on the workout's own day in lbs, as the web logger reads it: "latest" would be a
  * later day's once one exists. A failed read is no weigh-in, which sends the lift to the web.
  */
-function dayBodyWeight(client: ApiClient, date: string): Promise<number | null> {
+export function dayBodyWeight(client: ApiClient, date: string): Promise<number | null> {
   return client.fetchBodyWeights({ from: date, to: date }).then(
     (entries) => {
       const entry = entries[0];

@@ -1,30 +1,35 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_EXPORT_COLUMNS, EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, supplementExportRows, toCsv, toReadableText, toTsv } from '@lifting-logbook/core';
+import { DEFAULT_EXPORT_COLUMNS, EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, supplementExportRows, toReadableText, toTsv } from '@lifting-logbook/core';
 import type { SupplementExportColumn } from '@lifting-logbook/core';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
-import type { Stack } from '@lifting-logbook/view-models/supplements';
+import {
+  EXPORT_COLUMNS_KEY,
+  exportCsvText,
+  exportFileName,
+  exportPreviewText,
+  itemCount as plural,
+  orderedExportColumns,
+  storedExportColumns,
+  unfilledExportColumns,
+  unfilledNote,
+  type Stack,
+} from '@lifting-logbook/view-models/supplements';
 import { saveFile } from '../settings/data/saveFile';
 import { BulkDialog } from './BulkDialogs';
 import styles from './supplements.module.css';
 
-/** The columns last chosen on this device (#2213, decision 4). */
-export const EXPORT_COLUMNS_KEY = 'll.supplements.exportColumns.v1';
-
-/**
- * The stored columns, or the owner's minimum set when none are stored or storage can't be read
- * (disabled, or not JSON). Unknown names are dropped, so a renamed column can't break the dialog.
- */
+/** The stored columns; storage that can't be read (disabled) reads as none stored. */
 function storedColumns(): SupplementExportColumn[] {
+  let stored: string | null = null;
   try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(EXPORT_COLUMNS_KEY) ?? 'null');
-    if (Array.isArray(parsed)) return SUPPLEMENT_EXPORT_COLUMNS.filter((c) => parsed.includes(c));
+    stored = window.localStorage.getItem(EXPORT_COLUMNS_KEY);
   } catch {
     // Covered by "starts from the minimum set when storage can't be read" in ExportDialog.test.tsx.
   }
-  return [...DEFAULT_EXPORT_COLUMNS];
+  return storedExportColumns(stored);
 }
 
 function storeColumns(columns: SupplementExportColumn[]) {
@@ -34,37 +39,6 @@ function storeColumns(columns: SupplementExportColumn[]) {
     // Storage full or disabled: the choice holds for this visit only. Covered by the same test.
   }
 }
-
-const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
-
-/**
- * The preview: one item as Copy as text writes it, the one that fills the most of the ticked
- * columns (the first on a tie), so ticking a column shows its line whenever any item has it
- * (#2246 usability: the first item had no maker, so ticking Manufacturer seemed to do nothing).
- */
-function previewText(stack: Stack, columns: readonly SupplementExportColumn[]): string {
-  // Filled cells, not lines: the maker shares the name's line. Only called with at least one item.
-  const one = (item: Stack['items'][number]) => ({ items: [item], dayTypes: stack.dayTypes });
-  const filled = (item: Stack['items'][number]) =>
-    supplementExportRows(one(item), columns)
-      .slice(1)
-      .flat()
-      .filter((cell) => cell.trim() !== '').length;
-  const best = stack.items.reduce((b, item) => (filled(item) > filled(b) ? item : b));
-  return toReadableText(one(best), columns);
-}
-
-/**
- * The ticked columns no item fills, which the copy leaves out (#2246 usability: with no maker
- * recorded, a ticked Manufacturer added nothing, and nothing said why).
- */
-function unfilledColumns(stack: Stack, columns: readonly SupplementExportColumn[]): string[] {
-  const [header = [], ...rows] = supplementExportRows(stack, columns);
-  return header.filter((_, i) => rows.every((row) => (row[i] ?? '').trim() === ''));
-}
-
-/** "A", "A and B", "A, B and C". */
-const listWords = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 
 /**
  * Export the supplement list (#2215): pick the columns, then download a CSV or copy the list for a
@@ -82,10 +56,10 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
   }, [message]);
   const count = stack.items.length;
   const none = columns.length === 0;
-  const unfilled = unfilledColumns(stack, columns);
+  const unfilled = unfilledExportColumns(stack, columns);
 
   function choose(next: readonly SupplementExportColumn[]) {
-    const ordered = SUPPLEMENT_EXPORT_COLUMNS.filter((c) => next.includes(c));
+    const ordered = orderedExportColumns(next);
     setColumns(ordered);
     storeColumns(ordered);
   }
@@ -95,9 +69,8 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
   }
 
   function download() {
-    const name = `supplements-${localToday()}.csv`;
-    // A byte-order mark so Excel reads the file as UTF-8 (×, µ and curly quotes survive).
-    saveFile(new Blob(['\u{FEFF}', toCsv(supplementExportRows(stack, columns))], { type: 'text/csv;charset=utf-8' }), name);
+    const name = exportFileName(localToday());
+    saveFile(new Blob([exportCsvText(stack, columns)], { type: 'text/csv;charset=utf-8' }), name);
     say(`Saving ${name}. Your browser shows it in its downloads.`);
   }
 
@@ -153,13 +126,10 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
               // Five lines at most (the CSS); a longer item scrolls, so the box is focusable and named.
               <>
                 <pre role="region" aria-labelledby="supp-export-preview" tabIndex={0}>
-                  {previewText(stack, columns)}
+                  {exportPreviewText(stack, columns)}
                 </pre>
                 {unfilled.length > 0 && (
-                  <p className={styles.muted}>
-                    No item has {listWords(unfilled)} filled in. Copy as text leaves {unfilled.length === 1 ? 'it' : 'them'} out; the CSV and
-                    the spreadsheet copy keep {unfilled.length === 1 ? 'it as an empty column' : 'them as empty columns'}.
-                  </p>
+                  <p className={styles.muted}>{unfilledNote(unfilled, 'Copy as text', 'the CSV and the spreadsheet copy')}</p>
                 )}
               </>
             )}
