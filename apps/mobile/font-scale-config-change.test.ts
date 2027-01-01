@@ -1,7 +1,26 @@
 // The font-scale config plugin (#3320), run on the activity `expo prebuild` writes for Expo SDK 55.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the plugin is CommonJS, as Expo loads it
-const { applyFontScaleConfigChange } = require('./plugins/with-font-scale-config-change');
+const {
+  applyFontScaleConfigChange,
+  applyApplicationMetricsUpdate,
+  applyActivityRelayout,
+} = require('./plugins/with-font-scale-config-change');
 import appJson from './app.json';
+
+// The parts of the Kotlin files `expo prebuild` writes for Expo SDK 55 that the plugin edits.
+const MAIN_APPLICATION = `class MainApplication : Application(), ReactApplication {
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    ApplicationLifecycleDispatcher.onConfigurationChanged(this, newConfig)
+  }
+}
+`;
+const MAIN_ACTIVITY = `class MainActivity : ReactActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(null)
+  }
+}
+`;
 
 const PREBUILD_CHANGES =
   'keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize';
@@ -36,6 +55,41 @@ describe('font-scale config plugin', () => {
     expect(() =>
       applyFontScaleConfigChange({ manifest: { application: [{ activity: [] }] } }),
     ).toThrow('no .MainActivity');
+  });
+
+  // spec: quality-21
+  it('updates the display metrics in MainApplication once, after super', () => {
+    const out = applyApplicationMetricsUpdate(MAIN_APPLICATION);
+    const superAt = out.indexOf('super.onConfigurationChanged(newConfig)');
+    const updateAt = out.indexOf('DisplayMetricsHolder.initDisplayMetrics(this)');
+    expect(updateAt).toBeGreaterThan(superAt);
+    expect(updateAt).toBeLessThan(out.indexOf('ApplicationLifecycleDispatcher.onConfigurationChanged'));
+    expect(applyApplicationMetricsUpdate(out)).toBe(out);
+  });
+
+  it('fails the build when MainApplication has no configuration callback', () => {
+    expect(() => applyApplicationMetricsUpdate('class MainApplication : Application() {}')).toThrow(
+      'no onConfigurationChanged in MainApplication.kt',
+    );
+  });
+
+  // spec: quality-21
+  it('lays the React root views out again from MainActivity, once', () => {
+    const out = applyActivityRelayout(MAIN_ACTIVITY);
+    expect(out).toContain('override fun onConfigurationChanged');
+    expect(out).toContain('is com.facebook.react.ReactRootView');
+    expect(out.indexOf('override fun onConfigurationChanged')).toBeGreaterThan(
+      out.indexOf('class MainActivity'),
+    );
+    expect(applyActivityRelayout(out)).toBe(out);
+  });
+
+  it('fails the build when MainActivity already handles configuration changes', () => {
+    const own = MAIN_ACTIVITY.replace(
+      '{\n',
+      '{\n  override fun onConfigurationChanged(newConfig: Configuration) {}\n',
+    );
+    expect(() => applyActivityRelayout(own)).toThrow('already has onConfigurationChanged');
   });
 
   it('is in app.json', () => {
