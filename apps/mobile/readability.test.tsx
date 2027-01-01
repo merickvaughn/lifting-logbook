@@ -144,7 +144,7 @@ describe.each([
       expect([text, contrast(color(text), theme.colorSurface) >= 4.5]).toEqual([text, true]);
     }
     // On the screen.
-    expect(contrast(color('Training-max changes after a workout and logging a lift your plan doesn’t have are on the web for now. To add a lift to this workout here, use Manage Lifts at the top.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color('Logging a lift your plan doesn’t have is on the web for now. To add a lift to this workout here, use Manage Lifts at the top.'), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(color(`Day 1 · Today · ${localToday()}`), theme.colorBg)).toBeGreaterThanOrEqual(4.5);
     const field = StyleSheet.flatten(screen.getByLabelText('Squat set 3 weight (lbs)').props.style);
     expect(field.borderWidth).toBeGreaterThanOrEqual(1);
