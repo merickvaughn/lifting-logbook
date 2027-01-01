@@ -20,6 +20,14 @@ export interface LiftDemoLink {
 
 const NEW_TAB = 'opens in a new tab';
 
+/**
+ * A link's accessible name without "opens in a new tab", for the phone, whose link button says
+ * itself that it opens the browser (#3423).
+ */
+export function accessibleNameInApp(link: Pick<LiftDemoLink, 'accessibleName'>): string {
+  return link.accessibleName.replace(new RegExp(`, ${NEW_TAB}$`), '');
+}
+
 /** The search the fallback link runs. */
 export function liftDemoSearchUrl(liftName: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(liftName)}+form`;
