@@ -116,6 +116,22 @@ jobs:
         uses: actions/checkout@v5
         timeout-minutes: 3
 
+      # Is this merge-queue entry mobile-only (#3548)? The same classifier ci.yml's merge-queue-lane
+      # job runs; see scripts/merge-queue-lane.mjs. It fails safe: any error leaves fast_lane
+      # 'false' or empty, and the deploy step below skips staging only on the literal 'true'.
+      - id: lane
+        if: github.event_name == 'merge_group'
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          BASE_REF: ${{ github.event.merge_group.base_ref }}
+          # 'off' turns the fast lane off for every entry (docs/runbooks/ci-and-merge-queue.md).
+          MERGE_QUEUE_FAST_LANE: ${{ vars.MERGE_QUEUE_FAST_LANE }}
+        run: node scripts/merge-queue-lane.mjs
+
       # Classify the PR diff: image_affecting=false only when every changed file
       # matches one of the skip patterns below. Anything else (including
       # package.json, lockfiles, Dockerfiles, app/package source) forces rebuild.
@@ -155,7 +171,9 @@ jobs:
       # Terraform reads none of these, and the integration tests don't either. Such a
       # pull_request run then leaves staging alone, so it doesn't reset the PR database under an
       # emulator test, and its jobs are skipped, which GitHub reports as passing a required check.
-      # The merge-queue run still deploys and tests the merge. `every` makes a file count only when
+      # The merge-queue run deploys and tests the merge unless it takes the mobile-only fast lane
+      # (#3548; the lane step above), and deploy.yml deploys it to staging after merge either way.
+      # `every` makes a file count only when
       # it matches all the negated patterns, i.e. none of the excluded paths; the default `some`
       # would count nearly every file. A failed or empty filter deploys, the safe fallback.
       - id: staging-filter
@@ -196,11 +214,16 @@ jobs:
           # GitHub's PR files API, which the filters read on pull_request, lists at most 3000 files,
           # so a larger PR deploys whatever they said.
           CHANGED_FILES: ${{ github.event.pull_request.changed_files || 0 }}
+          # 'true' only for a mobile-only merge-queue entry (#3548); empty on pull_request.
+          FAST_LANE: ${{ steps.lane.outputs.fast_lane }}
         run: |
           if [[ "$EVENT" == "pull_request" && "$FILTER_OUTCOME" == "success" && "$AFFECTING" == "false" \
                 && "$INSTALL_OUTCOME" == "success" && "$MOBILE_INSTALL" == "false" && "$CHANGED_FILES" -lt 3000 ]]; then
             echo "deploy_staging=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Staging left alone::Every changed file is in apps/mobile/ (but not its package.json or patches/), docs/, sessions/ or .claude/, or is a root *.md file, so this run doesn't deploy staging or reset its PR database; the merge-queue run deploys and tests the merge (#3215)."
+            echo "::notice title=Staging left alone::Every changed file is in apps/mobile/ (but not its package.json or patches/), docs/, sessions/ or .claude/, or is a root *.md file, so this run doesn't deploy staging or reset its PR database (#3215). The merge-queue run deploys and tests the merge unless it takes the mobile-only fast lane (#3548); deploy.yml deploys it to staging after merge either way."
+          elif [[ "$EVENT" == "merge_group" && "$FAST_LANE" == "true" ]]; then
+            echo "deploy_staging=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Merge queue fast lane::This entry changes only the Android app, design tokens or docs, which neither staging image contains, so staging isn't deployed or tested; deploy.yml deploys the merge to staging before production (#3548)."
           else
             echo "deploy_staging=true" >> "$GITHUB_OUTPUT"
             echo "Deploying staging ($EVENT run, filters $FILTER_OUTCOME/$INSTALL_OUTCOME, staging_affecting=${AFFECTING:-unset}, mobile_install=${MOBILE_INSTALL:-unset}, $CHANGED_FILES files)."
@@ -1380,7 +1403,7 @@ jobs:
             if (!shouldRun) {
               body = '⚪ **Staging skipped** — `GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER` is not configured.';
             } else if (!deployStaging) {
-              body = '⚪ **Staging skipped** — every changed file is in `apps/mobile/` (but not its `package.json` or `patches/`), `docs/`, `sessions/` or `.claude/`, or is a root `*.md` file, none of which staging runs, so this run left staging and its PR database alone. The merge-queue run deploys and tests the merge ([#3215](https://github.com/${{ github.repository }}/issues/3215)).';
+              body = '⚪ **Staging skipped** — every changed file is in `apps/mobile/` (but not its `package.json` or `patches/`), `docs/`, `sessions/` or `.claude/`, or is a root `*.md` file, none of which staging runs, so this run left staging and its PR database alone ([#3215](https://github.com/${{ github.repository }}/issues/3215)). The merge-queue run deploys and tests the merge unless it takes the mobile-only fast lane ([#3548](https://github.com/${{ github.repository }}/issues/3548)); the post-merge deploy puts it on staging either way.';
             } else if (buildResult === 'success' && lockResult !== 'success') {
               body = `⚠️ **Staging integration tests did not run** — \`lock-staging\` result was \`${lockResult}\`, so this run never deployed staging. In the [workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}), a "Staging lock timeout" annotation names the run that held staging past ${{ env.STAGING_LOCK_TIMEOUT_MIN }} minutes (re-run failed jobs once it finishes); a "Staging lock error" annotation is a GCS or GitHub API failure (#1208).`;
             } else if (lockResult === 'success' && terraformResult !== 'success') {
