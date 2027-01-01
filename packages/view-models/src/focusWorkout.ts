@@ -22,6 +22,7 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import { isStrengthQuality } from '@lifting-logbook/types/values';
+import { offTargetText, outsidePoolText } from './focusLifts';
 import { DELOAD_REDUCE_RULE, FOCUS_STYLE_LABELS, FOCUS_STYLE_SHAPES } from './focusSetup';
 import type { PlannedSet } from './workoutPlan';
 
@@ -318,6 +319,57 @@ export function deloadGroupNote(group: Pick<FocusPlanGroupResponse, 'deload'>): 
 export function deloadNote(item: Pick<FocusPlanItemResponse, 'deloadFrom' | 'sets'>): string | null {
   return item.deloadFrom === undefined ? null : `Deload week: ${item.deloadFrom} → ${item.sets} sets`;
 }
+
+/** One focus lift's row today: the web's detail page and the phone's list it the same way (#3438). */
+export interface FocusLiftText {
+  summary: string;
+  /** "Focus sets · <style or progression>". */
+  groupLabel: string;
+  perSet: string;
+  setSpecs?: readonly string[];
+  /** The prescription's hint, then the block's timer. */
+  hint: string;
+  /** Why it differs from the block's plan, joined; null when nothing does. */
+  note: string | null;
+}
+
+/**
+ * What a focus lift's row says (#1058). `inOrder` is whether {@link workoutOrder} gives it a place of
+ * its own: one it leaves out is already on today's list under the same name, and runs there.
+ */
+export function focusLiftText(
+  group: FocusPlanGroupResponse,
+  item: FocusPlanItemResponse,
+  unit: WeightUnit,
+  liftName: (lift: string) => string,
+  inOrder: boolean,
+): FocusLiftText {
+  const { block } = group;
+  const rx = describePrescription(item.prescription, unit, group.deload !== null);
+  const note =
+    [
+      insteadNote(item, group, liftName),
+      overlapNote(item, group, liftName),
+      deloadNote(item),
+      // Any lift can be picked; one that doesn't suit the block is said, not refused (#2702).
+      item.offTarget ? offTargetText(liftName(item.lift), block.area) : null,
+      // A lift picked from outside the pool is planned today, but nothing records it (#2702).
+      block.pool.some((entry) => entry.lift === item.lift) ? null : outsidePoolText(liftName(item.lift)),
+    ]
+      .filter((n) => n !== null)
+      .join('. ') || (inOrder ? null : 'Already on today’s list, so it runs there.');
+  return {
+    summary: rx.summary,
+    groupLabel: `Focus sets · ${item.prescription.progression === 'style' ? FOCUS_STYLE_LABELS[item.prescription.style] : FOCUS_PROGRESSION_LABEL[block.progression]}`,
+    perSet: rx.perSet,
+    ...(rx.setSpecs && { setSpecs: rx.setSpecs }),
+    hint: `${rx.hint} ${timerHint(block.timer)}`,
+    note,
+  };
+}
+
+/** Said in place of focus work when the day's plan can't be read, or is slow. */
+export const FOCUS_WORK_FAILED = 'Focus work couldn’t load, so only the planned lifts are shown.';
 
 // ---------------------------------------------------------------------------
 // Row ids and the interleaved order

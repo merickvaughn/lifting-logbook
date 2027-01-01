@@ -22,6 +22,7 @@ export * from './progression';
 export * from './progressionPlans';
 export * from './tmAtTime';
 export * from './unfinishedWorkout';
+export * from './workoutDetailActions';
 export * from './workoutLogger';
 export * from './workoutPlan';
 export * from './workoutStatus';

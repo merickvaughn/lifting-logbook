@@ -2683,6 +2683,19 @@ marked Logged. It offers Manage Lifts, and Start or Continue Logging for the Wor
 while it can still be logged. A lift's history opens on the web until the app has its own lift
 page.
 
+### requirement-364
+
+**Status:** proposed · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3438][i-3438]
+
+The mobile app's workout detail screen also lists the day's focus work, with an active focus block,
+as the web's workout detail page lists it: the planned and focus sets and time against the daily
+focus guide, then the planned lifts and each focus block's lifts in the day's placement (before,
+after or mixed in), with each block's notes and each focus lift's sets, hint and notes; when the
+focus work can't be read, it says so and lists the planned lifts. The day's focus choices are changed
+on the web. The screen reschedules a workout to a typed day, moves a logged workout into a workout
+with nothing logged after a confirmation that says where that workout belongs now, and asks Combine
+or Leave for a lift the workout lists twice, saving the answer, each with the web's words.
+
 ### requirement-342
 
 **Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
@@ -3174,6 +3187,7 @@ rest of that proposal does.
 [i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
 [i-3523]: https://github.com/merickvaughn/lifting-logbook/issues/3523
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
+[i-3438]: https://github.com/merickvaughn/lifting-logbook/issues/3438
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169

@@ -7,6 +7,7 @@ import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/load
 import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { plannedLiftName, toCustomLiftName } from '@/lib/liftNames';
+import { FOCUS_WORK_FAILED } from '@lifting-logbook/view-models/focusWorkout';
 import { timerGrouping } from '@lifting-logbook/view-models/timer';
 import { hasLoggedSets, isTimeable, liftDisplayName, skipReasonText, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
@@ -226,7 +227,7 @@ export default async function WorkoutDetailPage({
 
           {focus.failed && (
             <p className={styles.focusNotice} role="status">
-              Focus work couldn’t load, so only the planned lifts are shown.
+              {FOCUS_WORK_FAILED}
             </p>
           )}
 

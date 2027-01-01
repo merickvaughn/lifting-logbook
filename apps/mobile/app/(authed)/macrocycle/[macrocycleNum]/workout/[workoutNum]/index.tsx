@@ -1,4 +1,5 @@
 import { formatWeight } from '@lifting-logbook/core';
+import { FOCUS_WORK_FAILED } from '@lifting-logbook/view-models/focusWorkout';
 import { formatPlannedWeight, hasLoggedSets, isTimeable, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -10,6 +11,10 @@ import { Card } from '../../../../../../components/Card';
 import { LoadState } from '../../../../../../components/LoadState';
 import { Screen } from '../../../../../../components/Screen';
 import { WorkoutStatusBadge } from '../../../../../../components/WorkoutStatusBadge';
+import { DuplicateLiftAdvisory } from '../../../../../../components/workoutDetail/DuplicateLiftAdvisory';
+import { FocusWorkList } from '../../../../../../components/workoutDetail/FocusWorkList';
+import { RescheduleForm } from '../../../../../../components/workoutDetail/RescheduleForm';
+import { UseLoggedWorkout } from '../../../../../../components/workoutDetail/UseLoggedWorkout';
 import { liftDetailHref, workoutDetailHref } from '../../../../../../lib/dashboard';
 import { useLatestRequest } from '../../../../../../lib/useLatestRequest';
 import { useTheme, type Theme } from '../../../../../../theme';
@@ -23,8 +28,9 @@ type Load = { status: 'loading' } | { status: 'error' } | { status: 'missing' } 
  * The web's workout detail page on the phone (#3420): the workout's day, week, phase and status,
  * Manage Lifts and, for the Workout tab's workout, Start or Continue Logging; a summary; then each
  * planned lift with its warm-up and working sets, a logged set marked Logged. Planned as the web
- * plans it (`loadWorkoutPlan`). Focus work, rescheduling, skipping and the duplicate-lift advisory
- * stay on the web for now.
+ * plans it (`loadWorkoutPlan`). With a focus block active, the day's focus work is listed with the
+ * planned lifts, as the web lists it; a lift listed twice asks Combine or Leave; and the workout can
+ * be rescheduled, or take a workout already logged, as on the web (#3438).
  */
 export default function WorkoutDetailScreen() {
   const { theme } = useTheme();
@@ -35,6 +41,8 @@ export default function WorkoutDetailScreen() {
   // A number no workout can have isn't read, as the web answers it with Not Found before any read.
   const valid = Number.isInteger(workoutNum) && workoutNum >= 1;
   const [load, setLoad] = useState<Load>(valid ? { status: 'loading' } : { status: 'missing' });
+  // What the last write did, said under the actions: the read after it can take the form away.
+  const [notice, setNotice] = useState('');
   const requests = useLatestRequest();
 
   const read = useCallback(
@@ -83,7 +91,15 @@ export default function WorkoutDetailScreen() {
           <Button label="Back" variant="secondary" onPress={() => router.back()} />
         </View>
       ) : (
-        <WorkoutDetail plan={load.plan} styles={styles} />
+        <WorkoutDetail
+          plan={load.plan}
+          styles={styles}
+          notice={notice}
+          onChanged={(said) => {
+            setNotice(said ?? '');
+            read(true);
+          }}
+        />
       )}
     </Screen>
   );
@@ -92,9 +108,15 @@ export default function WorkoutDetailScreen() {
 function WorkoutDetail({
   plan,
   styles,
+  notice,
+  onChanged,
 }: {
   plan: WorkoutPlanView;
   styles: Styles;
+  /** What the last write did. */
+  notice: string;
+  /** Reads the workout again after a write, saying what it did. */
+  onChanged: (said?: string) => void;
 }) {
   const { macrocycleNum, workoutNum, week, dayNumber, sessionDate, status, liftDetails, unit } = plan;
   const weekLabel = `Week ${week}${dayNumber !== undefined ? `, Day ${dayNumber}` : ''}`;
@@ -105,6 +127,21 @@ function WorkoutDetail({
   const loggedSets = plan.actualSets < plannedWork ? `${plan.actualSets} of ${plannedWork}` : String(plan.actualSets);
   // Only the Workout tab's workout, which the tab opens, until it opens any workout (#3199).
   const canLog = plan.current && isTimeable(status);
+  const { program, macrocycleId } = plan;
+  const ids = { program, macrocycleNum, macrocycleId, workoutNum };
+  const liftCard = (detail: WorkoutLiftDetail, i: number) => (
+    <LiftCard
+      key={`${detail.lift}:${i}`}
+      // A workout can list a lift twice, so its place keeps the id unique.
+      testID={`lift-${i}-${detail.lift}`}
+      detail={detail}
+      name={slotName(detail, plan.liftName)}
+      unit={unit}
+      logged={plan.loggedSetNums[i] ?? []}
+      onHistory={detail.complex === undefined ? () => router.push(liftDetailHref(macrocycleNum, workoutNum, detail.lift)) : undefined}
+      styles={styles}
+    />
+  );
 
   return (
     <View style={styles.container}>
@@ -127,6 +164,9 @@ function WorkoutDetail({
         ) : null}
       </View>
 
+      {/* Shown whatever the status, as Manage Lifts is, which is where a duplicate comes from. */}
+      <DuplicateLiftAdvisory {...ids} lifts={plan.duplicateLifts} onChanged={onChanged} />
+
       <View style={styles.actions}>
         {canLog ? (
           <Button
@@ -146,32 +186,51 @@ function WorkoutDetail({
         />
       </View>
 
-      <Card testID="workout-summary" style={styles.summary}>
-        <Text accessibilityRole="header" style={styles.subheading}>
-          Workout Summary
-        </Text>
-        <Text style={styles.body}>Total Lifts: {liftDetails.length}</Text>
-        <Text style={styles.body}>
-          {logged ? 'Sets Logged' : 'Total Sets'}: {logged ? loggedSets : plannedSets}
-        </Text>
-      </Card>
-
-      <Text accessibilityRole="header" style={styles.subheading}>
-        Planned Lifts
-      </Text>
-      {liftDetails.map((detail, i) => (
-        <LiftCard
-          key={`${detail.lift}:${i}`}
-          // A workout can list a lift twice, so its place keeps the id unique.
-          testID={`lift-${i}-${detail.lift}`}
-          detail={detail}
-          name={slotName(detail, plan.liftName)}
+      {plan.focus.plan ? (
+        <FocusWorkList
+          plan={plan.focus.plan}
+          week={week}
           unit={unit}
-          logged={plan.loggedSetNums[i] ?? []}
-          onHistory={detail.complex === undefined ? () => router.push(liftDetailHref(macrocycleNum, workoutNum, detail.lift)) : undefined}
-          styles={styles}
+          liftDetails={liftDetails}
+          liftName={plan.liftName}
+          macrocycleNum={macrocycleNum}
+          workoutNum={workoutNum}
+          plannedLift={(i) => {
+            const detail = liftDetails[i];
+            return detail ? liftCard(detail, i) : null;
+          }}
         />
-      ))}
+      ) : (
+        <>
+          <Card testID="workout-summary" style={styles.summary}>
+            <Text accessibilityRole="header" style={styles.subheading}>
+              Workout Summary
+            </Text>
+            <Text style={styles.body}>Total Lifts: {liftDetails.length}</Text>
+            <Text style={styles.body}>
+              {logged ? 'Sets Logged' : 'Total Sets'}: {logged ? loggedSets : plannedSets}
+            </Text>
+          </Card>
+
+          {plan.focus.failed ? <Text style={styles.muted}>{FOCUS_WORK_FAILED}</Text> : null}
+
+          <Text accessibilityRole="header" style={styles.subheading}>
+            Planned Lifts
+          </Text>
+          {liftDetails.map(liftCard)}
+        </>
+      )}
+
+      <View style={styles.actions}>
+        <RescheduleForm {...ids} currentDate={sessionDate} onChanged={onChanged} />
+        {plan.loggedWorkouts.length > 0 && macrocycleId !== undefined ? (
+          <UseLoggedWorkout {...ids} macrocycleId={macrocycleId} workouts={plan.loggedWorkouts} onChanged={onChanged} />
+        ) : null}
+        {/* Always rendered, so a screen reader hears its text change. */}
+        <Text testID="workout-notice" accessibilityLiveRegion="polite" style={styles.muted}>
+          {notice}
+        </Text>
+      </View>
     </View>
   );
 }
