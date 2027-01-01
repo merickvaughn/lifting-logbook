@@ -85,6 +85,15 @@ subscriptions.
 Anyone may make an account, on the web app or in the mobile app ([use-case-25](use-cases.md#use-case-25)).
 The app has no billing or subscriptions.
 
+### requirement-352
+
+**Status:** accepted · **Authority:** [#3133][i-3133] (2027-01-01)
+
+When the mobile app can't finish loading the lifter's sign-in, such as when it is opened with no
+connection, it says within 10 seconds of launch that it can't connect and offers Retry, rather
+than showing a spinner with no end. While the message shows, it also tries again by itself every 10
+seconds, so it opens the signed-in screens once the connection is back, with or without a tap.
+
 ## Data isolation
 
 ### requirement-5
@@ -2219,7 +2228,7 @@ lifter can finish the workout; with some sets logged and others not, they can en
 confirmation that says how many are left. Either marks the workout ended, as the web's Finish and
 End workout do, and the tab then shows the next workout.
 
-### requirement-357
+### requirement-359
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3543][i-3543]
 
@@ -2285,7 +2294,7 @@ Remove.
 
 ### requirement-293
 
-**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [#3374][i-3374] (2026-12-30); [ADR-050][adr-050] decision 6
+**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [#3374][i-3374] (2026-12-30); [#3082][i-3082] (2026-12-31); [ADR-050][adr-050] decision 6
 
 The mobile app's Workout tab runs the workout timer for the workout it shows, with the web timer's
 phases, lengths, words and controls, and a dial in the web's phase colours. A work set logs from the
@@ -2295,8 +2304,23 @@ closes and opens again, and the screen stays on while it runs. The timer's setti
 sheet, with the web's duration and behaviour settings: the preset, set and rest durations, when a
 rest ends, between lifts, setup, activation, lift change, per-lift overrides, deload and accessory
 defaults, the alert, keeping the screen awake and skipping warm-up timers. A change saves on the
-phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds,
-voice cues and the phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
+phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds
+and voice cues are on the web until the app has them ([#3082][i-3082]). On Android a run also shows
+an ongoing notification ([requirement-350](#requirement-350)).
+
+### requirement-350
+
+**Status:** accepted · **Authority:** [#3082][i-3082] and [#3068][i-3068], under mobile parity [#3127][i-3127] (2026-12-31)
+
+On Android, while the mobile app's workout timer runs, an ongoing notification shows the phase, when
+it ends, a live countdown, and the lift and set, in the web notification's words. It carries Pause or
+Resume and Skip, and +30s on a rest or lift change; a button acts on the run as of the tap, and
+Pause or Resume acts only from the state it names. It stays until the run ends, the Notification
+setting is turned off or the timer's screen closes, and comes back if swiped away. While it shows,
+the run keeps moving on and vibrating with the app in the background and the screen off. Android's
+notification permission is asked at the first Start or when the setting is turned on, never on
+opening a screen; refused, the timer still keeps going and vibrating in the background, and the
+setting says it is blocked, with a way to Android's settings.
 
 ### requirement-300
 
@@ -2564,7 +2588,7 @@ once and is kept on that phone only.
 
 ### requirement-319
 
-**Status:** superseded by [requirement-358](#requirement-358) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
+**Status:** superseded by [requirement-362](#requirement-362) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
 
 On the mobile Workout tab a superset or circuit is one card, as on the web: a group the program's
 rows or a program day plan, or lifts paired for the workout on the web by the group their logged
@@ -2578,7 +2602,7 @@ with any lift the phone sends to the web, are still logged on the web, and their
 Finishing on the phone doesn't offer the web's reset of a complex's own training max (#1594),
 since training-max changes after a workout are on the web for now.
 
-### requirement-358
+### requirement-362
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107], [#3543][i-3543]
 
@@ -2592,7 +2616,7 @@ to change, saved as one set per lift per round, and a logged round removed after
 saved round lets the workout be ended early, as on the web. A group with a time cap, and a group
 with any lift the phone sends to the web, are still logged on the web, and their cards say so.
 Finishing on the phone offers the web's reset of a complex's own training max
-([requirement-357](#requirement-357)).
+([requirement-359](#requirement-359)).
 
 ### requirement-327
 
@@ -3076,3 +3100,4 @@ rest of that proposal does.
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
 [i-3543]: https://github.com/merickvaughn/lifting-logbook/issues/3543
+[i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133

@@ -10,7 +10,7 @@ import { ThemeProvider } from './theme';
 import { install, row, type WorkoutApi } from './workoutApi.stub';
 
 // Finish workout's training-max questions on the Workout tab (#3543): the resets, then the missing maxes.
-// spec: requirement-357
+// spec: requirement-359
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), usePathname: () => '/workout' }));
