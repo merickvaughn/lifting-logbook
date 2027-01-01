@@ -2,7 +2,7 @@ import { localToday } from '@lifting-logbook/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, AppState, Linking, Text } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, Linking, ScrollView, Text, TextInput } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -625,6 +625,75 @@ describe('the workout screen (#3054)', () => {
     api.readFails = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy());
+  });
+});
+
+describe('on to the next lift after a lift’s last set (#3413)', () => {
+  // spec: requirement-332
+  let announce: jest.SpyInstance;
+  let scrollTo: jest.Mock;
+  let scrollToEnd: jest.Mock;
+  beforeEach(() => {
+    // Squat, then Dip, which logs with the day's weigh-in; no Pull-up, which the web logs.
+    api.specs = DIP_DAY;
+    api.extraLifts = [{ lift: 'Dip', sets: [], planned: true }];
+    api.weighIn = 180;
+    api.pullUp = false;
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    // React Native's Jest ScrollView keeps its scroll methods on the prototype, as jest.fn.
+    const proto = ScrollView.prototype as unknown as { scrollTo: jest.Mock; scrollToEnd: jest.Mock };
+    scrollTo = proto.scrollTo;
+    scrollToEnd = proto.scrollToEnd;
+    scrollTo.mockClear();
+    scrollToEnd.mockClear();
+  });
+
+  const setOf = (lift: string, n: number) => within(screen.getByTestId(`set-row-${lift}-Set ${n}`));
+  const setCount = (lift: string) => screen.queryAllByTestId(new RegExp(`^set-row-${lift}-Set \\d+$`)).length;
+  async function log(lift: string, n: number) {
+    fireEvent.press(setOf(lift, n).getByRole('button', { name: `Log ${lift} set ${n}` }));
+    expect(await setOf(lift, n).findByText(/^✓ Logged/)).toBeTruthy();
+  }
+  const moves = () => announce.mock.calls.map(([text]) => String(text));
+
+  it('moves on to the next lift with a set to log, and after the last says every lift is logged', async () => {
+    await show();
+    // Where Dip's card sits, as its layout reports it.
+    fireEvent(screen.getByTestId('lift-card-Dip'), 'layout', { nativeEvent: { layout: { x: 0, y: 500, width: 300, height: 200 } } });
+    const squats = setCount('Squat');
+    for (let n = 1; n < squats; n += 1) await log('Squat', n);
+    // Not after a set that isn't the lift's last.
+    expect(moves()).toEqual([]);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await log('Squat', squats);
+    expect(moves()).toEqual([`Logged Squat, set ${squats}. Next: Dip.`]);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 484, animated: true });
+
+    const dips = setCount('Dip');
+    for (let n = 1; n <= dips; n += 1) await log('Dip', n);
+    expect(moves().at(-1)).toBe(`Logged Dip, set ${dips}. Every lift is logged, ready to finish.`);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks past the last lift to the first', async () => {
+    await show();
+    const dips = setCount('Dip');
+    for (let n = 1; n <= dips; n += 1) await log('Dip', n);
+    expect(moves()).toEqual([`Logged Dip, set ${dips}. Next: Squat.`]);
+  });
+
+  it('stays put when the lifter went on to another field while the set was on its way', async () => {
+    await show();
+    const squats = setCount('Squat');
+    for (let n = 1; n < squats; n += 1) await log('Squat', n);
+    // No field focused as Log is tapped (Jest's own answer), another one by the time it lands.
+    expect(TextInput.State.currentlyFocusedInput()).toBeNull();
+    fireEvent.press(setOf('Squat', squats).getByRole('button', { name: `Log Squat set ${squats}` }));
+    jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({} as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+    expect(await setOf('Squat', squats).findByText(/^✓ Logged/)).toBeTruthy();
+    expect(moves()).toEqual([]);
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 
