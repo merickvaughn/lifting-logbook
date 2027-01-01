@@ -11,7 +11,7 @@ import {
   type VolumeSlot,
   type WeeklyVolume,
 } from '@lifting-logbook/core';
-import type { LiftingProgramSpecResponse, LoggedSetCountResponse } from '@lifting-logbook/types';
+import type { ComplianceResponse, LiftingProgramSpecResponse, LoggedSetCountResponse } from '@lifting-logbook/types';
 import type { WeekRow } from '@lifting-logbook/view-models/dashboard';
 import { formatDay } from '@lifting-logbook/view-models/scheduleSettings';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
@@ -75,7 +75,21 @@ interface Api {
   ended: number[];
   specs: LiftingProgramSpecResponse[];
   macrocycleNum: number;
+  /** `GET /compliance` (#3489): by default nothing due, so no line. */
+  compliance: ComplianceResponse | 'fail';
 }
+
+const NOTHING_DUE: ComplianceResponse = {
+  windowStart: '2026-03-19',
+  windowEnd: '2026-06-17',
+  due: 0,
+  done: 0,
+  missed: 0,
+  legitimateMisses: 0,
+  percent: null,
+  goal: 90,
+  reasons: [],
+};
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -97,11 +111,13 @@ function install(overrides: Partial<Api> = {}): Api {
     ended: [],
     specs: SPECS,
     macrocycleNum: 2,
+    compliance: NOTHING_DUE,
     ...overrides,
   };
   global.fetch = jest.fn((input: unknown) => {
     const url = String(input);
     if (url.endsWith('/users/me/settings')) return json({ activeProgram: PROGRAM, unit: 'lbs' });
+    if (url.includes('/compliance?today=')) return api.compliance === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.compliance);
     if (url.endsWith('/body-weight/latest')) return Promise.resolve(new Response(null, { status: 204 }));
     if (url.includes('/body-weight?')) return json([]);
     if (url.endsWith(`/programs/${PROGRAM}/macrocycles/current`)) {
@@ -386,8 +402,9 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     jest.spyOn(AppState, 'addEventListener');
     const api = install({ completed: [1, 2, 3, 4], ended: [1, 2, 3, 4] });
     renderHome();
-    fireEvent.press(await screen.findByRole('link', { name: 'Start the next macrocycle' }));
-    // On the web, the lifter starts the next macrocycle, so none is left to finish here.
+    expect(await screen.findByText('Every workout in Macrocycle 2 is logged or skipped.')).toBeTruthy();
+    // While the app is in the background (a quick link or Details opened the browser), the next
+    // macrocycle starts elsewhere, so none is left to finish here.
     api.completed = [];
     api.ended = [];
     api.macrocycleNum = 3;
@@ -415,10 +432,13 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
 });
 
 describe('the Today tab without a macrocycle to show (#3195)', () => {
-  it('offers to choose a program when none is under way and the lifter has training maxes', async () => {
+  it('offers the next macrocycle or a program when none is under way and the lifter has training maxes', async () => {
     install({ noMacrocycle: true });
     renderHome();
-    fireEvent.press(await screen.findByRole('button', { name: 'Choose a program' }));
+    // As the web's start page offers the next macrocycle (#3450).
+    fireEvent.press(await screen.findByRole('button', { name: 'Start your next macrocycle' }));
+    expect(router.push).toHaveBeenCalledWith('/next-macrocycle');
+    fireEvent.press(screen.getByRole('button', { name: 'Choose a program' }));
     expect(router.push).toHaveBeenCalledWith('/programs');
     expect(screen.queryByTestId('up-next-card')).toBeNull();
   });
@@ -442,11 +462,20 @@ describe('the Today tab without a macrocycle to show (#3195)', () => {
     expect(await screen.findByRole('button', { name: 'Get started' })).toBeTruthy();
   });
 
-  it('says so when every workout is done, and offers the next macrocycle on the web', async () => {
+  it('offers the next macrocycle while one runs, as the web dashboard does (#3450)', async () => {
+    install({});
+    renderHome();
+    expect(await screen.findByTestId('up-next-card')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Start next macrocycle…' }));
+    expect(router.push).toHaveBeenCalledWith('/next-macrocycle');
+  });
+
+  it('says so when every workout is done, and offers the next macrocycle on the phone (#3450)', async () => {
     install({ completed: [1, 2, 3, 4], ended: [1, 2, 3, 4] });
     renderHome();
     expect(await screen.findByText('Every workout in Macrocycle 2 is logged or skipped.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Start the next macrocycle' })).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Start the next macrocycle' }));
+    expect(router.push).toHaveBeenCalledWith('/next-macrocycle');
     expect(screen.queryByTestId('up-next-card')).toBeNull();
   });
 
@@ -574,5 +603,83 @@ describe('the Today tab’s quick links (#3198)', () => {
     fireEvent.press(links.getByRole('link', { name: `${label}, On the web` }));
     expect(String(jest.mocked(Linking.openURL).mock.calls.at(-1)?.[0]).endsWith(path)).toBe(true);
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+// spec: requirement-322
+describe('the Today tab’s compliance line (#3489)', () => {
+  const quarter = (percent: number, goal: number): ComplianceResponse => ({
+    ...NOTHING_DUE,
+    due: 14,
+    done: Math.round((14 * percent) / 100),
+    missed: 14 - Math.round((14 * percent) / 100),
+    percent,
+    goal,
+  });
+
+  it('shows the figure against the goal, says it’s below it in words, and opens History', async () => {
+    install({ compliance: quarter(86, 90) });
+    renderHome();
+    const line = await screen.findByRole('button', { name: '86% of workouts done · goal 90%. Below your goal' });
+    expect(within(line).getByText('86% of workouts done · goal 90%')).toBeTruthy();
+    expect(within(line).getByText('Below your goal')).toBeTruthy();
+    fireEvent.press(line);
+    expect(router.navigate).toHaveBeenCalledWith('/history');
+  });
+
+  it('says a figure at the goal meets it', async () => {
+    install({ compliance: quarter(100, 90) });
+    renderHome();
+    expect(await screen.findByRole('button', { name: '100% of workouts done · goal 90%. Meets your goal' })).toBeTruthy();
+  });
+
+  // spec: rule-331
+  it('shows no line when nothing was due, or when the read fails', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    install();
+    const view = renderHome();
+    await screen.findByTestId('quick-links');
+    expect(screen.queryByTestId('compliance-line')).toBeNull();
+    view.unmount();
+    install({ compliance: 'fail' });
+    renderHome();
+    await screen.findByTestId('quick-links');
+    await waitFor(() => expect(console.warn).toHaveBeenCalledWith('[compliance] read failed', expect.anything()));
+    expect(screen.queryByTestId('compliance-line')).toBeNull();
+  });
+
+  it('reads it again on coming back to the tab, so a goal saved elsewhere shows', async () => {
+    const api = install({ compliance: quarter(86, 90) });
+    const view = renderHome();
+    await screen.findByText('86% of workouts done · goal 90%');
+    api.compliance = quarter(86, 80);
+    mockPathname = '/settings/schedule';
+    view.rerender(
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>,
+    );
+    mockPathname = '/';
+    view.rerender(
+      <ThemeProvider>
+        <HomeScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText('86% of workouts done · goal 80%')).toBeTruthy();
+    expect(screen.getByText('Meets your goal')).toBeTruthy();
+  });
+
+  it('reads it again on coming back from the browser, where a workout may have been skipped', async () => {
+    jest.spyOn(AppState, 'addEventListener');
+    const api = install({ compliance: quarter(93, 90) });
+    renderHome();
+    await screen.findByText('93% of workouts done · goal 90%');
+    api.compliance = quarter(86, 90);
+    const tell = (state: string) =>
+      jest.mocked(AppState.addEventListener).mock.calls.forEach(([event, listener]) => event === 'change' && (listener as (s: string) => void)(state));
+    act(() => tell('background'));
+    act(() => tell('active'));
+    expect(await screen.findByText('86% of workouts done · goal 90%')).toBeTruthy();
+    expect(screen.getByText('Below your goal')).toBeTruthy();
   });
 });

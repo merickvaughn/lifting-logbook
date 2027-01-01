@@ -142,6 +142,17 @@ describe('Workout detail', () => {
     expect(screen.queryByRole('button', { name: /Logging$/ })).toBeNull();
   });
 
+  // spec: requirement-320
+  it.each([
+    [{ skipReasonCode: 'injury', skipReason: 'Tweaked a knee' }, 'Reason for skipping: Injury: Tweaked a knee'],
+    [{ skipReasonCode: 'schedule_conflict' }, 'Reason for skipping: Schedule conflict'],
+  ] as const)('shows the reason chosen on the web, with its note (#3489)', async (skip, shown) => {
+    patch = { skipped: true, ...skip };
+    workoutOneDone();
+    const header = await openDetail(2);
+    expect(header.getByText(shown)).toBeTruthy();
+  });
+
   it('says a rescheduled workout is on its moved day, and the day’s phases', async () => {
     const moved = '2099-01-05';
     patch = { overrideDate: moved };

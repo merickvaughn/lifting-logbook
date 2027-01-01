@@ -40,3 +40,5 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+# Gradle's output for the local modules' own native code
+/modules/*/android/build/

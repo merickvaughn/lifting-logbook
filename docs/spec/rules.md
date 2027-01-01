@@ -3309,7 +3309,7 @@ Code: `packages/view-models/src/workoutStatus.ts` (`workoutStatus`),
 
 ### rule-331
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 Compliance covers a rolling quarter: the 91 days ending on the lifter's today, across macrocycle
 and program boundaries. A workout is due when its day (its reschedule override, else its scheduled
@@ -3329,7 +3329,7 @@ Code: `packages/core/src/compliance/index.ts` (`computeCompliance`),
 
 ### rule-332
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 A skip is legitimate when its reason is Injury, Excessive fatigue or Illness. A skip for Travel,
 Schedule conflict or Other, a skip with no reason, and a workout missed without a skip are not. A
@@ -3340,7 +3340,7 @@ Code: `packages/core/src/compliance/index.ts` (`isLegitimateSkipReason`)
 
 ### rule-333
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 A legitimate skip reason ([rule-332](#rule-332)) recurs when skips with that reason fall in two or
 more different macrocycles, of any program, over all the lifter's history. The rolling quarter
@@ -3348,6 +3348,21 @@ doesn't limit it.
 
 Code: `packages/core/src/compliance/index.ts` (`skipReasonCounts`),
 `apps/api/src/programs/compliance.controller.ts` (`ComplianceController`)
+
+### rule-335
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3366][i-3366]
+
+Physique shows a length in the lifter's unit to one decimal, or to two when it was recorded to two
+in that unit, so it reads as History does. An area's newest size that is the mean of its left and
+right sizes on one date says "(average of left and right)", and one that is a single side, the only
+side recorded on its date, says "(left only)" or "(right only)". A body-map region's sizes name their
+side. A check that is on but missing an input reads "On, no findings so far", without claiming it
+compared anything, and a missing item names the checks it is "Needed for". On the web and in the
+app.
+
+Code: `packages/view-models/src/physique.ts` (`formatLength`, `physiqueTableRows`, `regionSizes`,
+`missingText`)
 
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
@@ -3435,3 +3450,5 @@ Code: `packages/core/src/compliance/index.ts` (`skipReasonCounts`),
 [pr-1909]: https://github.com/merickvaughn/lifting-logbook/pull/1909
 [req-80]: requirements.md#requirement-80
 [s-precision]: ../standards/training-max-precision.md
+[i-3366]: https://github.com/merickvaughn/lifting-logbook/issues/3366
+[i-3127]: https://github.com/merickvaughn/lifting-logbook/issues/3127

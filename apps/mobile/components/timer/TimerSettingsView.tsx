@@ -30,9 +30,10 @@ import {
   withPresetField,
 } from '@lifting-logbook/view-models/timer';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { loadTimerVoices, readTimerVoices, speak, timerVoice } from '../../lib/timerSpeech';
+import type { TimerNotificationPermission } from '../../lib/useTimerNotification';
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
@@ -45,7 +46,7 @@ import { SegmentedControl } from '../SegmentedControl';
 export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate, and says the phase for Both and Beep if Voice is on; its sounds come with a later update.`;
 
 /** Where the settings the phone doesn't have yet are. */
-export const SOUNDS_ON_THE_WEB = 'Sounds and the phone notification are set on the web for now.';
+export const SOUNDS_ON_THE_WEB = 'Sounds are set on the web for now.';
 export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds on the web';
 
 /** The spoken phase (#3396), in the web's words. */
@@ -74,6 +75,24 @@ export function voiceLabel(voice: TimerVoiceOption): string {
   return `${language} (${region.toUpperCase()}) ${code.toUpperCase()}${notes.length ? `, ${notes.join(', ')}` : ''}`;
 }
 
+/** The Notification switch's label, and what it says under each of Android's answers (#3082). */
+export const NOTIFICATION_LABEL = 'Notification';
+const NOTIFICATION_WHAT =
+  'While a timer runs, your phone shows the phase, a countdown and the set, with Pause and Skip, and +30s on a rest or lift change. ' +
+  'It also keeps the timer going and vibrating with the screen off. Turned off, a timer left in the background ' +
+  'catches up when you open the app, with no alert meanwhile.';
+export function notificationHint(permission: TimerNotificationPermission): string {
+  if (permission === 'denied') {
+    return (
+      'Blocked: notifications are off for this app, so you won’t see it, though the timer still keeps going and ' +
+      'vibrating with the screen off. To allow them, open Android settings below, then Notifications. ' +
+      NOTIFICATION_WHAT
+    );
+  }
+  return (permission === 'default' ? 'Android asks to allow it when you next press Start. ' : '') + NOTIFICATION_WHAT;
+}
+export const OPEN_ANDROID_SETTINGS = 'Open Android settings';
+
 /** A preset is edited in place: changing a duration below changes the chosen preset. */
 const PRESET_NOTE = 'The durations below belong to the chosen preset; changing one changes that preset.';
 
@@ -84,14 +103,17 @@ const ALERT_SEGMENTS = TIMER_ALERT_MODES.map((mode) => ({ value: mode, label: mo
 // The timer's fields one by one, not the whole timer, which is new on every tick of a run: with the
 // view memoised, a run going on behind it doesn't redraw the settings five times a second.
 type Props = Pick<WorkoutTimer, 'settings' | 'effectiveLifts' | 'updateSettings' | 'settingsReady'> & {
+  /** Android's answer, and its ask: the notification's own row shows only where the phone has it. */
+  notificationPermission: TimerNotificationPermission;
+  askNotificationPermission: () => void;
   onBack: () => void;
   onOpenWebSettings: () => void;
 };
 
 /**
  * The timer's settings on the phone (#3374): the web's Timer settings tab, with its sections, words
- * and rules (view-models' `timerSettingsForm`), less the sounds, voice and notification, which need
- * native audio and the notification work first. Each change saves at once and says so; a change to
+ * and rules (view-models' `timerSettingsForm`), less the sounds and voice, which need native audio
+ * first. The Notification switch shows only on Android (#3082). Each change saves at once and says so; a change to
  * the phase running now applies to it, and says what is left of it. Nothing can be changed until
  * the saved settings and the account's copy are read, since a change would be built from older ones.
  */
@@ -100,6 +122,8 @@ export const TimerSettingsView = memo(function TimerSettingsView({
   effectiveLifts,
   updateSettings,
   settingsReady,
+  notificationPermission,
+  askNotificationPermission,
   onBack,
   onOpenWebSettings,
 }: Props) {
@@ -404,6 +428,29 @@ export const TimerSettingsView = memo(function TimerSettingsView({
             />
           </View>
           {behaviorSwitch('awake', COPY.awakeLabel, COPY.awakeHint)}
+          {notificationPermission !== 'unsupported' ? (
+            <>
+              <SwitchRow
+                label={NOTIFICATION_LABEL}
+                hint={notificationHint(notificationPermission)}
+                value={settings.behavior.notify}
+                onChange={(notify) => {
+                  save(withBehavior(settings, { notify }), changedSetting(NOTIFICATION_LABEL, notify ? 'on' : 'off'));
+                  // Turning it on is a tap, so Android may ask here too.
+                  if (notify) askNotificationPermission();
+                }}
+              />
+              {notificationPermission === 'denied' ? (
+                <Button
+                  label={OPEN_ANDROID_SETTINGS}
+                  variant="secondary"
+                  onPress={() => {
+                    Linking.openSettings().catch((err: unknown) => console.warn('[timer] open settings failed', err));
+                  }}
+                />
+              ) : null}
+            </>
+          ) : null}
           {behaviorSwitch('skipWarmups', COPY.skipWarmupsLabel, COPY.skipWarmupsHint)}
         </Card>
       </Section>

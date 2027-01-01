@@ -195,7 +195,8 @@ describe('Google Sheets import (#1111)', () => {
     const liftFile = mockPreview.mock.calls.find(([, , kind]) => kind === 'lift-records')?.[1];
     expect((liftFile as File | undefined)?.name).toBe('LIFT_RECORDS.csv');
 
-    expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled();
+    // It waits for every checked tab's preview (#3417).
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled());
   });
 
   it('shows rows that still need a lift apart from new rows in the tab preview (#1114)', async () => {
@@ -356,8 +357,8 @@ describe('Google Sheets import (#1111)', () => {
     await screen.findByText('Choose tabs to import');
     expect(screen.getAllByText('Import preview failed (HTTP 500)').length).toBeGreaterThan(0);
 
-    // Only the uncommitted tab is offered again.
-    expect(screen.getByRole('button', { name: 'Import 1 tab' })).toBeEnabled();
+    // Only the uncommitted tab is offered again, once the checked tabs' previews are back (#3417).
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import 1 tab' })).toBeEnabled());
     mockCommit.mockResolvedValueOnce({
       ok: true,
       data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-tms' },
@@ -494,5 +495,23 @@ describe('Google Sheets import (#1111)', () => {
     resolve({ tabs: TABS });
     await screen.findByText('Choose tabs to import');
     expect(screen.getByLabelText('Google Sheets link')).toBeEnabled();
+  });
+
+  // A preview landing after the first tab's commit would be taken as the later tab's analysis, so
+  // "Import N tabs" waits for every preview, as the phone's does (#3415 review, #3417).
+  it('keeps Import N tabs disabled while a tab preview is loading', async () => {
+    const user = userEvent.setup();
+    mockFetchSheet.mockResolvedValue({ tabs: TABS });
+    let resolve: (value: ImportPreviewResponse) => void = () => undefined;
+    mockPreview.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await fetchWorkbook(user);
+
+    expect(within(rowFor('LIFT_RECORDS')).getByText('Previewing…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeDisabled();
+
+    resolve(PREVIEWS['lift-records']);
+    await waitFor(() => expect(within(rowFor('TRAINING_MAXES')).getByText('1 new · 0 updated · 0 skipped')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Import 2 tabs' })).toBeEnabled();
   });
 });

@@ -1,0 +1,337 @@
+import type { ApiClient } from '@lifting-logbook/api-client';
+import type { TimerLiftPlan, TimerWorkoutKey } from '@lifting-logbook/core';
+import { toTimerLiftPlans } from '@lifting-logbook/view-models/timer';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import type React from 'react';
+import { AppState, PermissionsAndroid, Platform, Vibration } from 'react-native';
+
+import { NOTIFICATION_LABEL, OPEN_ANDROID_SETTINGS, TimerSettingsView } from './components/timer/TimerSettingsView';
+import { WorkoutTimer } from './modules/workout-timer';
+import { useTimerNotification } from './lib/useTimerNotification';
+import { useWorkoutTimer } from './lib/useWorkoutTimer';
+import { ThemeProvider } from './theme';
+
+// The app's document folder, in memory: the timer keeps its run, settings and asked mark there.
+jest.mock('expo-file-system', () => {
+  const mockFiles = new Map<string, string>();
+  class MockFile {
+    name: string;
+    constructor(_dir: unknown, name: string) {
+      this.name = name;
+    }
+    get exists() {
+      return mockFiles.has(this.name);
+    }
+    async text() {
+      return mockFiles.get(this.name) ?? '';
+    }
+    write(value: string) {
+      mockFiles.set(this.name, value);
+    }
+    create() {
+      mockFiles.set(this.name, '');
+    }
+    delete() {
+      mockFiles.delete(this.name);
+    }
+  }
+  return { File: MockFile, Paths: { document: 'document' }, files: mockFiles };
+});
+jest.mock('expo-keep-awake', () => ({
+  activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+  deactivateKeepAwake: jest.fn(() => Promise.resolve()),
+}));
+// The native module, as the Android build has it: what it was last told, and its two events.
+jest.mock('./modules/workout-timer', () => {
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  return {
+    WorkoutTimer: {
+      show: jest.fn(),
+      stop: jest.fn(),
+      notificationsEnabled: jest.fn(() => true),
+      addListener: jest.fn((name: string, listener: (event: unknown) => void) => {
+        if (!listeners.has(name)) listeners.set(name, new Set());
+        listeners.get(name)?.add(listener);
+        return { remove: () => listeners.get(name)?.delete(listener) };
+      }),
+      emit: (name: string, event?: unknown) => listeners.get(name)?.forEach((listener) => listener(event)),
+    },
+  };
+});
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
+const { files } = require('expo-file-system') as { files: Map<string, string> };
+
+const native = WorkoutTimer as unknown as {
+  show: jest.Mock;
+  stop: jest.Mock;
+  notificationsEnabled: jest.Mock;
+  emit: (name: string, event?: unknown) => void;
+};
+
+/** What the notification was last told to show. */
+function shown(): { title: string; body: string; endsAt: number | null; actions: { id: string; label: string }[] } {
+  const calls = native.show.mock.calls;
+  if (calls.length === 0) throw new Error('nothing shown');
+  return calls[calls.length - 1][0];
+}
+
+const client = {
+  fetchTimerSettings: () => Promise.reject(new Error('offline')),
+  putTimerSettings: jest.fn(() => Promise.resolve()),
+} as unknown as ApiClient;
+
+const WORKOUT: TimerWorkoutKey = { program: '5-3-1', macrocycleNum: 1, workoutNum: 1 };
+
+const LIFTS: TimerLiftPlan[] = toTimerLiftPlans(
+  [
+    {
+      lift: 'Bench Press',
+      tm: 200,
+      activationMovement: undefined,
+      plannedSets: [
+        { type: 'work', setLabel: 'Set 1', weight: 150, reps: 5 },
+        { type: 'work', setLabel: 'Set 2', weight: 160, reps: 5 },
+      ],
+    },
+  ],
+  'lbs',
+  [],
+  null,
+);
+
+async function hydrated() {
+  const hook = renderHook(() => useWorkoutTimer(client, LIFTS, WORKOUT));
+  await waitFor(() => expect(hook.result.current.settingsReady).toBe(true));
+  // Android's answer, read once on mount.
+  await act(async () => {});
+  return hook;
+}
+
+/** Renders, then lets Android's answer, read on mount, settle. */
+async function renderSettled(element: React.ReactElement) {
+  render(element);
+  await act(async () => {});
+}
+
+/** Runs the timer on to the first rest, by its Skip. */
+function toRest(result: { current: ReturnType<typeof useWorkoutTimer> }) {
+  act(() => result.current.next());
+  for (let i = 0; i < 10 && result.current.phase?.kind !== 'rest'; i += 1) act(() => result.current.skipStayPaused());
+  expect(result.current.phase?.kind).toBe('rest');
+}
+
+/** The app's state as the hook reads it; React Native's mock has none of its own. */
+function setAppState(state: string) {
+  (AppState as unknown as { currentState: string }).currentState = state;
+}
+
+beforeEach(() => {
+  files.clear();
+  native.show.mockClear();
+  native.stop.mockClear();
+  native.notificationsEnabled.mockReset().mockReturnValue(true);
+  setAppState('active');
+  jest.replaceProperty(Platform, 'OS', 'android');
+  jest.spyOn(Platform, 'Version', 'get').mockReturnValue(34);
+  jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(true);
+  jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue('granted');
+  jest.mocked(Vibration.vibrate).mockClear?.();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+// spec: requirement-350
+describe('the timer’s Android notification (#3082)', () => {
+  it('shows the phase while a run is going, with a live countdown, and goes when the run ends', async () => {
+    const { result } = await hydrated();
+    expect(native.show).not.toHaveBeenCalled();
+
+    act(() => result.current.next());
+    const phase = result.current.phase;
+    if (!phase) throw new Error('no phase');
+    expect(shown().title).toContain(phase.label);
+    expect(shown().endsAt).toEqual(expect.any(Number));
+    expect(shown().actions.map((action) => action.id).slice(0, 2)).toEqual(['pause', 'skip']);
+
+    act(() => result.current.end());
+    expect(native.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers +30s on a rest, and Resume with no countdown while paused', async () => {
+    const { result } = await hydrated();
+    toRest(result);
+    expect(shown().actions.map((action) => action.label)).toEqual(['Pause', 'Skip', '+30s']);
+
+    act(() => result.current.togglePause());
+    expect(shown().endsAt).toBeNull();
+    expect(shown().title).toMatch(/^Paused/);
+    expect(shown().actions[0]).toEqual({ id: 'resume', label: 'Resume' });
+  });
+
+  it('applies its buttons to the run: Pause, Resume, Skip and +30s', async () => {
+    const { result } = await hydrated();
+    toRest(result);
+    const rest = result.current.phase;
+
+    act(() => native.emit('onButton', { button: 'add30', at: Date.now() }));
+    expect(result.current.run?.bonus).toBe(30);
+
+    act(() => native.emit('onButton', { button: 'pause', at: Date.now() }));
+    expect(result.current.paused).toBe(true);
+    // A Pause tapped on a notification that was out of date does nothing.
+    act(() => native.emit('onButton', { button: 'pause', at: Date.now() }));
+    expect(result.current.paused).toBe(true);
+    act(() => native.emit('onButton', { button: 'resume', at: Date.now() }));
+    expect(result.current.paused).toBe(false);
+
+    act(() => native.emit('onButton', { button: 'skip', at: Date.now() }));
+    expect(result.current.phase).not.toBe(rest);
+    // A button it doesn't know does nothing.
+    const run = result.current.run;
+    act(() => native.emit('onButton', { button: 'explode', at: Date.now() }));
+    expect(result.current.run).toBe(run);
+  });
+
+  it('ignores a +30s tapped on a notification not yet redrawn after the run moved onto a set', async () => {
+    const { result } = await hydrated();
+    act(() => result.current.next());
+    for (let i = 0; i < 10 && result.current.phase?.kind !== 'set'; i += 1) act(() => result.current.skipStayPaused());
+    expect(result.current.phase?.kind).toBe('set');
+    const run = result.current.run;
+    act(() => native.emit('onButton', { button: 'add30', at: Date.now() }));
+    expect(result.current.run?.bonus ?? 0).toBe(run?.bonus ?? 0);
+  });
+
+  it('shows the run as it is after a button, not as it was before the tap', async () => {
+    const { result } = await hydrated();
+    toRest(result);
+    act(() => native.emit('onButton', { button: 'pause', at: Date.now() }));
+    expect(shown().title).toMatch(/^Paused/);
+    // Every show after the tap is the paused one: none went out for the run before it.
+    const last = native.show.mock.calls.slice(-1)[0][0];
+    expect(last.actions[0]).toEqual({ id: 'resume', label: 'Resume' });
+  });
+
+  it('moves the run on and vibrates from its heartbeat in the background, not in front', async () => {
+    const start = Date.parse('2026-12-31T10:00:00Z');
+    let now = start;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const { result } = await hydrated();
+    act(() => result.current.next());
+    const first = result.current.phase;
+    if (!first) throw new Error('no first phase');
+
+    // Past the phase's end, but in front: the screen's own tick moves it on, not the heartbeat.
+    now = start + (first.dur + 1) * 1000;
+    act(() => native.emit('onHeartbeat'));
+    expect(result.current.phase).toBe(first);
+
+    setAppState('background');
+    act(() => native.emit('onHeartbeat'));
+    expect(result.current.phase).not.toBe(first);
+    expect(Vibration.vibrate).toHaveBeenCalled();
+    expect(shown().title).toContain(result.current.phase?.label);
+  });
+
+  it('shows nothing with the Notification setting off', async () => {
+    const { result } = await hydrated();
+    act(() => {
+      result.current.updateSettings({ ...result.current.settings, behavior: { ...result.current.settings.behavior, notify: false } });
+    });
+    act(() => result.current.next());
+    expect(native.show).not.toHaveBeenCalled();
+  });
+
+  it('asks Android’s permission at the first Start only, and a refusal leaves the timer working', async () => {
+    jest.mocked(PermissionsAndroid.check).mockResolvedValue(false);
+    jest.mocked(PermissionsAndroid.request).mockResolvedValue('denied');
+    const { result } = await hydrated();
+    expect(PermissionsAndroid.request).not.toHaveBeenCalled();
+
+    act(() => result.current.next());
+    expect(PermissionsAndroid.request).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(result.current.notification.permission).toBe('denied'));
+    expect(result.current.running).toBe(true);
+    // The service still runs, for the heartbeat; Android only hides its notification.
+    expect(native.show).toHaveBeenCalled();
+
+    act(() => result.current.end());
+    act(() => result.current.next());
+    expect(PermissionsAndroid.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads as blocked when Android’s settings turn the app’s notifications off, though allowed', async () => {
+    native.notificationsEnabled.mockReturnValue(false);
+    const { result } = await hydrated();
+    await waitFor(() => expect(result.current.notification.permission).toBe('denied'));
+  });
+
+  it('keeps the service going while a live run is between phases for a render (its queue rebuilt)', async () => {
+    const { result } = await hydrated();
+    toRest(result);
+    const { run, phase } = result.current;
+    const props = { enabled: true, run, phase, apply: () => {}, onHeartbeat: () => {} };
+    const hook = renderHook((p: typeof props) => useTimerNotification(p), { initialProps: props });
+    await act(async () => {});
+    hook.rerender({ ...props, phase: null });
+    expect(native.stop).not.toHaveBeenCalled();
+    hook.rerender({ ...props, run: null, phase: null });
+    expect(native.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the notification when the timer’s screen goes', async () => {
+    const hook = await hydrated();
+    act(() => hook.result.current.next());
+    hook.unmount();
+    expect(native.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the Notification setting on the phone (#3082)', () => {
+  function Settings({ permission }: { permission: 'granted' | 'denied' | 'default' | 'unsupported' }) {
+    const timer = useWorkoutTimer(client, LIFTS, WORKOUT);
+    return (
+      <ThemeProvider>
+        <TimerSettingsView
+          settings={timer.settings}
+          effectiveLifts={timer.effectiveLifts}
+          updateSettings={timer.updateSettings}
+          settingsReady={timer.settingsReady}
+          notificationPermission={permission}
+          askNotificationPermission={timer.notification.askPermission}
+          onBack={() => {}}
+          onOpenWebSettings={() => {}}
+        />
+      </ThemeProvider>
+    );
+  }
+
+  it('turns the notification off and on, asking Android when turned on', async () => {
+    jest.mocked(PermissionsAndroid.check).mockResolvedValue(false);
+    await renderSettled(<Settings permission="default" />);
+    const toggle = await screen.findByRole('switch', { name: NOTIFICATION_LABEL });
+    expect(toggle).toBeChecked();
+
+    fireEvent.press(toggle);
+    expect(screen.getByRole('switch', { name: NOTIFICATION_LABEL })).not.toBeChecked();
+    expect(PermissionsAndroid.request).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByRole('switch', { name: NOTIFICATION_LABEL }));
+    expect(screen.getByRole('switch', { name: NOTIFICATION_LABEL })).toBeChecked();
+    expect(PermissionsAndroid.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when Android blocks it, with a way to its settings', async () => {
+    await renderSettled(<Settings permission="denied" />);
+    expect(await screen.findByRole('switch', { name: NOTIFICATION_LABEL })).toHaveProp('accessibilityHint', expect.stringMatching(/^Blocked/));
+    expect(screen.getByRole('button', { name: OPEN_ANDROID_SETTINGS })).toBeTruthy();
+  });
+
+  it('has no Notification row where the phone can’t show one', async () => {
+    await renderSettled(<Settings permission="unsupported" />);
+    await screen.findByText('Alerts and behavior');
+    expect(screen.queryByRole('switch', { name: NOTIFICATION_LABEL })).toBeNull();
+  });
+});
