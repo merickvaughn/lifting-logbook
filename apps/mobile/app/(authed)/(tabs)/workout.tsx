@@ -18,6 +18,7 @@ import {
   nextAddedSet,
   dayEditsKey,
   finishedDayEdits,
+  mergeDayEdits,
   NO_DAY_EDITS,
   notTodayLine,
   occurrenceKey,
@@ -30,6 +31,7 @@ import {
   type WorkingSetData,
   type WorkoutDayEdits,
   withAnswered,
+  withAddedSetRemoved,
   withSetAdded,
 } from '@lifting-logbook/view-models/logger';
 import { router, usePathname } from 'expo-router';
@@ -156,20 +158,30 @@ export default function WorkoutScreen() {
    * The day's edits to the workout shown, kept on the phone under the web's key (#3437): the sets
    * added past the plan with Add a set (#3330), by lift occurrence, as the web's + Set adds them, and
    * the sets a Finish reset answered read (#1608), so Finish pressed again after its end mark failed
-   * doesn't ask about them again. The ref is the same, for the callbacks that run later.
+   * doesn't ask about them again. The ref is the same, for the callbacks that run later. `loaded` is
+   * whether the kept edits have been read back: until then nothing is saved, so an edit made while
+   * they load can't overwrite them, and the read merges it in.
    */
-  const [dayEdits, setDayEdits] = useState<{ key?: string; edits: WorkoutDayEdits }>({ edits: NO_DAY_EDITS });
+  const [dayEdits, setDayEdits] = useState<DayEditsShown>({ edits: NO_DAY_EDITS, loaded: true });
   const dayEditsRef = useRef(dayEdits);
+  /** Which read of the kept edits is the newest, so an older one that lands late is dropped. */
+  const editsLoad = useRef(0);
   const added = dayEdits.edits.added;
-  /** Shows and keeps the day's edits after `change`. */
-  const changeEdits = useCallback((change: (edits: WorkoutDayEdits) => WorkoutDayEdits) => {
-    const { key, edits } = dayEditsRef.current;
-    const next = change(edits);
-    if (next === edits) return;
-    dayEditsRef.current = { ...(key !== undefined && { key }), edits: next };
-    setDayEdits(dayEditsRef.current);
-    if (key !== undefined) saveDayEdits(key, next);
+  const showEdits = useCallback((shown: DayEditsShown) => {
+    dayEditsRef.current = shown;
+    setDayEdits(shown);
   }, []);
+  /** Shows the day's edits after `change`, and keeps them once the kept ones are read back. */
+  const changeEdits = useCallback(
+    (change: (edits: WorkoutDayEdits) => WorkoutDayEdits) => {
+      const shown = dayEditsRef.current;
+      const next = change(shown.edits);
+      if (next === shown.edits) return;
+      showEdits({ ...shown, edits: next });
+      if (shown.key !== undefined && shown.loaded) saveDayEdits(shown.key, next);
+    },
+    [showEdits],
+  );
   const [finish, setFinish] = useState<Finish>({ status: 'idle' });
   const [finished, setFinished] = useState<Finished | null>(null);
   // Only the newest read may set state.
@@ -214,15 +226,14 @@ export default function WorkoutScreen() {
           setEditing({});
           // Its own edits come back from the phone, with any added while they were read.
           const key = result.kind === 'workout' ? editsKeyOf(result.workout) : undefined;
-          dayEditsRef.current = { ...(key !== undefined && { key }), edits: NO_DAY_EDITS };
-          setDayEdits(dayEditsRef.current);
+          const load = ++editsLoad.current;
+          showEdits({ ...(key !== undefined && { key }), edits: NO_DAY_EDITS, loaded: key === undefined });
           if (key !== undefined) {
             void loadDayEdits(key).then((stored) => {
-              if (dayEditsRef.current.key !== key) return;
+              if (editsLoad.current !== load || dayEditsRef.current.key !== key) return;
               const here = dayEditsRef.current.edits;
-              const merged = mergeDayEdits(stored, here);
-              dayEditsRef.current = { key, edits: merged };
-              setDayEdits(dayEditsRef.current);
+              const merged = here === NO_DAY_EDITS ? stored : mergeDayEdits(stored, here);
+              showEdits({ key, edits: merged, loaded: true });
               if (here !== NO_DAY_EDITS) saveDayEdits(key, merged);
             });
           }
@@ -342,8 +353,9 @@ export default function WorkoutScreen() {
       // The added sets are logged or left now; what a reset answered stays, as the web's finish() keeps it.
       if (editsKey !== undefined && dayEditsRef.current.key === editsKey) {
         const kept = finishedDayEdits(dayEditsRef.current.edits);
-        dayEditsRef.current = { key: editsKey, edits: kept ?? NO_DAY_EDITS };
-        setDayEdits(dayEditsRef.current);
+        // A read of the kept edits still under way would bring the added sets back: it's dropped.
+        editsLoad.current++;
+        showEdits({ key: editsKey, edits: kept ?? NO_DAY_EDITS, loaded: true });
         saveDayEdits(editsKey, kept);
       }
       // Idle now, not when the next workout shows: a read that fails leaves this one on screen.
@@ -527,7 +539,7 @@ export default function WorkoutScreen() {
   // An added set not logged goes again, as the web's Drop takes one off the day's list.
   const removeAdded = (lift: LoggableLift, setNum: number) => {
     const k = occurrenceKey(lift);
-    changeEdits((e) => ({ ...e, added: { ...e.added, [k]: (e.added[k] ?? []).filter((s) => s.setNum !== setNum) } }));
+    changeEdits((e) => withAddedSetRemoved(e, k, setNum));
     setEntries(({ [setKey(lift, setNum)]: _gone, ...rest }) => rest);
     logger.clearFailure(setKey(lift, setNum));
   };
@@ -593,7 +605,8 @@ export default function WorkoutScreen() {
 
   // Opens at the first set still to log (#3121), once its card and row are laid out.
   const openAtNext = () => {
-    if (scrolledFor.current === id) return;
+    // A set added past the plan and kept on the phone may be the next one: wait for it.
+    if (scrolledFor.current === id || !dayEdits.loaded) return;
     // Nothing logged yet, or nothing left: the top is the place to open.
     if (!next || count.logged === 0) {
       scrolledFor.current = id;
@@ -1007,24 +1020,12 @@ export default function WorkoutScreen() {
   );
 }
 
+/** The day's edits shown, under the key they're kept by, and whether the kept ones are read back yet. */
+type DayEditsShown = { key?: string; edits: WorkoutDayEdits; loaded: boolean };
+
 /** The key the workout's day edits are kept under, as the web keys them (#3437). */
 function editsKeyOf(workout: { program: string; macrocycleNum: number; workoutNum: number; macrocycleId?: string }): string {
   return dayEditsKey(workout.program, workout.macrocycleNum, workout.workoutNum, workout.macrocycleId);
-}
-
-/**
- * The day's edits kept on the phone, with those made while they were read: each set added here and
- * not kept yet goes after the kept ones, once per set number, and the answers join.
- */
-function mergeDayEdits(stored: WorkoutDayEdits, here: WorkoutDayEdits): WorkoutDayEdits {
-  if (here === NO_DAY_EDITS) return stored;
-  const added = { ...stored.added };
-  for (const [k, sets] of Object.entries(here.added)) {
-    const kept = added[k] ?? [];
-    added[k] = [...kept, ...sets.filter((s) => !kept.some((o) => o.setNum === s.setNum))];
-  }
-  const answered = [...new Set([...(stored.answered ?? []), ...(here.answered ?? [])])];
-  return { ...stored, added, ...(answered.length > 0 && { answered }) };
 }
 
 /**

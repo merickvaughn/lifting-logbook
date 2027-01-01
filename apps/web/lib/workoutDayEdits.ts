@@ -11,6 +11,7 @@ function isBrowser(): boolean {
   return typeof window !== 'undefined';
 }
 
+/** The web's name for view-models' `dayEditsKey`, kept so its callers and their tests stay as they are. */
 export const buildDayEditsKey = dayEditsKey;
 
 /** Where the day's capped zones keep their start times (#2066), beside the day's edits. */

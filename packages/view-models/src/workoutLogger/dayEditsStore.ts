@@ -57,3 +57,40 @@ export function parseDayEdits(raw: string | null): WorkoutDayEdits {
     return none;
   }
 }
+
+/**
+ * The day's edits kept on the device, with those made while they were read (#3437): each set added
+ * and not kept yet goes after the kept ones, once per set number, and the dropped sets and answers
+ * join. The kept pairings win, since a pairing is the whole day's grouping.
+ */
+export function mergeDayEdits(stored: WorkoutDayEdits, here: WorkoutDayEdits): WorkoutDayEdits {
+  const added = { ...stored.added };
+  for (const [k, sets] of Object.entries(here.added)) {
+    const kept = added[k] ?? [];
+    const more = sets.filter((s) => !kept.some((o) => o.setNum === s.setNum));
+    if (more.length > 0) added[k] = [...kept, ...more];
+  }
+  const dropped = [...new Set([...stored.dropped, ...here.dropped])];
+  const answered = [...new Set([...(stored.answered ?? []), ...(here.answered ?? [])])];
+  const pairings = stored.pairings ?? here.pairings;
+  return { added, dropped, ...(answered.length > 0 && { answered }), ...(pairings && { pairings }) };
+}
+
+/** `edits` without the added set `setNum` of `key`, and without `key` once it has none left. */
+export function withAddedSetRemoved(edits: WorkoutDayEdits, key: string, setNum: number): WorkoutDayEdits {
+  const sets = edits.added[key];
+  if (!sets?.some((s) => s.setNum === setNum)) return edits;
+  const left = sets.filter((s) => s.setNum !== setNum);
+  const added = Object.fromEntries(Object.entries(edits.added).filter(([k]) => k !== key));
+  return { ...edits, added: left.length > 0 ? { ...added, [key]: left } : added };
+}
+
+/** Whether `edits` holds nothing worth keeping, so the device can forget them. */
+export function hasNoDayEdits(edits: WorkoutDayEdits): boolean {
+  return (
+    Object.values(edits.added).every((sets) => sets.length === 0) &&
+    edits.dropped.length === 0 &&
+    !edits.answered?.length &&
+    !edits.pairings?.length
+  );
+}

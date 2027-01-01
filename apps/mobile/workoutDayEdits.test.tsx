@@ -15,19 +15,21 @@ jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), usePathn
 jest.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
 // The timer has its own tests; here it would read the same folder.
 jest.mock('./components/timer/WorkoutTimerEntry', () => ({ WorkoutTimerEntry: () => null }));
-// The app's document folder, as a map of file name to contents, which outlives a remount as the
-// phone's files outlive the app.
+// The app's document folder, as a map of path to contents, which outlives a remount as the phone's
+// files outlive the app. A read waits for `gate.open` while a test holds it shut.
 jest.mock('expo-file-system', () => {
   const mockFiles = new Map<string, string>();
+  const gate: { open?: Promise<void> } = {};
   class MockFile {
     name: string;
-    constructor(_dir: unknown, name: string) {
-      this.name = name;
+    constructor(_dir: unknown, ...path: string[]) {
+      this.name = path.join('/');
     }
     get exists() {
       return mockFiles.has(this.name);
     }
     async text() {
+      await gate.open;
       return mockFiles.get(this.name) ?? '';
     }
     write(value: string) {
@@ -40,16 +42,17 @@ jest.mock('expo-file-system', () => {
       mockFiles.delete(this.name);
     }
   }
-  return { File: MockFile, Paths: { document: 'document' }, files: mockFiles };
+  return { File: MockFile, Paths: { document: 'document' }, files: mockFiles, gate };
 });
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
-const { files } = require('expo-file-system') as { files: Map<string, string> };
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handles, typed
+const { files, gate } = require('expo-file-system') as { files: Map<string, string>; gate: { open?: Promise<void> } };
 
 const realFetch = global.fetch;
 let api: WorkoutApi;
 
 beforeEach(() => {
   files.clear();
+  delete gate.open;
   api = install();
   // Workout 1 is Squat alone, 3 × 5 at 300, with every set logged.
   api.pullUp = false;
@@ -63,7 +66,9 @@ afterEach(() => {
 });
 
 /** The file workout `n`'s edits are kept in, named by the web's key. */
-const fileOf = (n: number) => `${encodeURIComponent(dayEditsKey(PROGRAM, 1, n, 'mc-1'))}.json`;
+const fileOf = (n: number) => `day-edits/${encodeURIComponent(dayEditsKey(PROGRAM, 1, n, 'mc-1'))}.json`;
+/** Kept edits with Squat's set 4 added, at 250 × 8. */
+const SQUAT_SET_4 = JSON.stringify({ added: { '0:Squat': [{ setNum: 4, totalLoad: 250, reps: 8 }] }, dropped: [] });
 
 async function show() {
   render(
@@ -98,6 +103,8 @@ describe('sets added past the plan, kept on the phone (#3437)', () => {
     await addSet();
     fireEvent.press(within(screen.getByTestId('set-row-Squat-Set 4')).getByRole('button', { name: 'Remove Squat set 4, added past the plan' }));
     expect(await screen.findByText('3 of 3 sets logged.')).toBeTruthy();
+    // With nothing left to keep, the file goes.
+    expect(files.has(fileOf(1))).toBe(false);
     screen.unmount();
     await show();
     await waitFor(() => expect(screen.getByText('3 of 3 sets logged.')).toBeTruthy());
@@ -105,12 +112,33 @@ describe('sets added past the plan, kept on the phone (#3437)', () => {
   });
 
   it('reads no other workout’s edits', async () => {
-    files.set(fileOf(2), JSON.stringify({ added: { Squat: [{ setNum: 4, totalLoad: 300, reps: 5 }] }, dropped: [] }));
+    files.set(fileOf(2), SQUAT_SET_4);
     await show();
     // Let a read of the phone's files land.
     await act(async () => undefined);
     expect(screen.getByText('3 of 3 sets logged.')).toBeTruthy();
     expect(set4()).toBeNull();
+  });
+
+  it('shows a set kept before, at its own values', async () => {
+    files.set(fileOf(1), SQUAT_SET_4);
+    await show();
+    expect(await screen.findByText('3 of 4 sets logged.')).toBeTruthy();
+    expect(screen.getByLabelText('Squat set 4 reps').props.value).toBe('8');
+  });
+
+  it('keeps the sets kept before when one is added while they are read', async () => {
+    files.set(fileOf(1), SQUAT_SET_4);
+    let open = () => {};
+    gate.open = new Promise<void>((resolve) => (open = resolve));
+    await show();
+    // Added before the kept set 4 is read back, so this one is set 4 too.
+    fireEvent.press(screen.getByRole('button', { name: 'Add a set to Squat' }));
+    expect(await screen.findByText('3 of 4 sets logged.')).toBeTruthy();
+    await act(async () => open());
+    await waitFor(() => expect(screen.getByLabelText('Squat set 4 reps').props.value).toBe('8'));
+    const kept = JSON.parse(files.get(fileOf(1)) ?? 'null') as { added: Record<string, { reps: number }[]> };
+    expect(Object.values(kept.added).flat().map((s) => s.reps)).toEqual([8]);
   });
 
   it('clears the added sets once the workout is ended', async () => {
