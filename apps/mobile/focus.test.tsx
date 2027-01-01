@@ -572,6 +572,8 @@ describe('Focus work on the phone (#3377)', () => {
       await openShoulders();
       choose('Lateral Raise', /^Sit out on days with: /, 'Squat');
       expect((await sent(1))[0]).toMatchObject({ include: 'rule', ruleLift: 'Squat' });
+      // What "Instead, do" answers is said before it, so "Nothing: skip it" reads as its answer.
+      expect(row('Lateral Raise').getByText('When Squat is planned, in place of Lateral Raise:')).toBeTruthy();
       // Choosing the Include already shown keeps the rule, as the web's select does.
       choose('Lateral Raise', /^Include: /, /^Follows selection/);
       expect(pools()).toHaveLength(1);

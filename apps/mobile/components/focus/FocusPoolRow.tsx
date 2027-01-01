@@ -159,6 +159,8 @@ export function FocusPoolRow({
       : null}
       {ruleOn ?
         <View style={{ gap: 6 }}>
+          {/* Said before the choice, so "Nothing: skip it" reads as the answer to it (#3510's usability test). */}
+          {note(`When ${programLiftName(entry.ruleLift)} is planned, in place of ${lift}:`)}
           <ChoiceSheet
             label="Instead, do"
             value={entry.ruleInstead ?? ''}
@@ -170,7 +172,6 @@ export function FocusPoolRow({
             ]}
             onChange={(value) => onChange(withSubstitute(entry, value), value)}
           />
-          {note(`In place of ${lift} when ${programLiftName(entry.ruleLift)} is planned.`)}
           {substitute ?
             <Toggle
               label={`Do ${substitute.lift} only in ${lift}’s place`}
