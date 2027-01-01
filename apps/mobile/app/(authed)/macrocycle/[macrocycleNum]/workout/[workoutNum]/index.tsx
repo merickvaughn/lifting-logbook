@@ -10,6 +10,7 @@ import { Card } from '../../../../../../components/Card';
 import { LoadState } from '../../../../../../components/LoadState';
 import { noMaxLine } from '../../../../../../components/NoMaxCard';
 import { Screen } from '../../../../../../components/Screen';
+import { SkipForm } from '../../../../../../components/SkipForm';
 import { WorkoutStatusBadge } from '../../../../../../components/WorkoutStatusBadge';
 import { liftDetailHref, workoutDetailHref } from '../../../../../../lib/dashboard';
 import { useLatestRequest } from '../../../../../../lib/useLatestRequest';
@@ -24,8 +25,9 @@ type Load = { status: 'loading' } | { status: 'error' } | { status: 'missing' } 
  * The web's workout detail page on the phone (#3420): the workout's day, week, phase and status,
  * Manage Lifts and, for the Workout tab's workout, Start or Continue Logging; a summary; then each
  * planned lift with its warm-up and working sets, a logged set marked Logged. Planned as the web
- * plans it (`loadWorkoutPlan`). Focus work, rescheduling, skipping and the duplicate-lift advisory
- * stay on the web for now.
+ * plans it (`loadWorkoutPlan`). Under the lifts, a workout with nothing logged can be skipped with a
+ * reason, or its skip undone (#3575). Focus work, rescheduling and the duplicate-lift advisory stay
+ * on the web for now.
  */
 export default function WorkoutDetailScreen() {
   const { theme } = useTheme();
@@ -84,7 +86,7 @@ export default function WorkoutDetailScreen() {
           <Button label="Back" variant="secondary" onPress={() => router.back()} />
         </View>
       ) : (
-        <WorkoutDetail plan={load.plan} styles={styles} />
+        <WorkoutDetail plan={load.plan} styles={styles} onChanged={() => read(true)} />
       )}
     </Screen>
   );
@@ -93,9 +95,12 @@ export default function WorkoutDetailScreen() {
 function WorkoutDetail({
   plan,
   styles,
+  onChanged,
 }: {
   plan: WorkoutPlanView;
   styles: Styles;
+  /** Reads the workout again, after a skip or its undo. */
+  onChanged: () => void;
 }) {
   const { macrocycleNum, workoutNum, week, dayNumber, sessionDate, status, liftDetails, unit } = plan;
   const weekLabel = `Week ${week}${dayNumber !== undefined ? `, Day ${dayNumber}` : ''}`;
@@ -173,6 +178,18 @@ function WorkoutDetail({
           styles={styles}
         />
       ))}
+
+      {/* A workout with sets logged can't be skipped, as on the web. */}
+      {!logged ? (
+        <SkipForm
+          program={plan.program}
+          macrocycleNum={macrocycleNum}
+          macrocycleId={plan.macrocycleId}
+          workoutNum={workoutNum}
+          skipped={status === 'skipped'}
+          onChanged={onChanged}
+        />
+      ) : null}
     </View>
   );
 }
