@@ -12,9 +12,6 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import type { MobileImportWizard } from '../../lib/useImportWizard';
-
-type Dispatch = MobileImportWizard['dispatch'];
-type CreateLift = MobileImportWizard['review']['handleCreateLift'];
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { Card } from '../Card';
@@ -22,6 +19,9 @@ import { Chip } from '../Chip';
 import { TextField } from '../TextField';
 import { ErrorList, Hint, LiftNameField, Note, NoteText, StepTitle, liftMatches } from './parts';
 import { SpellingCollisionNotice } from './SpellingCollisionNotice';
+
+type Dispatch = MobileImportWizard['dispatch'];
+type CreateLift = MobileImportWizard['review']['handleCreateLift'];
 
 /** Rows drawn at first, and added by each Show more: a file can hold thousands (#916). */
 export const REVIEW_PAGE = 50;
