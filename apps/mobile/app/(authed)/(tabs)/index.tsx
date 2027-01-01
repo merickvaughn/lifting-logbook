@@ -8,6 +8,7 @@ import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { ComplianceLine } from '../../../components/Compliance';
+import { LengthCard } from '../../../components/LengthCard';
 import { ListRow } from '../../../components/ListRow';
 import { LoadState } from '../../../components/LoadState';
 import { MacrocycleGrid } from '../../../components/MacrocycleGrid';
@@ -266,6 +267,10 @@ export default function HomeScreen() {
                 .join(', ')}
               .
             </Text>
+          )}
+          {dashboard.result.length && (
+            // Below the weeks it changes (#3449).
+            <LengthCard macrocycleNum={dashboard.result.macrocycleNum} length={dashboard.result.length} />
           )}
         </>
       )}

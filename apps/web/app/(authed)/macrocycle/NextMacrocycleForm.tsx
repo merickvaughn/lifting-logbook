@@ -17,11 +17,11 @@ import type {
   UserWorkoutSchedule,
   WeightUnit,
 } from '@lifting-logbook/types';
-import { PROGRAMS, macrocycleLastDay } from '@lifting-logbook/view-models';
+import { PROGRAMS, lengthText, macrocycleLastDay, parseLength } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import ProgramDetails from '@/components/ProgramDetails';
 import ScheduleForm from '@/app/(authed)/settings/schedule/ScheduleForm';
-import MacrocycleLengthField, { lengthText, parseLength } from './MacrocycleLengthField';
+import MacrocycleLengthField from './MacrocycleLengthField';
 import {
   fetchCustomPrograms,
   fetchEquipment,

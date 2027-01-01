@@ -18,8 +18,7 @@ import {
   type SavedGroupDraft,
   type SavedGroupField,
 } from '@lifting-logbook/view-models/groupsEditor';
-import { usePreventRemove } from '@react-navigation/native';
-import { Stack, useNavigation } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
@@ -31,6 +30,7 @@ import { ComplexForm } from '../../../components/ComplexForm';
 import { LoadState } from '../../../components/LoadState';
 import { SavedGroupForm } from '../../../components/SavedGroupForm';
 import { Screen, useShowView } from '../../../components/Screen';
+import { useAskBeforeLeaving } from '../../../lib/useAskBeforeLeaving';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { useTheme, type Theme } from '../../../theme';
 
@@ -71,7 +71,6 @@ export default function GroupsSettingsScreen() {
   const [said, setSaid] = useState<{ kind: 'complex' | 'group'; text: string } | null>(null);
   // Whether the open form has been changed since it opened, so leaving would lose something.
   const [edited, setEdited] = useState(false);
-  const navigation = useNavigation();
 
   // Each list has its own read and its own Retry, so retrying one never resets the other or a form
   // open in it.
@@ -226,10 +225,10 @@ export default function GroupsSettingsScreen() {
 
   // Leaving with a changed form open asks first, by Back, a swipe or the header's arrow, as the
   // program editor does; a form left unchanged, or just saved, goes without asking.
-  usePreventRemove(formShown && edited, ({ data }) => {
+  useAskBeforeLeaving(() => formShown && edited, (leave) => {
     Alert.alert('Leave without saving?', `Your changes to this ${mode?.kind ?? 'complex'} aren’t saved yet.`, [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      { text: 'Leave', style: 'destructive', onPress: leave },
     ]);
   });
   const sectionErrorLine = (kind: 'complex' | 'group') =>
