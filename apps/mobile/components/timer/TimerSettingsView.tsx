@@ -6,7 +6,7 @@ import {
   parseDuration,
 } from '@lifting-logbook/core';
 import type { TimerAlertMode, TimerDurationField, TimerSettings, TimerSpeech, TimerVoiceOption } from '@lifting-logbook/core';
-import { isKnownMaleVoice } from '@lifting-logbook/core';
+import { TIMER_VOICE_SAMPLE, isKnownMaleVoice, shownTimerVoice } from '@lifting-logbook/core';
 import {
   REST_END_COUNT,
   REST_END_LABEL,
@@ -29,7 +29,7 @@ import {
   withPreset,
   withPresetField,
 } from '@lifting-logbook/view-models/timer';
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { loadTimerVoices, readTimerVoices, speak, timerVoice } from '../../lib/timerSpeech';
@@ -58,8 +58,6 @@ const SPEECH_SEGMENTS: { value: TimerSpeech; label: string }[] = [
 ];
 export const VOICE_LABEL = 'Voice';
 const VOICE_HINT = 'Automatic picks a male voice when this phone has one. The web chooses its own';
-/** What Preview says, in each choice's words, as on the web. */
-const VOICE_SAMPLE: Record<TimerSpeech, string> = { name: 'Get ready', full: 'Get ready: Squat, Set 1' };
 
 /**
  * A voice's name as the picker shows it. Android names Google's voices by code
@@ -142,6 +140,7 @@ export const TimerSettingsView = memo(function TimerSettingsView({
       cancelled = true;
     };
   }, []);
+  const automaticVoice = useMemo(() => timerVoice(voices, ''), [voices]);
 
   function save(next: TimerSettings, what: string) {
     setSaved(savedSettingMessage(what, updateSettings(next)));
@@ -238,13 +237,12 @@ export const TimerSettingsView = memo(function TimerSettingsView({
 
   function voiceFields() {
     const behavior = settings.behavior;
-    const automatic = timerVoice(voices, '');
     const options = [
-      { value: '', label: `Automatic (${automatic ? voiceLabel(automatic) : 'the phone’s default'})` },
+      { value: '', label: `Automatic (${automaticVoice ? voiceLabel(automaticVoice) : 'the phone’s default'})` },
       ...voices.map((v) => ({ value: v.id, label: voiceLabel(v) })),
     ];
     // A voice chosen on another phone that this one lacks reads as Automatic, as it speaks.
-    const chosen = voices.some((v) => v.id === behavior.voice.phone) ? behavior.voice.phone : '';
+    const chosen = shownTimerVoice(voices, behavior.voice.phone);
     return (
       <>
         <View style={styles.field}>
@@ -278,7 +276,7 @@ export const TimerSettingsView = memo(function TimerSettingsView({
           <Button
             label="Preview voice"
             variant="secondary"
-            onPress={() => speak(VOICE_SAMPLE[behavior.speech], { ...behavior, alert: 'Beep' })}
+            onPress={() => speak(TIMER_VOICE_SAMPLE[behavior.speech], { ...behavior, alert: 'Beep' })}
           />
         </View>
       </>

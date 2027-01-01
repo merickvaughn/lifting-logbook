@@ -228,8 +228,15 @@ export function useWorkoutTimer(
     [setIndexes],
   );
 
+  // `say` is whether the phase the run moves to is said aloud (#3396): a tap speaks; a tick speaks
+  // only when it is the phase's own end, not catching up on phases that ended while the app slept,
+  // as on the web.
   const dispatch = useCallback(
-    (event: TimerEvent, now: number = Date.now()): boolean => {
+    (
+      event: TimerEvent,
+      now: number = Date.now(),
+      say: boolean = event.type !== 'tick' && event.type !== 'reanchor',
+    ): boolean => {
       if (!lifts) return false;
       const previous = runRef.current;
       const next = reduceTimerRun(previous, event, {
@@ -248,11 +255,10 @@ export function useWorkoutTimer(
         (event.type === 'next' || event.type === 'tick' || event.type === 'finishSet');
       setFinished(ranOut);
       if (ranOut) announce(WORKOUT_FINISHED_LABEL);
-      // The phase said aloud (#3396), as on the web: a tap or the clock moving on speaks; a queue
-      // rebuilt under the run doesn't. Ending, pausing, or anything that leaves no phase stops it.
+      // The phase said aloud (#3396). Ending, pausing, or anything that leaves no phase stops it.
       const behavior = settingsRef.current.behavior;
       if (next === null || (next.pausedAt !== null && previous?.pausedAt == null)) cancelSpeech();
-      if (behavior.speak && event.type !== 'reanchor') {
+      if (behavior.speak && say) {
         if (ranOut) speak(WORKOUT_DONE_SPEECH, behavior);
         const started = began ? activeTimerPhase(queue, next) : null;
         if (started) {
@@ -376,7 +382,10 @@ export function useWorkoutTimer(
         behavior,
       });
       alertedAtRef.current = cue.alertedAt;
-      dispatch({ type: 'tick' }, now);
+      // The phase's own end cue, not a stale one settled silently on coming back: the next phase is
+      // said then, as on the web.
+      const ending = cue.alertedAt === 0 && cue.vibrate !== null;
+      dispatch({ type: 'tick' }, now, ending);
       if (cue.vibrate !== null) buzz(behavior.alert, cue.vibrate);
     };
   }, [queue, dispatch]);

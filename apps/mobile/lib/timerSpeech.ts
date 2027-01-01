@@ -2,7 +2,13 @@
 // with the web's words (core's `phaseSpeech`) and rules: only with Say the phase aloud on, and only
 // where the alert mode and volume let the timer make a sound, as on the web (apps/web/lib/timerSpeech).
 // https://docs.expo.dev/versions/latest/sdk/speech/
-import { pickTimerVoice, timerVoicesFor, type TimerBehavior, type TimerVoiceOption } from '@lifting-logbook/core';
+import {
+  pickTimerVoice,
+  timerSpeechAudible as audible,
+  timerVoicesFor,
+  type TimerBehavior,
+  type TimerVoiceOption,
+} from '@lifting-logbook/core';
 import * as Speech from 'expo-speech';
 
 /** The app's language: the voices the picker lists. */
@@ -17,9 +23,14 @@ function deviceLocale(): string {
   }
 }
 
-/** The device's voices, read once: TextToSpeech lists them only after it has started. */
+/**
+ * The device's voices, once read. TextToSpeech lists none until its engine has started, so an empty
+ * list isn't kept: the next phase or the settings read them again.
+ */
 let voices: TimerVoiceOption[] | null = null;
 let loading: Promise<TimerVoiceOption[]> | null = null;
+/** Bumped by `resetTimerVoices`, so a read still in flight then doesn't store its answer. */
+let generation = 0;
 
 /** The voices already read, or `null` before they are. */
 export function readTimerVoices(): TimerVoiceOption[] | null {
@@ -29,20 +40,24 @@ export function readTimerVoices(): TimerVoiceOption[] | null {
 /** The device's voices in the app's language, the phone's own locale first; `[]` where it has none. */
 export function loadTimerVoices(): Promise<TimerVoiceOption[]> {
   if (voices) return Promise.resolve(voices);
-  loading ??= Speech.getAvailableVoicesAsync()
+  if (loading) return loading;
+  const mine = generation;
+  const read = Speech.getAvailableVoicesAsync()
     .then((found) => {
       const options = found.map((v) => ({ id: v.identifier, name: v.name, lang: v.language }));
-      voices = timerVoicesFor(options, LANGUAGE, deviceLocale());
-      return voices;
+      const listed = timerVoicesFor(options, LANGUAGE, deviceLocale());
+      if (listed.length > 0 && mine === generation) voices = listed;
+      return listed;
     })
     .catch((err: unknown) => {
       console.warn('[timer] could not list voices', err);
       return [];
     })
     .finally(() => {
-      loading = null;
+      if (loading === read) loading = null;
     });
-  return loading;
+  loading = read;
+  return read;
 }
 
 /**
@@ -51,11 +66,6 @@ export function loadTimerVoices(): Promise<TimerVoiceOption[]> {
  */
 export function timerVoice(available: readonly TimerVoiceOption[], chosen: string): TimerVoiceOption | null {
   return pickTimerVoice(available, chosen, LANGUAGE, deviceLocale());
-}
-
-/** True when the alert mode and volume let the timer make a sound. */
-function audible(behavior: Pick<TimerBehavior, 'alert' | 'volume'>): boolean {
-  return (behavior.alert === 'Both' || behavior.alert === 'Beep') && behavior.volume > 0;
 }
 
 /** Stops anything being said, so a new phase never talks over the last. */
@@ -84,8 +94,9 @@ export function speak(text: string, behavior: Pick<TimerBehavior, 'alert' | 'vol
   }
 }
 
-/** Forgets the voices read, for tests. */
+/** Forgets the voices read, and any read in flight. @internal For tests. */
 export function resetTimerVoices(): void {
+  generation += 1;
   voices = null;
   loading = null;
 }

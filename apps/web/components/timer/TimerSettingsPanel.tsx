@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   MAX_TIMER_COUNTDOWN_SECONDS,
   MAX_TIMER_DURATION_SECONDS,
@@ -8,8 +8,10 @@ import {
   TIMER_SOUNDS,
   LIFT_CHANGE_NAME,
   TIMER_SOUND_LABELS,
+  TIMER_VOICE_SAMPLE,
   formatDuration,
   parseDuration,
+  shownTimerVoice,
 } from '@lifting-logbook/core';
 import type {
   TimerAudioSession,
@@ -623,11 +625,7 @@ const SPEECH_OPTIONS = [
 ] as const satisfies readonly (readonly [TimerSpeech, string])[];
 
 const SPEECH_LABELS = Object.fromEntries(SPEECH_OPTIONS) as Record<TimerSpeech, string>;
-/** What the voice's Preview says, in each choice's words. */
-const VOICE_SAMPLE: Record<TimerSpeech, string> = {
-  name: 'Get ready',
-  full: 'Get ready: Squat, Set 1',
-};
+
 
 function SoundSettings({
   settings,
@@ -654,8 +652,8 @@ function SoundSettings({
     return onVoicesChanged(read);
   }, []);
   // A voice chosen on another device that this browser lacks reads as Automatic, as it speaks.
-  const chosenVoice = voices.some((v) => v.id === behavior.voice.web) ? behavior.voice.web : '';
-  const automaticVoice = voices.length > 0 ? timerVoice('') : null;
+  const chosenVoice = shownTimerVoice(voices, behavior.voice.web);
+  const automaticVoice = useMemo(() => (voices.length > 0 ? timerVoice('') : null), [voices]);
   const voiceOptions = [
     ['', automaticVoice ? `Automatic (${automaticVoice.name})` : 'Automatic (the browser’s default)'] as const,
     ...voices.map((v) => [v.id, v.name] as const),
@@ -773,7 +771,7 @@ function SoundSettings({
                   className={`${styles.microBtn} focus-ring`}
                   aria-label="Preview voice"
                   onClick={() =>
-                    speak(VOICE_SAMPLE[behavior.speech], { ...behavior, alert: 'Beep' })
+                    speak(TIMER_VOICE_SAMPLE[behavior.speech], { ...behavior, alert: 'Beep' })
                   }
                 >
                   Preview

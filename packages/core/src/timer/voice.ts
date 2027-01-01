@@ -3,6 +3,8 @@
 // gender (https://webaudio.github.io/web-speech-api/#speechsynthesisvoice), so Automatic picks a
 // voice whose name is known to be male, and otherwise leaves the platform's default voice.
 
+import type { TimerBehavior, TimerSpeech } from './types';
+
 /** One of the platform's voices, as both apps list them. */
 export interface TimerVoiceOption {
   /** The platform's id: the browser's `voiceURI`, or expo-speech's `identifier`. */
@@ -10,6 +12,11 @@ export interface TimerVoiceOption {
   name: string;
   /** A BCP 47 tag, `en-US`; Android's voices use `en-us` or `en_US`, read the same. */
   lang: string;
+  /**
+   * False for a voice that speaks through a server, as the browser's `localService` says; left out
+   * where the platform doesn't say (Android's online voices end `-network` instead).
+   */
+  local?: boolean;
 }
 
 /**
@@ -105,10 +112,19 @@ export function timerVoicesFor(
     });
 }
 
+/** Android's voices that speak through Google's servers (`en-us-x-iom-network`). */
+const ANDROID_ONLINE = /-network$/i;
+
+/** True for a voice that needs the internet: Edge's and Chrome's online voices, Android's `-network`. */
+function needsInternet(voice: TimerVoiceOption): boolean {
+  return voice.local === false || ANDROID_ONLINE.test(voice.id);
+}
+
 /**
  * The voice to speak with: the chosen one when this device has it; else, for Automatic or a
  * choice the device lacks, a known male voice in the app's language, the lifter's own locale
- * first; else `null`, the platform's default voice.
+ * first and one on the device before one that needs the internet; else `null`, the platform's
+ * default voice.
  */
 export function pickTimerVoice(
   voices: readonly TimerVoiceOption[],
@@ -121,5 +137,27 @@ export function pickTimerVoice(
     const found = listed.find((voice) => voice.id === chosen);
     if (found) return found;
   }
-  return listed.find(isKnownMaleVoice) ?? null;
+  const male = listed.filter(isKnownMaleVoice);
+  // A voice on the device comes before one that needs the internet, which a gym may not have, and
+  // which fails silently there: whatever the names' order.
+  return male.find((voice) => !needsInternet(voice)) ?? male[0] ?? null;
 }
+
+/** True when the alert mode and volume let the timer make a sound, as a beep or the voice. */
+export function timerSpeechAudible(behavior: Pick<TimerBehavior, 'alert' | 'volume'>): boolean {
+  return (behavior.alert === 'Both' || behavior.alert === 'Beep') && behavior.volume > 0;
+}
+
+/**
+ * The voice a picker shows as chosen: the stored id when the device has that voice, else `''`,
+ * Automatic, which is what it speaks with then.
+ */
+export function shownTimerVoice(voices: readonly TimerVoiceOption[], chosen: string): string {
+  return voices.some((voice) => voice.id === chosen) ? chosen : '';
+}
+
+/** What the voice's Preview says, in each What to say choice's words, on both apps. */
+export const TIMER_VOICE_SAMPLE: Readonly<Record<TimerSpeech, string>> = {
+  name: 'Get ready',
+  full: 'Get ready: Squat, Set 1',
+};

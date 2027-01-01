@@ -230,6 +230,28 @@ describe('the phase said aloud (#3396)', () => {
     }
   });
 
+  // Coming back after phases ran out settles them one per tick; saying each would be a run of
+  // cut-off, out-of-date words, so it says nothing, as the web's hidden tab does.
+  it('says nothing for phases that ended while the app was away', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-27T10:00:00Z'), doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const { result } = await ready();
+      act(() => result.current.next());
+      const first = result.current.phase;
+      if (!first) throw new Error('no first phase');
+      jest.mocked(Speech.speak).mockClear();
+      // The clock jumps past the first phases at once, as after the app slept.
+      jest.setSystemTime(Date.now() + (first.dur + 120) * 1000);
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(result.current.phase).not.toBe(first);
+      expect(Speech.speak).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('speaks in the voice chosen on the phone', async () => {
     const { result } = await ready();
     const settings = defaultTimerSettings();
@@ -256,6 +278,18 @@ describe('the phase said aloud (#3396)', () => {
     });
     act(() => result.current.next());
     expect(Speech.speak).not.toHaveBeenCalled();
+  });
+
+  // TextToSpeech lists no voices until its engine has started: that empty answer isn't kept.
+  it('reads the voices again when the phone first had none, then speaks in the male one', async () => {
+    jest.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([]);
+    const { result } = await hydrated();
+    await waitFor(() => expect(Speech.getAvailableVoicesAsync).toHaveBeenCalled());
+    await act(async () => {
+      await loadTimerVoices();
+    });
+    act(() => result.current.next());
+    expect(Speech.speak).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ voice: 'en-us-x-iom-local' }));
   });
 
   it('stops speaking when the run ends', async () => {

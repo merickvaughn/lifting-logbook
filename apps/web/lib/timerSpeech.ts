@@ -6,7 +6,13 @@
 // first and beeps whenever the voice might not be heard: no phase starts silently.
 // https://webaudio.github.io/web-speech-api/#tts-section
 
-import { pickTimerVoice, timerVoicesFor, type TimerBehavior, type TimerVoiceOption } from '@lifting-logbook/core';
+import {
+  pickTimerVoice,
+  timerSpeechAudible as audible,
+  timerVoicesFor,
+  type TimerBehavior,
+  type TimerVoiceOption,
+} from '@lifting-logbook/core';
 
 /** Speech waiting for its beep to finish, so the two don't talk over each other. */
 let pendingSpeech: ReturnType<typeof setTimeout> | null = null;
@@ -45,7 +51,7 @@ function languages(): { language: string; locale: string } {
 export function timerVoices(): TimerVoiceOption[] {
   if (!hasSpeechApi()) return [];
   try {
-    const voices = window.speechSynthesis.getVoices().map((v) => ({ id: v.voiceURI, name: v.name, lang: v.lang }));
+    const voices = window.speechSynthesis.getVoices().map((v) => ({ id: v.voiceURI, name: v.name, lang: v.lang, local: v.localService }));
     const { language, locale } = languages();
     return timerVoicesFor(voices, language, locale);
   } catch {
@@ -63,7 +69,7 @@ export function timerVoice(chosen: string): SpeechSynthesisVoice | null {
     const voices = window.speechSynthesis.getVoices();
     const { language, locale } = languages();
     const picked = pickTimerVoice(
-      voices.map((v) => ({ id: v.voiceURI, name: v.name, lang: v.lang })),
+      voices.map((v) => ({ id: v.voiceURI, name: v.name, lang: v.lang, local: v.localService })),
       chosen,
       language,
       locale,
@@ -79,11 +85,6 @@ export function onVoicesChanged(listener: () => void): () => void {
   if (!hasSpeechApi() || typeof window.speechSynthesis.addEventListener !== 'function') return () => undefined;
   window.speechSynthesis.addEventListener('voiceschanged', listener);
   return () => window.speechSynthesis.removeEventListener('voiceschanged', listener);
-}
-
-/** True when the alert mode and volume let the timer make a sound, as they do a beep. */
-function audible(behavior: Pick<TimerBehavior, 'alert' | 'volume'>): boolean {
-  return (behavior.alert === 'Both' || behavior.alert === 'Beep') && behavior.volume > 0;
 }
 
 /**
