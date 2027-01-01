@@ -83,6 +83,24 @@ describe('a field focused while the keyboard is open (#3137)', () => {
     expect(scrollTo).toHaveBeenCalledWith({ y: OVERLAP, animated: false });
   });
 
+  it('tries again until the field is out from under the keyboard, as a scroll can do nothing at first', () => {
+    render(<Form />);
+    openKeyboard();
+    scrollTo.mockClear();
+    fireEvent(screen.getByLabelText('Note'), 'focus');
+    // The room under the content isn't laid out yet, so these scrolls do nothing and the field stays put.
+    act(() => jest.advanceTimersByTime(400));
+    expect(scrollTo).toHaveBeenCalledTimes(3);
+    // The room lands and the scroll now moves the field above the keyboard: the last try does nothing.
+    jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({
+      measureInWindow: (callback: (x: number, y: number, w: number, h: number) => void) =>
+        callback(0, FIELD.y - OVERLAP, 300, FIELD.height),
+    } as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+    act(() => jest.advanceTimersByTime(400));
+    expect(scrollTo).toHaveBeenCalledTimes(3);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: OVERLAP, animated: false });
+  });
+
   it('leaves the scrolling to keyboardDidShow while the keyboard is closed', () => {
     render(<Form />);
     fireEvent(screen.getByLabelText('Note'), 'focus');

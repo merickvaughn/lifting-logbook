@@ -3,8 +3,13 @@ import { Keyboard, StatusBar, TextInput, type ScrollView } from 'react-native';
 
 /** Room (dp) kept between a focused field and the keyboard: a 48 dp button and the gap above it. */
 const FIELD_ROOM_BELOW = 72;
-/** How long after the keyboard opens, or focus moves, the room under the content has been laid out. */
-const SETTLE_MS = 150;
+/**
+ * When, after the keyboard opens or focus moves, to scroll the field into view again (ms). A scroll
+ * does nothing until the room under the content is laid out natively, which can take longer than
+ * React's layout callbacks: on the emulator, a busy moment left every scroll before it a no-op and
+ * the field under the keyboard (#3137). Each later try scrolls only while the field is still covered.
+ */
+const SETTLE_MS = [150, 400, 800];
 
 /** Each mounted scroll area that makes room, oldest first; the newest one in front acts (#3137). */
 const owners: { inFront: () => boolean }[] = [];
@@ -59,12 +64,12 @@ export function useKeyboardRoom(
     });
   }, [scroll, offset]);
 
-  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const settle = useRef<ReturnType<typeof setTimeout>[]>([]);
   const revealNowAndSettled = useCallback(() => {
     reveal();
-    // The room is laid out natively after React's own layout callbacks, so once more after that.
-    clearTimeout(settle.current);
-    settle.current = setTimeout(reveal, SETTLE_MS);
+    // The room is laid out natively after React's own layout callbacks, so again after that.
+    settle.current.forEach(clearTimeout);
+    settle.current = SETTLE_MS.map((ms) => setTimeout(reveal, ms));
   }, [reveal]);
 
   useEffect(() => {
@@ -82,7 +87,7 @@ export function useKeyboardRoom(
       setKeyboardHeight(0);
     });
     return () => {
-      clearTimeout(settle.current);
+      settle.current.forEach(clearTimeout);
       owners.splice(owners.indexOf(me), 1);
       shown.remove();
       hidden.remove();
