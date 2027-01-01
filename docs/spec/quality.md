@@ -280,12 +280,13 @@ their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assi
 **Status:** accepted · **Authority:** [#3320][i-3320] (2026-12-31)
 
 On Android, changing the system font size while the mobile app is open keeps the open screen and
-what it holds, and redraws it at the new size ([WCAG 2.2 success criterion 1.4.4][wcag-1-4-4],
-level AA). Changing the display size still restarts the app.
+what it holds, and redraws it at the new size, with the keyboard open or closed ([WCAG 2.2 success
+criterion 1.4.4][wcag-1-4-4], level AA). Changing the display size still restarts the app.
 
 **Measured by:** [`font-scale-config-change.test.ts`][t-font-scale], which checks the config plugin
-puts `fontScale` in the main activity's `android:configChanges`, and an emulator check recorded on
-the pull request.
+puts `fontScale` in the main activity's `android:configChanges`, updates React Native's text density
+in `MainApplication` and lays the React root views out again from `MainActivity`, and an emulator
+check of both keyboard states recorded on the pull request.
 
 [adr-019]: ../adr/ADR-019-slo-methodology.md
 [adr-033]: ../adr/ADR-033-log-header-allowlist.md
