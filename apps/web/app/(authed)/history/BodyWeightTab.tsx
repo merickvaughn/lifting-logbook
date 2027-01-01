@@ -20,6 +20,7 @@ import {
   timeChart,
   weighInSave,
   weighInSavedMessage,
+  weightChartLabel,
 } from '@lifting-logbook/view-models/measurements';
 import { deleteBodyWeight, recordBodyWeight } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
@@ -495,9 +496,7 @@ const BodyWeightChart = memo(function BodyWeightChart({
   );
   const line = points.map((_, i) => `${xs[i]},${ys[i]}`).join(' ');
   // Every weigh-in at one weight: a flat line, labelled once beside it (#2848).
-  const label = flat
-    ? `Body weight from ${first} to ${last}, steady at ${minWeight} ${unit}`
-    : `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
+  const label = weightChartLabel(points, { min: minWeight, max: maxWeight, flat, first, last }, unit);
   const dates = points.map((p) => p.date);
   const picked = pickedIndex(dates, pickedDate);
   const pick = points[picked];

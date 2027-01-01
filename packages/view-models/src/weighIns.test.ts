@@ -1,4 +1,22 @@
-import { bodyWeightError, weighInSave, weighInSavedMessage } from './measurements';
+import { bodyWeightError, weighInSave, weighInSavedMessage, weightChartLabel } from './measurements';
+
+describe('weightChartLabel (#3366)', () => {
+  const chart = { min: 180, max: 182, flat: false, first: '2026-12-01', last: '2026-12-15' };
+  it('gives the dates, the range, how many weigh-ins and the latest', () => {
+    const points = [
+      { date: '2026-12-01', value: 182 },
+      { date: '2026-12-15', value: 180.5 },
+    ];
+    expect(weightChartLabel(points, chart, 'lbs')).toBe(
+      'Body weight from 2026-12-01 to 2026-12-15, between 180 and 182 lbs: 2 weigh-ins, the latest 180.5 lbs',
+    );
+  });
+  it('says a flat line is steady, and counts one weigh-in as one', () => {
+    expect(weightChartLabel([{ date: '2026-12-01', value: 80 }], { ...chart, min: 80, max: 80, flat: true, last: '2026-12-01' }, 'kg')).toBe(
+      'Body weight from 2026-12-01 to 2026-12-01, steady at 80 kg: 1 weigh-in, the latest 80 kg',
+    );
+  });
+});
 
 describe('weighInSave (#3284)', () => {
   it('refuses an empty weight, 0 or less, or a non-number', () => {

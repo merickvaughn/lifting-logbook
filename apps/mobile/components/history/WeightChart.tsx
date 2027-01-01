@@ -1,6 +1,6 @@
 import { displayWeight } from '@lifting-logbook/core';
 import type { BodyWeightResponse, WeightUnit } from '@lifting-logbook/types';
-import { MIN_WEIGHT_SPAN, nearestIndex, pickedIndex, timeChart } from '@lifting-logbook/view-models/measurements';
+import { MIN_WEIGHT_SPAN, nearestIndex, pickedIndex, timeChart, weightChartLabel } from '@lifting-logbook/view-models/measurements';
 import { memo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
@@ -37,9 +37,7 @@ export const WeightChart = memo(function WeightChart({
   const dates = points.map((p) => p.date);
   const picked = pickedIndex(dates, pickedDate);
   const pick = points[picked];
-  const label = flat
-    ? `Body weight from ${first} to ${last}, steady at ${min} ${unit}`
-    : `Body weight from ${first} to ${last}, between ${min} and ${max} ${unit}`;
+  const label = weightChartLabel(points, { min, max, flat, first, last }, unit);
   const labelProps = { fontSize: 13, fill: theme.colorText };
 
   return (

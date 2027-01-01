@@ -47,7 +47,7 @@ describe('BodyWeightTab chart', () => {
 
   it('labels a weight once when every weigh-in has it', () => {
     const { container } = renderTab([weighIn('2026-12-01', 182), weighIn('2026-12-05', 182), weighIn('2026-12-09', 182)]);
-    expect(screen.getByRole('img', { name: 'Body weight from 2026-12-01 to 2026-12-09, steady at 182 lbs' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Body weight from 2026-12-01 to 2026-12-09, steady at 182 lbs: 3 weigh-ins, the latest 182 lbs' })).toBeInTheDocument();
     expect(axisLabels(container)).toEqual(['182 lbs', '2026-12-01', '2026-12-09']);
     expect(screen.queryByText(/second weigh-in/)).not.toBeInTheDocument();
   });
@@ -55,7 +55,7 @@ describe('BodyWeightTab chart', () => {
   it('draws two or more distinct weights, labelled with their unit and the first and last dates (#2864)', () => {
     const { container } = renderTab([weighIn('2026-11-20', 182), weighIn('2026-11-25', 181), weighIn('2026-11-30', 180.5)]);
     expect(
-      screen.getByRole('img', { name: 'Body weight from 2026-11-20 to 2026-11-30, between 180.5 and 182 lbs' }),
+      screen.getByRole('img', { name: 'Body weight from 2026-11-20 to 2026-11-30, between 180.5 and 182 lbs: 3 weigh-ins, the latest 180.5 lbs' }),
     ).toBeInTheDocument();
     expect(axisLabels(container)).toEqual(['182 lbs', '180.5 lbs', '2026-11-20', '2026-11-30']);
     expect(container.querySelectorAll('svg circle')).toHaveLength(3);
