@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { expandComplexSlots, withMacrocycleLength } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
 import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
-import { catalogProgramFor, liftDisplayName } from '@lifting-logbook/view-models';
+import { liftDisplayName, programDisplayName } from '@lifting-logbook/view-models';
 import { getActiveProgram } from '@/lib/active-program';
 import { programEditorLink } from '@/lib/program-editor-link';
 import { isCustomProgramId } from '@/lib/user-programs';
@@ -29,15 +29,14 @@ export async function generateMetadata({ params }: { params: Promise<{ macrocycl
  * "Custom program"; an id that is neither is shown as it is.
  */
 async function loadProgramName(program: string): Promise<string> {
-  const builtIn = catalogProgramFor(program);
-  if (builtIn) return builtIn.name;
-  if (!isCustomProgramId(program)) return program;
+  // Only a custom program's name needs the read; the rule is shared with the phone (#3422).
+  if (!isCustomProgramId(program)) return programDisplayName(program, []);
   // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/program/page.test.tsx
   const custom = await fetchCustomPrograms().catch((err: unknown) => {
     console.error('[MacrocycleProgramPage] custom programs fetch failed, the heading says Custom program', err);
-    return [];
+    return null;
   });
-  return custom.find((p) => p.id === program)?.name ?? 'Custom program';
+  return programDisplayName(program, custom);
 }
 
 export default async function MacrocycleProgramPage({

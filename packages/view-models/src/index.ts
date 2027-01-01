@@ -11,6 +11,7 @@ export * from './macrocycleLength';
 export * from './nextMacrocycle';
 export * from './nonCycleMaxReset';
 export * from './phaseFocus';
+export * from './programPlan';
 export * from './programs';
 export * from './proposedAdditions';
 export * from './progression';

@@ -186,8 +186,9 @@ export type QuickLink = { label: string } & ({ href: Href } | { web: string });
  */
 export function quickLinks(macrocycleNum: number): QuickLink[] {
   return [
-    { label: 'Current Program', web: `/macrocycle/${macrocycleNum}/program` },
-    { label: 'Macrocycle Plan', web: `/macrocycle/${macrocycleNum}/plan` },
+    // The app's own screens since #3422.
+    { label: 'Current Program', href: { pathname: '/macrocycle/[macrocycleNum]/program', params: { macrocycleNum: String(macrocycleNum) } } },
+    { label: 'Macrocycle Plan', href: { pathname: '/macrocycle/[macrocycleNum]/plan', params: { macrocycleNum: String(macrocycleNum) } } },
     { label: 'Training Maxes', href: '/settings/training-maxes' },
     { label: 'Strength Goals', href: '/settings/strength-goals' },
     { label: 'Focus Work', web: '/programs/focus' },
