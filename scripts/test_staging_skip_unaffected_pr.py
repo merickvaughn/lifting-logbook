@@ -11,8 +11,9 @@ reads .github/workflows/staging.yml and checks:
    nearly every file as staging-affecting) with exactly the five negated patterns ADR-027 records,
    and `mobile-install-filter` lists the mobile install inputs. Neither can fail the job.
 2. Its decision step sets deploy_staging=false only for a pull_request run whose two filters
-   succeeded, said "false", and listed under 3000 files (the PR files API's cap), and true
-   otherwise, including a failed filter and every merge_group run.
+   succeeded, said "false", and listed under 3000 files (the PR files API's cap), or for a
+   merge_group run whose lane step (scripts/merge-queue-lane.mjs, #3548) wrote the literal "true",
+   and true otherwise, including a failed filter or lane step.
 3. build-images and staging-integration-tests skip only on the literal 'false', so an unset output
    deploys and tests. Every other job but Preflight, unlock and the PR comment needs build-images
    or a job that does, with no always(), so it is skipped with it.
@@ -53,7 +54,7 @@ def patterns(filter_step):
 
 UNAFFECTED = dict(
     EVENT="pull_request", FILTER_OUTCOME="success", AFFECTING="false",
-    INSTALL_OUTCOME="success", MOBILE_INSTALL="false", CHANGED_FILES="12",
+    INSTALL_OUTCOME="success", MOBILE_INSTALL="false", CHANGED_FILES="12", FAST_LANE="",
 )
 
 
@@ -119,8 +120,43 @@ class DeployDecisionTest(unittest.TestCase):
         self.assertEqual(decide(CHANGED_FILES="3000"), "deploy_staging=true")
         self.assertEqual(decide(CHANGED_FILES="2999"), "deploy_staging=false")
 
-    def test_merge_group_always_deploys(self):
-        self.assertEqual(decide(EVENT="merge_group", CHANGED_FILES="0"), "deploy_staging=true")
+    def test_merge_group_deploys_unless_the_lane_says_true(self):
+        # A merge_group run never reads the pull_request filters; only the classifier's literal
+        # 'true' skips it (#3548), and a failed or empty classifier deploys.
+        group = dict(EVENT="merge_group", CHANGED_FILES="0")
+        self.assertEqual(decide(**group, FAST_LANE=""), "deploy_staging=true")
+        self.assertEqual(decide(**group, FAST_LANE="false"), "deploy_staging=true")
+        self.assertEqual(decide(**group, FAST_LANE="True"), "deploy_staging=true")
+        self.assertEqual(decide(**group, FAST_LANE="true"), "deploy_staging=false")
+
+    def test_the_lane_never_skips_a_pull_request(self):
+        self.assertEqual(decide(AFFECTING="true", FAST_LANE="true"), "deploy_staging=true")
+
+
+class MergeQueueLaneStepTest(unittest.TestCase):
+    """Preflight runs scripts/merge-queue-lane.mjs on merge_group only, and it can't fail the job."""
+
+    def setUp(self):
+        self.preflight = jobs()["preflight"]
+        self.lane = step(self.preflight, "lane")
+
+    def test_runs_the_classifier_on_merge_group_only(self):
+        self.assertEqual(self.lane["if"], "github.event_name == 'merge_group'")
+        self.assertEqual(self.lane["run"].strip(), "node scripts/merge-queue-lane.mjs")
+        env = self.lane["env"]
+        for key in ("base_sha", "head_sha", "base_ref"):
+            self.assertEqual(env[key.upper()], "${{ github.event.merge_group.%s }}" % key)
+        self.assertEqual(env["MERGE_QUEUE_FAST_LANE"], "${{ vars.MERGE_QUEUE_FAST_LANE }}")
+
+    def test_runs_after_the_checkout_and_cannot_fail_the_job(self):
+        ids = [s.get("id") or s.get("name") for s in self.preflight["steps"]]
+        self.assertLess(ids.index("Retry checkout"), ids.index("lane"))
+        self.assertLess(ids.index("lane"), ids.index("deploy"))
+        self.assertIs(self.lane.get("continue-on-error"), True)
+        self.assertLess(self.lane["timeout-minutes"], self.preflight["timeout-minutes"])
+
+    def test_decision_reads_the_lane_output(self):
+        self.assertEqual(step(self.preflight, "deploy")["env"]["FAST_LANE"], "${{ steps.lane.outputs.fast_lane }}")
 
 
 class JobGatingTest(unittest.TestCase):
