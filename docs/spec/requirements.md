@@ -2554,6 +2554,20 @@ unit converts the typed edges and switching back restores them exactly, and Rest
 no settings; Lift Aliases lists each remembered import spelling with the lift it means and removes
 one, keeping it when the remove fails.
 
+### requirement-340
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3420][i-3420]
+
+The mobile app has a workout detail screen for any workout of the current macrocycle, opened by
+Details on the Today tab's Up next card and on each macrocycle grid card. It shows what the web's
+workout detail page shows from the same reads and plan: the workout's day (saying when it was
+rescheduled), week and program day, the diet and training phases that day, its status and a skipped
+workout's reason; a summary of its lifts and its sets planned, or logged against planned; and each
+planned lift with its training max, activation, warm-up and working sets, a logged working set
+marked Logged. It offers Manage Lifts, and Start or Continue Logging for the Workout tab's workout
+while it can still be logged. A lift's history opens on the web until the app has its own lift
+page.
+
 ### requirement-342
 
 **Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
@@ -2958,6 +2972,7 @@ rest of that proposal does.
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
+[i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
