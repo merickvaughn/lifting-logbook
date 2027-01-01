@@ -281,7 +281,9 @@ their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assi
 
 On Android, changing the system font size while the mobile app is open keeps the open screen and
 what it holds, and redraws it at the new size ([WCAG 2.2 success criterion 1.4.4][wcag-1-4-4],
-level AA). Changing the display size still restarts the app.
+level AA). Changing the display size still restarts the app. If the font size changes while the
+on-screen keyboard is open, the screen and its input are kept, but text lines keep their old height
+until the next font-size change made with the keyboard closed ([#3545][i-3545]).
 
 **Measured by:** [`font-scale-config-change.test.ts`][t-font-scale], which checks the config plugin
 puts `fontScale` in the main activity's `android:configChanges`, and an emulator check recorded on
@@ -314,6 +316,7 @@ the pull request.
 [i-2810]: https://github.com/merickvaughn/lifting-logbook/issues/2810
 [i-2840]: https://github.com/merickvaughn/lifting-logbook/issues/2840
 [i-3320]: https://github.com/merickvaughn/lifting-logbook/issues/3320
+[i-3545]: https://github.com/merickvaughn/lifting-logbook/issues/3545
 [jobs]: ../PRD.md#jobs-to-be-done
 [metrics]: ../PRD.md#success-metrics
 [on-call]: ../operations/on-call.md
