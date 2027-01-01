@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
+import { useRevealFocused } from '../lib/useKeyboardRoom';
 import type { SendState } from '../lib/useSetLogger';
 import { useTheme, type Theme } from '../theme';
 import { Button } from './Button';
@@ -72,6 +73,7 @@ export function SetRow({
 }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const revealFocused = useRevealFocused();
   const sending = send.status === 'sending';
   const weightName = addsLoad ? 'Added weight (lbs)' : 'Weight (lbs)';
   // "Squat set 1": the lift named first, as a screen reader reads a button's name.
@@ -103,6 +105,7 @@ export function SetRow({
               <Text style={styles.fieldLabel}>{weightName}</Text>
               <TextInput
                 accessibilityLabel={`${named} ${weightName.toLowerCase()}`}
+                onFocus={revealFocused}
                 inputMode="decimal"
                 keyboardType="decimal-pad"
                 editable={!sending}
@@ -115,6 +118,7 @@ export function SetRow({
               <Text style={styles.fieldLabel}>Reps</Text>
               <TextInput
                 accessibilityLabel={`${named} reps`}
+                onFocus={revealFocused}
                 inputMode="numeric"
                 keyboardType="number-pad"
                 editable={!sending}

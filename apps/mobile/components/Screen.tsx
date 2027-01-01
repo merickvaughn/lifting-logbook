@@ -1,12 +1,9 @@
 import { NavigationContext } from '@react-navigation/native';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useRef, type ReactNode, type Ref, type RefObject } from 'react';
 import {
-  Keyboard,
   KeyboardAvoidingView,
   ScrollView,
-  StatusBar,
   StyleSheet,
-  TextInput,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type View,
@@ -14,13 +11,10 @@ import {
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { offsetToShow, SHOW_MARGIN } from '../lib/showInScroll';
+import { RevealFocusedProvider, useKeyboardRoom } from '../lib/useKeyboardRoom';
 import { useTheme } from '../theme';
 
-/** Room (dp) kept between a focused field and the keyboard: a 48 dp button and the gap above it. */
-const FIELD_ROOM_BELOW = 72;
 const CONTENT_PADDING = 24;
-/** How long after the keyboard opens the room under the content has been laid out. */
-const SETTLE_MS = 150;
 
 type Props = {
   children: ReactNode;
@@ -117,45 +111,12 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
     offset.current = e.nativeEvent.contentOffset.y;
   };
 
-  // While the keyboard is open the content gets the keyboard's height as room at its end, and the
-  // field being typed in is scrolled into view, with room under it for the button that usually
-  // follows (#3179). It scrolls again once that room is laid out, as a scroll before is clamped.
-  const keyboardTop = useRef<number | null>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  // A screen outside a navigator (none in the app today) counts as in front.
+  // While the keyboard is open the content gets its height as room at its end, and the field being
+  // typed in is scrolled into view, when the keyboard opens and when focus moves to another field
+  // (#3179, #3137). A screen outside a navigator (none in the app today) counts as in front.
   const navigation = useContext(NavigationContext);
-  const reveal = useCallback(() => {
-    const input = TextInput.State.currentlyFocusedInput();
-    const top = keyboardTop.current;
-    if (!input || top === null) return;
-    input.measureInWindow((_x, y, _w, height) => {
-      // On Android the window's coordinates start under the status bar and the keyboard's at the
-      // top of the screen; `currentHeight` is undefined on iOS, where both start at the top.
-      const overlap = y + height + FIELD_ROOM_BELOW - (top - (StatusBar.currentHeight ?? 0));
-      // Not animated: a second call mid-animation would measure against a stale offset.
-      if (overlap > 0) scroll.current?.scrollTo({ y: offset.current + overlap, animated: false });
-    });
-  }, []);
-  useEffect(() => {
-    let settle: ReturnType<typeof setTimeout> | undefined;
-    const shown = Keyboard.addListener('keyboardDidShow', (e) => {
-      if (navigation && !navigation.isFocused()) return;
-      keyboardTop.current = e.endCoordinates.screenY;
-      setKeyboardHeight(e.endCoordinates.height);
-      reveal();
-      // The room is laid out natively after React's own layout callbacks, so once more after that.
-      settle = setTimeout(reveal, SETTLE_MS);
-    });
-    const hidden = Keyboard.addListener('keyboardDidHide', () => {
-      keyboardTop.current = null;
-      setKeyboardHeight(0);
-    });
-    return () => {
-      clearTimeout(settle);
-      shown.remove();
-      hidden.remove();
-    };
-  }, [reveal, navigation]);
+  const inFront = useCallback(() => !navigation || navigation.isFocused(), [navigation]);
+  const { keyboardHeight, contentSized, revealFocused, stopRevealing } = useKeyboardRoom(scroll, offset, viewport, inFront);
 
   return (
     <KeyboardAvoidingView
@@ -173,8 +134,9 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
         // 64 ms. Following only while the keyboard was open missed that first scroll on the
         // emulator and left the field under the keyboard (#3179).
         onScroll={atRest}
+        onScrollBeginDrag={stopRevealing}
         scrollEventThrottle={64}
-        onContentSizeChange={reveal}
+        onContentSizeChange={contentSized}
         contentContainerStyle={[
           styles.content,
           align === 'start' && styles.start,
@@ -187,7 +149,9 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
         onScrollEndDrag={atRest}
         onMomentumScrollEnd={atRest}
       >
-        <ShowViewContext.Provider value={show}>{children}</ShowViewContext.Provider>
+        <ShowViewContext.Provider value={show}>
+          <RevealFocusedProvider value={revealFocused}>{children}</RevealFocusedProvider>
+        </ShowViewContext.Provider>
       </ScrollView>
     </KeyboardAvoidingView>
   );
