@@ -11,6 +11,7 @@ import {
   programDayNumber,
   progressionPlans,
   sessionDateOf,
+  skipReasonText,
   statusOf,
   toCustomLiftName,
   type WorkoutLiftDetail,
@@ -41,7 +42,7 @@ export interface WorkoutPlanView {
    * opens any workout (#3199).
    */
   current: boolean;
-  /** A skipped workout's reason, when it has one. */
+  /** A skipped workout's reason and note in one line (`skipReasonText`, #3489), when it has either. */
   skipReason?: string;
   unit: WeightUnit;
   /** One per workout lift, in order, planned as the web plans them (`buildLiftDetails`). */
@@ -120,6 +121,7 @@ export async function loadWorkoutPlan(client: ApiClient, workoutNum: number): Pr
   const planned = buildLiftDetails(workout, specs, maxes, progressions, [...complexes], unit);
   const liftDetails = withBodyweights(planned, customLifts, bodyWeight);
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
+  const skipReason = skipReasonText(workout.skipReasonCode, workout.skipReason);
 
   return {
     macrocycleNum: workout.macrocycleNum,
@@ -130,7 +132,7 @@ export async function loadWorkoutPlan(client: ApiClient, workoutNum: number): Pr
     rescheduled: workout.overrideDate === sessionDate,
     status: statusOf(workout, today),
     current: currentNum === workoutNum,
-    ...(workout.skipReason && { skipReason: workout.skipReason }),
+    ...(skipReason && { skipReason }),
     unit,
     liftDetails,
     liftName: plannedLiftName(liftDetails, customLifts.map(toCustomLiftName)),

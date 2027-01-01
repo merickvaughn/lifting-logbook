@@ -297,6 +297,11 @@ export function install(): WorkoutApi {
       if (api.logGate) return api.logGate.then(() => logResponse(answer, stored, api.logs.length));
       return logResponse(answer, stored, api.logs.length);
     }
+    // The Today tab's compliance line (#3489): nothing due, so no line.
+    if (url.includes('/compliance?today=')) {
+      const today = new URL(url).searchParams.get('today');
+      return json({ windowStart: today, windowEnd: today, due: 0, done: 0, missed: 0, legitimateMisses: 0, percent: null, goal: 90, reasons: [] });
+    }
     return Promise.reject(new Error(`No stub for ${url}`));
   }) as typeof fetch;
   return api;

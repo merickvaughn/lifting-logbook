@@ -3,21 +3,48 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import {
-  formatWeight,
-  macrocycleLengthStepWeeks,
-  programOwnLengthWeeks,
-  withMacrocycleLength,
-} from '@lifting-logbook/core';
+import { formatWeight, withMacrocycleLength } from '@lifting-logbook/core';
 import type {
   NextMacrocycleMax,
   NextMacrocycleResponse,
-  StartNextMacrocycleRequest,
   StartNextMacrocycleResponse,
   UserWorkoutSchedule,
   WeightUnit,
 } from '@lifting-logbook/types';
-import { PROGRAMS, lengthText, macrocycleLastDay, parseLength } from '@lifting-logbook/view-models';
+import {
+  DATE_NEEDED,
+  FIX_LENGTH,
+  FIX_START_DATE,
+  PROGRAMS,
+  START_DATE_HINT,
+  START_DATE_MISSING,
+  START_FAILED,
+  chosenMax,
+  endingText as endingWarning,
+  fixMaxesText,
+  invalidMaxText,
+  invalidMaxes,
+  lengthInvalidText,
+  lengthReviewText,
+  macrocycleLastDay,
+  maxReviewLine,
+  maxSourceText,
+  maxesToSend,
+  nextLengthChoice,
+  nextLengthHint,
+  nextLengthIntro,
+  nextMacrocycleRequest,
+  nextStartBlocked,
+  overlapText as overlapNotice,
+  overlappingWorkouts,
+  previewErrorText,
+  startLabel as startButtonLabel,
+  switchTexts,
+  targetChangedText,
+  whichIsStale,
+  type LoggedProgress,
+  type NextMacrocycleRow,
+} from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import ProgramDetails from '@/components/ProgramDetails';
 import ScheduleForm from '@/app/(authed)/settings/schedule/ScheduleForm';
@@ -49,7 +76,7 @@ import { LoadedStatus, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
 /** The rows of Review that open a step. */
-type Row = 'program' | 'length' | 'maxes' | 'dates' | 'phase' | 'focus' | 'goals';
+type Row = NextMacrocycleRow;
 type Step = 'review' | 'confirm' | Row;
 
 interface Props {
@@ -58,7 +85,7 @@ interface Props {
   /** The macrocycle the page shows as current, which Start ends; null when none is current. */
   endingMacrocycleNum: number | null;
   /** The ending macrocycle's logged and planned workouts, said in the warning. */
-  progress?: { completed: number; total: number };
+  progress?: LoggedProgress;
   /**
    * The days the ending macrocycle's workouts were logged on (YYYY-MM-DD), one per workout: those
    * on or after the chosen start date are counted in a notice (#2807).
@@ -89,9 +116,6 @@ interface Props {
   /** A sentence about where the lifter stands, shown under the heading. */
   intro?: string;
 }
-
-/** A review row that depends on the start date, while the date is cleared (#2836). */
-const DATE_NEEDED = 'Shown once you choose a start date';
 
 /**
  * The form both ways to the next macrocycle share (#2317): the dashboard's Next macrocycle card and
@@ -253,26 +277,15 @@ export default function NextMacrocycleForm({
   }
 
   /** The max the lifter will start from, in lbs: what they typed, else the suggestion. */
-  function chosen(max: NextMacrocycleMax): number | null {
-    const typed = edits[max.lift];
-    if (typed !== undefined && typed.trim() !== '') {
-      const n = Number(typed);
-      return Number.isFinite(n) && n > 0 ? n : null;
-    }
-    return max.suggested?.weight ?? null;
-  }
+  const chosen = (max: NextMacrocycleMax) => chosenMax(max, edits);
 
   // The macrocycle's length (#2675): the program's own unless the lifter changed it, in whole
   // mesocycles for a program built from them and in weeks for a repeating one.
-  const ownWeeks = spec.data ? programOwnLengthWeeks(reviewed, spec.data) : null;
-  const stepWeeks = spec.data ? macrocycleLengthStepWeeks(reviewed, spec.data) : null;
-  const typedLength = lengthEdit?.program === reviewed ? lengthEdit.value : null;
-  const parsedLength = parseLength(typedLength, stepWeeks ?? 0);
-  const lengthInvalid = parsedLength.invalid;
-  const lengthWeeks = parsedLength.weeks ?? ownWeeks;
-  const changedLength = lengthWeeks !== null && ownWeeks !== null && lengthWeeks !== ownWeeks;
-  const lengthUnit = parsedLength.unit;
-  const lengthRefusal = parsedLength.refusal;
+  const length = nextLengthChoice(reviewed, spec.data, lengthEdit);
+  const { ownWeeks, stepWeeks, typed: typedLength, invalid: lengthInvalid, changed: changedLength } = length;
+  const lengthWeeks = length.weeks;
+  const lengthUnit = length.unit;
+  const lengthRefusal = length.refusal;
   const runSpec = spec.data && withMacrocycleLength(spec.data, changedLength ? lengthWeeks : null);
 
   // Typing a year passes through "0002", which isn't a day anything can be dated from.
@@ -280,17 +293,12 @@ export default function NextMacrocycleForm({
   // The lifter cleared the start date; before the browser's day is known it is empty too (#2759).
   const dateMissing = !startDate && today !== null;
   const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
+  const lengthReview =
+    lengthWeeks !== null && stepWeeks
+      ? lengthReviewText({ weeks: lengthWeeks, stepWeeks, ownWeeks, changed: changedLength, lastDay, programName }, formatDay)
+      : null;
   // The ending macrocycle's workouts on or after a past start date stay in it unless moved (#2807).
-  const overlapping =
-    endingMacrocycleNum !== null && startDay ? loggedDates.filter((d) => d.slice(0, 10) >= startDay).length : 0;
-  const overlapText =
-    overlapping === 0
-      ? ''
-      : `${overlapping === 1 ? '1 workout' : `${overlapping} workouts`} of Macrocycle ${endingMacrocycleNum} ${
-          overlapping === 1 ? 'is' : 'are'
-        } on or after this date. ${overlapping === 1 ? 'It stays' : 'They stay'} in Macrocycle ${endingMacrocycleNum} unless you move ${
-          overlapping === 1 ? 'it' : 'them'
-        }: after you start, open a workout with nothing logged and choose “Use a workout you already logged”.`;
+  const overlapText = overlapNotice(overlappingWorkouts(loggedDates, startDay, endingMacrocycleNum), endingMacrocycleNum);
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
   const focusRead = {
     data: spec.data && focusBlocks.data,
@@ -306,58 +314,17 @@ export default function NextMacrocycleForm({
   const startingMaxes: StartingMax[] | null =
     preview?.maxes.map((m) => ({ lift: m.lift, name: m.name, weight: chosen(m) })) ?? null;
 
-  const invalidLifts = (preview?.maxes ?? []).filter((m) => {
-    const typed = edits[m.lift];
-    return typed !== undefined && typed.trim() !== '' && chosen(m) === null;
-  });
-
-  /**
-   * What the start stores for a lift on its own, with no `trainingMaxes`: on the same program, the
-   * recalculation where the end moves the max, else the program's own stored max. A suggestion
-   * from another program, newer than this one's, is not stored unless it is sent. Another
-   * program's start stores only what it is sent.
-   */
-  function storedWithoutSending(m: NextMacrocycleMax): number | null {
-    if (switching) return null;
-    return m.suggested?.source.kind === 'recalculated' ? m.suggested.weight : m.stored;
-  }
-
-  /** What Start sends as `trainingMaxes`: every chosen max the start wouldn't store anyway. */
-  function maxesToSend(): StartNextMacrocycleRequest['trainingMaxes'] {
-    const send = preview
-      ? preview.maxes.flatMap((m) => {
-          const weight = chosen(m);
-          if (weight === null || weight === storedWithoutSending(m)) return [];
-          return [{ lift: m.lift, weight, unit: 'lbs' as const }];
-        })
-      : // A reload of the preview failed after maxes were typed: the typed ones still go.
-        Object.entries(edits).flatMap(([lift, typed]) => {
-          const weight = Number(typed);
-          return typed.trim() !== '' && Number.isFinite(weight) && weight > 0
-            ? [{ lift, weight, unit: 'lbs' as const }]
-            : [];
-        });
-    return send.length > 0 ? send : undefined;
-  }
-
-  /**
-   * After a switch is refused as stale, whether the refusal was about the macrocycle this ends
-   * ('from') or the chosen program's own ('target'). The answer carries no program, so this reads
-   * the ending program again.
-   */
-  async function whichIsStale(): Promise<'from' | 'target' | 'unknown'> {
-    try {
-      const now = await getNextMacrocycle(fromProgram, fromProgram);
-      return (now.ending?.macrocycleNum ?? null) === endingMacrocycleNum ? 'target' : 'from';
-    } catch (err) {
-      logClientError('getNextMacrocycle', err, { program: fromProgram, after: 'stale-start' });
-      return 'unknown';
-    }
-  }
+  const invalidLifts = invalidMaxes(preview?.maxes ?? [], edits);
 
   // Start stays focusable while it can't start (#2833), so a press is refused here instead.
-  const startBlocked =
-    starting || !startDate || invalidLifts.length > 0 || lengthInvalid || (switching && !preview);
+  const startBlocked = nextStartBlocked({
+    starting,
+    startDate,
+    invalidLifts,
+    lengthInvalid,
+    switching,
+    previewLoaded: preview !== null,
+  });
 
   async function start() {
     if (startBlocked) return;
@@ -365,26 +332,32 @@ export default function NextMacrocycleForm({
     setError(null);
     let result: StartNextMacrocycleResponse;
     try {
-      const trainingMaxes = maxesToSend();
-      result = await startNextMacrocycle({
-        fromProgram,
-        program,
-        macrocycleDate: startDate,
-        ...(endingMacrocycleNum !== null && { expectedMacrocycleNum: endingMacrocycleNum }),
-        // The preview said which of the chosen program's own macrocycles this ends, if any.
-        ...(switching && alsoEnding && { expectedTargetMacrocycleNum: alsoEnding.macrocycleNum }),
-        ...(trainingMaxes && { trainingMaxes }),
-        // Only a changed length is sent, so the program's own still applies otherwise.
-        ...(changedLength && lengthWeeks !== null && { lengthWeeks }),
-      });
+      result = await startNextMacrocycle(
+        nextMacrocycleRequest({
+          fromProgram,
+          program,
+          startDate,
+          endingMacrocycleNum,
+          alsoEnding,
+          trainingMaxes: maxesToSend(preview, edits, switching),
+          lengthWeeks,
+          changedLength,
+        }),
+      );
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'macrocycle-not-current') {
         // On a switch the refusal can be about the chosen program's own macrocycle, which leaves
         // this one as it was: reload what the switch would end and ask again.
-        if (switching && (await whichIsStale()) === 'target') {
-          setError(
-            `${nameOf(program)} started or ended a macrocycle since this page loaded. Check the review and start again.`,
-          );
+        const stale = switching
+          ? await whichIsStale(
+              () => getNextMacrocycle(fromProgram, fromProgram),
+              endingMacrocycleNum,
+              (readErr) =>
+                logClientError('getNextMacrocycle', readErr, { program: fromProgram, after: 'stale-start' }),
+            )
+          : null;
+        if (stale === 'target') {
+          setError(targetChangedText(nameOf(program)));
           setPreviewAttempt((n) => n + 1);
           setStarting(false);
           if (step === 'confirm') setStep('review');
@@ -394,7 +367,7 @@ export default function NextMacrocycleForm({
         return;
       }
       logClientError('startNextMacrocycle', err, { program, fromProgram });
-      setError(writeFailureMessage(err, 'Failed to start the next macrocycle. Please try again.'));
+      setError(writeFailureMessage(err, START_FAILED));
       setStarting(false);
       if (step === 'confirm') setStep('review');
       return;
@@ -416,31 +389,11 @@ export default function NextMacrocycleForm({
 
   const show = (lbs: number) => formatWeight(lbs, 'lbs', unit);
 
-  function sourceText(max: NextMacrocycleMax): string {
-    const source = max.suggested?.source;
-    if (!source) return 'No training max yet: enter one';
-    if (source.kind === 'recalculated') {
-      const which = `Macrocycle ${source.macrocycleNum}`;
-      return source.program === program
-        ? `Recalculated from your sets in ${which}`
-        : `Recalculated from your sets in ${nameOf(source.program)} ${which}`;
-    }
-    const when = formatDay(source.date);
-    return source.program === program ? `Your max here, set ${when}` : `From ${nameOf(source.program)}, set ${when}`;
-  }
+  const sourceText = (max: NextMacrocycleMax) => maxSourceText(max, program, nameOf, formatDay);
 
-  const endingText =
-    ending && endingMacrocycleNum !== null
-      ? `This ends Macrocycle ${ending.macrocycleNum}${
-          progress ? `, with ${progress.completed} of ${progress.total} workouts logged,` : ''
-        } and recalculates your training maxes from the sets you logged in it. A max that would go down stays as it is. You can’t undo this in the app.`
-      : null;
+  const endingText = ending && endingMacrocycleNum !== null ? endingWarning(ending.macrocycleNum, progress) : null;
 
-  const startLabel = starting
-    ? 'Starting…'
-    : endingMacrocycleNum !== null && !switching
-      ? `End Macrocycle ${endingMacrocycleNum} and start the next`
-      : `Start ${programName} macrocycle`;
+  const startLabel = startButtonLabel({ starting, endingMacrocycleNum, switching, programName });
 
   // ---- Steps -------------------------------------------------------------------------------
 
@@ -518,10 +471,7 @@ export default function NextMacrocycleForm({
         {!spec.data && !spec.failed && <p className={styles.text}>Loading {programName}’s plan…</p>}
         {spec.data && ownWeeks !== null && stepWeeks !== null && stepWeeks > 0 && (
           <>
-            <p className={styles.text}>
-              {programName} runs {lengthText(ownWeeks, stepWeeks)}. Change it for this macrocycle only;
-              your next one starts at {programName}’s own length again.
-            </p>
+            <p className={styles.text}>{nextLengthIntro(programName, ownWeeks, stepWeeks)}</p>
             <MacrocycleLengthField
               id={inputId}
               stepWeeks={stepWeeks}
@@ -529,13 +479,7 @@ export default function NextMacrocycleForm({
               // empty, which keeps that length, rather than showing a fraction.
               value={typedLength ?? (ownWeeks % stepWeeks === 0 ? String(ownWeeks / stepWeeks) : '')}
               onChange={(value) => setLengthEdit({ program: reviewed, value })}
-              hint={
-                lengthWeeks === null
-                  ? null
-                  : `${lengthWeeks} week${lengthWeeks === 1 ? '' : 's'}${
-                      lastDay ? `, last workout ${formatDay(lastDay)}` : ''
-                    }${changedLength ? '' : ` (${programName}’s own length)`}`
-              }
+              hint={nextLengthHint(lengthWeeks, lastDay, changedLength, programName, formatDay)}
             />
           </>
         )}
@@ -634,9 +578,7 @@ export default function NextMacrocycleForm({
             className={dateMissing ? `${styles.hint} ${styles.hintError}` : styles.hint}
             aria-live="polite"
           >
-            {dateMissing
-              ? 'Choose a start date. The macrocycle’s workouts are dated from it.'
-              : 'Today unless you change it. It can be in the past or the future; the macrocycle’s workouts are dated from it.'}
+            {dateMissing ? START_DATE_MISSING : START_DATE_HINT}
           </span>
           {/* Always rendered, so the live region is in place before its text arrives (#2807). */}
           <span id={`${ids}-date-overlap`} className={styles.notice} aria-live="polite">
@@ -697,34 +639,26 @@ export default function NextMacrocycleForm({
   }
 
   if (step === 'confirm') {
+    const texts = switchTexts({
+      programName,
+      fromName: nameOf(fromProgram),
+      startDay: startDate,
+      ending,
+      alsoEnding,
+      progress,
+      formatDay,
+    });
     return (
       <section className={styles.card} aria-labelledby={`${ids}-step`}>
         <SubHeading id={`${ids}-step`} className={styles.heading} ref={stepHeading} tabIndex={-1}>
-          Switch to {programName}?
+          {texts.heading}
         </SubHeading>
-        <p className={styles.text}>
-          {programName} becomes your active program, and its macrocycle starts on {formatDay(startDate)}{' '}
-          from the training maxes you reviewed.
-        </p>
-        {ending ? (
-          <p className={styles.text}>
-            This ends Macrocycle {ending.macrocycleNum} of {nameOf(fromProgram)}
-            {progress ? `, with ${progress.completed} of ${progress.total} workouts logged,` : ''} and
-            recalculates its training maxes. {nameOf(fromProgram)} then has no macrocycle in progress,
-            and you can start one there later. You can’t undo this in the app.
-          </p>
-        ) : (
-          <p className={styles.text}>{nameOf(fromProgram)} has no macrocycle in progress, so nothing ends.</p>
-        )}
-        {alsoEnding && (
-          <p className={styles.text}>
-            {programName} still has Macrocycle {alsoEnding.macrocycleNum} in progress from when you last trained
-            it. That ends too, and the new one follows it.
-          </p>
-        )}
+        <p className={styles.text}>{texts.intro}</p>
+        <p className={styles.text}>{texts.ending}</p>
+        {texts.alsoEnding && <p className={styles.text}>{texts.alsoEnding}</p>}
         <div className={styles.actions}>
           <button type="button" className={buttons.primary} onClick={() => void start()} disabled={starting}>
-            {starting ? 'Starting…' : `Switch and start ${programName}`}
+            {starting ? 'Starting…' : texts.confirm}
           </button>
           <button type="button" className={buttons.button} onClick={backToReview} disabled={starting}>
             Back to review
@@ -792,19 +726,14 @@ export default function NextMacrocycleForm({
               ) : lengthInvalid ? (
                 // The typed length, not the last valid one, so the review doesn't contradict the field.
                 <span className={styles.hintError}>
-                  {typedLength?.trim()} {lengthUnit} isn’t a length {programName} can run. {lengthRefusal}
+                  {lengthInvalidText(typedLength ?? '', lengthUnit, programName, lengthRefusal)}
                 </span>
-              ) : (
+              ) : lengthReview ? (
                 <>
-                  {lengthText(lengthWeeks, stepWeeks)}
-                  {lastDay && `, last workout ${formatDay(lastDay)}`}
-                  <span className={styles.muted}>
-                    {changedLength && ownWeeks !== null
-                      ? `; ${programName}’s own is ${lengthText(ownWeeks, stepWeeks)}`
-                      : ` (${programName}’s own)`}
-                  </span>
+                  {lengthReview.main}
+                  <span className={styles.muted}>{lengthReview.note}</span>
                 </>
-              )}
+              ) : null}
             </dd>
           </div>
           {changeButton('length', 'length')}
@@ -822,30 +751,23 @@ export default function NextMacrocycleForm({
               ) : (
                 <ul className={styles.maxList}>
                   {preview.maxes.map((m) => {
-                    const value = chosen(m);
-                    const changed = value !== null && m.stored !== null && value !== m.stored;
                     // Say why it moved, so the lifter needn't open the step to find out (#2317 usability).
-                    const typed = edits[m.lift] !== undefined && value !== m.suggested?.weight;
-                    const source = sourceText(m);
-                    const why = typed ? 'your change' : source.charAt(0).toLowerCase() + source.slice(1);
-                    if (invalidLifts.includes(m)) {
+                    const line = maxReviewLine(m, edits, sourceText(m));
+                    if (line.invalid !== null) {
                       // The typed entry, not "no max yet", so the review doesn't hide what to fix (#2834).
                       return (
                         <li key={m.lift}>
-                          {m.name}:{' '}
-                          <span className={styles.hintError}>
-                            “{edits[m.lift]?.trim()}” isn’t a positive number to start from
-                          </span>
+                          {m.name}: <span className={styles.hintError}>{invalidMaxText(line.invalid)}</span>
                         </li>
                       );
                     }
                     return (
                       <li key={m.lift}>
-                        {m.name}: {value === null ? 'no max yet' : show(value)}
-                        {changed && m.stored !== null && (
+                        {m.name}: {line.weight === null ? 'no max yet' : show(line.weight)}
+                        {line.previous !== null && (
                           <span className={styles.muted}>
                             {' '}
-                            (now {show(m.stored)}; {why})
+                            (now {show(line.previous)}; {line.why})
                           </span>
                         )}
                       </li>
@@ -929,17 +851,17 @@ export default function NextMacrocycleForm({
       {/* Empty until the browser's day is known; after that, only a date the lifter cleared. */}
       {dateMissing && (
         <p id={`${ids}-fix-date`} className={styles.error} role="alert">
-          Choose a start date before you start.
+          {FIX_START_DATE}
         </p>
       )}
       {lengthInvalid && (
         <p id={`${ids}-fix-length`} className={styles.error} role="alert">
-          Fix the length before you start.
+          {FIX_LENGTH}
         </p>
       )}
       {invalidLifts.length > 0 && (
         <p id={`${ids}-fix-maxes`} className={styles.error} role="alert">
-          Fix the training max for {invalidLifts.map((m) => m.name).join(', ')} before you start.
+          {fixMaxesText(invalidLifts)}
         </p>
       )}
       {error && (
@@ -982,9 +904,7 @@ export default function NextMacrocycleForm({
 function PreviewError({ switching, onRetry }: { switching: boolean; onRetry: () => void }) {
   return (
     <span className={styles.errorInline} role="alert">
-      {switching
-        ? 'Your training maxes couldn’t be loaded. Load them to start this program.'
-        : 'Your training maxes couldn’t be loaded. Starting still uses them.'}{' '}
+      {previewErrorText(switching)}{' '}
       <button type="button" className={styles.linkButton} onClick={onRetry}>
         Try again
       </button>
