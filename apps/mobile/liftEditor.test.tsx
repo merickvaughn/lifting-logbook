@@ -114,7 +114,7 @@ async function openEditor() {
   return router;
 }
 
-// spec: requirement-357
+// spec: requirement-360
 describe('the phone’s lift editor (#3523)', () => {
   it('saves the web’s PATCH, clears the link under the lift’s other name, and goes back saying so', async () => {
     const router = await openEditor();

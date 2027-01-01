@@ -2836,7 +2836,7 @@ link, its current training max, its training-max history newest first with each 
 its logged sets newest first, which the lifter can narrow by a lightest weight and by date. A lift
 that isn't in the logbook says so.
 
-### requirement-357
+### requirement-360
 
 **Status:** accepted · **Authority:** [#3523][i-3523] (2027-01-01)
 
