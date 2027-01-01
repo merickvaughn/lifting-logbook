@@ -647,7 +647,7 @@ describe('ImportWizard', () => {
     expect(screen.getByText('Preview changes')).toBeInTheDocument();
     // And each max the import writes, with what it replaces (#3303).
     expect(
-      within(screen.getByRole('list', { name: 'Training maxes this import writes' }))
+      within(screen.getByRole('list', { name: 'Training maxes in this import' }))
         .getAllByRole('listitem')
         .map((li) => li.textContent),
     ).toEqual(['squat: 300 lbs, a new max', 'pin press: 210 lbs, replacing 200 lbs']);

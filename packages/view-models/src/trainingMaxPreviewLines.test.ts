@@ -36,7 +36,7 @@ describe('trainingMaxPreviewLines (#3303)', () => {
 
     expect(trainingMaxPreviewLines(initialReviewMaxes(preview), preview.deltas, new Set(), NOT_MAPPED)).toEqual([
       'Squat: 305 lbs, replacing 235 lbs',
-      'deadlift: 405 lbs, the same as stored',
+      'deadlift: 405 lbs, the same as stored, so skipped',
     ]);
     const deadlift = preview.deltas.find((d) => d.kind === 'skip')!.key;
     expect(trainingMaxPreviewLines(initialReviewMaxes(preview), preview.deltas, new Set([deadlift]), NOT_MAPPED)).toEqual([
@@ -79,6 +79,6 @@ describe('trainingMaxPreviewLines (#3303)', () => {
       mappedMaxLifts: new Map([['Front Sq.', 'front-squat']]),
       maxLiftText: new Map([['Front Sq.', ' Front Squat ']]),
     });
-    expect(lines).toEqual(['Squat: 235 lbs, the same as stored', 'Front Sq. as Front Squat: 200 lbs']);
+    expect(lines).toEqual(['Squat: 235 lbs, the same as stored, so skipped', 'Front Sq. as Front Squat: 200 lbs']);
   });
 });

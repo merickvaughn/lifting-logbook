@@ -39,8 +39,8 @@ export function PreviewStep({ w }: { w: MobileImportWizard }) {
         <Hint>{`${one(excludedCount, 'The row you excluded is', `The ${excludedCount} rows you excluded are`)} left out. The counts above are the rows this import will write or skip.`}</Hint>
       ) : null}
       {maxLines.length > 0 ? (
-        <View testID="import-preview-maxes" accessibilityLabel="Training maxes this import writes" style={{ gap: 4 }}>
-          <Text style={{ fontSize: 15, lineHeight: 21, fontWeight: '600', color: theme.colorText }}>Training maxes this import writes</Text>
+        <View testID="import-preview-maxes" accessibilityLabel="Training maxes in this import" style={{ gap: 4 }}>
+          <Text style={{ fontSize: 15, lineHeight: 21, fontWeight: '600', color: theme.colorText }}>Training maxes in this import</Text>
           {maxLines.map((line, i) => (
             <Hint key={i}>{`\u2022 ${line}`}</Hint>
           ))}

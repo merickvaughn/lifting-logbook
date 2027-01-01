@@ -62,7 +62,7 @@ export function trainingMaxCommitRows(
  * name, which the server writes a file's other spelling of a catalog lift under, the weight, and
  * the stored weight it replaces. A row Review mapped to another lift names that lift as the
  * lifter typed it, since that lift's stored max isn't known here. A stored max the file repeats
- * unchanged comes last, as the same as stored.
+ * unchanged comes last, as the same as stored and skipped.
  */
 export function trainingMaxPreviewLines(
   reviewMaxes: readonly EditableMax[],
@@ -83,7 +83,7 @@ export function trainingMaxPreviewLines(
         !reviewed.has(d.key) &&
         !excludedKeys.has(d.key),
     )
-    .map((d) => `${d.label}: ${Number(d.after)} lbs, the same as stored`);
+    .map((d) => `${d.label}: ${Number(d.after)} lbs, the same as stored, so skipped`);
   const written = reviewMaxes
     .filter((row) => !excludedKeys.has(row.lift) && Number(row.weight) > 0)
     .map((row) => {
@@ -93,7 +93,7 @@ export function trainingMaxPreviewLines(
       }
       const before = storedWeight.get(row.lift);
       if (before === undefined) return `${row.label}: ${weight}, a new max`;
-      if (Number(before) === Number(row.weight)) return `${row.label}: ${weight}, the same as stored`;
+      if (Number(before) === Number(row.weight)) return `${row.label}: ${weight}, the same as stored, so skipped`;
       return `${row.label}: ${weight}, replacing ${Number(before)} lbs`;
     });
   return [...written, ...unchanged];
