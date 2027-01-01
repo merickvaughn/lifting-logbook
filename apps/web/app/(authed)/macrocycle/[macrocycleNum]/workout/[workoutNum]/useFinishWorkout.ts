@@ -30,6 +30,7 @@ export function useFinishWorkout({
   workoutNum,
   lifts,
   loggedSets,
+  onEnded,
 }: {
   program: string;
   macrocycleNum: number;
@@ -37,6 +38,8 @@ export function useFinishWorkout({
   workoutNum: number;
   lifts: readonly LiftData[];
   loggedSets: ReadonlyMap<string, LoggedSet>;
+  /** Called once the end mark is saved, and not when its write fails. */
+  onEnded?: () => void;
 }) {
   const router = useRouter();
   // The missing-max read is in flight, then its answer (#1246).
@@ -63,7 +66,7 @@ export function useFinishWorkout({
     // (#2797's design record); the lifter still leaves.
     // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.test.tsx
     ending.current = endWorkout(program, macrocycleNum, workoutNum, macrocycleId).then(
-      () => undefined,
+      () => onEnded?.(),
       (err: unknown) => logClientError('endWorkout', err, { program, macrocycleNum, workoutNum }),
     );
   }

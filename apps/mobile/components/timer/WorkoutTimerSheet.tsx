@@ -103,6 +103,8 @@ export function WorkoutTimerSheet({ visible, timer, plan, onRetry, startSet = nu
             effectiveLifts={timer.effectiveLifts}
             updateSettings={timer.updateSettings}
             settingsReady={timer.settingsReady}
+            notificationPermission={timer.notification.permission}
+            askNotificationPermission={timer.notification.askPermission}
             onBack={() => setSettingsOpen(false)}
             onOpenWebSettings={onOpenSettings}
           />

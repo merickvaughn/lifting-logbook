@@ -2,9 +2,9 @@ import type { FocusArea } from '@lifting-logbook/types';
 import { FOCUS_AREAS } from '@lifting-logbook/types/values';
 import {
   fetchCustomLifts,
-  fetchMacrocycleDashboard,
   fetchProgramSpec,
 } from '@/lib/api';
+import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { getActiveProgram } from '@/lib/active-program';
 import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
 import { getDefaultWeightIncrement, getPhaseSuggestionDays, getPreferredUnit } from '@/lib/preferences';
@@ -31,7 +31,7 @@ export default async function FocusPage({
   const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
   const [dashboard, programSpecs, customLifts, unit, phaseSuggestionDays, owned, defaultIncrement, muscles] = await Promise.all([
-    fetchMacrocycleDashboard(program),
+    readMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchCustomLifts(),
     getPreferredUnit(),

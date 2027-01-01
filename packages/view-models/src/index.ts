@@ -20,6 +20,7 @@ export * from './proposedAdditions';
 export * from './progression';
 export * from './progressionPlans';
 export * from './tmAtTime';
+export * from './unfinishedWorkout';
 export * from './workoutLogger';
 export * from './workoutPlan';
 export * from './workoutStatus';

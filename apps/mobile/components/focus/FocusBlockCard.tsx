@@ -1,5 +1,16 @@
-import { blockRange, blockStatus, focusSettingsFor, formatDuration, isIsoDate, rangeLabel, storedIdListing } from '@lifting-logbook/core';
-import type { FocusBlock, FocusTarget, UpdateFocusBlockRequest } from '@lifting-logbook/types';
+import {
+  blockRange,
+  blockStatus,
+  buildMuscleTargetResolver,
+  defaultFocusPool,
+  focusPoolEntryFor,
+  focusSettingsFor,
+  formatDuration,
+  isIsoDate,
+  rangeLabel,
+  storedIdListing,
+} from '@lifting-logbook/core';
+import type { FocusBlock, FocusPoolEntry, FocusTarget, UpdateFocusBlockRequest } from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_DELOAD,
   FOCUS_AREAS,
@@ -16,30 +27,36 @@ import {
   OVERLAP_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
+  changePoolLift,
+  joinsPool,
+  focusLiftGroups,
+  focusLiftOptions,
   focusPeriodName,
   focusRuleLines,
   isUsableStart,
   overlapHint,
+  removePoolLift,
   runLabel,
   shortDate,
   suggestDeload,
 } from '@lifting-logbook/view-models/focus';
 import { sharedWork } from '@lifting-logbook/view-models/focusWorkout';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { dateKeyboard } from '../../lib/dateKeyboard';
 import type { FocusScreenContext } from '../../lib/useFocusSetup';
-import { useOpenWeb } from '../../open-web';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { Card } from '../Card';
+import { ChoiceSheet } from '../ChoiceSheet';
 import { SegmentedControl } from '../SegmentedControl';
 import { Stepper } from '../Stepper';
 import { TextField } from '../TextField';
+import { FocusPoolRow } from './FocusPoolRow';
 import { AreaDot, ConfirmRemove, Field, TargetChoice } from './parts';
 
-const { MAX_TIMER_SEC } = FOCUS_LIMITS;
+const { MAX_POOL, MAX_TIMER_SEC } = FOCUS_LIMITS;
 
 type Props = {
   block: FocusBlock;
@@ -51,20 +68,20 @@ type Props = {
   sameArea?: number;
   /** This week's planned lifts that train the area, or null while unknown. */
   detected: readonly string[] | null;
-  context: Pick<FocusScreenContext, 'programLifts' | 'owned'>;
+  context: Pick<FocusScreenContext, 'programLifts' | 'owned' | 'unit' | 'waveIncrements' | 'customLifts' | 'muscleOverrides'>;
   /** For a block under Up next: "queued", or "auto-roll from Shoulders". It has no priority yet (#2705). */
   queued?: string;
+  /** The last stored change to this block's pool, said under it (#2559); null when there is none. */
+  poolSaved?: string | null;
   onToggle: () => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
   onRemove: () => void;
-  /** Called before "Change lifts on the web" opens the browser, so the screen reads the blocks again on return. */
-  onLeaveForWeb: () => void;
 };
 
 /**
  * One focus block, as the web's `FocusBlockCard` (#3377): its header with priority controls (or,
- * under Up next, what queued it), and its settings when open. Every setting saves as it changes.
- * The lift pool is listed here and changed on the web until the phone's pool editor (#3376).
+ * under Up next, what queued it), and its settings when open, its lift pool among them (#3376).
+ * Every setting saves as it changes.
  */
 export function FocusBlockCard({
   block,
@@ -75,13 +92,12 @@ export function FocusBlockCard({
   detected,
   context,
   queued,
+  poolSaved = null,
   onToggle,
   onPatch,
   onRemove,
-  onLeaveForWeb,
 }: Props) {
   const { theme } = useTheme();
-  const openWeb = useOpenWeb();
   const { area } = block;
   const range = blockRange(block);
   const shared = sharedWork(area);
@@ -94,6 +110,21 @@ export function FocusBlockCard({
   const deloadSuggestion = suggestDeload(block);
   const ruleLines = open ? [] : focusRuleLines(block, storedIdListing(context.programLifts));
   const setTimer = (key: keyof FocusBlock['timer'], value: number) => onPatch({ timer: { ...block.timer, [key]: value } });
+  const setPool = (pool: FocusPoolEntry[]) => onPatch({ pool });
+  // Built once per change, not per pool row: every lift not in the pool, the block's first, judged
+  // by the lifter's muscles as the planner judges them (#2702).
+  const { owned, customLifts, muscleOverrides } = context;
+  const resolveMuscles = useMemo(() => buildMuscleTargetResolver(muscleOverrides ?? []), [muscleOverrides]);
+  const liftChoiceInput = useMemo(
+    () => ({ exclude: block.pool.map((entry) => entry.lift), owned, customLifts, resolveMuscles }),
+    [block.pool, owned, customLifts, resolveMuscles],
+  );
+  const liftChoices = useMemo(() => focusLiftOptions(area, liftChoiceInput), [area, liftChoiceInput]);
+  const liftGroups = useMemo(() => focusLiftGroups(area, liftChoiceInput), [area, liftChoiceInput]);
+  const poolFull = block.pool.length >= MAX_POOL;
+  // Lifts added on this visit, whose rows say their prescription is a starting point (#2725).
+  const [addedHere, setAddedHere] = useState<ReadonlySet<string>>(() => new Set());
+  const markAdded = (lift: string) => setAddedHere((before) => new Set(before).add(lift));
 
   // The start date is typed, so it saves once it is a whole date the block can run from: on
   // Done typing or on leaving the field. A macrocycle block's start past its end is said, not saved (#2672).
@@ -274,16 +305,52 @@ export function FocusBlockCard({
             <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700', color: theme.colorTextHeading }}>
               Lift pool
             </Text>
-            <Text style={text}>{block.pool.length > 0 ? block.pool.map((entry) => entry.lift).join(', ') : 'No lifts in the pool yet.'}</Text>
-            <Button
-              label="Change lifts on the web"
-              variant="secondary"
-              opensBrowser
-              onPress={() => {
-                onLeaveForWeb();
-                openWeb(`/programs/focus?block=${encodeURIComponent(block.id)}`);
-              }}
-            />
+            {block.pool.map((entry, index) => (
+              <FocusPoolRow
+                key={entry.lift}
+                block={block}
+                entry={entry}
+                programLifts={context.programLifts}
+                unit={context.unit}
+                waveIncrements={context.waveIncrements}
+                today={today}
+                onChange={(next, chosen) => {
+                  if (chosen && joinsPool(block.pool, chosen)) markAdded(chosen);
+                  setPool(changePoolLift(block, index, next, chosen));
+                }}
+                onChangeLift={(next) => setPool(block.pool.map((other) => (other.lift === next.lift ? next : other)))}
+                liftChoices={poolFull ? [] : liftChoices}
+                resolveMuscles={resolveMuscles}
+                isNew={addedHere.has(entry.lift)}
+                onRemove={() => setPool(removePoolLift(block.pool, index))}
+              />
+            ))}
+            {block.pool.length === 0 ?
+              <Text style={text}>
+                No lifts in the pool yet.
+                {/* Says why when the equipment is the reason, which a new pool can't show (#2289). */}
+                {context.owned !== undefined && defaultFocusPool(area, context.owned).length === 0 && defaultFocusPool(area).length > 0 ?
+                  ` None of the lifts usually picked for ${area} fit your equipment; add one below.`
+                : ''}
+              </Text>
+            : null}
+            {poolFull ?
+              <Text style={muted}>The pool is full at {MAX_POOL} lifts. Remove one to add another.</Text>
+            : <ChoiceSheet
+                label={`Add a lift to the ${area} pool`}
+                placeholder="choose one"
+                value=""
+                // Every lift, the area's or quality's first, then the lifter's own (#2702), under headings (#2724).
+                options={liftGroups.flatMap(({ heading, options }) => options.map(([value, label]) => ({ value, label, heading })))}
+                onChange={(lift) => {
+                  // Starts as the block's own lifts would: a quality's reps, no made-up weight for a hold.
+                  markAdded(lift);
+                  setPool([...block.pool, focusPoolEntryFor(lift, area)]);
+                }}
+              />
+            }
+            {/* The status line is at the top of the screen, so the last save of this pool is said here too (#2559). */}
+            {poolSaved ? <Text style={{ ...text, fontWeight: '600' }}>{poolSaved}</Text> : null}
           </View>
 
           <View style={{ gap: 8 }}>

@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation';
 import {
   fetchCompliance,
-  fetchMacrocycleDashboard,
   fetchProgramSpec,
   fetchTrainingMaxes,
 } from '@/lib/api';
+import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { complianceSummary } from '@lifting-logbook/view-models';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { programChoices } from '@/lib/programChoices';
@@ -44,7 +44,7 @@ export default async function MacrocycleDashboardPage({
 
   const todayRead = getUserToday();
   const [dashboard, programSpecs, maxes, unit, today, volumeInputs, schedule, compliance] = await Promise.all([
-    fetchMacrocycleDashboard(program),
+    readMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
     getPreferredUnit(),

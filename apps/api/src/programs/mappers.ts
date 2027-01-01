@@ -288,6 +288,8 @@ export interface MacrocycleDashboardInputs {
   completedWorkoutNums: ReadonlySet<number>;
   /** `workoutNum`s explicitly skipped. */
   skippedNums?: ReadonlySet<number> | undefined;
+  /** `workoutNum`s finished with Finish workout or End workout (#2850, #3395). */
+  endedNums?: ReadonlySet<number> | undefined;
   /** Each workout's lift overrides, by `workoutNum`, in the order each was last written (#1019). */
   liftOverrides?: ReadonlyMap<number, readonly LiftOverride[]> | undefined;
   /** The macrocycle's logged sets, counted per workout and stored lift occurrence (#1019). */
@@ -344,9 +346,11 @@ export function buildMacrocycleDashboardResponse(
   }
   const skippedList = [...skippedNums].sort((a, b) => a - b);
   const completedList = [...completedWorkoutNums].sort((a, b) => a - b);
+  const endedWorkoutNums = [...(inputs.endedNums ?? [])].sort((a, b) => a - b);
 
   if (scheduled.length === 0) {
     return {
+      endedWorkoutNums,
       ...toMacrocycleDashboardResponse(
         d,
         currentWeekType,
@@ -397,6 +401,7 @@ export function buildMacrocycleDashboardResponse(
     loggedDates,
     skippedWorkoutNums: skippedList,
     completedWorkoutNums: completedList,
+    endedWorkoutNums,
     liftOverrides,
     loggedSetCounts,
   };

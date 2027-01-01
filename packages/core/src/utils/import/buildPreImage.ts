@@ -14,6 +14,7 @@ import {
   strengthGoalRowKind,
   trainingMaxRowKind,
 } from './buildImportPreview';
+import { onStoredTrainingMaxLifts } from './storedTrainingMaxLifts';
 
 /**
  * One record's state at import time.
@@ -56,7 +57,8 @@ export function buildLiftRecordsPreImage(created: LiftRecord[]): ImportPreImage 
 
 /**
  * Build a pre-image for a training-maxes batch.
- * Rows that already exist are 'updated'; new lifts are 'created'.
+ * Rows that already exist are 'updated'; new lifts are 'created'. A row names the lift's stored max
+ * as the write will (#3303).
  */
 export function buildTrainingMaxPreImage(
   incoming: TrainingMax[],
@@ -67,7 +69,7 @@ export function buildTrainingMaxPreImage(
   const image: ImportPreImage = {};
 
   for (const { row: m, kind, key } of classifyImportRows(
-    latestTrainingMaxFirst(incoming),
+    latestTrainingMaxFirst(onStoredTrainingMaxLifts(incoming, existing)),
     (m) => m.lift,
     (m) => trainingMaxRowKind(m, existingWeightByLift),
   )) {

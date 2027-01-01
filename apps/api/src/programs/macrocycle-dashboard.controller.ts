@@ -33,12 +33,13 @@ export class MacrocycleDashboardController {
       workoutDateOverride,
       workoutSkipOverride,
       workoutLiftOverride,
+      workoutEndMark,
     } = repos;
 
     const dashboard = await macrocycleDashboard.getMacrocycleDashboard(program);
     // As this macrocycle runs it, with any length chosen for it (#2675).
     const programSpec = await macrocycleProgramSpec(repos, program, dashboard.macrocycleNum);
-    const [scheduledWorkouts, loggedSetCounts, overrideMap, skippedNums, storedOverrides, swapFor] = await Promise.all([
+    const [scheduledWorkouts, loggedSetCounts, overrideMap, skippedNums, storedOverrides, swapFor, endedNums] = await Promise.all([
       macrocycleScheduledWorkout.getScheduledWorkouts(program, dashboard.macrocycleNum),
       // Counts per workout and lift, grouped in SQL: the full records were fetched before and
       // reduced to the workout numbers (issue #982). The weekly Done counts read them (#1019).
@@ -47,6 +48,8 @@ export class MacrocycleDashboardController {
       workoutSkipOverride.getSkipsForMacrocycle(program, dashboard.macrocycleNum),
       workoutLiftOverride.getOverridesForMacrocycle(program, dashboard.macrocycleNum),
       loadStandingSwaps(repos),
+      // Finished workouts, so a client can tell a started workout left unfinished (#3395).
+      workoutEndMark.getEndedForMacrocycle(program, dashboard.macrocycleNum),
     ]);
     const completedWorkoutNums = new Set(loggedSetCounts.map((c) => c.workoutNum));
     // With the standing swaps, so a week's planned sets count the lifts its workouts show (#2288).
@@ -62,6 +65,7 @@ export class MacrocycleDashboardController {
       overrides: overrideMap,
       completedWorkoutNums,
       skippedNums,
+      endedNums,
       liftOverrides,
       loggedSetCounts,
     });

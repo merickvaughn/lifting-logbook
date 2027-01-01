@@ -2501,6 +2501,21 @@ gets 409 `import-in-progress` and writes nothing.
 
 Code: `apps/api/src/programs/macrocycle-history.util.ts` (`lockForAssignedImport`)
 
+### rule-336
+
+**Status:** accepted · **Authority:** defect fix, [#3303][i-3303]
+
+An imported training max naming a catalog lift replaces the max the program already stores for that
+lift, under its stored spelling, rather than adding a second max: `Back Squat` replaces a stored
+`Squat`, `Bench Press` a stored `bench-press`. A stored exact spelling wins; where two spellings of
+the lift are stored, a name wins over the bare id. A custom lift or an unknown name matches only
+its exact spelling. For a training-max file, the Preview step lists each max the import writes and
+the stored weight it replaces, then each stored max the file repeats unchanged, as skipped, on the web and in
+the app; a lift-history file's 1RM rows show only their counts there.
+
+Code: `packages/core/src/utils/import/storedTrainingMaxLifts.ts` (`onStoredTrainingMaxLifts`),
+`packages/view-models/src/trainingMaxCommit.ts` (`trainingMaxPreviewLines`)
+
 ## Export, backups and clearing data
 
 ### rule-247
@@ -3414,6 +3429,7 @@ Code: `packages/view-models/src/physique.ts` (`formatLength`, `physiqueTableRows
 [i-3081]: https://github.com/merickvaughn/lifting-logbook/issues/3081
 [i-3386]: https://github.com/merickvaughn/lifting-logbook/issues/3386
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3303]: https://github.com/merickvaughn/lifting-logbook/issues/3303
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md

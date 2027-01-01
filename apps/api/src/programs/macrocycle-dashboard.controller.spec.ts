@@ -79,6 +79,7 @@ describe('MacrocycleDashboardController', () => {
   let overrideRepo: jest.Mocked<IWorkoutDateOverrideRepository>;
   let skipRepo: jest.Mocked<IWorkoutSkipOverrideRepository>;
   let liftOverrideRepo: jest.Mocked<Pick<IWorkoutLiftOverrideRepository, 'getOverridesForMacrocycle'>>;
+  let endMarkRepo: { getEndedForMacrocycle: jest.Mock<Promise<Set<number>>, [string, number]> };
   let factory: jest.Mocked<IRepositoryFactory>;
   let macrocycleGenerationService: jest.Mocked<Pick<MacrocycleGenerationService, 'deleteCurrentMacrocycle'>>;
 
@@ -112,6 +113,7 @@ describe('MacrocycleDashboardController', () => {
       unskipWorkout: jest.fn(),
     };
     liftOverrideRepo = { getOverridesForMacrocycle: jest.fn().mockResolvedValue(new Map()) };
+    endMarkRepo = { getEndedForMacrocycle: jest.fn().mockResolvedValue(new Set<number>()) };
     factory = {
       forUser: jest.fn().mockResolvedValue({
         // No equipment saved, so no standing swaps (#2288).
@@ -125,6 +127,7 @@ describe('MacrocycleDashboardController', () => {
         workoutDateOverride: overrideRepo,
         workoutSkipOverride: skipRepo,
         workoutLiftOverride: liftOverrideRepo,
+        workoutEndMark: endMarkRepo,
       }),
     };
     macrocycleGenerationService = { deleteCurrentMacrocycle: jest.fn().mockResolvedValue(undefined) };
@@ -158,9 +161,21 @@ describe('MacrocycleDashboardController', () => {
       loggedDates: {},
       skippedWorkoutNums: [],
       completedWorkoutNums: [],
+      endedWorkoutNums: [],
       liftOverrides: {},
       loggedSetCounts: [],
     });
+  });
+
+  it('lists the finished workouts, ascending, so a started one left unfinished shows (#3395)', async () => {
+    repo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
+    specRepo.getProgramSpec.mockResolvedValue(stubSpec());
+    endMarkRepo.getEndedForMacrocycle.mockResolvedValue(new Set([3, 1]));
+
+    const result = await controller.getCurrentMacrocycle('5-3-1', MOCK_USER);
+
+    expect(endMarkRepo.getEndedForMacrocycle).toHaveBeenCalledWith('5-3-1', 2);
+    expect(result.endedWorkoutNums).toEqual([1, 3]);
   });
 
   it('reflects test weekType when program spec contains a test week', async () => {
