@@ -154,6 +154,13 @@ describe('FocusPoolRow rule substitute', () => {
     }
     const instead = () => screen.getByRole('combobox', { name: /^Instead, do/ });
 
+    it('lists a kept substitute from outside the pool once, where the choices already offer it', () => {
+      renderAdding({ ...ruleEntry, ruleInstead: 'Cable Lateral Raise' });
+      const options = within(instead()).getAllByRole('option').map((o) => o.textContent);
+      expect(options.filter((o) => o?.startsWith('Cable Lateral Raise'))).toHaveLength(1);
+      expect(instead()).toHaveValue('Cable Lateral Raise');
+    });
+
     it('lists the pool’s lifts first, then every other lift under a heading saying it joins the pool', () => {
       renderAdding(ruleEntry);
       const options = within(instead()).getAllByRole('option').map((o) => o.textContent);

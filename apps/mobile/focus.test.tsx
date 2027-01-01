@@ -610,6 +610,17 @@ describe('Focus work on the phone (#3377)', () => {
       expect((await sent(2))[1]?.swapTo).toBe('');
     });
 
+    it('lists a kept substitute from outside the pool once, where the choices already offer it', async () => {
+      // Stored by another client: the substitute named by the rule is no longer in the pool.
+      const kept = { ...SHOULDERS.pool[0]!, include: 'rule' as const, ruleLift: 'Squat', ruleInstead: 'Cable Lateral Raise' };
+      stored = [{ ...SHOULDERS, pool: [kept, SHOULDERS.pool[1]!] }, BICEPS];
+      await openShoulders();
+      fireEvent.press(row('Lateral Raise').getByRole('button', { name: /^Instead, do: / }));
+      const radios = screen.getAllByRole('radio', { name: /^Cable Lateral Raise/ });
+      expect(radios).toHaveLength(1);
+      expect(radios[0]).toBeChecked();
+    });
+
     it('judges a lift by the catalog’s muscles when the lifter’s can’t be read', async () => {
       await openShoulders();
       expect(row('Lateral Raise').getByRole('header', { name: 'Lateral Raise' })).toBeTruthy();

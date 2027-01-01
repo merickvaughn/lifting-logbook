@@ -201,8 +201,9 @@ export default function FocusPoolRow({
               value={entry.ruleInstead ?? ''}
               options={[
                 ['', 'Nothing: skip it'] as const,
-                // A substitute no longer in the pool stays visible, so the lifter can see it and change it.
-                ...(entry.ruleInstead && !substitute ? [entry.ruleInstead] : []),
+                // A substitute no longer in the pool stays visible, so the lifter can see it and change it,
+                // once: a lift the choices already offer isn't listed again.
+                ...(entry.ruleInstead && !substitute && !liftChoices.some(([value]) => value === entry.ruleInstead) ? [entry.ruleInstead] : []),
                 ...substituteChoices,
               ]}
               onChange={(value) => substituteWith(value, withSubstitute(entry, value))}
