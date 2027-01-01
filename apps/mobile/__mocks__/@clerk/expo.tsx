@@ -21,6 +21,13 @@ export function resetClerk() {
   jest.clearAllMocks();
 }
 
+/** The Clerk instance the provider loads; `(authed)/_layout.tsx` asks it to load again on Retry (#3133). */
+export const clerkInstance = {
+  __internal_reloadInitialResources: jest.fn(async () => {}),
+};
+
+export const getClerkInstance = () => clerkInstance;
+
 export const ClerkProvider = ({ children }: { children: ReactNode }) => <>{children}</>;
 
 export const useAuth = () => ({

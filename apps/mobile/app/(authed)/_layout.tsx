@@ -1,4 +1,4 @@
-import { useAuth } from '@clerk/expo';
+import { getClerkInstance, useAuth } from '@clerk/expo';
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -20,6 +20,18 @@ export const AUTH_LOAD_TIMEOUT_MS = 8000;
 export const CANT_CONNECT_MESSAGE = 'Can’t connect to Lifting Logbook. Check your connection, then retry.';
 
 /**
+ * Asks Clerk to load again. A failed load doesn't retry by itself when the connection comes back
+ * (seen on the emulator, #3133). This is the call `@clerk/expo` makes to finish a failed load
+ * (`createClerkInstance`); once it succeeds, Clerk reports ready and the screens open. It is
+ * Clerk's internal method, so an upgrade of `@clerk/expo` needs this Retry checked on a device.
+ */
+function reloadClerk() {
+  const clerk = getClerkInstance() as { __internal_reloadInitialResources?: () => Promise<void> };
+  // Still offline: the wait runs out again and the message comes back.
+  clerk.__internal_reloadInitialResources?.().catch(() => {});
+}
+
+/**
  * Signed-in screens, the same route group as apps/web/app/(authed)/ (ADR-050 decision 1). A
  * group adds nothing to the path, so `(authed)/(tabs)/index.tsx` is `/`. A signed-out visit to any
  * screen here goes to the sign-in screen, which returns to that screen once signed in.
@@ -31,7 +43,7 @@ export default function AuthedLayout() {
   const { isLoaded, isSignedIn } = useAuth();
   const { theme } = useTheme();
   const pathname = usePathname();
-  // Each Retry starts the wait again; the screens appear as soon as Clerk loads.
+  // Each Retry asks Clerk to load again and starts the wait again; the screens appear once it loads.
   const [attempt, setAttempt] = useState(0);
   const [waitedOut, setWaitedOut] = useState(false);
   useEffect(() => {
@@ -50,7 +62,10 @@ export default function AuthedLayout() {
           status={waitedOut ? 'error' : 'loading'}
           loadingLabel="Loading"
           errorMessage={CANT_CONNECT_MESSAGE}
-          onRetry={() => setAttempt((a) => a + 1)}
+          onRetry={() => {
+            setAttempt((a) => a + 1);
+            reloadClerk();
+          }}
         />
       </View>
     );

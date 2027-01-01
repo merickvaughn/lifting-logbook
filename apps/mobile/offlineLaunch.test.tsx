@@ -7,7 +7,7 @@ import RootLayout from './app/_layout';
 
 // Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
-const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
+const { clerk, clerkInstance, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
 const ROUTES = {
   _layout: RootLayout,
@@ -34,16 +34,29 @@ describe('launching while Clerk can’t load (#3133)', () => {
     expect(screen.queryByText(CANT_CONNECT_MESSAGE)).toBeNull();
   });
 
-  it('then says it can’t connect, within 10 seconds, with a Retry that waits again', () => {
+  it('then says it can’t connect, within 10 seconds, with a Retry that asks Clerk to load again', () => {
     expect(AUTH_LOAD_TIMEOUT_MS).toBeLessThan(10_000);
     renderRouter(ROUTES, { initialUrl: '/' });
     act(() => jest.advanceTimersByTime(AUTH_LOAD_TIMEOUT_MS));
     expect(screen.getByRole('alert')).toHaveTextContent(CANT_CONNECT_MESSAGE);
     expect(screen.queryByLabelText('Loading')).toBeNull();
+    expect(clerkInstance.__internal_reloadInitialResources).not.toHaveBeenCalled();
 
+    // Clerk doesn't load again by itself once the connection is back; Retry asks it to.
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(clerkInstance.__internal_reloadInitialResources).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('Loading')).toBeTruthy();
     expect(screen.queryByText(CANT_CONNECT_MESSAGE)).toBeNull();
+  });
+
+  it('says it again after a Retry that still can’t connect', async () => {
+    clerkInstance.__internal_reloadInitialResources.mockRejectedValueOnce(new Error('Network request failed'));
+    renderRouter(ROUTES, { initialUrl: '/' });
+    act(() => jest.advanceTimersByTime(AUTH_LOAD_TIMEOUT_MS));
+    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    // The rejected reload is left to the wait: no crash, no unhandled rejection.
+    await act(async () => {});
+    expect(screen.getByLabelText('Loading')).toBeTruthy();
     act(() => jest.advanceTimersByTime(AUTH_LOAD_TIMEOUT_MS));
     expect(screen.getByText(CANT_CONNECT_MESSAGE)).toBeTruthy();
   });
