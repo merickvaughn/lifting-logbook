@@ -385,7 +385,7 @@ describe('each row opens its step and comes back (#3450)', () => {
     await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false }));
     scrollTo.mockClear();
     press('Back to review');
-    await screen.findByText(/^Squat: /);
+    await screen.findByRole('button', { name: 'Change training maxes' });
     await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false }));
   });
 });
