@@ -9,6 +9,14 @@ import { Button } from './Button';
 import { Card } from './Card';
 import { TextField } from './TextField';
 
+/**
+ * Under a lift with no training max where its sets are listed, as on Today and a workout's detail
+ * screen (#3493): why they read 0, in the card's words.
+ */
+export function noMaxLine(unit: WeightUnit): string {
+  return `No training max in this program yet, so its weights show 0 ${unit}. Set it on the Workout tab or in Settings → Training Maxes.`;
+}
+
 type Props = {
   program: string;
   /** The lifts the workout planned at 0 because they have no training max, each once. */
@@ -27,6 +35,7 @@ type Props = {
 export function NoMaxCard({ program, lifts, unit, onSaved }: Props) {
   const { theme } = useTheme();
   const names = lifts.map((l) => l.name).join(', ');
+  // Keep in step with noMaxLine, which says the same of one lift under its name.
   return (
     // The screen's own cards sit 16 below what comes before them; Card has no margin of its own.
     <Card testID="no-max-card" style={{ marginTop: 16 }}>

@@ -8,6 +8,7 @@ import { useApiClient } from '../../../../../../api';
 import { Button } from '../../../../../../components/Button';
 import { Card } from '../../../../../../components/Card';
 import { LoadState } from '../../../../../../components/LoadState';
+import { noMaxLine } from '../../../../../../components/NoMaxCard';
 import { Screen } from '../../../../../../components/Screen';
 import { WorkoutStatusBadge } from '../../../../../../components/WorkoutStatusBadge';
 import { liftDetailWebPath, workoutDetailHref } from '../../../../../../lib/dashboard';
@@ -225,6 +226,10 @@ function LiftCard({
         {name}
       </Text>
       {detail.tm > 0 ? <Text style={styles.muted}>Training max: {formatWeight(detail.tm, 'lbs', unit)}</Text> : null}
+      {/* Planned at 0 for want of a max (#3493); a bodyweight lift reads as body weight instead. */}
+      {detail.tm === 0 && complex === undefined && !detail.bodyweight && plannedSets.length > 0 ? (
+        <Text style={styles.muted}>{noMaxLine(unit)}</Text>
+      ) : null}
       <Text style={styles.muted}>{summary}</Text>
       {activation !== undefined ? (
         <View style={styles.group}>

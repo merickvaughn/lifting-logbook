@@ -119,6 +119,15 @@ describe('Workout detail', () => {
       '300 lbs × 5',
     ]);
     expect(lift.queryByText('Logged')).toBeNull();
+    expect(lift.queryByText(/^No training max/)).toBeNull();
+  });
+
+  it('says why a lift with no training max reads 0 (#3493)', async () => {
+    api.maxes = ['Squat', 'Pull-up', 'Bench Press'];
+    await openDetail(2);
+    const lift = within(screen.getByTestId('lift-0-Deadlift'));
+    expect(lift.queryByText(/^Training max:/)).toBeNull();
+    expect(lift.getByText(/^No training max in this program yet, so its weights show 0 lbs\./)).toBeTruthy();
   });
 
   it('shows a partly logged workout: its logged sets marked and counted', async () => {
