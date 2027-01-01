@@ -31,12 +31,15 @@ import {
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
+import { RevealFocusedProvider, useKeyboardRoom, useRevealFocused } from '../../lib/useKeyboardRoom';
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { Chip } from '../Chip';
 import { SegmentedControl } from '../SegmentedControl';
+
+const alwaysInFront = () => true;
 
 /** What Alert says on the phone, which vibrates but has no sounds yet (#3068). */
 export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate; its sounds come with a later update, so Beep is silent here.`;
@@ -77,6 +80,11 @@ export const TimerSettingsView = memo(function TimerSettingsView({
   const styles = useStyles();
   const [saved, setSaved] = useState('');
   const [openLift, setOpenLift] = useState<string | null>(null);
+  // The settings scroll in a modal, outside any `Screen`, so they make their own room for the
+  // keyboard and scroll the duration being typed into view (#3137). A modal is always in front.
+  const scroll = useRef<ScrollView | null>(null);
+  const offset = useRef(0);
+  const { keyboardHeight, reveal, revealFocused } = useKeyboardRoom(scroll, offset, alwaysInFront);
 
   function save(next: TimerSettings, what: string) {
     setSaved(savedSettingMessage(what, updateSettings(next)));
@@ -89,11 +97,22 @@ export const TimerSettingsView = memo(function TimerSettingsView({
       <View style={styles.screen} testID="timer-settings">
         {/* Keyed apart from the dial's, so each opens at its top. A tap with the keyboard up only
             closes it, which saves the field being typed in before anything else acts. */}
-        <ScrollView key="settings" style={styles.scroll} contentContainerStyle={styles.view} testID="timer-settings-sheet">
+        <ScrollView
+          key="settings"
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={[styles.view, keyboardHeight > 0 && { paddingBottom: 32 + keyboardHeight }]}
+          onScroll={(e) => {
+            offset.current = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={64}
+          onContentSizeChange={reveal}
+          testID="timer-settings-sheet"
+        >
           <Text accessibilityRole="header" style={styles.title}>
             Timer settings
           </Text>
-          {content}
+          <RevealFocusedProvider value={revealFocused}>{content}</RevealFocusedProvider>
         </ScrollView>
         <View style={styles.footer}>
           {saved ? (
@@ -403,6 +422,7 @@ function DurationField({
   onChange: (next: number, what: string) => void;
 }) {
   const styles = useStyles();
+  const revealFocused = useRevealFocused();
   const [draft, setDraftState] = useState<string | null>(null);
   const draftRef = useRef<string | null>(null);
   const name = context ? `${label} (${context})` : label;
@@ -440,6 +460,7 @@ function DurationField({
           accessibilityHint="Minutes and seconds, as m:ss"
           value={draft ?? formatDuration(value)}
           onChangeText={setDraft}
+          onFocus={revealFocused}
           onBlur={commit}
           onSubmitEditing={commit}
           selectTextOnFocus
