@@ -11,8 +11,7 @@ import { LoadState } from '../../../../../../components/LoadState';
 import { noMaxLine } from '../../../../../../components/NoMaxCard';
 import { Screen } from '../../../../../../components/Screen';
 import { WorkoutStatusBadge } from '../../../../../../components/WorkoutStatusBadge';
-import { liftDetailWebPath, workoutDetailHref } from '../../../../../../lib/dashboard';
-import { openWeb } from '../../../../../../lib/openWeb';
+import { liftDetailHref, workoutDetailHref } from '../../../../../../lib/dashboard';
 import { useLatestRequest } from '../../../../../../lib/useLatestRequest';
 import { useTheme, type Theme } from '../../../../../../theme';
 import { loadWorkoutPlan, type WorkoutPlanView } from '../../../../../../workoutPlan';
@@ -170,7 +169,7 @@ function WorkoutDetail({
           name={slotName(detail, plan.liftName)}
           unit={unit}
           logged={plan.loggedSetNums[i] ?? []}
-          onHistory={detail.complex === undefined ? () => openWeb(liftDetailWebPath(macrocycleNum, workoutNum, detail.lift)) : undefined}
+          onHistory={detail.complex === undefined ? () => router.push(liftDetailHref(macrocycleNum, workoutNum, detail.lift)) : undefined}
           styles={styles}
         />
       ))}
@@ -256,7 +255,7 @@ function LiftCard({
         <Text style={styles.muted}>No sets — set a training max for {complex.missing.map((m) => m.name).join(', ')}.</Text>
       ) : null}
       {onHistory ? (
-        <Button label="History" variant="secondary" opensBrowser accessibilityLabel={`History, ${name}`} onPress={onHistory} />
+        <Button label="History" variant="secondary" accessibilityLabel={`History, ${name}`} onPress={onHistory} />
       ) : null}
     </Card>
   );

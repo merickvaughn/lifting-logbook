@@ -85,6 +85,15 @@ subscriptions.
 Anyone may make an account, on the web app or in the mobile app ([use-case-25](use-cases.md#use-case-25)).
 The app has no billing or subscriptions.
 
+### requirement-352
+
+**Status:** accepted · **Authority:** [#3133][i-3133] (2027-01-01)
+
+When the mobile app can't finish loading the lifter's sign-in, such as when it is opened with no
+connection, it says within 10 seconds of launch that it can't connect and offers Retry, rather
+than showing a spinner with no end. While the message shows, it also tries again by itself every 10
+seconds, so it opens the signed-in screens once the connection is back, with or without a tap.
+
 ## Data isolation
 
 ### requirement-5
@@ -675,6 +684,16 @@ there is none. It logs with the max held and no planned weight, so it moves no t
 own. Until it is logged it can be taken off again, and a set past the plan that was removed
 elsewhere stays on the phone with its values to log again.
 
+### requirement-363
+
+**Status:** accepted · **Authority:** [#3437][i-3437] (mobile, 2027-01-01)
+
+A set added past the plan and not yet logged stays on the device until the workout is finished or
+ended: on the web after a reload, and on the phone after the Workout tab is left or the app is
+ended. Finishing or ending the workout clears the added sets and keeps only what else the day
+recorded, such as the sets a training-max reset answered. The web and the phone keep these under
+the same key and in the same form.
+
 ## Grouped and staged sets
 
 ### requirement-42
@@ -820,6 +839,15 @@ the run ends.
 
 When the timer says a rest aloud in full, the set it names as up next comes with its weight and
 reps, as the screen shows them ("Rest, 2 minutes. Up next: Bench Press, Set 1, 200 lbs for 5").
+
+### requirement-337
+
+**Status:** accepted · **Authority:** owner request, [#3396][i-3396] (2026-12-30: "Allow voice to be chosen; default to male."; mobile speech in this stream)
+
+The timer says each phase aloud on the web and on the phone, in the same words and under the same
+Say the phase aloud setting. The lifter chooses the voice from the device's voices in the app's
+language, separately on the web and on the phone. With no voice chosen, or one the device lacks, a
+voice known by name to be male is used where the device has one, else the device's default voice.
 
 ### requirement-278
 
@@ -2182,6 +2210,16 @@ Each program shows its details, and the lifter can switch to an available one af
 the screen then says the switch went through and, when the lifter has a workout schedule, the
 schedule the workouts were spread by.
 
+### requirement-357
+
+**Status:** accepted · **Authority:** [#3476][i-3476] (2027-01-01)
+
+A program switch's confirmation, on web and mobile, says that a workout started and not finished
+in the current program stays unfinished there, to be finished after switching back. After a switch
+on the phone, the Today tab ([requirement-294](#requirement-294)) reads the new program's
+macrocycle, at once when it is shown and otherwise on coming back to it. Until that read succeeds
+it shows no workout of the old program: a failed read says so and offers to read again.
+
 ### requirement-329
 
 **Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377], [#3376][i-3376]
@@ -2218,6 +2256,20 @@ logged set can be edited or removed, removal after a confirmation. Once every se
 lifter can finish the workout; with some sets logged and others not, they can end it after a
 confirmation that says how many are left. Either marks the workout ended, as the web's Finish and
 End workout do, and the tab then shows the next workout.
+
+### requirement-359
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3543][i-3543]
+
+Finish workout and End workout on the mobile Workout tab ask the web's Finish questions before the
+next workout shows, in the web's order. First, for each lift whose working sets changed today and
+each complex with its own max whose rounds did, whether its training max follows what was lifted:
+its max now and the proposed one, with No, keep and Yes, set. Either answer holds the sets so the
+end of the macrocycle doesn't read them again, and Yes writes the max. Nothing is asked in a test
+or deload week, for a row that holds the max, or for a lift's second occurrence. Then, for each
+lift the workout logged that plans from a training max and has none, a weight to set one up, with
+Don't ask again; a read that fails or takes over 5 seconds asks nothing. Not now leaves the rest
+unanswered. The end mark is sent when Finish starts, as on the web.
 
 ### requirement-289
 
@@ -2565,7 +2617,7 @@ once and is kept on that phone only.
 
 ### requirement-319
 
-**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
+**Status:** superseded by [requirement-362](#requirement-362) · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107]
 
 On the mobile Workout tab a superset or circuit is one card, as on the web: a group the program's
 rows or a program day plan, or lifts paired for the workout on the web by the group their logged
@@ -2578,6 +2630,22 @@ saved round lets the workout be ended early, as on the web. A group with a time 
 with any lift the phone sends to the web, are still logged on the web, and their cards say so.
 Finishing on the phone doesn't offer the web's reset of a complex's own training max (#1594),
 since training-max changes after a workout are on the web for now.
+
+### requirement-362
+
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3107][i-3107], [#3543][i-3543]
+
+On the mobile Workout tab a superset or circuit is one card, as on the web: a group the program's
+rows or a program day plan, or lifts paired for the workout on the web by the group their logged
+sets carry. The card names the group and where it comes from, says an interval or work/rest
+group's timing, shows each lift's modifications and warm-ups, then the sets round by round, and a
+set logged on it carries the group. A complex is a card of its own: its lifts and reps, its
+planned rounds and the max they come from, one weight in lbs, rounds added with each lift's reps
+to change, saved as one set per lift per round, and a logged round removed after a confirm. A
+saved round lets the workout be ended early, as on the web. A group with a time cap, and a group
+with any lift the phone sends to the web, are still logged on the web, and their cards say so.
+Finishing on the phone offers the web's reset of a complex's own training max
+([requirement-359](#requirement-359)).
 
 ### requirement-327
 
@@ -2797,6 +2865,16 @@ History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
 programming's intensity and volume.
 
+### requirement-353
+
+**Status:** accepted · **Authority:** [#3492][i-3492], from the usability test of PR #3490 (2027-01-01)
+
+History, on web and mobile, says the compliance window covers all the lifter's programs, and lists
+each missed workout in it, newest first, by date, program, macrocycle and workout number, and
+whether it was skipped and why. A missed workout in the active program's current macrocycle opens
+that workout; the others are listed without a link, since the workout pages show only that
+macrocycle.
+
 ### requirement-330
 
 **Status:** accepted · **Authority:** [#3198][i-3198] (2026-12-30)
@@ -2847,6 +2925,28 @@ blocks during the macrocycle and the strength goals for the program's lifts, eac
 step as on the web: a training phase begun on the start date, a new focus block that can run for the
 macrocycle, and the goals of the lifts the program starts with a max. Each saves when it is made, not
 at Start, and a save whose answer is lost is read back before it is called a failure or sent again.
+
+### requirement-354
+
+**Status:** accepted · **Authority:** [#3422][i-3422] (2027-01-01)
+
+The mobile app shows the macrocycle in progress's plan and program as the web does, opened from the
+Today tab. The plan shows the start date, estimated completion and weeks, then each mesocycle, or
+week for a repeating program, with its type and whether it is completed, in progress or upcoming.
+The program shows its name (never a custom program's id), a way into its editor, its length,
+frequency, current week type and sets, its lifts with what the saved equipment can't do
+([requirement-103](#requirement-103)), its weekly working sets, and focus work. Choosing a swap and
+importing historical lift records open the web.
+
+### requirement-355
+
+**Status:** accepted · **Authority:** [#3522][i-3522] (2027-01-01)
+
+The mobile app shows a lift's detail as the web's lift page under a workout does, opened from the
+workout screen's History button: the lift's name (a custom lift's name, never its id) and how-to
+link, its current training max, its training-max history newest first with each record marked, and
+its logged sets newest first, which the lifter can narrow by a lightest weight and by date. A lift
+that isn't in the logbook says so.
 
 ## Proposals reviewed with nothing current
 
@@ -3042,11 +3142,13 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3307]: https://github.com/merickvaughn/lifting-logbook/issues/3307
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3492]: https://github.com/merickvaughn/lifting-logbook/issues/3492
 [i-3376]: https://github.com/merickvaughn/lifting-logbook/issues/3376
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
+[i-3396]: https://github.com/merickvaughn/lifting-logbook/issues/3396
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367
@@ -3056,7 +3158,13 @@ rest of that proposal does.
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
+[i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
+[i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
+[i-3476]: https://github.com/merickvaughn/lifting-logbook/issues/3476
+[i-3543]: https://github.com/merickvaughn/lifting-logbook/issues/3543
+[i-3437]: https://github.com/merickvaughn/lifting-logbook/issues/3437
+[i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133

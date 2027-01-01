@@ -13,7 +13,6 @@ import { currentLengthWeeks } from '@lifting-logbook/view-models';
 import { currentWorkoutCandidates, isUnderWay } from '@lifting-logbook/view-models/logger';
 import type { Href } from 'expo-router';
 
-import { workoutWebPath } from '../workout';
 import { programOf } from './program';
 import { inTime } from './useVolumeInputs';
 
@@ -30,9 +29,12 @@ export function workoutDetailHref(macrocycleNum: number, workoutNum: number): Hr
   };
 }
 
-/** The web's lift page under a workout, until the phone has its own lift detail (#3423). */
-export function liftDetailWebPath(macrocycleNum: number, workoutNum: number, lift: string): string {
-  return `${workoutWebPath({ macrocycleNum, workoutNum })}/detail/${encodeURIComponent(lift)}`;
+/** A lift's detail under a workout (#3423). */
+export function liftDetailHref(macrocycleNum: number, workoutNum: number, lift: string): Href {
+  return {
+    pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]/lift/[lift]',
+    params: { macrocycleNum: String(macrocycleNum), workoutNum: String(workoutNum), lift },
+  };
 }
 
 /**
@@ -186,8 +188,9 @@ export type QuickLink = { label: string } & ({ href: Href } | { web: string });
  */
 export function quickLinks(macrocycleNum: number): QuickLink[] {
   return [
-    { label: 'Current Program', web: `/macrocycle/${macrocycleNum}/program` },
-    { label: 'Macrocycle Plan', web: `/macrocycle/${macrocycleNum}/plan` },
+    // The app's own screens since #3422.
+    { label: 'Current Program', href: { pathname: '/macrocycle/[macrocycleNum]/program', params: { macrocycleNum: String(macrocycleNum) } } },
+    { label: 'Macrocycle Plan', href: { pathname: '/macrocycle/[macrocycleNum]/plan', params: { macrocycleNum: String(macrocycleNum) } } },
     { label: 'Training Maxes', href: '/settings/training-maxes' },
     { label: 'Strength Goals', href: '/settings/strength-goals' },
     { label: 'Focus Work', web: '/programs/focus' },

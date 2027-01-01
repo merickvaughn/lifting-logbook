@@ -193,6 +193,42 @@ staging-validation guarantee (see ADR-030's Rationale section, linked above).
 Motivating incident(s): [PR #879](https://github.com/merickvaughn/lifting-logbook/pull/879),
 [#880](https://github.com/merickvaughn/lifting-logbook/issues/880).
 
+## Mobile-only merge-queue entries skip Playwright, the DB tests and staging (the fast lane)
+
+**What happens:** a merge-queue entry whose every changed file is in `apps/mobile/` or
+`packages/design-tokens/` (except each one's `package.json` and `apps/mobile/patches/`), `docs/`,
+`sessions/`, `.claude/` or a root `*.md` file takes the fast lane
+([#3548](https://github.com/merickvaughn/lifting-logbook/issues/3548),
+[ADR-030](../../docs/adr/ADR-030-github-merge-queue-adoption.md) 2027-01-01 amendment). Its
+`Playwright E2E`, `DB Integration Tests` and `Staging Integration Tests` checks show **Skipped**,
+which counts as passing, and the entry takes about as long as `Lint & Test` (9 to 13 minutes, not 25
+to 30). `Lint & Test` always runs. A `packages/view-models` change never takes the fast lane, since
+`apps/web` imports it. Pull-request runs are unaffected. The change is every PR in the merge group not
+yet on `main`, so a group with any web or API change runs everything.
+
+**Which lane did an entry take?** Open the entry's `CI` run and read the `Merge queue lane` job: it
+prints `fast_lane=true` or `fast_lane=false` with the reason, and for a full run up to 20 of the files
+that forced it. A fast-lane run also shows a `Merge queue fast lane` notice on the run page, and the
+`Staging` run's Preflight shows it too, from the same classifier step. The classifier is
+[`scripts/merge-queue-lane.mjs`](../../scripts/merge-queue-lane.mjs); run it locally with
+`node --test scripts/merge-queue-lane.test.mjs`.
+
+**Turning it off:** set the repository variable `MERGE_QUEUE_FAST_LANE` to `off`; any value but `on` counts (Settings →
+Secrets and variables → Actions → Variables, or
+`gh variable set MERGE_QUEUE_FAST_LANE --body off --repo merickvaughn/lifting-logbook`). Every entry
+built after that runs everything, with no PR needed; delete the variable to turn the lane back on.
+There is no per-PR switch: a mobile-only PR that should be tested on staging before merge needs the
+variable set while it's in the queue.
+
+**It fails safe.** Any error in the classifier, an empty diff, or a failed `Merge queue lane` job
+runs everything, and the lane job stays green. A broken classifier shows as a
+`Merge queue lane broken` warning on the run page, naming the reason. That warning is a fault to
+fix: until it is, every entry takes the full 25 to 30 minutes.
+
+**What still checks a fast-lane merge on staging:** `deploy.yml` deploys every push to `main` to
+staging and runs its smoke test before `deploy-production`, so a staging fault a fast-lane entry
+didn't catch shows up there, before production.
+
 ## `autoMergeRequest: null` during a merge-queue hand-off is expected — not a third "silently cleared" bug
 
 **Pattern:** Watching `gh pr view <N> --json autoMergeRequest` while a PR progresses through the

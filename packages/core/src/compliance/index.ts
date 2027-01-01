@@ -39,7 +39,7 @@ export interface ComplianceWorkout {
   skipReason?: SkipReason | null;
 }
 
-export interface Compliance {
+export interface Compliance<W extends ComplianceWorkout = ComplianceWorkout> {
   /** The first day of the window (YYYY-MM-DD). */
   windowStart: string;
   /** The last day of the window: today. */
@@ -52,6 +52,8 @@ export interface Compliance {
   legitimateMisses: number;
   /** `done / due` as a whole percent; null with nothing due. */
   percent: number | null;
+  /** The missed workouts themselves, newest first, so History can name them (#3492). */
+  missedWorkouts: W[];
 }
 
 /** The first day of the window ending on `today` (YYYY-MM-DD). */
@@ -64,18 +66,24 @@ export function complianceWindowStart(today: string): string {
  * sets logged; an upcoming one never counts. A due workout with sets logged is done, and every
  * other due workout is missed. `today` is the lifter's calendar day.
  */
-export function computeCompliance(workouts: readonly ComplianceWorkout[], today: string): Compliance {
+export function computeCompliance<W extends ComplianceWorkout>(workouts: readonly W[], today: string): Compliance<W> {
   const windowStart = complianceWindowStart(today);
   let due = 0;
   let done = 0;
   let legitimateMisses = 0;
+  const missedWorkouts: W[] = [];
   for (const w of workouts) {
     if (w.date < windowStart || w.date > today) continue;
     if (w.date === today && !w.logged) continue;
     due++;
     if (w.logged) done++;
-    else if (w.skipped && isLegitimateSkipReason(w.skipReason)) legitimateMisses++;
+    else {
+      missedWorkouts.push(w);
+      if (w.skipped && isLegitimateSkipReason(w.skipReason)) legitimateMisses++;
+    }
   }
+  // Newest first; a stable sort keeps same-day workouts in the order given.
+  missedWorkouts.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   return {
     windowStart,
     windowEnd: today,
@@ -84,6 +92,7 @@ export function computeCompliance(workouts: readonly ComplianceWorkout[], today:
     missed: due - done,
     legitimateMisses,
     percent: due > 0 ? Math.round((done / due) * 100) : null,
+    missedWorkouts,
   };
 }
 

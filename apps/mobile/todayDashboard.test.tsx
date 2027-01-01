@@ -20,6 +20,7 @@ import { AppState, Linking } from 'react-native';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
 import { MacrocycleGrid } from './components/MacrocycleGrid';
+import { programsChanged } from './lib/programsChanged';
 import { ThemeProvider } from './theme';
 
 // spec: requirement-294, requirement-330
@@ -57,6 +58,8 @@ const row = (week: number, offset: number, lift: string): LiftingProgramSpecResp
 const SPECS = [1, 2].flatMap((week) => [row(week, 0, 'Squat'), row(week, 2, 'Deadlift')]);
 
 interface Api {
+  /** The lifter's active program; a test switches it (#3476). */
+  program: string;
   noMacrocycle: boolean;
   /** The lifter has no training maxes: a new account, not yet through Get Started. */
   noMaxes: boolean;
@@ -96,6 +99,7 @@ const json = (body: unknown, status = 200) =>
 
 function install(overrides: Partial<Api> = {}): Api {
   const api: Api = {
+    program: PROGRAM,
     noMacrocycle: false,
     noMaxes: false,
     maxesFail: false,
@@ -116,15 +120,15 @@ function install(overrides: Partial<Api> = {}): Api {
   };
   global.fetch = jest.fn((input: unknown) => {
     const url = String(input);
-    if (url.endsWith('/users/me/settings')) return json({ activeProgram: PROGRAM, unit: 'lbs' });
+    if (url.endsWith('/users/me/settings')) return json({ activeProgram: api.program, unit: 'lbs' });
     if (url.includes('/compliance?today=')) return api.compliance === 'fail' ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.compliance);
     if (url.endsWith('/body-weight/latest')) return Promise.resolve(new Response(null, { status: 204 }));
     if (url.includes('/body-weight?')) return json([]);
-    if (url.endsWith(`/programs/${PROGRAM}/macrocycles/current`)) {
+    if (url.endsWith(`/programs/${api.program}/macrocycles/current`)) {
       if (api.dashboardFails) return json({ code: 'internal-error', message: 'x' }, 500);
       if (api.noMacrocycle) return json({ statusCode: 404, message: 'Not Found' }, 404);
       return json({
-        program: PROGRAM,
+        program: api.program,
         macrocycleNum: api.macrocycleNum,
         macrocycleStartDate: day(-1),
         weeks: [],
@@ -135,8 +139,8 @@ function install(overrides: Partial<Api> = {}): Api {
         loggedSetCounts: api.logged,
       });
     }
-    if (url.endsWith(`/programs/${PROGRAM}/spec`)) return json(api.specs);
-    if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
+    if (url.endsWith(`/programs/${api.program}/spec`)) return json(api.specs);
+    if (url.endsWith(`/programs/${api.program}/training-maxes`)) {
       if (api.maxesFail) return json({ code: 'internal-error', message: 'x' }, 500);
       if (api.noMaxes) return json([]);
       return json(['Squat', 'Deadlift'].map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
@@ -144,11 +148,11 @@ function install(overrides: Partial<Api> = {}): Api {
     if (url.endsWith('/lifts/complexes')) return api.complexesFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
     if (url.endsWith('/lifts/metadata')) return api.metadataFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.metadata);
     if (url.includes('/lifts/custom')) return api.customLiftsFail ? json({ code: 'internal-error', message: 'x' }, 500) : json([]);
-    if (url.includes(`/programs/${PROGRAM}/workouts/`)) {
+    if (url.includes(`/programs/${api.program}/workouts/`)) {
       if (api.workoutFails) return json({ code: 'internal-error', message: 'x' }, 500);
       const workoutNum = Number(url.split('/').pop());
       return json({
-        program: PROGRAM,
+        program: api.program,
         macrocycleNum: api.macrocycleNum,
         workoutNum,
         week: 1,
@@ -331,6 +335,64 @@ describe('the Today tab’s macrocycle grid (#3195)', () => {
     // The read behind what is shown takes the loader's few round trips; under a full run that can pass a second.
     await waitFor(() => expect(screen.queryByTestId('dashboard-stale') === null).toBe(true), { timeout: 5000 });
     expect(screen.getByTestId('up-next-card')).toBeTruthy();
+  });
+
+  // spec: requirement-357
+  describe('after a program switch (#3476)', () => {
+    const OTHER = '531-bbb';
+    const OTHER_SPECS = [1, 2].flatMap((week) => [row(week, 0, 'Bench Press'), row(week, 2, 'Overhead Press')]);
+    const showAt = (view: ReturnType<typeof renderHome>, path: string) => {
+      mockPathname = path;
+      view.rerender(
+        <ThemeProvider>
+          <HomeScreen />
+        </ThemeProvider>,
+      );
+    };
+    const switchTo = (api: Api) => {
+      api.program = OTHER;
+      api.specs = OTHER_SPECS;
+      act(() => programsChanged());
+    };
+
+    it('shows the new program’s Up next when the switch is made with Today shown', async () => {
+      const api = install();
+      renderHome();
+      expect(within(await screen.findByTestId('up-next-card')).getByText('Deadlift')).toBeTruthy();
+      switchTo(api);
+      const card = within(await screen.findByTestId('up-next-card', {}, { timeout: 5000 }));
+      expect(await card.findByText('Overhead Press')).toBeTruthy();
+      expect(card.queryByText('Deadlift')).toBeNull();
+    });
+
+    it('shows the new program’s Up next on coming back from Programs', async () => {
+      const api = install();
+      const view = renderHome();
+      await screen.findByTestId('up-next-card');
+      showAt(view, '/programs');
+      switchTo(api);
+      showAt(view, '/');
+      const card = within(await screen.findByTestId('up-next-card', {}, { timeout: 5000 }));
+      expect(await card.findByText('Overhead Press')).toBeTruthy();
+      expect(card.queryByText('Deadlift')).toBeNull();
+    });
+
+    it('shows no workout from the old program when the read after the switch fails', async () => {
+      const api = install();
+      const view = renderHome();
+      expect(within(await screen.findByTestId('up-next-card')).getByText('Deadlift')).toBeTruthy();
+      showAt(view, '/programs');
+      switchTo(api);
+      api.dashboardFails = true;
+      showAt(view, '/');
+      expect(await screen.findByText('Couldn’t load your macrocycle. Check your connection and try again.')).toBeTruthy();
+      expect(screen.queryByTestId('up-next-card')).toBeNull();
+      expect(screen.queryByTestId('dashboard-stale')).toBeNull();
+      api.dashboardFails = false;
+      fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+      const card = within(await screen.findByTestId('up-next-card', {}, { timeout: 5000 }));
+      expect(card.getByText('Overhead Press')).toBeTruthy();
+    });
   });
 
   it('shows the grid and says so when the custom lifts don’t load', async () => {
@@ -655,11 +717,20 @@ describe('the Today tab’s quick links (#3198)', () => {
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
+  // spec: requirement-354
   it.each([
-    ['Current Program', '/macrocycle/2/program'],
-    ['Macrocycle Plan', '/macrocycle/2/plan'],
-    ['Focus Work', '/programs/focus'],
-  ])('opens %s on the web, as it says before the tap', async (label, path) => {
+    ['Current Program', '/macrocycle/[macrocycleNum]/program'],
+    ['Macrocycle Plan', '/macrocycle/[macrocycleNum]/plan'],
+  ])('opens %s in the app, for the macrocycle in progress (#3422)', async (label, pathname) => {
+    install();
+    renderHome();
+    const links = within(await screen.findByTestId('quick-links'));
+    fireEvent.press(links.getByRole('button', { name: label }));
+    expect(router.push).toHaveBeenCalledWith({ pathname, params: { macrocycleNum: '2' } });
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it.each([['Focus Work', '/programs/focus']])('opens %s on the web, as it says before the tap', async (label, path) => {
     install();
     renderHome();
     const links = within(await screen.findByTestId('quick-links'));

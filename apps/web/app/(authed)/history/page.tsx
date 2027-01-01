@@ -49,10 +49,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   // Program compliance over the quarter, and the skip reasons behind it (#3339). Read alongside the
   // rest; without it the section says so, and nothing else changes.
+  // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
   const complianceRead = getUserToday()
     .then((today) => fetchCompliance(today))
-    .then(complianceDetail, (err: unknown) => {
-      // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
+    .catch((err: unknown) => {
       console.error('[HistoryPage] compliance fetch failed, saying so in its section', err);
       return null;
     });
@@ -135,7 +135,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   // and one stored by custom lift id with a record under the custom lift's name (#1503).
   const liftNames = customLifts.map(({ id, name }) => ({ id, name }));
   const enriched = enrichLiftRecords([...programRecords, ...nonCycleRecords], tmEntries, liftNames);
-  const compliance = await complianceRead;
+  // History's program list names the missed workouts' programs (#3492).
+  const complianceData = await complianceRead;
+  const compliance = complianceData && complianceDetail(complianceData, programs);
 
   return (
     <main className={styles.pageContainer}>

@@ -5,9 +5,11 @@ import {
   deriveProgramPhases,
   deriveProgramSummary,
   estimateCompletionDate,
+  programDisplayName,
+  programEditorTarget,
   resolveProgramPlanMeta,
   type PhaseDashboard,
-} from '../programPlan';
+} from './programPlan';
 
 const makeWeek = (
   week: number,
@@ -401,5 +403,31 @@ describe('deriveProgramSummary', () => {
   it('returns working sets from first week-1 spec sets field', () => {
     const specs = [makeSpec({ week: 1, sets: 5 })];
     expect(deriveProgramSummary(specs, 'custom').workingSets).toBe(5);
+  });
+});
+
+const CUSTOM_ID = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
+
+describe('programDisplayName (#976, shared with the phone in #3422)', () => {
+  it('names a built-in by the catalog', () => {
+    expect(programDisplayName('starting-strength', null)).toBe('Starting Strength');
+  });
+
+  it('names a custom program by its name, or "Custom program" when it isn’t among them or they couldn’t be read', () => {
+    expect(programDisplayName(CUSTOM_ID, [{ id: CUSTOM_ID, name: 'Winter Strength' }])).toBe('Winter Strength');
+    expect(programDisplayName(CUSTOM_ID, [])).toBe('Custom program');
+    expect(programDisplayName(CUSTOM_ID, null)).toBe('Custom program');
+  });
+
+  it('shows an id that is neither as it is', () => {
+    expect(programDisplayName('not-a-program', null)).toBe('not-a-program');
+  });
+});
+
+describe('programEditorTarget (#976, shared with the phone in #3422)', () => {
+  it('edits a custom program, copies a built-in by its catalog id, and has nothing for an id that is neither', () => {
+    expect(programEditorTarget(CUSTOM_ID)).toEqual({ mode: 'edit', id: CUSTOM_ID, label: 'Edit Program' });
+    expect(programEditorTarget('starting-strength')).toEqual({ mode: 'clone', template: 'starting-strength', label: 'Customize Program' });
+    expect(programEditorTarget('not-a-program')).toBeNull();
   });
 });
