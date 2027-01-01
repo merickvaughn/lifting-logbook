@@ -1,4 +1,4 @@
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useTransition } from 'react';
 
 /**
@@ -23,7 +23,6 @@ import { useCallback, useEffect, useRef, useTransition } from 'react';
  */
 export function useRefreshAfterWrite(): () => void {
   const router = useRouter();
-  const pendingKey = `refresh-after-write:${usePathname()}`;
   const [refreshing, startRefresh] = useTransition();
   // `refreshing` only turns true on the next render, so a second write in the same tick reads this.
   const running = useRef(false);
@@ -39,41 +38,47 @@ export function useRefreshAfterWrite(): () => void {
       startRefresh(() => router.refresh());
       return;
     }
-    if (finished) setPending(pendingKey, false);
-  }, [refreshing, router, pendingKey]);
+    if (finished) setPending(false);
+  }, [refreshing, router]);
 
-  // On arriving at a marked page. After the effect above, which on mount has nothing running and so
-  // leaves the mark alone. A write while mounted refreshes through the callback instead.
+  // On arriving at a marked page, once. After the effect above, which on mount has nothing running
+  // and so leaves the mark alone. A write while mounted refreshes through the callback instead.
+  const arrived = useRef(false);
   useEffect(() => {
-    if (!isPending(pendingKey)) return;
+    if (arrived.current) return;
+    arrived.current = true;
+    if (!isPending()) return;
     running.current = true;
     startRefresh(() => router.refresh());
-  }, [router, pendingKey]);
+  }, [router]);
 
   return useCallback(() => {
-    setPending(pendingKey, true);
+    setPending(true);
     if (running.current) {
       again.current = true;
       return;
     }
     running.current = true;
     startRefresh(() => router.refresh());
-  }, [router, pendingKey]);
+  }, [router]);
 }
 
-function isPending(key: string): boolean {
+// The page's path, read in the browser only: effects and write handlers never run on the server.
+const pendingKey = () => `refresh-after-write:${window.location.pathname}`;
+
+function isPending(): boolean {
   try {
-    return window.sessionStorage.getItem(key) !== null;
+    return window.sessionStorage.getItem(pendingKey()) !== null;
   } catch {
     // Storage blocked: no mark was written either, so nothing to refresh on arriving.
     return false;
   }
 }
 
-function setPending(key: string, pending: boolean): void {
+function setPending(pending: boolean): void {
   try {
-    if (pending) window.sessionStorage.setItem(key, '1');
-    else window.sessionStorage.removeItem(key);
+    if (pending) window.sessionStorage.setItem(pendingKey(), '1');
+    else window.sessionStorage.removeItem(pendingKey());
   } catch {
     // Storage blocked: Back can show the page from before a refresh the lifter left unrun.
   }

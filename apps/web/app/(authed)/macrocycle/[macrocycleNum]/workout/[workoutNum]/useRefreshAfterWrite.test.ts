@@ -6,7 +6,6 @@ const mockRefresh = jest.fn();
 const mockRouter = { refresh: mockRefresh };
 jest.mock('next/navigation', () => ({
   useRouter: () => mockRouter,
-  usePathname: () => '/macrocycle/1/workout/1',
 }));
 
 const MARK = 'refresh-after-write:/macrocycle/1/workout/1';
@@ -14,6 +13,7 @@ const MARK = 'refresh-after-write:/macrocycle/1/workout/1';
 beforeEach(() => {
   mockRefresh.mockClear();
   window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/macrocycle/1/workout/1');
 });
 
 // Several refreshes in Next's router queue at once could undo Finish workout's navigation and leave
