@@ -12,8 +12,8 @@ import { randomUUID } from 'expo-crypto';
  */
 
 /**
- * The first element of every focus block create's request, from Focus work or the Calendar, so a
- * delete on either screen drops both screens' failed creates' keys (#3377).
+ * The first element of every focus block create's request (Focus work, the Calendar, Settings →
+ * Phases and the next-macrocycle wizard), so a delete drops every failed create's key (#3377).
  */
 export const FOCUS_BLOCK_CREATE = 'focus-block-create';
 

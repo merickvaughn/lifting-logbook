@@ -262,10 +262,42 @@ describe('the calendar on the phone (#3542)', () => {
     fireEvent.press(screen.getByRole('button', { name: /^Back focus block, / }));
     fireEvent.press(detail().getByRole('button', { name: /^Remove this focus block: Back / }));
     const confirm = screen.getByRole('button', { name: /^Confirm remove: Back / });
-    fireEvent.press(confirm);
-    fireEvent.press(confirm);
+    // Both presses land before React draws again, as two taps in one frame do.
+    act(() => {
+      fireEvent.press(confirm);
+      fireEvent.press(confirm);
+    });
+    expect(screen.getByRole('button', { name: /^Confirm remove: Back / }).props.accessibilityState).toMatchObject({ disabled: true });
     expect(await within(screen.getByTestId('calendar-status')).findByText(/^Removed the Back /)).toBeTruthy();
     expect(writes()).toEqual([{ method: 'DELETE', path: '/focus/blocks/b-back', body: undefined }]);
+  });
+
+  it('keeps what it shows when the read on return fails', async () => {
+    const rendered = await open();
+    fireEvent.press(screen.getByRole('button', { name: /^Cut, / }));
+    fireEvent.press(detail().getByRole('button', { name: 'Change it in Settings → Phases' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/settings/phases'));
+    down = new Set(['/users/me/settings']);
+    act(() => router.back());
+    await waitFor(() =>
+      expect(jest.mocked(console.warn).mock.calls.some(([m, data]) => m === '[calendar] program read failed' && (data as { quiet: boolean }).quiet)).toBe(true),
+    );
+    expect(screen.queryByLabelText('Loading the calendar') === null).toBe(true);
+    expect(screen.queryByText(/^Couldn’t load your program for the calendar/) === null).toBe(true);
+    expect(screen.getByRole('button', { name: /^Cut, / })).toBeTruthy();
+    expect(detail().getByRole('button', { name: 'Change it in Settings → Phases' })).toBeTruthy();
+  });
+
+  it('says so when the read on return fails before the calendar was drawn', async () => {
+    unanswered = new Set(['/users/me/settings']);
+    const rendered = renderRouter(ROUTES, { initialUrl: '/calendar' });
+    expect(await screen.findByLabelText('Loading the calendar')).toBeTruthy();
+    act(() => router.push('/settings/phases'));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/settings/phases'));
+    unanswered = new Set();
+    down = new Set(['/users/me/settings']);
+    act(() => router.back());
+    expect(await screen.findByText(/^Couldn’t load your program for the calendar/)).toBeTruthy();
   });
 
   it('shows what changed elsewhere when the lifter comes back to it', async () => {

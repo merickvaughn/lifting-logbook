@@ -50,7 +50,9 @@ function Calendar({ context, focus }: { context: CalendarContext; focus: Calenda
   const [selection, setSelection] = useState<Selection | null>(null);
   /** What the last change did, said in the status line (#2452). */
   const [said, setSaid] = useState<string | null>(null);
+  /** A renewal or removal is waiting for its answer; `busy` stops a second press in the same frame. */
   const [held, setHeld] = useState(false);
+  const busy = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const view = calendarWindow(today);
@@ -68,7 +70,8 @@ function Calendar({ context, focus }: { context: CalendarContext; focus: Calenda
   }
 
   async function queue(block: FocusBlockResponse, area: FocusTarget) {
-    if (held) return;
+    if (busy.current) return;
+    busy.current = true;
     setHeld(true);
     setError(null);
     // Only a new area picks lifts; the same area keeps this block's. A failed read picks from every lift.
@@ -87,6 +90,7 @@ function Calendar({ context, focus }: { context: CalendarContext; focus: Calenda
       console.warn('[calendar] createFocusBlock failed', { series: block.series, area }, err);
       setError('Couldn’t queue the next focus block. Please try again.');
     } finally {
+      busy.current = false;
       setHeld(false);
     }
   }
@@ -115,8 +119,9 @@ function Calendar({ context, focus }: { context: CalendarContext; focus: Calenda
   }
 
   async function remove(block: FocusBlockResponse) {
-    // Confirm remove stays on screen until the delete answers; a second press mustn't send another.
-    if (held) return;
+    // Confirm remove stays on screen, disabled, until the delete answers; a second press mustn't send another.
+    if (busy.current) return;
+    busy.current = true;
     setHeld(true);
     setError(null);
     try {
@@ -132,6 +137,7 @@ function Calendar({ context, focus }: { context: CalendarContext; focus: Calenda
       console.warn('[calendar] deleteFocusBlock failed', { blockId: block.id }, err);
       setError('Couldn’t remove this focus block. Please try again.');
     } finally {
+      busy.current = false;
       setHeld(false);
     }
   }

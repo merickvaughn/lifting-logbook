@@ -112,7 +112,7 @@ export function BlockDetail({
       {block.status === 'queued' ?
         <>
           <Hint>{queuedNote(block, autoRollSource(block, blocks))}</Hint>
-          <ConfirmRemove label="Remove this focus block" name={name} onConfirm={() => actions.onRemove(block)} />
+          <ConfirmRemove label="Remove this focus block" name={name} busy={actions.held} onConfirm={() => actions.onRemove(block)} />
         </>
       : null}
       {actions.error ? <ErrorText>{actions.error}</ErrorText> : null}

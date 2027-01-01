@@ -56,8 +56,12 @@ export function useCalendarContext(): CalendarContextState & { reload: () => voi
     return requests.invalidate;
   }, [read, requests]);
 
-  // Back from a screen the cards open (Settings → Phases, Programs), it shows what changed there.
-  useOnReturn(useCallback(() => read(true), [read]));
+  // Back from a screen the cards open (Settings → Phases, Programs), it shows what changed there:
+  // quietly once the calendar is drawn. Before that, the return's read replaces the first one, so a
+  // failure must show its error rather than leave the screen loading.
+  const shown = useRef(false);
+  shown.current = state.status === 'loaded';
+  useOnReturn(useCallback(() => read(shown.current), [read]));
 
   return { ...state, reload: useCallback(() => read(false), [read]) };
 }
