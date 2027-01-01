@@ -203,12 +203,22 @@ describe('the Program on the phone (#3422)', () => {
     expect(push).toHaveBeenCalledWith('/settings/equipment');
   });
 
-  it('marks nothing, and says nothing, when the equipment can’t be read', async () => {
+  it('marks nothing, and says nothing on screen, when the equipment can’t be read, but logs why', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     equipment = 'fails';
     open('/macrocycle/2/program');
     expect(await screen.findByText('Squat')).toBeTruthy();
     expect(screen.queryByText(/^Needs /)).toBeNull();
     expect(screen.queryByText('Save the equipment you have, and this list marks the lifts you can’t do.')).toBeNull();
+    expect(warn).toHaveBeenCalledWith('[macrocycle] an equipment read failed or ran slow: no lift is marked');
+  });
+
+  it('reads the lift metadata and custom lifts once, for both the equipment marks and the weekly sets', async () => {
+    open('/macrocycle/2/program');
+    expect(await screen.findAllByText('Needs a barbell and a squat rack.')).toHaveLength(2);
+    const urls = jest.mocked(global.fetch).mock.calls.map(([url]) => String(url));
+    expect(urls.filter((u) => u.endsWith('/lifts/metadata'))).toHaveLength(1);
+    expect(urls.filter((u) => u.includes('/lifts/custom'))).toHaveLength(1);
   });
 
   it('opens focus work in the app, and the historical import on the web', async () => {

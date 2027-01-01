@@ -1,4 +1,4 @@
-import { WEEK_TYPE_LABELS, glossaryTerm, type LiftEquipmentMark } from '@lifting-logbook/view-models';
+import { WEEK_TYPE_LABELS, equipmentNoteText, glossaryTerm, type LiftEquipmentMark } from '@lifting-logbook/view-models';
 import { programVolume, volumeInputNotes } from '@lifting-logbook/view-models/volume';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo } from 'react';
@@ -6,13 +6,13 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../../../components/Button';
 import { CompactButton } from '../../../../components/CompactButton';
+import { DataRow, SectionHeading } from '../../../../components/DataRow';
 import { ListRow } from '../../../../components/ListRow';
 import { LoadState } from '../../../../components/LoadState';
 import { Screen } from '../../../../components/Screen';
 import { VolumeSummary } from '../../../../components/VolumeSummary';
-import { equipmentNoteText, loadProgramView, useMacrocycleView, type ProgramView } from '../../../../lib/macrocycleViews';
+import { loadProgramView, useMacrocycleView, type ProgramView } from '../../../../lib/macrocycleViews';
 import { openWeb } from '../../../../lib/openWeb';
-import { useVolumeInputs } from '../../../../lib/useVolumeInputs';
 import { useTheme, type Theme } from '../../../../theme';
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -29,13 +29,11 @@ export default function MacrocycleProgramScreen() {
   const { macrocycleNum } = useLocalSearchParams<{ macrocycleNum: string }>();
   const { load, retry } = useMacrocycleView('program view', loadProgramView);
   const view = load.status === 'loaded' ? load.view : null;
-  const volumeInputs = useVolumeInputs(view ? view.program : null);
 
-  // Another macrocycle's number opens the one in progress, as the web's page redirects.
+  // Another macrocycle's number shows the one in progress, as the web's page redirects. Setting the
+  // param keeps this screen, so nothing is read twice.
   useEffect(() => {
-    if (view && String(view.macrocycleNum) !== macrocycleNum) {
-      router.replace({ pathname: '/macrocycle/[macrocycleNum]/program', params: { macrocycleNum: String(view.macrocycleNum) } });
-    }
+    if (view && String(view.macrocycleNum) !== macrocycleNum) router.setParams({ macrocycleNum: String(view.macrocycleNum) });
   }, [view, macrocycleNum]);
 
   return (
@@ -54,24 +52,17 @@ export default function MacrocycleProgramScreen() {
           <Button label="Choose a program" variant="secondary" onPress={() => router.push('/programs')} />
         </View>
       ) : (
-        <ProgramDetails view={view} volumeInputs={volumeInputs} styles={styles} />
+        <ProgramDetails view={view} styles={styles} />
       )}
     </Screen>
   );
 }
 
-function ProgramDetails({
-  view,
-  volumeInputs,
-  styles,
-}: {
-  view: ProgramView;
-  volumeInputs: ReturnType<typeof useVolumeInputs>;
-  styles: Styles;
-}) {
-  const { summary, editor, equipment } = view;
-  const volume = useMemo(() => (volumeInputs ? programVolume(view.volumeSpecs, volumeInputs) : null), [view.volumeSpecs, volumeInputs]);
+function ProgramDetails({ view, styles }: { view: ProgramView; styles: Styles }) {
+  const { summary, editor, equipment, volumeInputs } = view;
+  const volume = useMemo(() => programVolume(view.volumeSpecs, volumeInputs), [view.volumeSpecs, volumeInputs]);
   const sets = `${summary.warmUpSets > 0 ? `${summary.warmUpSets} warm-up + ` : ''}${summary.workingSets} working`;
+  const webPage = `/macrocycle/${view.macrocycleNum}/program`;
   return (
     <View style={styles.page}>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -91,22 +82,13 @@ function ProgramDetails({
         }
       />
       <View style={styles.rows}>
-        <DataRow label="Duration" value={`${summary.durationWeeks} weeks`} styles={styles} />
-        <DataRow label="Frequency" value={`${summary.frequency}× / week`} styles={styles} />
-        <DataRow label="Current week type" value={WEEK_TYPE_LABELS[view.currentWeekType]} styles={styles} />
-        <DataRow label="Sets structure" value={sets} styles={styles} />
+        <DataRow label="Duration" value={`${summary.durationWeeks} weeks`} />
+        <DataRow label="Frequency" value={`${summary.frequency}× / week`} />
+        <DataRow label="Current week type" value={WEEK_TYPE_LABELS[view.currentWeekType]} />
+        <DataRow label="Sets structure" value={sets} />
       </View>
 
-      <View style={styles.sectionRow}>
-        <Text accessibilityRole="header" style={styles.section}>
-          Lifts
-        </Text>
-        <CompactButton
-          label="?"
-          accessibilityLabel={`What does “${glossaryTerm('lift').term}” mean?`}
-          onPress={() => router.push({ pathname: '/glossary', params: { term: 'lift' } })}
-        />
-      </View>
+      <SectionHeading title="Lifts" term={{ id: 'lift', name: glossaryTerm('lift').term }} />
       {equipment.kind === 'no-saved-list' && (
         <View style={styles.note}>
           <Text style={styles.body}>Save the equipment you have, and this list marks the lifts you can’t do.</Text>
@@ -115,44 +97,27 @@ function ProgramDetails({
       )}
       <View>
         {summary.exercises.map(({ lift, name }) => (
-          <LiftRow key={lift} name={name} mark={equipment.kind === 'marks' ? equipment.mark(lift) : undefined} program={view} styles={styles} />
+          <LiftRow key={lift} name={name} mark={equipment.kind === 'marks' ? equipment.mark(lift) : undefined} webPage={webPage} styles={styles} />
         ))}
       </View>
 
-      <Text accessibilityRole="header" style={styles.section}>
-        Sets per week
-      </Text>
-      {volume === null || volumeInputs === null ? (
-        <Text style={styles.muted}>Counting with your muscle settings…</Text>
-      ) : (
-        <>
-          <VolumeSummary caption="Weekly working sets" volume={volume} />
-          {volumeInputNotes(volumeInputs).map((note) => (
-            <Text key={note} style={styles.muted}>
-              {note}
-            </Text>
-          ))}
-        </>
-      )}
+      <SectionHeading title="Sets per week" />
+      <VolumeSummary caption="Weekly working sets" volume={volume} />
+      {volumeInputNotes(volumeInputs).map((note) => (
+        <Text key={note} style={styles.muted}>
+          {note}
+        </Text>
+      ))}
 
-      <Text accessibilityRole="header" style={styles.section}>
-        Focus work
-      </Text>
+      <SectionHeading title="Focus work" />
       <Text style={styles.body}>
         Extra accessory work for one muscle area or strength quality, layered onto every workout for a month, a quarter
         or a whole macrocycle.
       </Text>
       <ListRow label="Focus work" onPress={() => router.push('/programs/focus')} />
 
-      <Text accessibilityRole="header" style={styles.section}>
-        Import historical lift records
-      </Text>
-      <ListRow
-        label="Import a CSV of past sets"
-        detail="On the web"
-        opensBrowser
-        onPress={() => openWeb(`/macrocycle/${view.macrocycleNum}/program`)}
-      />
+      <SectionHeading title="Import historical lift records" />
+      <ListRow label="Import a CSV of past sets" detail="On the web" opensBrowser onPress={() => openWeb(webPage)} />
     </View>
   );
 }
@@ -161,7 +126,7 @@ function ProgramDetails({
  * A lift the program plans, with what it needs that the lifter lacks and the swap their workouts
  * use, in the web's words (#2288). Choosing or changing a swap is on the web for now (#3501).
  */
-function LiftRow({ name, mark, program, styles }: { name: string; mark: LiftEquipmentMark | undefined; program: ProgramView; styles: Styles }) {
+function LiftRow({ name, mark, webPage, styles }: { name: string; mark: LiftEquipmentMark | undefined; webPage: string; styles: Styles }) {
   return (
     <View style={styles.lift}>
       <Text style={styles.liftName}>{name}</Text>
@@ -172,20 +137,11 @@ function LiftRow({ name, mark, program, styles }: { name: string; mark: LiftEqui
             <CompactButton
               label={mark.swap === undefined ? 'Choose a swap on the web' : 'Change swap on the web'}
               accessibilityLabel={`${mark.swap === undefined ? 'Choose a swap' : 'Change swap'} for ${name}, on the web`}
-              onPress={() => openWeb(`/macrocycle/${program.macrocycleNum}/program`)}
+              onPress={() => openWeb(webPage)}
             />
           )}
         </>
       )}
-    </View>
-  );
-}
-
-function DataRow({ label, value, styles }: { label: string; value: string; styles: Styles }) {
-  return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={styles.dataRow}>
-      <Text style={styles.dataLabel}>{label}</Text>
-      <Text style={styles.dataValue}>{value}</Text>
     </View>
   );
 }
@@ -197,11 +153,6 @@ function makeStyles(theme: Theme) {
     body: { fontSize: 16, color: theme.colorText },
     muted: { fontSize: 14, color: theme.colorTextMuted },
     rows: { gap: 4 },
-    dataRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 6, borderBottomWidth: 1, borderColor: theme.colorBorder },
-    dataLabel: { fontSize: 16, color: theme.colorTextMuted },
-    dataValue: { fontSize: 16, color: theme.colorText, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
-    sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-    section: { fontSize: 18, fontWeight: '700', color: theme.colorTextHeading, marginTop: 8 },
     note: { gap: 8 },
     lift: { gap: 6, paddingVertical: 10, borderBottomWidth: 1, borderColor: theme.colorBorder },
     liftName: { fontSize: 16, color: theme.colorText },

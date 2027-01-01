@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../../../components/Button';
-import { CompactButton } from '../../../../components/CompactButton';
+import { DataRow, SectionHeading } from '../../../../components/DataRow';
 import { LoadState } from '../../../../components/LoadState';
 import { Screen } from '../../../../components/Screen';
 import { loadPlan, useMacrocycleView } from '../../../../lib/macrocycleViews';
@@ -28,11 +28,10 @@ export default function MacrocyclePlanScreen() {
   const { load, retry } = useMacrocycleView('plan', loadPlan);
   const plan = load.status === 'loaded' ? load.view : null;
 
-  // Another macrocycle's number opens the one in progress, as the web's page redirects.
+  // Another macrocycle's number shows the one in progress, as the web's page redirects. Setting the
+  // param keeps this screen, so nothing is read twice.
   useEffect(() => {
-    if (plan && String(plan.macrocycleNum) !== macrocycleNum) {
-      router.replace({ pathname: '/macrocycle/[macrocycleNum]/plan', params: { macrocycleNum: String(plan.macrocycleNum) } });
-    }
+    if (plan && String(plan.macrocycleNum) !== macrocycleNum) router.setParams({ macrocycleNum: String(plan.macrocycleNum) });
   }, [plan, macrocycleNum]);
 
   const term = plan?.phaseStyle === 'mesocycle' ? 'mesocycle' : 'microcycle';
@@ -54,35 +53,20 @@ export default function MacrocyclePlanScreen() {
       ) : (
         <View style={styles.page}>
           <View style={styles.rows}>
-            <DataRow label="Start date" value={plan.startDate} styles={styles} />
-            <DataRow label="Est. completion" value={plan.estCompletion} styles={styles} />
-            <DataRow label="Total weeks" value={String(plan.durationWeeks)} styles={styles} />
+            <DataRow label="Start date" value={plan.startDate} />
+            <DataRow label="Est. completion" value={plan.estCompletion} />
+            <DataRow label="Total weeks" value={String(plan.durationWeeks)} />
           </View>
-          <View style={styles.sectionRow}>
-            <Text accessibilityRole="header" style={styles.section}>
-              {plan.phaseStyle === 'mesocycle' ? 'Mesocycles' : 'Weeks'}
-            </Text>
-            <CompactButton
-              label="?"
-              accessibilityLabel={`What does “${glossaryTerm(term).term}” mean?`}
-              onPress={() => router.push({ pathname: '/glossary', params: { term } })}
-            />
-          </View>
+          <SectionHeading
+            title={plan.phaseStyle === 'mesocycle' ? 'Mesocycles' : 'Weeks'}
+            term={{ id: term, name: glossaryTerm(term).term }}
+          />
           {plan.phases.map((phase) => (
             <PhaseCard key={`${phase.name}-${phase.startWeek}`} phase={phase} styles={styles} theme={theme} />
           ))}
         </View>
       )}
     </Screen>
-  );
-}
-
-function DataRow({ label, value, styles }: { label: string; value: string; styles: ReturnType<typeof makeStyles> }) {
-  return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={styles.dataRow}>
-      <Text style={styles.dataLabel}>{label}</Text>
-      <Text style={styles.dataValue}>{value}</Text>
-    </View>
   );
 }
 
@@ -125,11 +109,6 @@ function makeStyles(theme: Theme) {
     body: { fontSize: 16, color: theme.colorText },
     muted: { fontSize: 14, color: theme.colorTextMuted },
     rows: { gap: 4 },
-    dataRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 6, borderBottomWidth: 1, borderColor: theme.colorBorder },
-    dataLabel: { fontSize: 16, color: theme.colorTextMuted },
-    dataValue: { fontSize: 16, color: theme.colorText, fontWeight: '600' },
-    sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-    section: { fontSize: 18, fontWeight: '700', color: theme.colorTextHeading },
     phase: {
       flexDirection: 'row',
       flexWrap: 'wrap',

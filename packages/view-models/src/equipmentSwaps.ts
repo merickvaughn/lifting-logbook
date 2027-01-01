@@ -61,6 +61,20 @@ export interface LiftEquipmentMark {
   withoutSwaps: string[];
 }
 
+/** What a marked lift's note says first: what it needs, and the swap planned in its place (#2288). */
+export function equipmentNoteLead({ needs, swap }: Pick<LiftEquipmentMark, 'needs' | 'swap'>): string {
+  return swap === undefined ? `Needs ${needs}.` : `Needs ${needs}. Your workouts use ${swap} instead.`;
+}
+
+/** What a marked lift's note adds when it has no swap and no lift could stand in. */
+export const NO_SWAP_FITS = 'No lift for the same muscles fits the equipment you have.';
+
+/** A marked lift's note as the Program page says it, without a link or a chooser. */
+export function equipmentNoteText(mark: Pick<LiftEquipmentMark, 'needs' | 'swap' | 'suggestions'>): string {
+  const lead = equipmentNoteLead(mark);
+  return mark.swap === undefined && mark.suggestions.length === 0 ? `${lead} ${NO_SWAP_FITS}` : lead;
+}
+
 /** {@link LiftEquipmentMark} for a lift, or undefined for one the lifter can do. */
 export function equipmentMarker(inputs: StandingSwapInputs): (lift: string) => LiftEquipmentMark | undefined {
   const { owned } = inputs;

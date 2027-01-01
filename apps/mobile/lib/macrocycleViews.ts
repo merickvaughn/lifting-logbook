@@ -1,6 +1,6 @@
 import type { ApiClient } from '@lifting-logbook/api-client';
 import { complexIdOf, expandComplexSlots, localToday, withMacrocycleLength } from '@lifting-logbook/core';
-import type { BarbellComplexResponse, LiftingProgramSpecResponse, MacrocycleDashboardResponse } from '@lifting-logbook/types';
+import type { MacrocycleDashboardResponse } from '@lifting-logbook/types';
 import {
   buildWorkoutDays,
   deriveProgramPhases,
@@ -17,12 +17,13 @@ import {
   type ProgramSummary,
 } from '@lifting-logbook/view-models';
 import { isCustomProgramId } from '@lifting-logbook/view-models/userPrograms';
+import { volumeResolverInputs, type VolumeResolverInputs } from '@lifting-logbook/view-models/volume';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { useApiClient } from '../api';
-import { programOf } from './program';
+import { readMacrocycleInProgress } from './program';
 import { useLatestRequest } from './useLatestRequest';
 import { inTime } from './useVolumeInputs';
 
@@ -73,26 +74,15 @@ export function useMacrocycleView<T>(what: string, load: (client: ApiClient) => 
   return { load: state, retry };
 }
 
-/** The macrocycle in progress, as both views read it: the lifter's program, its dashboard and spec. */
-interface Current {
-  program: string;
-  dashboard: MacrocycleDashboardResponse;
-  specs: LiftingProgramSpecResponse[];
-}
-
 /**
- * Reads what both views need, as the web's pages do. `null` when no macrocycle is in progress.
- * These reads are load-bearing: a failure rejects, and the screen offers to read again.
+ * A read that fails soft: its answer, or `fallback` when it fails or takes longer than the weekly
+ * counts wait, with a `[macrocycle]` warning saying what the view shows instead.
  */
-async function readCurrent(client: ApiClient): Promise<Current | null> {
-  const program = programOf(await client.fetchUserSettings());
-  // Read alongside the dashboard, but a failure counts only once a macrocycle is known to be in
-  // progress, as `loadLengthChange` does.
-  const specRead = client.fetchProgramSpec(program);
-  specRead.catch(() => undefined);
-  const dashboard = await client.fetchMacrocycleDashboard(program);
-  if (!dashboard) return null;
-  return { program, dashboard, specs: await specRead };
+async function soft<T, F>(read: Promise<T>, fallback: F, instead: string): Promise<T | F> {
+  const answer = await inTime(read);
+  if (answer !== null) return answer;
+  console.warn(`[macrocycle] a read failed or ran slow: ${instead}`);
+  return fallback;
 }
 
 /** The web's Macrocycle Plan page on the phone (#3422). */
@@ -107,7 +97,7 @@ export interface PlanView {
 }
 
 export async function loadPlan(client: ApiClient): Promise<PlanView | null> {
-  const current = await readCurrent(client);
+  const current = await readMacrocycleInProgress(client);
   if (!current) return null;
   const { program, dashboard } = current;
   // As this macrocycle runs it, with any length chosen for it (#2675).
@@ -118,7 +108,7 @@ export async function loadPlan(client: ApiClient): Promise<PlanView | null> {
     macrocycleNum: dashboard.macrocycleNum,
     startDate: dashboard.macrocycleStartDate,
     estCompletion: estimateCompletionDate(days, dashboard),
-    durationWeeks: deriveProgramSummary(specs, program).durationWeeks,
+    durationWeeks: meta.lengthWeeks,
     phaseStyle: meta.phaseStyle === 'mesocycle' ? 'mesocycle' : 'week',
     phases: deriveProgramPhases(days, dashboard, localToday(), meta),
   };
@@ -129,7 +119,7 @@ export type EquipmentMarks =
   | { kind: 'marks'; mark: (lift: string) => LiftEquipmentMark | undefined }
   /** No list saved: the view asks for one, as the web does (#2534). */
   | { kind: 'no-saved-list' }
-  /** A read failed or ran slow: nothing is marked, and nothing is said. */
+  /** A read failed or ran slow: nothing is marked, and nothing is said on screen. */
   | { kind: 'unknown' };
 
 /** The web's Program page on the phone (#3422). */
@@ -143,31 +133,39 @@ export interface ProgramView {
   currentWeekType: MacrocycleDashboardResponse['currentWeekType'];
   /** Each week's rows, complexes expanded into their lifts and named, for the weekly sets. */
   volumeSpecs: { week: number; lift: string; sets: number }[];
+  /** The muscle settings and custom lifts the weekly sets count with, as `useVolumeInputs` reads them. */
+  volumeInputs: VolumeResolverInputs;
   equipment: EquipmentMarks;
 }
 
 /**
- * Reads the Program view. Past the dashboard and spec, every read fails soft as on the web:
+ * Reads the Program view. The dashboard and spec are load-bearing. Every other read starts
+ * alongside them, is bounded by the weekly counts' time limit, and fails soft as on the web:
  * complexes (only when a row plans one) leave the row by its id, the custom programs (only for a
- * custom program) leave the heading "Custom program", and equipment marks nothing.
+ * custom program) leave the heading "Custom program", and equipment marks nothing. The lift
+ * metadata and custom lifts are read once, for both the equipment marks and the weekly sets.
  */
 export async function loadProgramView(client: ApiClient): Promise<ProgramView | null> {
-  const current = await readCurrent(client);
+  const savedRead = inTime(client.fetchEquipment());
+  const metadataRead = inTime(client.fetchAllLiftMetadata());
+  // Deleted ones too, so a planned one keeps its name and is counted (#2568).
+  const customLiftsRead = inTime(client.fetchCustomLifts({ includeArchived: true }));
+  const current = await readMacrocycleInProgress(client);
   if (!current) return null;
   const { program, dashboard, specs } = current;
-  const complexRead: Promise<BarbellComplexResponse[]> = specs.some((s) => complexIdOf(s.lift) !== undefined)
-    ? client.fetchBarbellComplexes().catch((err: unknown) => {
-        console.warn('[macrocycle] complexes read failed, complex rows show by their id', err);
-        return [];
-      })
+  const complexRead = specs.some((s) => complexIdOf(s.lift) !== undefined)
+    ? soft(client.fetchBarbellComplexes(), [], 'complex rows show by their id')
     : Promise.resolve([]);
   const customRead = isCustomProgramId(program)
-    ? client.fetchCustomPrograms().catch((err: unknown) => {
-        console.warn('[macrocycle] custom programs read failed, the heading says Custom program', err);
-        return null;
-      })
+    ? soft(client.fetchCustomPrograms(), null, 'the heading says Custom program')
     : Promise.resolve([]);
-  const [complexes, customPrograms, equipment] = await Promise.all([complexRead, customRead, readEquipmentMarks(client)]);
+  const [complexes, customPrograms, saved, metadata, customLifts] = await Promise.all([
+    complexRead,
+    customRead,
+    savedRead,
+    metadataRead,
+    customLiftsRead,
+  ]);
   return {
     macrocycleNum: dashboard.macrocycleNum,
     program,
@@ -181,27 +179,27 @@ export async function loadProgramView(client: ApiClient): Promise<ProgramView | 
       specs.map(({ week, lift, sets }) => ({ week, lift, sets })),
       (id) => complexes.find((c) => c.id === id)?.components.map((c) => c.lift),
     ).map((slot) => ({ ...slot, lift: liftDisplayName(slot.lift, complexes) })),
-    equipment,
+    volumeInputs: volumeResolverInputs(metadata, customLifts),
+    equipment: equipmentMarks(saved, metadata, customLifts),
   };
-}
-
-/** The web's `EquipmentNote` text for a program's lift (#2288), without its swap chooser (#3501). */
-export function equipmentNoteText(mark: LiftEquipmentMark): string {
-  if (mark.swap !== undefined) return `Needs ${mark.needs}. Your workouts use ${mark.swap} instead.`;
-  if (mark.suggestions.length === 0) return `Needs ${mark.needs}. No lift for the same muscles fits the equipment you have.`;
-  return `Needs ${mark.needs}.`;
 }
 
 /**
  * The web's `loadEquipmentMarker` on the phone: nothing marked for a lifter with no saved list, and
- * nothing when a read fails or runs slow, since a mark built without the stored substitutions
- * would be wrong.
+ * nothing when a read failed or ran slow, since a mark built without the stored substitutions
+ * would be wrong. It marks with the lifter's current custom lifts, as the web does.
  */
-async function readEquipmentMarks(client: ApiClient): Promise<EquipmentMarks> {
-  const saved = await inTime(client.fetchEquipment());
-  if (saved === null) return { kind: 'unknown' };
-  if (saved.equipment === null) return { kind: 'no-saved-list' };
-  const [metadata, customLifts] = await Promise.all([inTime(client.fetchAllLiftMetadata()), inTime(client.fetchCustomLifts())]);
-  if (metadata === null || customLifts === null) return { kind: 'unknown' };
-  return { kind: 'marks', mark: equipmentMarker({ owned: saved.equipment, metadata, customLifts }) };
+function equipmentMarks(
+  saved: Awaited<ReturnType<ApiClient['fetchEquipment']>> | null,
+  metadata: Awaited<ReturnType<ApiClient['fetchAllLiftMetadata']>> | null,
+  customLifts: Awaited<ReturnType<ApiClient['fetchCustomLifts']>> | null,
+): EquipmentMarks {
+  const owned = saved?.equipment;
+  if (saved !== null && owned === null) return { kind: 'no-saved-list' };
+  if (owned == null || metadata === null || customLifts === null) {
+    console.warn('[macrocycle] an equipment read failed or ran slow: no lift is marked');
+    return { kind: 'unknown' };
+  }
+  const current = customLifts.filter((lift) => lift.archivedAt === undefined);
+  return { kind: 'marks', mark: equipmentMarker({ owned, metadata, customLifts: current }) };
 }
