@@ -13457,6 +13457,12 @@
               "type": "number"
             }
           },
+          "endedWorkoutNums": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
           "liftOverrides": {
             "type": "object",
             "additionalProperties": {

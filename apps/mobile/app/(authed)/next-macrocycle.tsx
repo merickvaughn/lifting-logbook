@@ -9,14 +9,19 @@ import type {
   TrainingMaxResponse,
 } from '@lifting-logbook/types';
 import {
+  DATE_NEEDED,
   FIX_LENGTH,
   FIX_START_DATE,
+  GOALS_AFTER_MAXES,
+  NO_GOALS,
+  SAVED_IN_THEIR_OWN_STEP,
   START_DATE_HINT,
   START_DATE_MISSING,
   START_FAILED,
   chosenMax,
   endingText,
   fixMaxesText,
+  goalLines,
   invalidMaxText,
   invalidMaxes,
   lengthFieldLabel,
@@ -34,13 +39,16 @@ import {
   nextStartBlocked,
   overlapText,
   overlappingWorkouts,
+  phaseText,
   previewErrorText,
   startLabel,
   switchTexts,
   targetChangedText,
+  trainingPhaseOn,
   whichIsStale,
   type LengthEdit,
   type NextMacrocycleRow,
+  type StartingMax,
 } from '@lifting-logbook/view-models';
 import { STATUS_LABEL } from '@lifting-logbook/view-models/history';
 import { formatSchedule } from '@lifting-logbook/view-models/programBrowse';
@@ -58,14 +66,23 @@ import { type ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
 import { LoadState } from '../../components/LoadState';
+import {
+  FocusBlockLines,
+  FocusStep,
+  GoalsStep,
+  PhaseStep,
+  WhenRead,
+  type PendingBlock,
+  type StepNav,
+} from '../../components/nextMacrocycle/MacrocycleSteps';
 import { RadioOption } from '../../components/RadioOption';
 import { Screen } from '../../components/Screen';
 import { TextField } from '../../components/TextField';
 import { dateKeyboard } from '../../lib/dateKeyboard';
 import { loadNextMacrocycleStart, type NextMacrocycleStart } from '../../lib/nextMacrocycle';
-import { openWeb } from '../../lib/openWeb';
 import { dateError } from '../../lib/typedDate';
 import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useRead } from '../../lib/useRead';
 import { useTheme, type Theme } from '../../theme';
 
 type Load =
@@ -79,8 +96,8 @@ type Load =
  * next macrocycle starts with, whose program, length, training maxes and dates rows each open a
  * step and come back, then Start. With a macrocycle in progress it ends that one, as the web
  * dashboard's card does; with none it starts one, as the web's start page does. What it shows and
- * sends are the web form's rules (`nextMacrocycle` in view-models). The phase, focus and goals rows
- * are changed on the web until #3451.
+ * sends are the web form's rules (`nextMacrocycle` in view-models). The training phase, focus
+ * blocks and strength goals rows open steps that save on their own (#3451, `nextMacrocycleSteps`).
  */
 export default function NextMacrocycleScreen() {
   const { theme, scheme } = useTheme();
@@ -191,9 +208,22 @@ function NextMacrocycleForm({
   const [specAttempt, setSpecAttempt] = useState(0);
   const [customRead, setCustomRead] = useState<'idle' | 'loading' | 'failed' | 'done'>(start.customLoaded ? 'done' : 'idle');
   const [scheduleFailed, setScheduleFailed] = useState(false);
+  // Training phase, focus blocks and strength goals (#3451), read as Review opens, as the web form
+  // reads them; the program's goals once the lifter is back on Review. A new focus block's lifts are
+  // picked from the equipment; until it is read, or if it can't be, from every lift.
+  const phases = useRead('all', 'phase', () => client.fetchPhaseStretches());
+  const focusBlocks = useRead(today, 'focus block', () => client.fetchFocusBlocks(today));
+  const equipment = useRead('owned', 'equipment', () => client.fetchEquipment());
+  const goals = useRead(reviewed, 'strength goal', () => client.fetchStrengthGoals(reviewed));
+  const weighIn = useRead('latest', 'body weight', () => client.fetchLatestBodyWeight());
+  const [unconfirmedBlock, setUnconfirmedBlock] = useState<PendingBlock | null>(null);
+  // A step's save is running: Back waits for it, as on the web (#3451 review).
+  const [stepBusy, setStepBusy] = useState(false);
 
   // Back from a step goes to Review, not off the screen, as the web's "Back to review" does.
-  usePreventRemove(step !== 'review' && outcome === null, () => backToReview());
+  usePreventRemove(step !== 'review' && outcome === null, () => {
+    if (!stepBusy) backToReview();
+  });
 
   // The loader already read the active program's plan; read a plan here for any other program, or
   // again after a failed read.
@@ -275,6 +305,33 @@ function NextMacrocycleForm({
       reloadSchedule();
     }, [reloadSchedule]),
   );
+  // The steps send the lifter to Settings → Phases, Settings → Strength Goals or Programs → Focus to
+  // change the rest; coming back reads their lists again, as the web steps do, so a step never works
+  // from a list changed there.
+  const toOtherScreen = useRef(false);
+  const { retry: rereadPhases } = phases;
+  const { retry: rereadFocusBlocks } = focusBlocks;
+  const { retry: rereadGoals } = goals;
+  const { retry: rereadWeighIn } = weighIn;
+  useFocusEffect(
+    useCallback(() => {
+      if (!toOtherScreen.current) return;
+      toOtherScreen.current = false;
+      rereadPhases();
+      rereadFocusBlocks();
+      rereadGoals();
+      rereadWeighIn();
+    }, [rereadPhases, rereadFocusBlocks, rereadGoals, rereadWeighIn]),
+  );
+  const nav: StepNav = {
+    onBack: backToReview,
+    busy: stepBusy,
+    onBusyChange: setStepBusy,
+    openScreen: (path) => {
+      toOtherScreen.current = true;
+      router.push(path);
+    },
+  };
   const scheduleNotice = scheduleFailed ? (
     <View accessibilityRole="alert" style={styles.inline}>
       <Text style={styles.error}>Your training days couldn’t be read again, so the ones shown may be out of date.</Text>
@@ -310,6 +367,12 @@ function NextMacrocycleForm({
   const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
   const overlap = overlapText(overlappingWorkouts(loggedDates, startDay, endingMacrocycleNum), endingMacrocycleNum);
   const invalidLifts = invalidMaxes(preview?.maxes ?? [], edits);
+  const startingMaxes: StartingMax[] | null = preview
+    ? preview.maxes.map((m) => ({ lift: m.lift, name: m.name, weight: chosenMax(m, edits) }))
+    : null;
+  // The focus list says which blocks run until the last workout, so it waits for the plan.
+  const focusRead = { data: specData || specFailed ? focusBlocks.data : null, failed: focusBlocks.failed, retry: focusBlocks.retry };
+
   const startBlocked = nextStartBlocked({
     starting,
     startDate: startDay,
@@ -453,6 +516,35 @@ function NextMacrocycleForm({
   }
 
   // ---- Steps -----------------------------------------------------------------------------------
+
+  if (step === 'phase') return <PhaseStep read={phases} startDate={startDay} nav={nav} />;
+  if (step === 'focus') {
+    return (
+      <FocusStep
+        read={focusBlocks}
+        owned={equipment.data ? { items: equipment.data.equipment ?? undefined } : equipment.failed ? { items: undefined } : null}
+        today={today}
+        startDate={startDay}
+        lastDay={lastDay}
+        unconfirmed={unconfirmedBlock}
+        onUnconfirmed={setUnconfirmedBlock}
+        nav={nav}
+      />
+    );
+  }
+  if (step === 'goals') {
+    return (
+      <GoalsStep
+        program={reviewed}
+        programName={programName}
+        read={goals}
+        bodyWeight={weighIn.data}
+        maxes={startingMaxes}
+        unit={unit}
+        nav={nav}
+      />
+    );
+  }
 
   if (step === 'program') {
     return (
@@ -705,11 +797,50 @@ function NextMacrocycleForm({
         {scheduleNotice}
       </ReviewRow>
 
-      <View testID="review-row-later" style={styles.row}>
-        <Text style={styles.label}>Training phase, focus blocks and strength goals</Text>
-        <Text style={styles.value}>Change these on the web for now; the next macrocycle uses what is saved there.</Text>
-        <Button label="Open on the web" variant="secondary" opensBrowser onPress={() => openWeb('/macrocycle')} />
-      </View>
+      <ReviewRow label="Training phase" what="training phase" onChange={() => open('phase')} styles={styles}>
+        {startDay === '' ? (
+          <Text style={styles.value}>{DATE_NEEDED}</Text>
+        ) : (
+          <WhenRead read={phases} what="Your training phases">
+            {(stretches) => {
+              const current = trainingPhaseOn(stretches, startDay);
+              return <Text style={styles.value}>{current ? phaseText(current, formatDay) : 'None set'}</Text>;
+            }}
+          </WhenRead>
+        )}
+      </ReviewRow>
+
+      <ReviewRow label="Focus blocks" what="focus blocks" onChange={() => open('focus')} styles={styles}>
+        {startDay === '' ? (
+          <Text style={styles.value}>{DATE_NEEDED}</Text>
+        ) : (
+          <WhenRead read={focusRead} what="Your focus blocks">
+            {(blocks) => <FocusBlockLines blocks={blocks} startDate={startDay} lastDay={lastDay} />}
+          </WhenRead>
+        )}
+      </ReviewRow>
+
+      <ReviewRow label="Strength goals" what="strength goals" onChange={() => open('goals')} styles={styles}>
+        <WhenRead read={goals} what="Your strength goals">
+          {(stored) => {
+            if (!startingMaxes) return <Text style={styles.value}>{previewError ? GOALS_AFTER_MAXES : 'Loading…'}</Text>;
+            const lines = goalLines(stored, startingMaxes, unit);
+            if (lines.length === 0) return <Text style={styles.value}>{NO_GOALS}</Text>;
+            return (
+              <View style={styles.list}>
+                {lines.map((line) => (
+                  <Text key={line.lift} style={styles.value}>
+                    {line.name}: {line.goal}
+                    <Text style={styles.muted}> ({line.from})</Text>
+                  </Text>
+                ))}
+              </View>
+            );
+          }}
+        </WhenRead>
+      </ReviewRow>
+
+      <Text style={styles.body}>{SAVED_IN_THEIR_OWN_STEP}</Text>
 
       {ending && endingMacrocycleNum !== null && !switching ? (
         <Text style={styles.body}>{endingText(ending.macrocycleNum, progress)}</Text>

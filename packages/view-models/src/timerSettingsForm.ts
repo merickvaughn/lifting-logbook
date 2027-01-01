@@ -94,6 +94,7 @@ export function cloneTimerSettings(settings: TimerSettings): TimerSettings {
         liftChange: { ...settings.behavior.sounds.liftChange },
       },
     },
+    reminders: { ...settings.reminders },
   };
 }
 

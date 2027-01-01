@@ -1,9 +1,10 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { liftMatchesQuery } from '@/lib/liftNames';
 import styles from '../onboarding.module.css';
 import {
+  implausibleEntryNote,
   isDumbbell,
   isWeightOnly,
   liftsStepHint,
@@ -18,12 +19,30 @@ type Props = {
   onChange: (index: number, field: keyof Omit<LiftRow, 'lift'>, value: string) => void;
   onAdd: (lift: string) => void;
   onRemove: (index: number) => void;
+  /** The lift last removed, which Undo puts back, or null once anything else changes (#3322). */
+  removed: string | null;
+  onUndo: () => void;
 };
 
-export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }: Props) {
+export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove, removed, onUndo }: Props) {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const listboxId = useId();
+  const noteId = useId();
+  // The removed row's button is gone, so focus goes to Undo rather than to the page (#3322).
+  const undoRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (removed) undoRef.current?.focus();
+  }, [removed]);
+  // Undo goes too, so focus moves to the restored lift's weight once it is back.
+  const weightInputs = useRef(new Map<string, HTMLInputElement>());
+  const [restoring, setRestoring] = useState<string | null>(null);
+  useEffect(() => {
+    const input = restoring ? weightInputs.current.get(restoring) : undefined;
+    if (!input) return;
+    input.focus();
+    setRestoring(null);
+  }, [restoring, lifts]);
 
   const selected = new Set(lifts.map((row) => row.lift));
   // Any spelling matches, so an alias finds its catalog lift rather than offering a custom one (#2117).
@@ -45,16 +64,25 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }:
 
   const weightOnly = isWeightOnly(method);
   const hint = liftsStepHint(method);
+  const notes = lifts.map((row) => implausibleEntryNote(row, method));
 
   return (
     <>
       <h2 className={styles.stepTitle}>Enter your lifts</h2>
       <p className={styles.stepHint}>{hint}</p>
       <div className={styles.dataRows}>
-        {lifts.map((row, index) => (
+        {lifts.map((row, index) => {
+          const note = notes[index];
+          const describedBy = note ? `${noteId}-${index}` : undefined;
+          return (
           <div key={row.lift} className={styles.dataRow}>
             <span className={styles.dataRowLabel}>{row.lift}</span>
             <input
+              ref={(el) => {
+                if (el) weightInputs.current.set(row.lift, el);
+                else weightInputs.current.delete(row.lift);
+              }}
+              aria-describedby={describedBy}
               type="number"
               inputMode="decimal"
               min="0"
@@ -70,6 +98,7 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }:
               <>
                 <span className={styles.unitLabel}>×</span>
                 <input
+                  aria-describedby={describedBy}
                   type="number"
                   inputMode="numeric"
                   min="1"
@@ -91,8 +120,32 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }:
             >
               ×
             </button>
+            {note && (
+              <p id={describedBy} className={styles.entryNote}>
+                {note}
+              </p>
+            )}
           </div>
-        ))}
+          );
+        })}
+      </div>
+      {/* Live regions stay mounted so a screen reader hears text added to them; one added together
+          with its text can go unannounced. The notes are also each input's description. */}
+      <p className={styles.srOnly} aria-live="polite">
+        {notes.filter((note) => note !== null).join(' ')}
+      </p>
+      <div role="status">
+        {removed && (
+          <p className={styles.undoNote}>
+            Removed {removed}.{' '}
+            <button ref={undoRef} type="button" className={styles.undoBtn} onClick={() => {
+                setRestoring(removed);
+                onUndo();
+              }}>
+              Undo
+            </button>
+          </p>
+        )}
       </div>
 
       <div className={styles.liftPicker}>

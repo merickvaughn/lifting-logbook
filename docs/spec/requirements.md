@@ -85,6 +85,15 @@ subscriptions.
 Anyone may make an account, on the web app or in the mobile app ([use-case-25](use-cases.md#use-case-25)).
 The app has no billing or subscriptions.
 
+### requirement-352
+
+**Status:** accepted · **Authority:** [#3133][i-3133] (2027-01-01)
+
+When the mobile app can't finish loading the lifter's sign-in, such as when it is opened with no
+connection, it says within 10 seconds of launch that it can't connect and offers Retry, rather
+than showing a spinner with no end. While the message shows, it also tries again by itself every 10
+seconds, so it opens the signed-in screens once the connection is back, with or without a tap.
+
 ## Data isolation
 
 ### requirement-5
@@ -855,6 +864,22 @@ until it closes. A run that runs out ends on its last set's own time, when that 
 (requirement-331), so it asks once the lifter logs a set or saves a complex round, or at once if
 every set is already logged. It doesn't ask on a read-only workout, or with nothing logged, where End workout isn't
 offered either.
+
+### requirement-334
+
+**Status:** accepted · **Authority:** owner request and decisions, [#3395][i-3395] (2026-12-30)
+
+A workout of the current macrocycle that has logged sets but isn't finished (no Finish workout or
+End workout) is reminded about. On the web, when the timed run ends with the workout unfinished
+while the page is away (hidden, or its window not focused), the tab shows a notification saying
+how many sets are left, or that only Finish workout is, if notifications are allowed; it opens the
+workout and is closed when the workout is finished. Every signed-in page shows a banner for the
+latest such workout, linking to it, until it is finished or dismissed for that workout; not on that
+workout's own pages, nor while the workout-in-progress bar shows it. A skipped workout is never
+reminded about. Settings → Reminders has a switch, on by default, and the times the phone reminds
+at, the next morning (08:00) and the evening before the next scheduled workout (19:00); they are
+kept with the timer settings, so both apps use the same ones. The phone's notifications are
+[#3440][i-3440].
 
 ## Training maxes
 
@@ -2168,17 +2193,20 @@ schedule the workouts were spread by.
 
 ### requirement-329
 
-**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377]
+**Status:** accepted · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full feature parity with the web app); [#3150][i-3150], [#3377][i-3377], [#3376][i-3376]
 
 The mobile app has a Focus work screen, opened from Programs, that sets up focus blocks as the
 web's Focus work page does: the running blocks by priority, which the lifter can raise and lower;
 adding a block; each block's area, period, start, selection, overlap, deload, progression, timer and
-what happens when it ends, saved as each changes; removing a block after a confirmation; the
-renewal prompt for a block about to end (renew it, queue another area, or let it end); the block a
-coming training phase suggests, added or turned down for good; Up next; the daily focus guide; and
-this week's focus work. A Physique finding's Start and Open focus block buttons, and Settings →
-Phases' linked block, open this screen in the app, filled in with the area or on that block. A
-change that didn't save says so, and the screen then shows what was saved.
+what happens when it ends, saved as each changes; its lift pool, edited in the app as on the web:
+adding and removing lifts, and each lift's include, sit-out rule and substitute, overlap swap, style
+and prescription, a substitute or swap from outside the pool joining it as "Only in its place";
+removing a block after a confirmation; the renewal prompt for a block about to end (renew it, queue
+another area, or let it end); the block a coming training phase suggests, added or turned down for
+good; Up next; the daily focus guide; and this week's focus work. A Physique finding's Start and
+Open focus block buttons, and Settings → Phases' linked block, open this screen in the app, filled
+in with the area or on that block. A change that didn't save says so, and the screen then shows what
+was saved.
 
 ### requirement-286
 
@@ -2252,7 +2280,7 @@ Remove.
 
 ### requirement-293
 
-**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [#3374][i-3374] (2026-12-30); [ADR-050][adr-050] decision 6
+**Status:** accepted · **Authority:** [#3110][i-3110], under mobile parity [#3127][i-3127] (2026-12-27); [#3374][i-3374] (2026-12-30); [#3082][i-3082] (2026-12-31); [ADR-050][adr-050] decision 6
 
 The mobile app's Workout tab runs the workout timer for the workout it shows, with the web timer's
 phases, lengths, words and controls, and a dial in the web's phase colours. A work set logs from the
@@ -2262,8 +2290,23 @@ closes and opens again, and the screen stays on while it runs. The timer's setti
 sheet, with the web's duration and behaviour settings: the preset, set and rest durations, when a
 rest ends, between lifts, setup, activation, lift change, per-lift overrides, deload and accessory
 defaults, the alert, keeping the screen awake and skipping warm-up timers. A change saves on the
-phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds,
-voice cues and the phone notification are on the web until the app has them ([#3068][i-3068], [#3082][i-3082]).
+phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds
+and voice cues are on the web until the app has them ([#3082][i-3082]). On Android a run also shows
+an ongoing notification ([requirement-350](#requirement-350)).
+
+### requirement-350
+
+**Status:** accepted · **Authority:** [#3082][i-3082] and [#3068][i-3068], under mobile parity [#3127][i-3127] (2026-12-31)
+
+On Android, while the mobile app's workout timer runs, an ongoing notification shows the phase, when
+it ends, a live countdown, and the lift and set, in the web notification's words. It carries Pause or
+Resume and Skip, and +30s on a rest or lift change; a button acts on the run as of the tap, and
+Pause or Resume acts only from the state it names. It stays until the run ends, the Notification
+setting is turned off or the timer's screen closes, and comes back if swiped away. While it shows,
+the run keeps moving on and vibrating with the app in the background and the screen off. Android's
+notification permission is asked at the first Start or when the setting is turned on, never on
+opening a screen; refused, the timer still keeps going and vibrating in the background, and the
+setting says it is blocked, with a way to Android's settings.
 
 ### requirement-300
 
@@ -2726,7 +2769,7 @@ includes it.
 
 ### requirement-320
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 Skipping a workout, on web and mobile, asks for a reason from a fixed list: Injury, Excessive
 fatigue, Illness, Travel, Schedule conflict or Other, with the optional note kept. A skip saved
@@ -2734,14 +2777,14 @@ before the list has no reason, and its text reads as the note.
 
 ### requirement-321
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 Settings, on web and mobile, has one compliance goal per lifter: a whole percent from 1 to 100,
 90% until the lifter changes it.
 
 ### requirement-322
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 The web dashboard and the mobile Today tab show one line of compliance ([rule-331](rules.md#rule-331)): the
 percentage, the goal, and whether it meets the goal. With nothing due in the window, the line is
@@ -2749,7 +2792,7 @@ not shown.
 
 ### requirement-323
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 History, on web and mobile, shows compliance against the goal, the number of missed workouts and
 how many of them were legitimate ([rule-332](rules.md#rule-332)), and the count of each skip reason across
@@ -2757,7 +2800,7 @@ all the lifter's programs.
 
 ### requirement-324
 
-**Status:** proposed · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
+**Status:** accepted · **Authority:** [Program compliance tracking][p-compliance]; owner decision, [#3339][i-3339] (2026-12-29)
 
 History flags each legitimate skip reason that recurs ([rule-333](rules.md#rule-333)) with a note: Excessive
 fatigue and Illness point at nutrition and recovery, and Injury and Excessive fatigue point at the
@@ -2773,6 +2816,15 @@ per movement pattern, counted by the web dashboard's rules with the lifter's mus
 lifts. When either read fails, the counts go on without it and the tab says what they miss. Above the
 grid it lists the web dashboard's quick links, in the web's order: each opens the app's own screen
 where there is one, else the web page, and says "On the web" before the tap.
+
+### requirement-341
+
+**Status:** accepted · **Authority:** [#3322][i-3322] (2026-12-30)
+
+On Get Started's lifts step ([requirement-74](#requirement-74)), on web and mobile, removing a lift
+shows "Removed <lift>." with an Undo, kept until the next change; Undo puts the lift back in its
+place with its entries. A weight above 1,000 lb, or reps above 30 for a method that takes reps,
+shows a note on that lift asking the lifter to check it, and doesn't stop them going on.
 
 ### requirement-347
 
@@ -2794,6 +2846,16 @@ macrocycle is in progress, and when none is and the lifter has training maxes. A
 the program, length, training maxes and start date with training days, each changed in its own step,
 with the web form's rules and words, and starts it with the request the web form sends. A switch to
 another program asks first, and a start refused because the macrocycle changed elsewhere says so.
+
+### requirement-349
+
+**Status:** accepted · **Authority:** [#3451][i-3451] (2026-12-31)
+
+The mobile app's next-macrocycle Review also shows the training phase on the start date, the focus
+blocks during the macrocycle and the strength goals for the program's lifts, each changed in its own
+step as on the web: a training phase begun on the start date, a new focus block that can run for the
+macrocycle, and the goals of the lifts the program starts with a max. Each saves when it is made, not
+at Start, and a save whose answer is lost is read back before it is called a failure or sent again.
 
 ## Proposals reviewed with nothing current
 
@@ -2989,16 +3051,22 @@ rest of that proposal does.
 [i-3306]: https://github.com/merickvaughn/lifting-logbook/issues/3306
 [i-3307]: https://github.com/merickvaughn/lifting-logbook/issues/3307
 [i-3339]: https://github.com/merickvaughn/lifting-logbook/issues/3339
+[i-3376]: https://github.com/merickvaughn/lifting-logbook/issues/3376
 [i-3377]: https://github.com/merickvaughn/lifting-logbook/issues/3377
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
+[i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
+[i-3395]: https://github.com/merickvaughn/lifting-logbook/issues/3395
+[i-3440]: https://github.com/merickvaughn/lifting-logbook/issues/3440
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449
 [i-3450]: https://github.com/merickvaughn/lifting-logbook/issues/3450
+[i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
+[i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133

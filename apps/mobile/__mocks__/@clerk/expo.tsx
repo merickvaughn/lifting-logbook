@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 
 /**
  * A stand-in for @clerk/expo. Jest applies a node-module mock in the root `__mocks__` folder to
@@ -19,12 +19,34 @@ export function resetClerk() {
   clerk.isSignedIn = true;
   clerk.token = 'test-session-token';
   jest.clearAllMocks();
+  // `clearAllMocks` keeps an implementation a test set, such as a reload that always fails.
+  clerkInstance.__internal_reloadInitialResources.mockReset().mockImplementation(async () => {});
 }
+
+/** The Clerk instance the provider loads; `(authed)/_layout.tsx` asks it to load again on Retry (#3133). */
+export const clerkInstance = {
+  __internal_reloadInitialResources: jest.fn(async () => {}),
+};
+
+export const getClerkInstance = () => clerkInstance;
 
 export const ClerkProvider = ({ children }: { children: ReactNode }) => <>{children}</>;
 
+const loadListeners = new Set<() => void>();
+
+/** Clerk finishes loading while a screen is up, as its reload does once the connection is back. */
+export function finishLoading() {
+  clerk.isLoaded = true;
+  loadListeners.forEach((listener) => listener());
+}
+
+const subscribeToLoad = (listener: () => void) => {
+  loadListeners.add(listener);
+  return () => loadListeners.delete(listener);
+};
+
 export const useAuth = () => ({
-  isLoaded: clerk.isLoaded,
+  isLoaded: useSyncExternalStore(subscribeToLoad, () => clerk.isLoaded),
   isSignedIn: clerk.isSignedIn,
   userId: clerk.isSignedIn ? 'user_test' : null,
   getToken: getToken,

@@ -15,6 +15,10 @@ import {
   DATE_NEEDED,
   FIX_LENGTH,
   FIX_START_DATE,
+  GOALS_AFTER_MAXES,
+  SAVED_IN_THEIR_OWN_STEP,
+  type StartingMax,
+  type UnconfirmedBlock,
   PROGRAMS,
   START_DATE_HINT,
   START_DATE_MISSING,
@@ -37,10 +41,12 @@ import {
   nextStartBlocked,
   overlapText as overlapNotice,
   overlappingWorkouts,
+  phaseText,
   previewErrorText,
   startLabel as startButtonLabel,
   switchTexts,
   targetChangedText,
+  trainingPhaseOn,
   whichIsStale,
   type LoggedProgress,
   type NextMacrocycleRow,
@@ -69,9 +75,9 @@ import { programChoices, type ProgramChoice } from '@/lib/programChoices';
 import { isIsoDay } from '@lifting-logbook/view-models/supplements';
 import { useLoaded } from '@/lib/useLoaded';
 import { isCustomProgramId } from '@/lib/user-programs';
-import FocusStep, { FocusBlockList, type UnconfirmedBlock } from './FocusStep';
-import GoalsStep, { GoalList, type StartingMax, type WeighIn } from './GoalsStep';
-import PhaseStep, { phaseText, trainingPhaseOn } from './PhaseStep';
+import FocusStep, { FocusBlockList } from './FocusStep';
+import GoalsStep, { GoalList, type WeighIn } from './GoalsStep';
+import PhaseStep from './PhaseStep';
 import { LoadedStatus, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
@@ -800,7 +806,7 @@ export default function NextMacrocycleForm({
                 <WhenLoaded read={phases} what="Your training phases">
                   {(stretches) => {
                     const current = trainingPhaseOn(stretches, startDay);
-                    return current ? phaseText(current) : 'None set';
+                    return current ? phaseText(current, formatDay) : 'None set';
                   }}
                 </WhenLoaded>
               )}
@@ -832,7 +838,7 @@ export default function NextMacrocycleForm({
                   startingMaxes ? (
                     <GoalList goals={stored} maxes={startingMaxes} unit={unit} />
                   ) : previewError ? (
-                    'Shown once your training maxes load.'
+                    GOALS_AFTER_MAXES
                   ) : (
                     'Loading…'
                   )
@@ -843,10 +849,7 @@ export default function NextMacrocycleForm({
           {changeButton('goals', 'strength goals')}
         </div>
       </dl>
-      <p className={styles.text}>
-        Training days, training phase, focus blocks and strength goals are saved in their own step,
-        so they stay changed even if you don’t start the macrocycle.
-      </p>
+      <p className={styles.text}>{SAVED_IN_THEIR_OWN_STEP}</p>
       {endingText && !switching && <p className={styles.text}>{endingText}</p>}
       {/* Empty until the browser's day is known; after that, only a date the lifter cleared. */}
       {dateMissing && (

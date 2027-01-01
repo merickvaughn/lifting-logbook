@@ -8,7 +8,7 @@ import {
   type EditableMax,
   type ReviewFilter,
 } from '@lifting-logbook/view-models/import';
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import type { MobileImportWizard } from '../../lib/useImportWizard';
@@ -19,6 +19,9 @@ import { Chip } from '../Chip';
 import { TextField } from '../TextField';
 import { ErrorList, Hint, LiftNameField, Note, NoteText, StepTitle, liftMatches } from './parts';
 import { SpellingCollisionNotice } from './SpellingCollisionNotice';
+
+type Dispatch = MobileImportWizard['dispatch'];
+type CreateLift = MobileImportWizard['review']['handleCreateLift'];
 
 /** Rows drawn at first, and added by each Show more: a file can hold thousands (#916). */
 export const REVIEW_PAGE = 50;
@@ -85,10 +88,13 @@ export function ReviewStep({ w, preview, previewing }: { w: MobileImportWizard; 
 /** "Remember for future imports" for a file spelling mapped to a lift (#1574), on by default. */
 function RememberToggle({ w, spelling }: { w: MobileImportWizard; spelling: string | undefined }) {
   if (spelling === undefined || !w.model.rememberableLifts.has(spelling)) return null;
-  const on = !w.state.forgottenLifts.has(spelling);
+  return <RememberChip spelling={spelling} on={!w.state.forgottenLifts.has(spelling)} dispatch={w.dispatch} />;
+}
+
+function RememberChip({ spelling, on, dispatch }: { spelling: string; on: boolean; dispatch: Dispatch }) {
   return (
     <View style={{ flexDirection: 'row' }}>
-      <Chip label={`Remember “${spelling}” for future imports`} on={on} onPress={() => w.dispatch({ type: 'rememberToggled', spelling, remember: !on })} />
+      <Chip label={`Remember “${spelling}” for future imports`} on={on} onPress={() => dispatch({ type: 'rememberToggled', spelling, remember: !on })} />
     </View>
   );
 }
@@ -110,6 +116,11 @@ function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBo
     ...(model.hasAmbiguous ? [{ value: 'ambiguous' as const, label: 'Ambiguous' }] : []),
   ];
   const page = visibleDeltas.slice(0, shown);
+  // The latest handler behind a callback that never changes, so a card's props change only with
+  // its own row (#3293).
+  const reviewRef = useRef(review);
+  reviewRef.current = review;
+  const onCreateLift = useCallback<CreateLift>((...args) => reviewRef.current.handleCreateLift(...args), []);
   return (
     <>
       {pendingUnknownLifts.length > 0 ? (
@@ -176,7 +187,7 @@ function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBo
           {d.week !== undefined && d.week !== page[i - 1]?.week ? (
             <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700', color: theme.colorTextHeading }}>{`Week ${d.week}`}</Text>
           ) : null}
-          <DeltaCard w={w} d={d} names={names} />
+          <DeltaCard {...deltaCardProps(w, d)} names={names} dispatch={dispatch} onCreateLift={onCreateLift} />
         </View>
       ))}
       {visibleDeltas.length > shown ? (
@@ -191,21 +202,54 @@ function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBo
   );
 }
 
-/** One row of the file: what it does, and for an ambiguous row the lift it is (#911). */
-function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; names: readonly string[] }) {
-  const { theme } = useTheme();
-  const { state, dispatch, model, review } = w;
+/** The values one row's card shows, each read from the wizard for that row alone (#3293). */
+function deltaCardProps(w: MobileImportWizard, d: ImportDelta) {
+  const { state, model } = w;
   const rowIndex = d.rowIndex;
   const excluded = state.excludedKeys.has(d.key);
-  const label = (rowIndex !== undefined && model.goalRowSpellings.get(rowIndex)) || d.label;
-  const ambiguous = d.status === 'ambiguous' && !excluded && rowIndex !== undefined;
   const stored = model.rowLiftText(d);
   const liftText = model.lifts.customNames.get(stored) ?? stored;
   const typed = liftText.trim();
-  const known = model.lifts.canonical.has(typed.toLowerCase());
-  const draft = rowIndex !== undefined ? state.createDrafts.get(rowIndex) : undefined;
   const spelling = d.originalLift;
-  const remember = model.rememberRowKeys.has(d.key);
+  const rememberable = model.rememberRowKeys.has(d.key) && spelling !== undefined && model.rememberableLifts.has(spelling);
+  return {
+    d,
+    excluded,
+    label: (rowIndex !== undefined && model.goalRowSpellings.get(rowIndex)) || d.label,
+    liftText,
+    known: model.lifts.canonical.has(typed.toLowerCase()),
+    draft: rowIndex !== undefined ? state.createDrafts.get(rowIndex) : undefined,
+    suggested: spelling !== undefined && typed !== '' && model.suggestedNames.get(spelling) === typed,
+    rememberOn: rememberable ? !state.forgottenLifts.has(spelling) : undefined,
+    nameBusy: model.busyLiftNames.has(typed),
+  };
+}
+
+type DeltaCardProps = ReturnType<typeof deltaCardProps> & { names: readonly string[]; dispatch: Dispatch; onCreateLift: CreateLift };
+
+/**
+ * One row of the file: what it does, and for an ambiguous row the lift it is (#911). Memoised on
+ * its own row's values, so typing in one row's lift box redraws that card alone (#3293).
+ */
+const DeltaCard = memo(function DeltaCard({
+  d,
+  excluded,
+  label,
+  liftText,
+  known,
+  draft,
+  suggested,
+  rememberOn,
+  nameBusy,
+  names,
+  dispatch,
+  onCreateLift,
+}: DeltaCardProps) {
+  const { theme } = useTheme();
+  const rowIndex = d.rowIndex;
+  const ambiguous = d.status === 'ambiguous' && !excluded && rowIndex !== undefined;
+  const typed = liftText.trim();
+  const spelling = d.originalLift;
   const value =
     d.kind === 'update' ? `${d.before} → ${d.after}` : d.kind === 'create' ? (d.after ?? d.message) : (d.message ?? 'unchanged');
   return (
@@ -221,10 +265,10 @@ function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; nam
             names={names}
             hint={null}
             disabled={draft?.busy ?? false}
-            suggestedFor={spelling !== undefined && typed !== '' && model.suggestedNames.get(spelling) === typed ? spelling : undefined}
+            suggestedFor={suggested ? spelling : undefined}
             onChange={(text) => dispatch({ type: 'liftTextChanged', rowIndex, text })}
           />
-          {remember ? <RememberToggle w={w} spelling={spelling} /> : null}
+          {spelling !== undefined && rememberOn !== undefined ? <RememberChip spelling={spelling} on={rememberOn} dispatch={dispatch} /> : null}
           {spelling !== undefined && typed !== '' && !known ? (
             <View style={{ gap: 8 }}>
               <Hint>
@@ -252,9 +296,9 @@ function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; nam
               <Button
                 label={draft?.busy ? 'Creating…' : 'Create'}
                 accessibilityLabel={`Create “${typed}” as a new lift`}
-                disabled={!draft?.classification || draft.busy || model.busyLiftNames.has(typed)}
+                disabled={!draft?.classification || draft.busy || nameBusy}
                 onPress={() => {
-                  if (draft?.classification) void review.handleCreateLift(typed, spelling, rowIndex, draft.classification);
+                  if (draft?.classification) void onCreateLift(typed, spelling, rowIndex, draft.classification);
                 }}
               />
               {draft?.error ? (
@@ -274,7 +318,7 @@ function DeltaCard({ w, d, names }: { w: MobileImportWizard; d: ImportDelta; nam
       />
     </Card>
   );
-}
+});
 
 /** A training-max file's rows as an editable list: weights, lift mappings and removals. */
 function MaxReview({ w, reviewMaxes, names }: { w: MobileImportWizard; reviewMaxes: EditableMax[]; names: readonly string[] }) {

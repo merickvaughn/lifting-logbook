@@ -80,7 +80,7 @@ const rows = () =>
 describe('the Settings hub (#3160)', () => {
   it('opens from More, no longer marked as on the web', async () => {
     const router = renderRouter(ROUTES, { initialUrl: '/more' });
-    fireEvent.press(await screen.findByRole('button', { name: 'Settings, Units, maxes, schedule and more' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Settings, Units, maxes, schedule, reminders and more' }));
     expect(await screen.findByTestId('settings-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/settings');
   });
@@ -88,7 +88,7 @@ describe('the Settings hub (#3160)', () => {
   it('lists every web settings section in the web’s order, each with its description', async () => {
     renderRouter(ROUTES, { initialUrl: '/settings' });
     await screen.findByTestId('settings-screen');
-    expect(SETTINGS_SECTIONS).toHaveLength(13);
+    expect(SETTINGS_SECTIONS).toHaveLength(14);
     expect(rows()).toEqual(
       SETTINGS_SECTIONS.map((s) =>
         IN_APP_SETTINGS.has(s.href) ? `button: ${s.label}, ${s.description}` : `link: ${s.label}, ${s.description}\nOn the web for now.`,

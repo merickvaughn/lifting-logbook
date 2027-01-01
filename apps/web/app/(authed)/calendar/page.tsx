@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { BodyWeightResponse } from '@lifting-logbook/types';
-import { fetchBodyWeights, fetchMacrocycleDashboard, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
+import { fetchBodyWeights, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
+import { readMacrocycleDashboard } from '@/lib/currentDashboard';
 import { addDaysUTC, parseIsoDate, toIsoDate, withMacrocycleLength } from '@lifting-logbook/core';
 import { getActiveProgram } from '@/lib/active-program';
 import { calendarWindow, datedProgramPhases, type DatedPhase } from '@/lib/focusCalendar';
@@ -28,7 +29,7 @@ export default async function CalendarPage() {
   const bodyWeightsFrom = calendarWindow(toIsoDate(addDaysUTC(parseIsoDate(today), -1))).start;
   let bodyWeightsFailed = false;
   const [dashboard, programSpecs, unit, bodyWeights, phaseStretches] = await Promise.all([
-    fetchMacrocycleDashboard(program),
+    readMacrocycleDashboard(program),
     fetchProgramSpec(program),
     getPreferredUnit(),
     // The calendar keeps the ones in its window. A failed read says so on that row.

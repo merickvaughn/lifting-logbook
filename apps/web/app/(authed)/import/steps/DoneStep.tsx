@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { ImportCommitResponse, ImportKind } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import { CappedList } from '@/components/CappedList';
-import { flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
+import { completedTabSummary, flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
 import ImportMissingMaxes from '../ImportMissingMaxes';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
@@ -156,16 +156,14 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
           {/* Every tab imported this session, including from an earlier fetch, so each keeps its Undo. */}
           <p className={styles.stepHint}>Tabs imported earlier</p>
           <ul className={styles.skippedDetailList}>
-            {state.completedTabs.map((t, i) => (
+            {state.completedTabs.map((t, i) => {
+              const { written, undone } = completedTabSummary(t);
+              return (
               // A tab can be committed again after an undo, so the name alone is not unique.
               <li key={`${t.name}:${t.kind}:${i}`}>
-                {t.name} — {IMPORT_KIND_LABEL[t.result.destination]}: {t.result.created} created,{' '}
-                {t.result.updated} updated, {t.result.skipped} skipped.{' '}
-                {t.undo ? (
-                  <span>
-                    Undone ({t.undo.restored} restored
-                    {t.undo.flagged.length > 0 && `, ${t.undo.flagged.length} flagged: ${flaggedReasons(t.undo).map((f) => f.reason).join('; ')}`}).
-                  </span>
+                {written}{' '}
+                {undone ? (
+                  <span>{undone}</span>
                 ) : (
                   t.batchId && (
                     <button
@@ -179,7 +177,8 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
                   )
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
       )}

@@ -1,31 +1,25 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { planStretch, stretchHolds } from '@lifting-logbook/core';
 import type { PhaseStretchResponse } from '@lifting-logbook/types';
 import { TRAINING_PHASES } from '@lifting-logbook/types/values';
+import {
+  CHOOSE_START_DATE_FIRST,
+  PHASE_STEP_INTRO,
+  phaseBeginOutcome,
+  phaseEndsHint,
+  phaseInTheWayText,
+  phaseText,
+  trainingPhaseOn,
+} from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import { createPhaseStretch, fetchPhaseStretches } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
-import { TRAINING_PHASE_LABELS, endedStretch, stretchInTheWay, stretchLabel } from '@/lib/phases';
+import { TRAINING_PHASE_LABELS, stretchInTheWay } from '@/lib/phases';
 import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
 import { SettingsLink, StepCard, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
-
-/** The training phase stretch that holds `date`, if any. */
-export function trainingPhaseOn(
-  stretches: readonly PhaseStretchResponse[],
-  date: string,
-): PhaseStretchResponse | undefined {
-  return stretches.find((s) => s.setting === 'training' && stretchHolds(s, date));
-}
-
-/** "Hypertrophy, since Mon, Nov 2", with its end when it has one. */
-export function phaseText(stretch: PhaseStretchResponse): string {
-  const since = `${stretchLabel(stretch)}, since ${formatDay(stretch.startDate)}`;
-  return stretch.endDate === null ? since : `${since}, until ${formatDay(stretch.endDate)}`;
-}
 
 /**
  * Begins a training phase on the macrocycle's start date (#2318). The API ends an open phase the
@@ -67,12 +61,11 @@ export default function PhaseStep({
   }
 
   async function begin(stretches: PhaseStretchResponse[]) {
-    const span = { startDate, endDate: null };
     setSaving(true);
     setError(null);
     setStatus('');
     // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.steps.test.tsx
-    const result = await createPhaseStretch({ setting: 'training', phase, ...span }).catch((err: unknown) => {
+    const result = await createPhaseStretch({ setting: 'training', phase, startDate, endDate: null }).catch((err: unknown) => {
       logClientError('createPhaseStretch', err, { setting: 'training' });
       return null;
     });
@@ -82,55 +75,21 @@ export default function PhaseStep({
     setSaving(false);
     if (fresh) read.setData(fresh);
 
-    // The phase on the start date isn't offered, so one like it there now is this one: a lost
-    // answer, or a refusal because an earlier try was stored after all.
-    const saved = result?.ok
-      ? result.data
-      : fresh?.find((s) => s.setting === 'training' && s.phase === phase && s.startDate === startDate);
-    if (!saved && result && !result.ok) {
-      const inTheWay = fresh && stretchInTheWay(fresh, 'training', span);
-      const why = inTheWay
-        ? `This overlaps ${phaseText(inTheWay)}`
-        : result.conflictMessage.replace(/[.!?]$/, '');
-      setError(`${why}. Change its dates on Settings → Phases, then come back and press Begin phase again.`);
+    const outcome = phaseBeginOutcome({ stretches, result, fresh, phase, startDate, formatDay });
+    if (outcome.kind === 'error') {
+      setError(outcome.message);
       return;
     }
-    if (!saved) {
-      setError(
-        fresh
-          ? 'Couldn’t save the training phase. Try again.'
-          : 'Couldn’t confirm the training phase was saved. Press Begin phase again: it won’t be saved twice.',
-      );
-      return;
-    }
-    let ended = fresh ? endedStretch(stretches, fresh, saved) : undefined;
-    if (!fresh) {
-      // Work out what the API did from the list it was sent from.
-      const plan = planStretch(
-        stretches.filter((s) => s.setting === 'training'),
-        span,
-      );
-      const ends = plan.kind === 'ok' ? plan.endOpen : undefined;
-      const open = stretches.find((s) => s.id === ends?.id);
-      if (ends && open) ended = { ...open, endDate: ends.endDate };
-      const now = ended;
-      read.setData([...stretches.map((s) => (s.id === now?.id ? now : s)), saved]);
-    }
+    if (!fresh) read.setData(outcome.stretches);
     setChosen('');
-    setStatus(
-      `Saved. ${stretchLabel(saved)} begins ${day}.` +
-        (ended ? ` ${stretchLabel(ended)} now ends ${formatDay(ended.endDate)}.` : ''),
-    );
+    setStatus(outcome.status);
   }
 
   return (
     <StepCard title="Training phase" headingLevel={headingLevel} onBack={onBack} unsaved={phase !== ''} saving={saving}>
-      <p className={styles.text}>
-        A training phase says what your training is for over a stretch of weeks, whichever program
-        you’re on. It is saved as soon as you begin it here, not when you start the macrocycle.
-      </p>
+      <p className={styles.text}>{PHASE_STEP_INTRO}</p>
       {startDate === '' ? (
-        <p className={styles.text}>Choose a start date for the macrocycle first.</p>
+        <p className={styles.text}>{CHOOSE_START_DATE_FIRST}</p>
       ) : (
         <div className={styles.text}>
           <WhenLoaded read={read} what="Your training phases">
@@ -140,7 +99,7 @@ export default function PhaseStep({
               return (
                 <div className={styles.stack}>
                   <p className={styles.current}>
-                    On {day}: <strong>{current ? phaseText(current) : 'no training phase'}</strong>
+                    On {day}: <strong>{current ? phaseText(current, formatDay) : 'no training phase'}</strong>
                   </p>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor={`${id}-phase`}>
@@ -166,15 +125,11 @@ export default function PhaseStep({
                       ))}
                     </select>
                     {current && current.endDate === null && phase !== '' && (
-                      <span className={styles.hint}>{stretchLabel(current)} ends the day before.</span>
+                      <span className={styles.hint}>{phaseEndsHint(current)}</span>
                     )}
                   </div>
                   {inTheWay && !error && (
-                    <p>
-                      To begin another phase on {day}, first change the dates of {stretchLabel(inTheWay)} (from{' '}
-                      {formatDay(inTheWay.startDate)}
-                      {inTheWay.endDate !== null && `, until ${formatDay(inTheWay.endDate)}`}) on Settings → Phases.
-                    </p>
+                    <p>{phaseInTheWayText(inTheWay, day, formatDay)}</p>
                   )}
                   {error && (
                     <p id={`${id}-error`} className={styles.error} role="alert">

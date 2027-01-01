@@ -180,6 +180,8 @@ describe('the timer’s settings (#3137)', () => {
           effectiveLifts={[]}
           updateSettings={() => undefined}
           settingsReady
+          notificationPermission="granted"
+          askNotificationPermission={() => {}}
           onBack={() => {}}
           onOpenWebSettings={() => {}}
         />

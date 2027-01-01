@@ -6,9 +6,13 @@ import { localToday } from '@/lib/calendarDay';
 import { previewImport } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import {
-  ALL_IMPORT_KINDS,
   IMPORT_KIND_LABEL,
+  initialTabKind,
+  nextTabToPreview,
   previewKey,
+  tabPreviewColumns,
+  tabPreviewKeys,
+  toggleTabChoice,
   type SheetTabChoices,
   type TabPreview,
   type TabPreviews,
@@ -27,14 +31,6 @@ export function csvFile(csv: string, name: string): File {
 /** Builds the CSV `File` the Smart Import endpoints expect from a fetched tab. */
 export function tabFile(tab: Pick<GoogleSheetTab, 'name' | 'csv'>): File {
   return csvFile(tab.csv ?? '', tabFileName(tab));
-}
-
-/**
- * The kind a tab is offered as. Every tab with a CSV has a `suggestedKind` (the API
- * sets `csv` only then), so the fallback is never reached for a tab that can be checked.
- */
-function suggestedKind(tab: GoogleSheetTab): ImportKind {
-  return tab.suggestedKind ?? 'lift-records';
 }
 
 /**
@@ -78,20 +74,13 @@ export function SheetTabsStep({
   // has rendered (React StrictMode runs effects twice on mount).
   const inFlight = useRef<string | null>(null);
   const keyFor = (tabName: string, kind: ImportKind) => previewKey(workbookId, programId, tabName, kind);
-  const initialKind = (tab: GoogleSheetTab): ImportKind =>
-    kinds.includes(suggestedKind(tab)) ? suggestedKind(tab) : (kinds[0] ?? suggestedKind(tab));
 
-  // Preview the checked tabs under their chosen kinds, one request at a time.
-  // Keyed by workbook, program, name and kind, so changing any of them fetches a
-  // fresh preview and changing back reuses it.
+  // Preview the checked tabs under their chosen kinds, one request at a time (`nextTabToPreview`).
   useEffect(() => {
-    if (inFlight.current || Object.values(previews).some((p) => p.status === 'loading')) return;
-    const pending = Object.entries(choices).find(([name, kind]) => !previews[previewKey(workbookId, programId, name, kind)]);
-    if (!pending) return;
-    const [name, kind] = pending;
-    const tab = tabs.find((t) => t.name === name);
-    if (!tab) return;
-    const key = previewKey(workbookId, programId, name, kind);
+    if (inFlight.current) return;
+    const next = nextTabToPreview(tabs, choices, previews, workbookId, programId);
+    if (!next) return;
+    const { key, tab, kind } = next;
     inFlight.current = key;
     onPreview(key, { status: 'loading' });
     previewImport(programId, tabFile(tab), kind, { today: localToday() })
@@ -108,15 +97,12 @@ export function SheetTabsStep({
   // A failed preview is not retried automatically (it would loop on a persistent
   // error); toggling the tab or changing its kind clears it so it is fetched again.
   function clearFailedPreviews(tabName: string) {
-    onClearFailedPreviews(ALL_IMPORT_KINDS.map((kind) => keyFor(tabName, kind)));
+    onClearFailedPreviews(tabPreviewKeys(workbookId, programId, tabName));
   }
 
   function toggle(tab: GoogleSheetTab, checked: boolean) {
     clearFailedPreviews(tab.name);
-    const next = { ...choices };
-    if (checked) next[tab.name] = initialKind(tab);
-    else delete next[tab.name];
-    onChange(next);
+    onChange(toggleTabChoice(choices, tab, checked, kinds));
   }
 
   return (
@@ -176,7 +162,7 @@ export function SheetTabsStep({
                         <select
                           className={styles.mappingSelect}
                           aria-label={`Import ${tab.name} as`}
-                          value={kind ?? initialKind(tab)}
+                          value={kind ?? initialTabKind(tab, kinds)}
                           disabled={kind === undefined}
                           onChange={(e) => {
                             const picked = kinds.find((k) => k === e.target.value);
@@ -228,8 +214,7 @@ function PreviewCell({ preview }: { preview: TabPreview | undefined }) {
   if (!preview || preview.status === 'loading') return <span className={styles.stepHint}>Previewing…</span>;
   if (preview.status === 'error') return <span className={styles.errorNote}>{preview.message}</span>;
   const { res } = preview;
-  const mapped = (res.columnMappings ?? []).filter((m) => m.sourceHeader && m.destinationField);
-  const unmapped = (res.columnMappings ?? []).filter((m) => m.required && !m.sourceHeader);
+  const { matched: mapped, missing: unmapped, summary } = tabPreviewColumns(res);
   return (
     <div>
       {res.preview ? (
@@ -244,8 +229,7 @@ function PreviewCell({ preview }: { preview: TabPreview | undefined }) {
       )}
       <details>
         <summary className={styles.stepHint}>
-          {mapped.length} column{mapped.length === 1 ? '' : 's'} matched
-          {unmapped.length > 0 ? `, ${unmapped.length} required missing` : ''}
+          {summary}
         </summary>
         <ul className={styles.reasonList}>
           {mapped.map((m) => (
