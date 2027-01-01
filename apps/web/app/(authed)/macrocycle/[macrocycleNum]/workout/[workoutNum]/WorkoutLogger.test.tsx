@@ -536,6 +536,28 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
     expect(screen.queryByRole('button', { name: /^Log set \d+$/ })).not.toBeInTheDocument();
   });
 
+  // #3573: Back can show the page as it was before a weigh-in was saved, and the refresh on
+  // arriving then reads the weigh-in; the prompt must give way to it rather than keep asking.
+  it('stops asking once a refresh of the page reads a weigh-in for the date', () => {
+    const page = render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+
+    // As the page passes a date's weigh-in: in lbs for the load math, and as recorded for the row.
+    page.rerender(
+      <WorkoutLogger
+        {...makeProps({
+          initialBodyWeight: 181,
+          dayWeighIn: { weight: 181, unit: 'lbs' },
+          hasBodyweightComponent: true,
+          lifts: [chinUps],
+        })}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(181);
+  });
+
   // #2913: after Continue the lifter couldn't tell whether the weight was saved or Save still had to be pressed.
   // spec: requirement-260
   it('shows the prompt’s weigh-in in the Body weight row, saved', async () => {
