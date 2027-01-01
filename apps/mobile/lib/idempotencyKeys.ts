@@ -11,6 +11,12 @@ import { randomUUID } from 'expo-crypto';
  * browser tab forgets web's.
  */
 
+/**
+ * The first element of every focus block create's request, from Focus work or the Calendar, so a
+ * delete on either screen drops both screens' failed creates' keys (#3377).
+ */
+export const FOCUS_BLOCK_CREATE = 'focus-block-create';
+
 /** How long a failed save's key is reused for its retry: web's `KEY_TTL_MS`. */
 export const KEY_TTL_MS = 10 * 60 * 1000;
 

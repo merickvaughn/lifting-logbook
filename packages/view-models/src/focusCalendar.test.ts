@@ -11,7 +11,6 @@ import {
   monthTicks,
   offersRenew,
   phaseSpan,
-  prDelta,
   prLine,
   queuedNote,
   stretchSpan,
@@ -351,8 +350,8 @@ describe('prLine', () => {
 
   it('says a heavier PR by its weight, and a same-weight one by its reps', () => {
     expect(prLine(pr, 'lbs')).toBe('Lateral Raise: 30 lbs × 12 (+5 lbs)');
-    expect(prDelta({ ...pr, previousWeight: 30, previousReps: 11 }, 'lbs')).toBe('+1 rep');
-    expect(prDelta({ ...pr, previousWeight: 30, previousReps: 10 }, 'lbs')).toBe('+2 reps');
-    expect(prDelta({ ...pr, weight: 32.5, previousWeight: 30.1 }, 'kg')).toBe('+2.4 kg');
+    expect(prLine({ ...pr, previousWeight: 30, previousReps: 11 }, 'lbs')).toBe('Lateral Raise: 30 lbs × 12 (+1 rep)');
+    expect(prLine({ ...pr, previousWeight: 30, previousReps: 10 }, 'lbs')).toBe('Lateral Raise: 30 lbs × 12 (+2 reps)');
+    expect(prLine({ ...pr, weight: 32.5, previousWeight: 30.1 }, 'kg')).toBe('Lateral Raise: 32.5 kg × 12 (+2.4 kg)');
   });
 });

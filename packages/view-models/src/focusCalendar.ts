@@ -251,7 +251,7 @@ export function queuedNote(block: Pick<FocusBlockResponse, 'rangeStart'>, source
 }
 
 /** Whether an active focus block auto-rolls when it ends; one set to roll with no next area prompts. */
-export function rollsOn(block: Pick<FocusBlockResponse, 'onEnd' | 'nextArea'>): boolean {
+function rollsOn(block: Pick<FocusBlockResponse, 'onEnd' | 'nextArea'>): boolean {
   // Core's expandRollovers skips an auto-roll with no next area, so that one prompts too.
   return block.onEnd === 'autoroll' && block.nextArea !== null;
 }
@@ -366,7 +366,7 @@ export function weightLine(entries: readonly BodyWeightResponse[], window: Calen
 const WEIGHT_DELTA = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
 /** What an ended focus block's PR beat its previous best by: "+5 lb", or "+2 reps" at the same weight. */
-export function prDelta(pr: FocusBlockSummaryResponse['prs'][number], unit: WeightUnit): string {
+function prDelta(pr: FocusBlockSummaryResponse['prs'][number], unit: WeightUnit): string {
   return pr.weight > pr.previousWeight ?
       `+${WEIGHT_DELTA.format(pr.weight - pr.previousWeight)} ${unit}`
     : `+${pr.reps - pr.previousReps} ${pr.reps - pr.previousReps === 1 ? 'rep' : 'reps'}`;

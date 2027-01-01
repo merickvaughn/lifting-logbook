@@ -35,24 +35,42 @@ export function useCalendarContext(): CalendarContextState & { reload: () => voi
   const requests = useLatestRequest();
   const [state, setState] = useState<CalendarContextState>({ status: 'loading' });
 
-  const reload = useCallback(() => {
-    const id = requests.begin();
-    setState({ status: 'loading' });
-    readContext(client, localToday()).then(
-      (context) => requests.isLatest(id) && setState({ status: 'loaded', context }),
-      (err: unknown) => {
-        console.warn('[calendar] program read failed', err);
-        if (requests.isLatest(id)) setState({ status: 'error' });
-      },
-    );
-  }, [client, requests]);
+  // A quiet read keeps what is shown while it runs, and keeps it if the read fails.
+  const read = useCallback(
+    (quiet: boolean) => {
+      const id = requests.begin();
+      if (!quiet) setState({ status: 'loading' });
+      readContext(client, localToday()).then(
+        (context) => requests.isLatest(id) && setState({ status: 'loaded', context }),
+        (err: unknown) => {
+          console.warn('[calendar] program read failed', { quiet }, err);
+          if (requests.isLatest(id) && !quiet) setState({ status: 'error' });
+        },
+      );
+    },
+    [client, requests],
+  );
 
   useEffect(() => {
-    reload();
+    read(false);
     return requests.invalidate;
-  }, [reload, requests]);
+  }, [read, requests]);
 
-  return { ...state, reload };
+  // Back from a screen the cards open (Settings → Phases, Programs), it shows what changed there.
+  useOnReturn(useCallback(() => read(true), [read]));
+
+  return { ...state, reload: useCallback(() => read(false), [read]) };
+}
+
+/** Calls `onReturn` each time the screen comes back into view, but not when it first opens. */
+function useOnReturn(onReturn: () => void) {
+  const opened = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (opened.current) onReturn();
+      opened.current = true;
+    }, [onReturn]),
+  );
 }
 
 async function readContext(client: ApiClient, today: string): Promise<CalendarContext> {
@@ -61,9 +79,18 @@ async function readContext(client: ApiClient, today: string): Promise<CalendarCo
   // From the window's start, as the web reads them (#1631); a day back, in case the day moves on.
   const from = calendarWindow(toIsoDate(addDaysUTC(parseIsoDate(today), -1))).start;
   let bodyWeightsFailed = false;
+  let specFailed = false;
+  let specError: unknown;
   const [dashboard, programSpecs, bodyWeights, phaseStretches] = await Promise.all([
     client.fetchMacrocycleDashboard(program),
-    client.fetchProgramSpec(program),
+    // Only a macrocycle in progress needs the spec: with none, a deleted program's spec read fails
+    // and the rest of the calendar still shows, as readMacrocycleInProgress treats it.
+    // fallback-covered-by: apps/mobile/calendar.test.tsx
+    client.fetchProgramSpec(program).catch((err: unknown) => {
+      specFailed = true;
+      specError = err;
+      return [];
+    }),
     // fallback-covered-by: apps/mobile/calendar.test.tsx
     client.fetchBodyWeights({ from }).catch((err: unknown): BodyWeightResponse[] => {
       console.warn('[calendar] body weight read failed, the calendar shows no line', err);
@@ -78,6 +105,7 @@ async function readContext(client: ApiClient, today: string): Promise<CalendarCo
   ]);
   let phases: DatedPhase[] = [];
   if (dashboard) {
+    if (specFailed) throw specError;
     // As the current macrocycle runs it, with any length chosen for it (#2675).
     const specs = withMacrocycleLength(programSpecs, dashboard.lengthWeeks);
     const template = buildPhaseTemplate(resolveProgramPlanMeta(program, specs));
@@ -99,9 +127,9 @@ export interface CalendarBlocks {
 }
 
 /**
- * The focus blocks as of the lifter's day, read when the screen opens and again when it comes back
- * into view on another day, as the web's re-reads when its tab comes back. Only the latest read
- * may land, so a slow earlier one can't bring back a removed block.
+ * The focus blocks as of the lifter's day, read when the screen opens and again each time it comes
+ * back into view (from Focus work, or on another day), as the web's re-reads when its tab comes
+ * back. Only the latest read may land, so a slow earlier one can't bring back a removed block.
  */
 export function useCalendarBlocks(): CalendarBlocks {
   const client = useApiClient();
@@ -132,10 +160,9 @@ export function useCalendarBlocks(): CalendarBlocks {
     return requests.invalidate;
   }, [load, requests]);
 
-  useFocusEffect(
+  useOnReturn(
     useCallback(() => {
       const day = localToday();
-      if (day === shownDay.current) return;
       shownDay.current = day;
       setToday(day);
       void load(day);

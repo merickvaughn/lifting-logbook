@@ -1,5 +1,6 @@
 import type { FocusBlockResponse, LiftingProgramSpecResponse, PhaseStretchResponse } from '@lifting-logbook/types';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Linking, ScrollView, View } from 'react-native';
 
@@ -63,8 +64,11 @@ const STRENGTH = { id: 'str', setting: 'training', phase: 'strength', startDate:
 
 let stored: FocusBlockResponse[];
 let dashboard: typeof DASHBOARD | null;
-/** Reads answered with a 500, by path. */
+/** Reads answered with a 500, by path; writes by method and path (`POST /focus/blocks`). */
 let down: Set<string>;
+/** Reads never answered, by path. */
+let unanswered: Set<string>;
+let stretches: PhaseStretchResponse[];
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -84,6 +88,8 @@ beforeEach(() => {
   stored = [SHOULDERS, BACK, BICEPS];
   dashboard = DASHBOARD;
   down = new Set();
+  unanswered = new Set();
+  stretches = [CUT, STRENGTH];
   jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
@@ -91,12 +97,13 @@ beforeEach(() => {
     const path = url.replace(/^.*\/v1/, '').replace(/\?.*$/, '');
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    if (method === 'GET' && down.has(path)) return json({ code: 'internal-error', message: 'x' }, 500);
+    if (down.has(method === 'GET' ? path : `${method} ${path}`)) return json({ code: 'internal-error', message: 'x' }, 500);
+    if (unanswered.has(path)) return new Promise<Response>(() => {});
     if (path === '/users/me/settings') return json({ activeProgram: '5-3-1', unit: 'lbs', phaseSuggestionDays: 14 });
     if (path === '/programs/5-3-1/macrocycles/current') return dashboard ? json(dashboard) : new Response(null, { status: 204 });
     if (path === '/programs/5-3-1/spec') return json(SPEC);
     if (path === '/body-weight') return json([{ date: '2026-11-01', weight: 184, unit: 'lbs' }, { date: '2026-11-20', weight: 180, unit: 'lbs' }]);
-    if (path === '/phases') return json([CUT, STRENGTH]);
+    if (path === '/phases') return json(stretches);
     if (path === '/equipment') return json({ equipment: null });
     if (path === '/focus/blocks' && method === 'GET') return json(stored);
     if (path === '/focus/blocks' && method === 'POST') {
@@ -183,6 +190,54 @@ describe('the calendar on the phone (#3542)', () => {
     ]);
   });
 
+  it('queues a new area when the equipment read fails, picking from every lift', async () => {
+    down = new Set(['/equipment']);
+    await open();
+    fireEvent.press(screen.getByRole('button', { name: /^Shoulders focus block, / }));
+    fireEvent.press(detail().getByRole('button', { name: /^Queue / }));
+    expect(await within(screen.getByTestId('calendar-status')).findByText(/^Queued a focus block: /)).toBeTruthy();
+    expect(console.warn).toHaveBeenCalledWith('[calendar] equipment read failed, picking from every lift', { series: 's1' }, expect.anything());
+  });
+
+  it('queues a new area without the equipment when its read is slow', async () => {
+    unanswered = new Set(['/equipment']);
+    await open();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      fireEvent.press(screen.getByRole('button', { name: /^Shoulders focus block, / }));
+      fireEvent.press(detail().getByRole('button', { name: /^Queue / }));
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(await within(screen.getByTestId('calendar-status')).findByText(/^Queued a focus block: /)).toBeTruthy();
+    expect(console.warn).toHaveBeenCalledWith('[calendar] equipment read slow, picking from every lift', { series: 's1' });
+  });
+
+  it('sends a new key for a renewal once a block is removed after it failed', async () => {
+    await open();
+    down = new Set(['POST /focus/blocks']);
+    fireEvent.press(screen.getByRole('button', { name: /^Shoulders focus block, / }));
+    fireEvent.press(detail().getByRole('button', { name: 'Renew for December' }));
+    expect(await screen.findByText('Couldn’t queue the next focus block. Please try again.')).toBeTruthy();
+    down = new Set();
+    fireEvent.press(screen.getByRole('button', { name: /^Back focus block, / }));
+    fireEvent.press(detail().getByRole('button', { name: /^Remove this focus block: Back / }));
+    fireEvent.press(screen.getByRole('button', { name: /^Confirm remove: Back / }));
+    expect(await within(screen.getByTestId('calendar-status')).findByText(/^Removed the Back /)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: /^Shoulders focus block, / }));
+    fireEvent.press(detail().getByRole('button', { name: 'Renew for December' }));
+    expect(await within(screen.getByTestId('calendar-status')).findByText(/^Queued a focus block: Shoulders, /)).toBeTruthy();
+    const keys = jest
+      .mocked(global.fetch)
+      .mock.calls.filter(([, init]) => init?.method === 'POST')
+      .map(([, init]) => new Headers(init?.headers).get('Idempotency-Key'));
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+
   it('opens a running block in Focus work', async () => {
     const router = await open();
     fireEvent.press(screen.getByRole('button', { name: /^Shoulders focus block, / }));
@@ -200,6 +255,44 @@ describe('the calendar on the phone (#3542)', () => {
     expect(await within(screen.getByTestId('calendar-status')).findByText(/^Removed the Back \(.*\) focus block\.$/)).toBeTruthy();
     expect(writes()).toEqual([{ method: 'DELETE', path: '/focus/blocks/b-back', body: undefined }]);
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Back focus block, / }) === null).toBe(true));
+  });
+
+  it('sends one delete when Confirm remove is pressed twice', async () => {
+    await open();
+    fireEvent.press(screen.getByRole('button', { name: /^Back focus block, / }));
+    fireEvent.press(detail().getByRole('button', { name: /^Remove this focus block: Back / }));
+    const confirm = screen.getByRole('button', { name: /^Confirm remove: Back / });
+    fireEvent.press(confirm);
+    fireEvent.press(confirm);
+    expect(await within(screen.getByTestId('calendar-status')).findByText(/^Removed the Back /)).toBeTruthy();
+    expect(writes()).toEqual([{ method: 'DELETE', path: '/focus/blocks/b-back', body: undefined }]);
+  });
+
+  it('shows what changed elsewhere when the lifter comes back to it', async () => {
+    const rendered = await open();
+    fireEvent.press(screen.getByRole('button', { name: /^Cut, / }));
+    fireEvent.press(detail().getByRole('button', { name: 'Change it in Settings → Phases' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/settings/phases'));
+    stretches = [STRENGTH];
+    stored = [SHOULDERS, BICEPS];
+    act(() => router.back());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cut, / })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Back focus block, / })).toBeNull());
+    expect(screen.getByRole('button', { name: /^Strength, / })).toBeTruthy();
+  });
+
+  it('shows the rest when the spec can’t be read and no macrocycle is in progress', async () => {
+    dashboard = null;
+    down = new Set(['/programs/5-3-1/spec']);
+    await open();
+    expect(screen.getByText('No current macrocycle.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Cut, / })).toBeTruthy();
+  });
+
+  it('says so when the spec of the macrocycle in progress can’t be read', async () => {
+    down = new Set(['/programs/5-3-1/spec']);
+    renderRouter(ROUTES, { initialUrl: '/calendar' });
+    expect(await screen.findByText(/^Couldn’t load your program for the calendar/)).toBeTruthy();
   });
 
   it('shows an ended block’s summary and PRs', async () => {
@@ -247,9 +340,10 @@ describe('the calendar on the phone (#3542)', () => {
   it('scrolls a tapped bar’s card into view', async () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
     const measured: (string | undefined)[] = [];
+    let cardHeight = 200;
     jest.spyOn(View.prototype, 'measureLayout').mockImplementation(function (this: { props: { testID?: string } }, _relative, onSuccess) {
       measured.push(this.props.testID);
-      onSuccess(0, 900, 320, 200);
+      onSuccess(0, 900, 320, cardHeight);
     });
     try {
       await open();
@@ -262,6 +356,16 @@ describe('the calendar on the phone (#3542)', () => {
       expect(measured).toContain('calendar-card');
       // 900 + 200 - (500 - 16): the card's end 16 dp above the edge (no inset under Jest).
       expect(scrollTo).toHaveBeenCalledWith({ y: 616, animated: true });
+      // Laid out where it was measured, then moved by what is above it: the lifter's scroll stays.
+      const card = screen.getByTestId('calendar-card');
+      fireEvent(card, 'layout', { nativeEvent: { layout: { x: 0, y: 900, width: 320, height: 200 } } });
+      scrollTo.mockClear();
+      fireEvent(card, 'layout', { nativeEvent: { layout: { x: 0, y: 940, width: 320, height: 200 } } });
+      expect(scrollTo).not.toHaveBeenCalled();
+      // Grown (a summary loading), it is shown again.
+      cardHeight = 260;
+      fireEvent(card, 'layout', { nativeEvent: { layout: { x: 0, y: 940, width: 320, height: 260 } } });
+      expect(scrollTo).toHaveBeenCalledWith({ y: 676, animated: true });
     } finally {
       jest.restoreAllMocks();
     }
