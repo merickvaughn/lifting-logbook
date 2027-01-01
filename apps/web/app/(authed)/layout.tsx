@@ -1,10 +1,12 @@
 import { auth } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
 import { SkipTarget } from '@/components/SkipLink';
 import TimeZoneCookie from '@/components/TimeZoneCookie';
 import AppNav from './AppNav';
 import ScrollToTopOnNavigate from './ScrollToTopOnNavigate';
 import SetOutboxSender from './SetOutboxSender';
+import UnfinishedWorkoutReminder from './UnfinishedWorkoutReminder';
 import WorkoutInProgressBar from './WorkoutInProgressBar';
 
 /**
@@ -24,6 +26,12 @@ export default async function AuthedLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // The reminder for a workout left unfinished (#3395), loaded beside the page, never ahead of it.
+  const reminder = (
+    <Suspense fallback={null}>
+      <UnfinishedWorkoutReminder />
+    </Suspense>
+  );
   // Bracket access on NODE_ENV defeats Next.js's SWC transform that would
   // otherwise inline the build-time value and make the runtime check unreachable.
   if (
@@ -34,6 +42,7 @@ export default async function AuthedLayout({
       <>
         <AppNav />
         <WorkoutInProgressBar />
+        {reminder}
         {/* Mock-API dev mode has one user. */}
         <SetOutboxSender owner="dev" />
         <ScrollToTopOnNavigate />
@@ -48,6 +57,7 @@ export default async function AuthedLayout({
     <>
       <AppNav />
       <WorkoutInProgressBar />
+      {reminder}
       <SetOutboxSender owner={userId} />
       <ScrollToTopOnNavigate />
       <TimeZoneCookie />
