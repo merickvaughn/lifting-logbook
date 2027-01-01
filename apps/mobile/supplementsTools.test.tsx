@@ -302,8 +302,13 @@ describe('Import on the phone (#3307)', () => {
       assets: [{ uri: 'file:///picked/list.csv', name: 'list.csv', ...(size === 'unreported' ? {} : { size }), mimeType: 'text/csv', lastModified: 0 }],
     });
   };
-  const openFileStep = async () => {
+  // The screen's test id also renders while the stack loads, so wait for the source step (#3485).
+  const openImport = async () => {
     await open('Import', 'supplement-import-screen');
+    await screen.findByRole('button', { name: 'From Google Sheets' });
+  };
+  const openFileStep = async () => {
+    await openImport();
     press('From a CSV file or pasted copy');
   };
 
@@ -412,7 +417,7 @@ describe('Import on the phone (#3307)', () => {
       ['Probiotic', '-', 'anytime'],
     ];
     sheet = { tabs: [{ name: 'Supplements', rows, links: rows.map((r) => r.map(() => '')), skipReason: null }] };
-    await open('Import', 'supplement-import-screen');
+    await openImport();
     press('From Google Sheets');
     fireEvent.changeText(screen.getByLabelText('Google Sheets link'), 'https://docs.google.com/spreadsheets/d/abc/edit');
     press('Read sheet');
@@ -431,7 +436,7 @@ describe('Import on the phone (#3307)', () => {
   it('shows the API’s reason when a sheet can’t be read', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     sheetRefusal = 'That sheet is not shared.';
-    await open('Import', 'supplement-import-screen');
+    await openImport();
     press('From Google Sheets');
     fireEvent.changeText(screen.getByLabelText('Google Sheets link'), 'https://docs.google.com/spreadsheets/d/abc/edit');
     press('Read sheet');
