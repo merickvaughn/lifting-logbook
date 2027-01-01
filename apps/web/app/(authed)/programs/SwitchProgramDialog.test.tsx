@@ -115,3 +115,21 @@ describe('SwitchProgramDialog — focus and name', () => {
     expect(opener).toHaveFocus();
   });
 });
+
+// spec: requirement-357
+describe('SwitchProgramDialog — what a switch keeps (#3476)', () => {
+  it('says a workout under way stays unfinished in the current program', () => {
+    render(
+      <SwitchProgramDialog
+        programId="531-bbb"
+        programName="5/3/1 Boring But Big"
+        currentProgramId="5-3-1"
+        workoutSchedule={null}
+        onClose={() => {}}
+      />,
+    );
+    expect(
+      screen.getByText(/A workout you’ve started and not finished stays unfinished there: switch back to finish it\./),
+    ).toBeInTheDocument();
+  });
+});

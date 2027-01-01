@@ -17,6 +17,7 @@ import { UpNextCard } from '../../../components/UpNextCard';
 import { WeighInForm } from '../../../components/WeighInForm';
 import { loadDashboard, quickLinks, type DashboardResult } from '../../../lib/dashboard';
 import { openWeb } from '../../../lib/openWeb';
+import { onProgramsChanged } from '../../../lib/programsChanged';
 import { useCompliance } from '../../../lib/useCompliance';
 import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { useUserSettings } from '../../../lib/useUserSettings';
@@ -95,6 +96,24 @@ export default function HomeScreen() {
     load();
     return requests.invalidate;
   }, [load, shown, requests]);
+  // A program switch makes what's shown another program's, so the next read starts afresh: a
+  // failed one then says so, rather than keep the old program's Up next marked stale (#3476).
+  // Shown, it reads now; hidden under Programs, on coming back.
+  const shownRef = useRef(shown);
+  useEffect(() => {
+    shownRef.current = shown;
+  }, [shown]);
+  useEffect(
+    () =>
+      onProgramsChanged(() => {
+        readOnce.current = false;
+        if (shownRef.current) {
+          loadDashboardView(true);
+          readOnce.current = true;
+        }
+      }),
+    [loadDashboardView],
+  );
   // Compliance too, since a workout logged or the goal saved elsewhere changes it (#3489).
   const compliance = useCompliance();
   const { reload: reloadCompliance } = compliance;
