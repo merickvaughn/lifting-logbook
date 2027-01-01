@@ -27,14 +27,15 @@ jobs:
     name: Merge queue lane
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Skipped outside the merge queue: its empty output then runs db-integration and e2e, and they
+    # don't wait for a runner that would do nothing.
+    if: github.event_name == 'merge_group'
     outputs:
       fast_lane: ${{ steps.lane.outputs.fast_lane }}
     steps:
       - uses: actions/checkout@v5
-        if: github.event_name == 'merge_group'
         timeout-minutes: 3
       - id: lane
-        if: github.event_name == 'merge_group'
         timeout-minutes: 2
         continue-on-error: true
         env:
@@ -42,7 +43,7 @@ jobs:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           BASE_REF: ${{ github.event.merge_group.base_ref }}
-          # 'off' turns the fast lane off for every entry (docs/runbooks/ci-and-merge-queue.md).
+          # Anything but 'on' turns the fast lane off for every entry (docs/runbooks/ci-and-merge-queue.md).
           MERGE_QUEUE_FAST_LANE: ${{ vars.MERGE_QUEUE_FAST_LANE }}
         run: node scripts/merge-queue-lane.mjs
 

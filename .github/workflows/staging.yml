@@ -128,7 +128,7 @@ jobs:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           BASE_REF: ${{ github.event.merge_group.base_ref }}
-          # 'off' turns the fast lane off for every entry (docs/runbooks/ci-and-merge-queue.md).
+          # Anything but 'on' turns the fast lane off for every entry (docs/runbooks/ci-and-merge-queue.md).
           MERGE_QUEUE_FAST_LANE: ${{ vars.MERGE_QUEUE_FAST_LANE }}
         run: node scripts/merge-queue-lane.mjs
 
@@ -223,7 +223,7 @@ jobs:
             echo "::notice title=Staging left alone::Every changed file is in apps/mobile/ (but not its package.json or patches/), docs/, sessions/ or .claude/, or is a root *.md file, so this run doesn't deploy staging or reset its PR database (#3215). The merge-queue run deploys and tests the merge unless it takes the mobile-only fast lane (#3548); deploy.yml deploys it to staging after merge either way."
           elif [[ "$EVENT" == "merge_group" && "$FAST_LANE" == "true" ]]; then
             echo "deploy_staging=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Merge queue fast lane::This entry changes only the Android app, design tokens or docs, which neither staging image contains, so staging isn't deployed or tested; deploy.yml deploys the merge to staging before production (#3548)."
+            echo "Staging left alone: the lane step above found this merge-queue entry mobile-only, and neither staging image contains those files; deploy.yml deploys the merge to staging before production (#3548)."
           else
             echo "deploy_staging=true" >> "$GITHUB_OUTPUT"
             echo "Deploying staging ($EVENT run, filters $FILTER_OUTCOME/$INSTALL_OUTCOME, staging_affecting=${AFFECTING:-unset}, mobile_install=${MOBILE_INSTALL:-unset}, $CHANGED_FILES files)."

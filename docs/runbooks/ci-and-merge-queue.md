@@ -209,11 +209,11 @@ yet on `main`, so a group with any web or API change runs everything.
 **Which lane did an entry take?** Open the entry's `CI` run and read the `Merge queue lane` job: it
 prints `fast_lane=true` or `fast_lane=false` with the reason, and for a full run up to 20 of the files
 that forced it. A fast-lane run also shows a `Merge queue fast lane` notice on the run page, and the
-`Staging` run's Preflight shows the same notice. The classifier is
+`Staging` run's Preflight shows it too, from the same classifier step. The classifier is
 [`scripts/merge-queue-lane.mjs`](../../scripts/merge-queue-lane.mjs); run it locally with
 `node --test scripts/merge-queue-lane.test.mjs`.
 
-**Turning it off:** set the repository variable `MERGE_QUEUE_FAST_LANE` to `off` (Settings →
+**Turning it off:** set the repository variable `MERGE_QUEUE_FAST_LANE` to `off`; any value but `on` counts (Settings →
 Secrets and variables → Actions → Variables, or
 `gh variable set MERGE_QUEUE_FAST_LANE --body off --repo merickvaughn/lifting-logbook`). Every entry
 built after that runs everything, with no PR needed; delete the variable to turn the lane back on.
@@ -221,7 +221,9 @@ There is no per-PR switch: a mobile-only PR that should be tested on staging bef
 variable set while it's in the queue.
 
 **It fails safe.** Any error in the classifier, an empty diff, or a failed `Merge queue lane` job
-runs everything. If the lane job fails, that's a fault to fix, but it doesn't block the queue.
+runs everything, and the lane job stays green. A broken classifier shows as a
+`Merge queue lane broken` warning on the run page, naming the reason. That warning is a fault to
+fix: until it is, every entry takes the full 25 to 30 minutes.
 
 **What still checks a fast-lane merge on staging:** `deploy.yml` deploys every push to `main` to
 staging and runs its smoke test before `deploy-production`, so a staging fault a fast-lane entry

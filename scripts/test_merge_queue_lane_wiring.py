@@ -4,8 +4,8 @@
 scripts/merge-queue-lane.mjs decides the lane; merge-queue-lane.test.mjs tests the decision. This
 reads .github/workflows/ci.yml and checks the wiring around it:
 
-1. The merge-queue-lane job runs the classifier on merge_group only, with the event's SHAs passed
-   through env, and the classifier step can't fail the job.
+1. The merge-queue-lane job runs on merge_group only (job-level if, so other runs don't wait for a
+   runner), passes the event's SHAs through env, and the classifier step can't fail the job.
 2. db-integration and e2e skip only on the literal 'true' from that job, so a failed, skipped or
    empty lane runs them; e2e still runs only after Lint & Test succeeds.
 3. Lint & Test, the Observability smoke test and every other job never read the lane.
@@ -40,7 +40,7 @@ class LaneJobTest(unittest.TestCase):
         self.lane = next(s for s in self.job["steps"] if s.get("id") == "lane")
 
     def test_runs_the_classifier_on_merge_group_only(self):
-        self.assertEqual(self.lane["if"], "github.event_name == 'merge_group'")
+        self.assertEqual(self.job["if"], "github.event_name == 'merge_group'")
         self.assertEqual(self.lane["run"].strip(), "node scripts/merge-queue-lane.mjs")
         for key in ("base_sha", "head_sha", "base_ref"):
             self.assertEqual(self.lane["env"][key.upper()], "${{ github.event.merge_group.%s }}" % key)

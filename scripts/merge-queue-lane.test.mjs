@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { classify, decide, isFastLanePath } from './merge-queue-lane.mjs';
 
@@ -81,9 +81,45 @@ test('a mobile diff that touches view-models runs everything', () => {
   assert.equal(classify(['apps/mobile/src/a.tsx', 'packages/view-models/src/a.ts']).fastLane, false);
 });
 
-test('an empty diff runs everything', () => {
+test('an empty diff runs everything and reports a fault', () => {
   assert.equal(classify([]).fastLane, false);
+  assert.equal(classify([]).fault, true);
   assert.equal(classify(['']).fastLane, false);
+});
+
+// --- The pull-request staging skip (staging.yml, #3215) must never skip more than this lane ---
+
+function stagingFilterPatterns(filterName) {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const lines = readFileSync(join(here, '..', '.github', 'workflows', 'staging.yml'), 'utf8').split(/\r?\n/);
+  const start = lines.findIndex((l) => l.trim() === `${filterName}:`);
+  assert.ok(start >= 0, `${filterName} not found in staging.yml`);
+  const patterns = [];
+  for (const line of lines.slice(start + 1)) {
+    const m = line.match(/^\s*- '([^']+)'\s*$/);
+    if (!m) break;
+    patterns.push(m[1]);
+  }
+  assert.ok(patterns.length > 0, `${filterName} lists no patterns`);
+  return patterns;
+}
+
+/** A concrete path a glob matches: ** becomes a nested file, * a file name. */
+const sample = (glob) => glob.replace('**', 'x/y.ts').replace('*', 'NOTES');
+
+test('every path the PR-time staging skip leaves out is also a fast-lane path', () => {
+  for (const pattern of stagingFilterPatterns('staging_affecting')) {
+    assert.ok(pattern.startsWith('!'), pattern);
+    const path = sample(pattern.slice(1));
+    assert.equal(isFastLanePath(path), true, `${pattern} (as ${path}) skips staging on a PR but not in the merge queue`);
+  }
+});
+
+test('every mobile install input the PR-time skip deploys for also runs everything here', () => {
+  for (const pattern of stagingFilterPatterns('mobile_install')) {
+    const path = sample(pattern);
+    assert.equal(isFastLanePath(path), false, `${pattern} (as ${path})`);
+  }
 });
 
 // --- Runs ---
@@ -98,10 +134,19 @@ test('a merge_group run with an empty SHA runs everything', () => {
   assert.equal(decide({ EVENT: 'merge_group', BASE_SHA: '', HEAD_SHA: 'b', BASE_REF: 'refs/heads/main' }).fastLane, false);
 });
 
-test('MERGE_QUEUE_FAST_LANE=off runs everything before looking at the diff', () => {
-  const result = decide({ EVENT: 'merge_group', BASE_SHA: 'a', HEAD_SHA: 'b', BASE_REF: 'refs/heads/main', MERGE_QUEUE_FAST_LANE: 'off' });
-  assert.equal(result.fastLane, false);
-  assert.match(result.reason, /MERGE_QUEUE_FAST_LANE/);
+test('MERGE_QUEUE_FAST_LANE set to anything but "on" runs everything before looking at the diff', () => {
+  for (const value of ['off', 'OFF', ' Off ', 'false', '0', 'disabled']) {
+    const result = decide({ EVENT: 'merge_group', BASE_SHA: 'a', HEAD_SHA: 'b', BASE_REF: 'refs/heads/main', MERGE_QUEUE_FAST_LANE: value });
+    assert.equal(result.fastLane, false, value);
+    assert.match(result.reason, /MERGE_QUEUE_FAST_LANE/, value);
+  }
+});
+
+test('MERGE_QUEUE_FAST_LANE unset, empty or "on" leaves the lane to the diff', () => {
+  for (const value of [undefined, '', 'on', 'ON']) {
+    const result = decide({ EVENT: 'merge_group', BASE_SHA: '', HEAD_SHA: 'b', BASE_REF: 'refs/heads/main', MERGE_QUEUE_FAST_LANE: value });
+    assert.match(result.reason, /base_sha/, String(value));
+  }
 });
 
 // --- A real repository: the queue's merge-group commits on top of main ---
@@ -187,5 +232,6 @@ test('an unreachable base runs everything', (t) => {
   const q = queue(t, [{ 'apps/mobile/a.tsx': 'v2\n' }]);
   const result = entry(q, '0123456789abcdef0123456789abcdef01234567');
   assert.equal(result.fastLane, false);
+  assert.equal(result.fault, true);
   assert.match(result.reason, /diff failed/);
 });

@@ -14,8 +14,9 @@
  * fast_lane=false, and the workflows skip only on the literal 'true'.
  *
  * Usage (GitHub Actions): EVENT, BASE_SHA, HEAD_SHA and BASE_REF in the environment; writes
- * fast_lane=true|false to $GITHUB_OUTPUT. MERGE_QUEUE_FAST_LANE=off (a repository variable) turns
- * the fast lane off for every entry without a pull request.
+ * fast_lane=true|false to $GITHUB_OUTPUT. The repository variable MERGE_QUEUE_FAST_LANE set to
+ * anything but "on" (conventionally "off") turns the fast lane off for every entry without a pull
+ * request.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -30,8 +31,9 @@ const NEUTRAL_PREFIXES = ['docs/', 'sessions/', '.claude/'];
 const MOBILE_PREFIXES = ['apps/mobile/', 'packages/design-tokens/'];
 
 /**
- * Files inside those workspaces that every image still reads: both Dockerfiles run `npm ci` over
- * every workspace, which reads each package.json and runs apps/mobile's postinstall over its patches.
+ * Files inside those workspaces that a staging image still reads: apps/api/Dockerfile copies the
+ * whole repository and runs `npm ci` over every workspace, which reads each package.json and runs
+ * apps/mobile's postinstall over its patches. (apps/web/Dockerfile prunes to web's own workspaces.)
  */
 const INSTALL_INPUTS = ['apps/mobile/package.json', 'apps/mobile/patches/', 'packages/design-tokens/package.json'];
 
@@ -50,7 +52,7 @@ export function isFastLanePath(path) {
  */
 export function classify(paths) {
   const files = [...new Set(paths.filter(Boolean))].sort();
-  if (files.length === 0) return { fastLane: false, files, blocking: [], reason: 'no changed files found' };
+  if (files.length === 0) return { fastLane: false, fault: true, files, blocking: [], reason: 'no changed files found' };
   const blocking = files.filter((p) => !isFastLanePath(p));
   if (blocking.length > 0) {
     return { fastLane: false, files, blocking, reason: `${blocking.length} of ${files.length} changed files are outside the mobile-only set` };
@@ -76,9 +78,13 @@ export function changedFiles({ head, bases, cwd }) {
 /** Runs the classification for one workflow run and returns what to write to GITHUB_OUTPUT. */
 export function decide(env, cwd = process.cwd()) {
   const { EVENT, BASE_SHA, HEAD_SHA, BASE_REF, MERGE_QUEUE_FAST_LANE } = env;
-  if (MERGE_QUEUE_FAST_LANE === 'off') return { fastLane: false, reason: 'the MERGE_QUEUE_FAST_LANE repository variable is off', blocking: [] };
+  // Any value but "on" turns the lane off, so a misspelled "OFF" or "false" fails safe.
+  const switchValue = String(MERGE_QUEUE_FAST_LANE ?? '').trim();
+  if (switchValue && switchValue.toLowerCase() !== 'on') {
+    return { fastLane: false, reason: `the MERGE_QUEUE_FAST_LANE repository variable is "${switchValue}", which turns the fast lane off`, blocking: [] };
+  }
   if (EVENT !== 'merge_group') return { fastLane: false, reason: `${EVENT || 'unknown'} run: only merge-queue entries take the fast lane`, blocking: [] };
-  if (!BASE_SHA || !HEAD_SHA || !BASE_REF) return { fastLane: false, reason: 'base_sha, head_sha or base_ref is empty', blocking: [] };
+  if (!BASE_SHA || !HEAD_SHA || !BASE_REF) return { fastLane: false, fault: true, reason: 'base_sha, head_sha or base_ref is empty', blocking: [] };
   const branch = BASE_REF.replace(/^refs\/heads\//, '');
   const tracking = `refs/remotes/origin/${branch}`;
   try {
@@ -86,7 +92,7 @@ export function decide(env, cwd = process.cwd()) {
     git(['fetch', '--no-tags', '--depth=1', 'origin', BASE_SHA, `+refs/heads/${branch}:${tracking}`], cwd);
     return classify(changedFiles({ head: HEAD_SHA, bases: [BASE_SHA, tracking], cwd }));
   } catch (err) {
-    return { fastLane: false, reason: `diff failed (${String(err.message).split('\n')[0]})`, blocking: [] };
+    return { fastLane: false, fault: true, reason: `diff failed (${String(err.message).split('\n')[0]})`, blocking: [] };
   }
 }
 
@@ -96,6 +102,8 @@ function main() {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `fast_lane=${lane}\n`);
   console.log(`fast_lane=${lane}: ${result.reason}`);
   for (const path of result.blocking.slice(0, 20)) console.log(`  runs everything because of: ${path}`);
+  // A fault runs everything, so the job stays green; the warning is what shows the lane is broken.
+  if (result.fault) console.log(`::warning title=Merge queue lane broken::${result.reason}; this entry runs everything (#3548).`);
   if (result.fastLane) {
     console.log(`::notice title=Merge queue fast lane::${result.reason}, so Playwright E2E, DB Integration Tests and the Staging deploy are skipped (#3548).`);
   }
