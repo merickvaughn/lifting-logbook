@@ -45,10 +45,10 @@ function asksPermission(): boolean {
 
 async function readPermission(): Promise<TimerNotificationPermission> {
   if (!WorkoutTimer) return 'unsupported';
-  if (!asksPermission()) return 'granted';
-  const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-  if (granted) return 'granted';
-  return wasAsked() ? 'denied' : 'default';
+  const granted = !asksPermission() || (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS));
+  if (!granted) return wasAsked() ? 'denied' : 'default';
+  // Allowed, but turned off in Android's settings: for the app (any version), or the timer's channel.
+  return WorkoutTimer.notificationsEnabled() ? 'granted' : 'denied';
 }
 
 export interface UseTimerNotificationArgs {
@@ -98,72 +98,67 @@ export function useTimerNotification({ enabled, run, phase, apply, onHeartbeat }
   );
 
   // The latest of each, for the heartbeat and the buttons, which arrive between renders.
-  const latest = useRef({ enabled, run, phase, apply, onHeartbeat });
-  latest.current = { enabled, run, phase, apply, onHeartbeat };
+  const latest = useRef({ apply, onHeartbeat });
+  latest.current = { apply, onHeartbeat };
 
   // What the notification shows now, as sent, so an unchanged one isn't sent again.
   const shownRef = useRef<string | null>(null);
-  const sync = useCallback(() => {
+  const stopShown = useCallback(() => {
+    if (!WorkoutTimer || shownRef.current === null) return;
+    shownRef.current = null;
+    try {
+      WorkoutTimer.stop();
+    } catch (err) {
+      console.warn('[timer] notification stop failed', err);
+    }
+  }, []);
+
+  // After every render: a run's change, a pause, and a phase running over all change what it says.
+  useEffect(() => {
     if (!WorkoutTimer) return;
-    const { enabled: on, run: current, phase: onPhase } = latest.current;
-    if (!on || !current || !onPhase) {
-      if (shownRef.current === null) return;
-      shownRef.current = null;
-      try {
-        WorkoutTimer.stop();
-      } catch (err) {
-        console.warn('[timer] notification stop failed', err);
-      }
+    if (!enabled || !run) {
+      stopShown();
       return;
     }
-    const content = phoneTimerNotification(onPhase, current, Date.now());
+    // A live run between phases for one render (its queue rebuilt, before it re-anchors): keep
+    // what it shows rather than stop the service and start it again.
+    if (!phase) return;
+    const content = phoneTimerNotification(phase, run, Date.now());
     const key = JSON.stringify(content);
     if (key === shownRef.current) return;
     try {
       WorkoutTimer.show(content);
       shownRef.current = key;
     } catch (err) {
-      // Android refuses to start the service from the background; it is tried again at the next change.
+      // Android refuses to start the service from the background; a render in front (the
+      // screen's tick, on coming back to the app) tries again.
       console.warn('[timer] notification show failed', err);
     }
-  }, []);
-
-  // Every render: a run's change, a pause, and a phase running over all change what it says.
-  useEffect(() => {
-    sync();
   });
 
   // Gone with the screen that runs the timer, as nothing would move the run on any more.
-  useEffect(
-    () => () => {
-      if (!WorkoutTimer || shownRef.current === null) return;
-      shownRef.current = null;
-      try {
-        WorkoutTimer.stop();
-      } catch (err) {
-        console.warn('[timer] notification stop failed', err);
-      }
-    },
-    [],
-  );
+  useEffect(() => stopShown, [stopShown]);
 
+  // A tap or heartbeat changes the run through its ref and state; this render runs the effect
+  // above with the run as it now is, and with "ends" turned "ended" once a phase runs over.
+  const [, setBeat] = useState(0);
   useEffect(() => {
     if (!WorkoutTimer) return;
     const buttons = WorkoutTimer.addListener('onButton', ({ button, at }) => {
       if (isPhoneTimerAction(button)) latest.current.apply(button, at);
-      sync();
+      setBeat((n) => n + 1);
     });
-    // In front, the screen's own tick moves the run on.
+    // The service sends it only in the background; in front, the screen's own tick moves the run on.
     const heartbeat = WorkoutTimer.addListener('onHeartbeat', () => {
       if (AppState.currentState === 'active') return;
       latest.current.onHeartbeat();
-      sync();
+      setBeat((n) => n + 1);
     });
     return () => {
       buttons.remove();
       heartbeat.remove();
     };
-  }, [sync]);
+  }, []);
 
   return { permission, askPermission };
 }

@@ -22,6 +22,8 @@ declare class WorkoutTimerNative extends NativeModule<Events> {
   show(content: WorkoutTimerContent): void;
   /** Ends the service and removes its notification. */
   stop(): void;
+  /** False when Android's settings turn off the app's notifications or the timer's channel. */
+  notificationsEnabled(): boolean;
 }
 
 export const WorkoutTimer = requireOptionalNativeModule<WorkoutTimerNative>('WorkoutTimer');

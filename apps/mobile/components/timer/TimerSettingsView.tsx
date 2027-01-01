@@ -46,7 +46,6 @@ export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both
 export const SOUNDS_ON_THE_WEB = 'Sounds and the spoken phase are set on the web for now.';
 export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds and voice on the web';
 
-/** A preset is edited in place: changing a duration below changes the chosen preset. */
 /** The Notification switch's label, and what it says under each of Android's answers (#3082). */
 export const NOTIFICATION_LABEL = 'Notification';
 const NOTIFICATION_WHAT =
@@ -65,6 +64,7 @@ export function notificationHint(permission: TimerNotificationPermission): strin
 }
 export const OPEN_ANDROID_SETTINGS = 'Open Android settings';
 
+/** A preset is edited in place: changing a duration below changes the chosen preset. */
 const PRESET_NOTE = 'The durations below belong to the chosen preset; changing one changes that preset.';
 
 const REST_END_SEGMENTS = REST_END_OPTIONS.map(([value, label]) => ({ value, label }));

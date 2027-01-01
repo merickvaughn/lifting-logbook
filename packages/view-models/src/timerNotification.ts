@@ -46,9 +46,13 @@ export interface TimerNotificationContent {
   options: TimerNotificationOptions;
 }
 
+/** Made once: the phone builds the notification's content on every render of a running timer. */
+let clockFormat: Intl.DateTimeFormat | null = null;
+
 /** "2:32 PM" in the lifter's own clock format. */
 function clockTime(epochMs: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(epochMs);
+  clockFormat ??= new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+  return clockFormat.format(epochMs);
 }
 
 /**

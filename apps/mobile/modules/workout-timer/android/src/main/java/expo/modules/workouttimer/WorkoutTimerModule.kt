@@ -1,6 +1,8 @@
 package expo.modules.workouttimer
 
+import android.content.Context
 import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -25,9 +27,9 @@ class TimerContentRecord : Record {
 }
 
 /**
- * The workout timer's native side on Android (#3082): `show` starts the foreground service, or
- * updates its notification; `stop` ends it. Its events are a notification button tapped and the
- * service's once-a-second heartbeat.
+ * The workout timer's native side on Android (#3082): `show` starts the foreground service or
+ * updates its notification, and `stop` ends it, both as intents the service handles in order.
+ * Its events are a notification button tapped and the service's once-a-second heartbeat.
  */
 class WorkoutTimerModule : Module() {
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -53,21 +55,47 @@ class WorkoutTimerModule : Module() {
       WorkoutTimerBus.listener = null
     }
 
+    OnActivityEntersForeground { WorkoutTimerBus.background = false }
+    OnActivityEntersBackground { WorkoutTimerBus.background = true }
+
+    // JS gone without stopping it (a reload, a crash): the run has no one to move it on.
+    OnDestroy {
+      appContext.reactContext?.let { stopService(it) }
+    }
+
     Function("show") { record: TimerContentRecord ->
-      val content = record.toContent()
-      if (WorkoutTimerService.running) {
-        WorkoutTimerService.latest = content
-        TimerNotification.post(context, content)
+      val intent = Intent(context, WorkoutTimerService::class.java)
+        .setAction(WorkoutTimerService.ACTION_SHOW)
+        .putExtra(WorkoutTimerService.EXTRA_CONTENT, record.toContent().toBundle())
+      if (WorkoutTimerService.foreground) {
+        context.startService(intent)
       } else {
-        val intent = Intent(context, WorkoutTimerService::class.java)
-          .setAction(WorkoutTimerService.ACTION_SHOW)
-          .putExtra(WorkoutTimerService.EXTRA_CONTENT, content.toBundle())
-        // Android 12 and later refuse this from the background; JS starts it from a tap.
+        WorkoutTimerService.starting = true
+        // Android 12 and later refuse this from the background; JS starts it from a tap and
+        // tries again when the app comes back.
         ContextCompat.startForegroundService(context, intent)
       }
     }
 
     Function("stop") {
+      stopService(context)
+    }
+
+    // Notifications off for the app, or this channel blocked, in Android's settings.
+    Function("notificationsEnabled") {
+      val manager = NotificationManagerCompat.from(context)
+      val channel = manager.getNotificationChannelCompat(TimerNotification.CHANNEL_ID)
+      manager.areNotificationsEnabled() && (channel == null || channel.importance != NotificationManagerCompat.IMPORTANCE_NONE)
+    }
+  }
+
+  private fun stopService(context: Context) {
+    if (!WorkoutTimerService.foreground && !WorkoutTimerService.starting) return
+    val intent = Intent(context, WorkoutTimerService::class.java).setAction(WorkoutTimerService.ACTION_STOP)
+    try {
+      // After any show still on its way, so a service that is starting shows first, then stops.
+      context.startService(intent)
+    } catch (e: IllegalStateException) {
       context.stopService(Intent(context, WorkoutTimerService::class.java))
     }
   }

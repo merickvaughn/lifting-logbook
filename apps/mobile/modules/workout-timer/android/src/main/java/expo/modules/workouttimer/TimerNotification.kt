@@ -46,7 +46,9 @@ data class TimerContent(
 /** Builds and posts the one timer notification; shared by the service and the module. */
 object TimerNotification {
   const val ID = 30820
-  private const val CHANNEL_ID = "workout-timer"
+  const val CHANNEL_ID = "workout-timer"
+  /** Each button id's pending-intent request code (view-models' `PHONE_TIMER_ACTIONS`). */
+  private val BUTTON_CODES = mapOf("pause" to 10, "resume" to 11, "skip" to 12, "add30" to 13)
 
   /** Low importance: the notification updates at every phase without a sound of its own. */
   fun ensureChannel(context: Context) {
@@ -85,7 +87,10 @@ object TimerNotification {
       builder.setShowWhen(false)
     }
     content.actions.forEachIndexed { index, (id, label) ->
-      builder.addAction(0, label, serviceIntent(context, WorkoutTimerService.ACTION_BUTTON, id, 10 + index))
+      // One pending intent per button id, not per position: Pause and Resume share a position,
+      // and a tap on a Pause not yet redrawn must still arrive as "pause".
+      val requestCode = BUTTON_CODES[id] ?: (20 + index)
+      builder.addAction(0, label, serviceIntent(context, WorkoutTimerService.ACTION_BUTTON, id, requestCode))
     }
     return builder.build()
   }

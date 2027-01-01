@@ -16,6 +16,7 @@ import {
   flattenSets,
   defaultTimerSettings,
   formatDuration,
+  nudgeable,
   phaseProgress,
   phaseRemaining,
   phaseSubject,
@@ -275,10 +276,14 @@ export function useWorkoutTimer(
       if (!runRef.current) return;
       const paused = runRef.current.pausedAt != null;
       if (action === 'skip') dispatch({ type: 'next' }, at);
-      else if (action === 'add30') dispatch({ type: 'nudge', seconds: 30 }, at);
-      else if ((action === 'pause') !== paused) dispatch({ type: 'togglePause' }, at);
+      else if (action === 'add30') {
+        // Only on a rest or lift change, like the button: a tap on a notification not yet
+        // redrawn after the run moved onto a set does nothing.
+        const active = activeTimerPhase(queue, runRef.current);
+        if (active && nudgeable(active.phase)) dispatch({ type: 'nudge', seconds: 30 }, at);
+      } else if ((action === 'pause') !== paused) dispatch({ type: 'togglePause' }, at);
     },
-    [dispatch, queue.length],
+    [dispatch, queue],
   );
   const notification = useTimerNotification({
     enabled: settings.behavior.notify,
