@@ -68,7 +68,7 @@ describe('Compliance (e2e, in-memory adapters)', () => {
     return { repos, request, program, log, compliance };
   };
 
-  // spec: rule-331, rule-332, rule-333
+  // spec: rule-331, rule-332, rule-333, requirement-353
   it('counts the due workouts of every program in the window, legitimate misses apart, and reasons over all history', async () => {
     const { repos, request, program, log, compliance } = await newLifter();
     const past = await program('Past program', [0, 2, 4]);
@@ -107,6 +107,12 @@ describe('Compliance (e2e, in-memory adapters)', () => {
       reasons: [
         { reason: 'injury', count: 2, macrocycles: 2, recurring: true },
         { reason: 'travel', count: 1, macrocycles: 1, recurring: false },
+      ],
+      // Newest first, each with its program, and only the current macrocycle's marked current.
+      missedWorkouts: [
+        { date: '2026-12-28', program: current, macrocycleNum: 1, workoutNum: 2, skipReason: null, skipped: false, current: true },
+        { date: '2026-12-26', program: current, macrocycleNum: 1, workoutNum: 1, skipReason: 'travel', skipped: true, current: true },
+        { date: '2026-11-04', program: past, macrocycleNum: 1, workoutNum: 2, skipReason: 'injury', skipped: true, current: false },
       ],
     });
   });

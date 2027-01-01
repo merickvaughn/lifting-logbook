@@ -8,8 +8,11 @@ import {
   isLegitimateSkipReason,
   type RecurrenceCause,
 } from '@lifting-logbook/core';
-import type { ComplianceResponse, SkipReason } from '@lifting-logbook/types';
+import type { ComplianceMissedWorkoutResponse, ComplianceResponse, SkipReason } from '@lifting-logbook/types';
 import { COMPLIANCE_GOAL_LIMITS } from '@lifting-logbook/types/values';
+import { shortDate } from './focusSetup';
+import { PROGRAMS } from './programs';
+import { isCustomProgramId } from './userPrograms';
 
 /** What "(legitimate)" beside a skip reason means, said where the reasons are listed. */
 export const LEGITIMATE_REASONS_NOTE =
@@ -50,18 +53,52 @@ export interface ComplianceReasonRow {
   note: string | null;
 }
 
+/** One missed workout on History (#3492, requirement-353). */
+export interface ComplianceMissedRow {
+  key: string;
+  /** "Mon, Dec 28". */
+  date: string;
+  /** "5/3/1 · macrocycle 2, workout 4". */
+  workout: string;
+  /** "Skipped: Travel", "Skipped, with no reason given" or "Not logged". */
+  status: string;
+  /** Where it opens: set only for the active program's current macrocycle, the one the workout pages show. */
+  opens: { macrocycleNum: number; workoutNum: number } | null;
+}
+
 /** The full breakdown for History. */
 export interface ComplianceDetail {
   summary: ComplianceSummary | null;
   /** The counts behind the figure, over the window. */
   counts: string;
   reasons: ComplianceReasonRow[];
+  /** The missed workouts, newest first. */
+  missed: ComplianceMissedRow[];
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function complianceDetail(c: ComplianceResponse): ComplianceDetail {
-  const window = `the last ${COMPLIANCE_WINDOW_DAYS} days`;
+function missedRow(w: ComplianceMissedWorkoutResponse, programs: readonly { id: string; name: string }[]): ComplianceMissedRow {
+  const program =
+    programs.find((p) => p.id === w.program)?.name ??
+    (isCustomProgramId(w.program) ? 'A deleted program' : (PROGRAMS.find((p) => p.id === w.program)?.name ?? w.program));
+  const status = !w.skipped ? 'Not logged' : w.skipReason ? `Skipped: ${SKIP_REASON_LABELS[w.skipReason]}` : 'Skipped, with no reason given';
+  return {
+    key: `${w.program}:${w.macrocycleNum}:${w.workoutNum}`,
+    date: shortDate(w.date),
+    workout: `${program} · macrocycle ${w.macrocycleNum}, workout ${w.workoutNum}`,
+    status,
+    opens: w.current ? { macrocycleNum: w.macrocycleNum, workoutNum: w.workoutNum } : null,
+  };
+}
+
+/**
+ * History's breakdown. `programs` names the missed workouts' programs (History's own list); a
+ * built-in one missing from it takes its catalog name.
+ */
+export function complianceDetail(c: ComplianceResponse, programs: readonly { id: string; name: string }[] = []): ComplianceDetail {
+  // The window covers every program, which a lifter looking at one program's progress doesn't expect (#3492).
+  const window = `the last ${COMPLIANCE_WINDOW_DAYS} days, in all your programs`;
   const counts =
     c.due === 0
       ? `No workouts were due in ${window}.`
@@ -77,7 +114,7 @@ export function complianceDetail(c: ComplianceResponse): ComplianceDetail {
         : null;
     return { reason: r.reason, label, count: r.count, legitimate: isLegitimateSkipReason(r.reason), note };
   });
-  return { summary: complianceSummary(c), counts, reasons };
+  return { summary: complianceSummary(c), counts, reasons, missed: (c.missedWorkouts ?? []).map((w) => missedRow(w, programs)) };
 }
 
 /**

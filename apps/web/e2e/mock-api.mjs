@@ -2973,7 +2973,13 @@ const server = createServer(async (req, res) => {
         ...counts.get(r),
         recurring: LEGITIMATE_SKIP_REASONS.has(r) && counts.get(r).macrocycles >= RECURRING_MACROCYCLES,
       }));
-    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL, reasons });
+    // The two misses (#3492): one in the current macrocycle, which opens its workout, and one in
+    // another program, which no workout page shows.
+    const missedWorkouts = [
+      { date: '2026-12-22', program: '5-3-1', macrocycleNum: 1, workoutNum: 3, skipReason: null, skipped: false, current: true },
+      { date: '2026-11-10', program: 'starting-strength', macrocycleNum: 1, workoutNum: 2, skipReason: 'excessive_fatigue', skipped: true, current: false },
+    ];
+    json(res, { windowStart, windowEnd: today, due: 14, done: 12, missed: 2, legitimateMisses: 1, percent: 86, goal: state.complianceGoal ?? DEFAULT_COMPLIANCE_GOAL, reasons, missedWorkouts });
     return;
   }
 
