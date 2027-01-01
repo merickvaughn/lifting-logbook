@@ -675,7 +675,7 @@ there is none. It logs with the max held and no planned weight, so it moves no t
 own. Until it is logged it can be taken off again, and a set past the plan that was removed
 elsewhere stays on the phone with its values to log again.
 
-### requirement-359
+### requirement-363
 
 **Status:** accepted · **Authority:** [#3437][i-3437] (mobile, 2027-01-01)
 

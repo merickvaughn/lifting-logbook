@@ -1,7 +1,7 @@
 import { dayEditsKey, hasNoDayEdits, mergeDayEdits, parseDayEdits, withAddedSetRemoved } from './dayEditsStore';
 
 // The key and stored form the web and the phone keep a workout's day edits in (#1579, #3437).
-// spec: requirement-359
+// spec: requirement-363
 
 describe('dayEditsKey', () => {
   it('keys by the macrocycle id when known, else by program and macrocycle number', () => {

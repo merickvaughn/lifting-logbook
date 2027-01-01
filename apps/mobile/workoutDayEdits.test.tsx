@@ -8,7 +8,7 @@ import { install, PROGRAM, type WorkoutApi } from './workoutApi.stub';
 
 // The sets added past the plan on the Workout tab, kept on the phone until the workout is finished
 // (#3437), under the web's key and in the web's form.
-// spec: requirement-359
+// spec: requirement-363
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), usePathname: () => '/workout' }));
