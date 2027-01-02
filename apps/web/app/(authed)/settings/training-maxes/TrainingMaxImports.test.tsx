@@ -68,9 +68,12 @@ describe('TrainingMaxImports (#1405)', () => {
     mockUndo.mockResolvedValue({ batchId: 'tm-old', restored: 10, removed: 0, skipped: 0, flagged: [] });
     render(<TrainingMaxImports {...props} imports={[NEWER, OLDER]} />);
 
+    // Newest first, and the question names the import it undoes (usability run, #3302).
+    expect(screen.getByText(/^Newest first\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: OLDER_UNDO }));
     expect(mockUndo).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Undo import' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Undo import' })).toHaveAccessibleDescription('Undo the import of Deadlift into 5/3/1?');
     await user.click(screen.getByRole('button', { name: 'Undo import' }));
 
     expect(await screen.findByText('Undo complete: 10 restored.')).toHaveFocus();

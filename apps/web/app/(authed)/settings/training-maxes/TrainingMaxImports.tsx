@@ -111,7 +111,7 @@ export default function TrainingMaxImports({
         </p>
       ) : (
         <p className={styles.intro}>
-          Undo an import to put back the maxes it changed. A max edited since the import is left as it is.
+          Newest first. Undo an import to put back the maxes it changed. A max edited since the import is left as it is.
         </p>
       )}
       {/* Always mounted, so the outcome is announced when it appears. */}
@@ -136,7 +136,9 @@ export default function TrainingMaxImports({
               </span>
               {confirming === batch.id ? (
                 <>
-                  <span id={question}>Undo this import?</span>
+                  <span id={question} className={styles.question}>
+                    Undo the import of {label.what}?
+                  </span>
                   <button
                     ref={confirmButton}
                     type="button"

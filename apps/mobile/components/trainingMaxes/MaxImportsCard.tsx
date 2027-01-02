@@ -67,7 +67,7 @@ export function MaxImportsCard({ imports, programName, customLifts, onUndone }: 
         </Text>
       ) : (
         <Text style={{ fontSize: 14, color: theme.colorText }}>
-          Undo an import to put back the maxes it changed. A max edited since the import is left as it is.
+          Newest first. Undo an import to put back the maxes it changed. A max edited since the import is left as it is.
         </Text>
       )}
       <View accessibilityLiveRegion="polite">

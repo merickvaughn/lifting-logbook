@@ -25,7 +25,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) 0;
+  /* A rule between imports ties each Undo to its own row (usability run, #3302). */
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.item:last-child {
+  border-bottom: none;
 }
 
 .button {
@@ -69,6 +75,12 @@
 .label {
   display: flex;
   flex-direction: column;
+  /* Takes the row's spare width, so every Undo lines up at the end of its row. */
+  flex: 1 1 12rem;
+}
+
+.question {
+  flex-basis: 100%;
 }
 
 .when {
