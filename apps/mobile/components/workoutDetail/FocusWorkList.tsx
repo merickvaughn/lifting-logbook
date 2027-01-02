@@ -2,6 +2,8 @@ import { rangeLabel } from '@lifting-logbook/core';
 import type { FocusDayPlanResponse, FocusPlanGroupResponse, WeightUnit } from '@lifting-logbook/types';
 import type { WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import {
+  FOCUS_PLACEMENT_HEADING,
+  FOCUS_PLACEMENT_LABELS,
   FOCUS_SELECTION_LABEL,
   deloadGroupNote,
   focusLiftText,
@@ -195,6 +197,10 @@ export function FocusWorkList({ plan, week, unit, liftDetails, liftName, macrocy
           Focus time: {toMinutes(plan.seconds)} min / {budget.minutes} guide
         </Text>
         {plan.over ? <Text style={styles.warn}>Over your daily focus guide.</Text> : null}
+        {/* The web shows this as its placement control, which the phone leaves to the web (#3587). */}
+        <Text style={styles.body}>
+          {FOCUS_PLACEMENT_HEADING}: {FOCUS_PLACEMENT_LABELS.find(([p]) => p === dayState.placement)?.[1]}
+        </Text>
       </Card>
       {dayState.placement === 'interleave' ? interleaved() : dayState.placement === 'before' ? [focus, planned] : [planned, focus]}
       <Text style={styles.muted}>

@@ -96,6 +96,7 @@ describe('focus work on the workout detail screen (#3438)', () => {
     expect(summary.getByText('Planned: 5 sets')).toBeTruthy();
     expect(summary.getByText('Focus: 6 sets / 9 guide')).toBeTruthy();
     expect(summary.getByText('Focus time: 10 min / 20 guide')).toBeTruthy();
+    expect(summary.getByText('Focus work placement: After')).toBeTruthy();
     const focus = within(screen.getByTestId('focus-module'));
     expect(focus.getByText('Focus work')).toBeTruthy();
     expect(focus.getByText('Shoulders')).toBeTruthy();
@@ -115,6 +116,7 @@ describe('focus work on the workout detail screen (#3438)', () => {
     await openDetail(2);
     await screen.findByTestId('focus-module');
     expect(liftOrder()[2]).toBe('lift-0-Deadlift');
+    expect(screen.getByText('Focus work placement: Before')).toBeTruthy();
   });
 
   it('mixes focus lifts in after each planned lift when interleaved, each saying its block', async () => {
@@ -127,6 +129,7 @@ describe('focus work on the workout detail screen (#3438)', () => {
     await openDetail(2);
     const order = within(await screen.findByTestId('order-module'));
     expect(order.getByText('Today’s order')).toBeTruthy();
+    expect(screen.getByText('Focus work placement: Interleave')).toBeTruthy();
     expect(liftOrder().map((id) => id.replace(/:.*$/, ''))).toEqual(['lift-0-Deadlift', 'focus-lift-f', 'lift-1-Bench Press', 'focus-lift-f']);
     expect(order.getAllByText('Shoulders')).toHaveLength(2);
   });

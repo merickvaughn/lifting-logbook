@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import type {
   FocusDayPlanResponse,
   FocusDayState,
-  FocusPlacement,
   FocusPlanGroupResponse,
   FocusSelection,
   WeightUnit,
@@ -21,6 +20,8 @@ import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import {
+  FOCUS_PLACEMENT_HEADING,
+  FOCUS_PLACEMENT_LABELS,
   FOCUS_SELECTION_LABEL,
   deloadGroupNote,
   focusLiftText,
@@ -61,11 +62,7 @@ interface Props {
   plan: FocusDayPlanResponse;
 }
 
-const PLACEMENTS: readonly [FocusPlacement, string][] = [
-  ['before', 'Before'],
-  ['after', 'After'],
-  ['interleave', 'Interleave'],
-];
+const PLACEMENTS = FOCUS_PLACEMENT_LABELS;
 
 /** The visible label of a block's selection dropdown (#2711), which its accessible name starts with. */
 const SELECTION_LABEL_TEXT = 'How lifts are chosen today';
@@ -657,7 +654,7 @@ export default function FocusWorkout({
       <div className={styles.field}>
         <div className={styles.fieldMeta}>
           <span className={styles.fieldLabel} id={`${ids}-placement`}>
-            Focus work placement
+            {FOCUS_PLACEMENT_HEADING}
           </span>
           <span className={styles.fieldHint}>Drag modules or lifts by ⠿, or use the arrows, to reorder</span>
         </div>

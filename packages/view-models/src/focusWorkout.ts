@@ -11,6 +11,7 @@ import type {
   FocusDayPlanResponse,
   FocusDayState,
   FocusOverlap,
+  FocusPlacement,
   FocusPlanGroupResponse,
   FocusPlanItemResponse,
   FocusPrescriptionResponse,
@@ -25,6 +26,14 @@ import { isStrengthQuality } from '@lifting-logbook/types/values';
 import { offTargetText, outsidePoolText } from './focusLifts';
 import { DELOAD_REDUCE_RULE, FOCUS_STYLE_LABELS, FOCUS_STYLE_SHAPES } from './focusSetup';
 import type { PlannedSet } from './workoutPlan';
+
+/** What the day's focus work placement is called, and each placement's name, in the web's order. */
+export const FOCUS_PLACEMENT_HEADING = 'Focus work placement';
+export const FOCUS_PLACEMENT_LABELS: readonly [FocusPlacement, string][] = [
+  ['before', 'Before'],
+  ['after', 'After'],
+  ['interleave', 'Interleave'],
+];
 
 export const FOCUS_SELECTION_LABEL: Record<FocusSelection, string> = {
   rules: 'Rules',
