@@ -608,33 +608,44 @@ describe('Focus work on the phone (#3377)', () => {
       expect(shoulders.queryByText('Saved Lateral Raise’s settings.')).toBeNull();
     });
 
-    it('changes a lift’s include, style and prescription, and confirms each under the pool', async () => {
+    // Include, prescription and style are separate tests, so none drives enough presses to run
+    // past Jest's limit when the host is short of memory (#3605).
+    it('changes a lift’s include, and confirms it under the pool', async () => {
       const shoulders = await openShoulders();
-      const before = SHOULDERS.pool[0] as FocusPoolEntry;
       choose('Lateral Raise', /^Include: /, 'Always');
       expect((await sent(1))[0]).toMatchObject({ lift: 'Lateral Raise', include: 'always' });
       expect(await shoulders.findByText('Saved Lateral Raise’s settings.')).toBeTruthy();
+    });
+
+    it('changes a lift’s sets, reps and weight', async () => {
+      await openShoulders();
+      const before = SHOULDERS.pool[0] as FocusPoolEntry;
       fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
-      expect((await sent(2))[0]?.sets).toBe(before.sets + 1);
+      expect((await sent(1))[0]?.sets).toBe(before.sets + 1);
       fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Decrease Fewest reps (Lateral Raise)' }));
-      expect((await sent(3))[0]?.repsLow).toBe(before.repsLow - 1);
+      expect((await sent(2))[0]?.repsLow).toBe(before.repsLow - 1);
       fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Decrease Most reps (Lateral Raise)' }));
-      expect((await sent(4))[0]?.repsHigh).toBe(before.repsHigh - 1);
+      expect((await sent(3))[0]?.repsHigh).toBe(before.repsHigh - 1);
       fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Increase Weight (Lateral Raise)' }));
-      expect((await sent(5))[0]?.weight).toBe(before.weight + 2.5);
+      expect((await sent(4))[0]?.weight).toBe(before.weight + 2.5);
+    });
+
+    it('changes a lift’s style, and back to the block’s progression', async () => {
+      await openShoulders();
+      const before = SHOULDERS.pool[0] as FocusPoolEntry;
       // A style plans its own sets and reps from a training max.
       choose('Lateral Raise', /^Style: /, /^10×10/);
-      expect((await sent(6))[0]).toMatchObject({ style: 'ten_by_ten', sets: 10, repsLow: 10, repsHigh: 10 });
+      expect((await sent(1))[0]).toMatchObject({ style: 'ten_by_ten', sets: 10, repsLow: 10, repsHigh: 10 });
       fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Increase Training max (Lateral Raise)' }));
-      expect((await sent(7))[0]?.trainingMax).toBe(before.trainingMax + 5);
+      expect((await sent(2))[0]?.trainingMax).toBe(before.trainingMax + 5);
       choose('Lateral Raise', /^Style: /, /^5\/3\/1 wave/);
-      expect((await sent(8))[0]?.style).toBe('wave_531');
+      expect((await sent(3))[0]?.style).toBe('wave_531');
       expect(row('Lateral Raise').getByLabelText('The wave’s weeks')).toBeTruthy();
       fireEvent.press(row('Lateral Raise').getByRole('button', { name: 'Increase Raise per wave (Lateral Raise)' }));
-      expect((await sent(9))[0]).toHaveProperty('waveRaise');
+      expect((await sent(4))[0]).toHaveProperty('waveRaise');
       // Back to the block's progression: its own sets and reps, with no style key sent.
       choose('Lateral Raise', /^Style: /, /^Block’s progression/);
-      expect((await sent(10))[0]).not.toHaveProperty('style');
+      expect((await sent(5))[0]).not.toHaveProperty('style');
       expect(row('Lateral Raise').getByRole('button', { name: 'Increase Sets (Lateral Raise)' })).toBeTruthy();
     });
 
