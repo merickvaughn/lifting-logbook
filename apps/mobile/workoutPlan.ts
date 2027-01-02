@@ -101,7 +101,7 @@ async function readFocusPlan(client: ApiClient, program: string, workoutNum: num
       resolve(failed);
     }, FOCUS_PLAN_TIMEOUT_MS);
   });
-  const read = client.fetchFocusPlan(program, workoutNum, today, date).then(
+  const read = client.fetchFocusPlan(program, workoutNum, today, { date }).then(
     (plan): FocusRead => {
       if (!isKnownFocusShape(plan)) {
         console.warn('[workout] focus plan has a shape this build doesn’t know, showing planned lifts only');

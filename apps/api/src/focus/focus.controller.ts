@@ -325,6 +325,8 @@ export class FocusWorkoutController {
    * preview sends each workout's own date, so a block that ends mid-week leaves the later workouts
    * and one queued to start mid-week joins them (#3446). A workout's own screen doesn't send it.
    * Stored blocks and recorded sessions still follow `today`, so a preview never rolls a block over.
+   * So a later day plans only stored blocks: a macrocycle block's auto-roll successor, stored once
+   * the block has ended, isn't planned on the days after a mid-week end yet (#3602).
    */
   @Get('focus')
   async plan(

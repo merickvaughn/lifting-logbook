@@ -1830,8 +1830,7 @@ export function createApiClient(config: ApiClientConfig) {
       program: string,
       workoutNum: number,
       today: string,
-      date?: string,
-      { blocksOn }: { blocksOn?: string } = {},
+      { date, blocksOn }: { date?: string; blocksOn?: string } = {},
     ): Promise<FocusDayPlanResponse> {
       const dateQuery = date === undefined ? '' : `&date=${enc(date)}`;
       const blocksOnQuery = blocksOn === undefined ? '' : `&blocksOn=${enc(blocksOn)}`;

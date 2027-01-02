@@ -1156,8 +1156,8 @@ describe('FocusSetup', () => {
       );
       renderPage();
       expect(await screen.findByText('1 of 2 workouts over the guide')).toBeInTheDocument();
-      expect(mocks.plan).toHaveBeenCalledWith('5-3-1', 4, TODAY, undefined, { blocksOn: '2026-10-26' });
-      expect(mocks.plan).toHaveBeenCalledWith('5-3-1', 5, TODAY, undefined, { blocksOn: '2026-10-28' });
+      expect(mocks.plan).toHaveBeenCalledWith('5-3-1', 4, TODAY, { blocksOn: '2026-10-26' });
+      expect(mocks.plan).toHaveBeenCalledWith('5-3-1', 5, TODAY, { blocksOn: '2026-10-28' });
       expect(screen.getByText('Mon, Oct 26')).toBeInTheDocument();
       expect(screen.getAllByText('Lateral Raise')).toHaveLength(2);
       expect(screen.getByText('12 sets · 25 min · over the guide')).toHaveClass('warnText');
@@ -1167,7 +1167,7 @@ describe('FocusSetup', () => {
     // spec: requirement-367
     it("plans each workout with the blocks running on its own date (#3446)", async () => {
       // Shoulders ends on Tuesday the 27th, as the API would plan it for each `blocksOn`.
-      mocks.plan.mockImplementation(async (_program, workoutNum, _today, _date, options) =>
+      mocks.plan.mockImplementation(async (_program, workoutNum, _today, options) =>
         (options?.blocksOn ?? TODAY) <= '2026-10-27' ? plan(workoutNum) : plan(workoutNum, { groups: [], sets: 0, seconds: 0 }),
       );
       renderPage();

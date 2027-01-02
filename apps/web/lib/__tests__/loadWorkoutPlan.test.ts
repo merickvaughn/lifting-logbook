@@ -456,7 +456,7 @@ describe('loadFocusPlan (#1060)', () => {
 
     // A back-dated workout: its sets count in a wave week by its own date, not today's (#2581).
     await expect(loadFocusPlan('5-3-1', 1, 'WorkoutLoggingPage', '2026-10-27')).resolves.toEqual({ plan, failed: false });
-    expect(mockedFocusPlan).toHaveBeenCalledWith('5-3-1', 1, '2026-10-30', '2026-10-27');
+    expect(mockedFocusPlan).toHaveBeenCalledWith('5-3-1', 1, '2026-10-30', { date: '2026-10-27' });
   });
 
   it('reads a plan with no active focus block as none', async () => {
