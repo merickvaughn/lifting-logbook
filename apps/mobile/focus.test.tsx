@@ -771,7 +771,7 @@ describe('Focus work on the phone (#3377)', () => {
       // Back ends on Thursday the 19th; Core is queued to start on Saturday the 21st.
       const back = focusBlock({
         id: 'b-back', series: 'b-back', area: 'Back', period: 'monthly', align: 'custom', start: '2026-10-20',
-        rangeStart: '2026-10-20', rangeEnd: '2026-11-19', status: 'ended', priority: 3, pool: [SHOULDERS.pool[0]!, SHOULDERS.pool[1]!].map((e) => ({ ...e, lift: 'Barbell Row' })).slice(0, 1),
+        rangeStart: '2026-10-20', rangeEnd: '2026-11-19', status: 'ended', priority: 3, pool: [{ ...SHOULDERS.pool[0]!, lift: 'Barbell Row' }],
       });
       const core = focusBlock({
         id: 'b-core', series: 'b-core', area: 'Core', period: 'monthly', align: 'custom', start: '2026-11-21',
