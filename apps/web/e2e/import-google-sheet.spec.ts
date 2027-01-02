@@ -58,7 +58,7 @@ test('Google Sheets import: fetch workbook → preview tabs → commit each tab 
   // The first tab's result stays listed, with its own undo.
   await expect(page.getByRole('button', { name: 'Undo LIFT_RECORDS' })).toBeVisible();
   await page.getByRole('button', { name: 'Undo LIFT_RECORDS' }).click();
-  await expect(page.getByText('Undone (2 restored).')).toBeVisible();
+  await expect(page.getByText('Undone (2 removed).')).toBeVisible();
 });
 
 test('Google Sheets import: a private sheet shows sharing instructions (#1111)', async ({ page, request }) => {

@@ -14,6 +14,7 @@ import type {
   ComplexInterval,
   SavedGroupResponse,
 } from '@lifting-logbook/types';
+import { apiErrorOf } from './apiError';
 import type { CustomLiftName } from './liftNames';
 
 /**
@@ -71,7 +72,7 @@ export function groupSaveError(
   what: 'complex' | 'group',
   editing: boolean,
 ): { message: string; gone: boolean } {
-  const status = err instanceof Error && err.name === 'ApiClientError' && 'status' in err ? err.status : undefined;
+  const status = apiErrorOf(err)?.status;
   if (editing && status === 404) return { message: `That ${what} was deleted elsewhere, so it wasn’t saved.`, gone: true };
   if (status === 400 && err instanceof Error) return { message: err.message, gone: false };
   return { message: `Couldn’t save the ${what}. Try again.`, gone: false };

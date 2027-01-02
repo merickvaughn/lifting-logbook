@@ -61,7 +61,7 @@ export async function undoImport(
   const started = Date.now();
   const batch = await repos.importBatch.findById(batchId, userId);
   if (!batch || batch.program !== program) {
-    throw new RecordNotFoundError(`Import batch ${batchId} not found`);
+    throw new RecordNotFoundError(`Import batch ${batchId} not found`, { code: 'import-batch-not-found' });
   }
   // A grouped batch is undone with its Source batch. One whose Source batch is gone (undone by
   // an API from before #1254, which knew no groups) is undone on its own.
@@ -70,6 +70,8 @@ export async function undoImport(
   }
 
   let restored = 0;
+  // How many of `restored` the undo deleted because the import created them (#3460).
+  let removedRows = 0;
   let skipped = 0;
   const flagged: Array<{ key: string; reason: string }> = [];
   let specRowsDeleted = false;
@@ -82,6 +84,7 @@ export async function undoImport(
       const reason = await undoTrainingMax(repos, maxesProgram, allMaxes, lift, entry);
       if (reason === null) {
         restored++;
+        if (entry.kind === 'created') removedRows++;
       } else {
         skipped++;
         flagged.push({ key: lift, reason });
@@ -116,7 +119,7 @@ export async function undoImport(
     // Read again under the lock: an undo of the same import that held it first has deleted the
     // batch, and its keys predate that undo's renumbering (#1257).
     const current = await repos.importBatch.findById(batchId, userId);
-    if (!current) throw new RecordNotFoundError(`Import batch ${batchId} not found`);
+    if (!current) throw new RecordNotFoundError(`Import batch ${batchId} not found`, { code: 'import-batch-not-found' });
     // What an overwrite replaced comes back once its rows are gone, so undo is refused, before
     // anything changes, when that can't happen (#1182).
     const overwriteOf = current.macrocycles?.overwrite;
@@ -140,6 +143,7 @@ export async function undoImport(
       if (keys.length === 0) return;
       const deleted = await repos.liftRecord.deleteLiftRecordsByNaturalKeys(from, keys);
       restored += deleted;
+      removedRows += deleted;
       notFound(keys.length - deleted);
     };
     // An import through the Assign step saved one batch per program it wrote to, grouped under
@@ -196,6 +200,7 @@ export async function undoImport(
         const released = await releaseContinuedRun(repos, part.program, continuedRun, createdKeys);
         createdKeys = released.keysLeft;
         restored += released.removed;
+        removedRows += released.removed;
         notFound(released.missing);
         movedToNonCycle += released.moved;
       }
@@ -282,6 +287,7 @@ export async function undoImport(
         if (entry.kind === 'created') {
           await repos.strengthGoal.deleteGoal(program, lift);
           restored++;
+          removedRows++;
         } else if (entry.kind === 'updated') {
           const before = entry.before as Record<string, unknown>;
           const goalTarget = before['target'];
@@ -300,6 +306,7 @@ export async function undoImport(
         if (entry.kind === 'created') {
           await repos.liftingProgramSpec.deleteSpecRows(program, [key]);
           restored++;
+          removedRows++;
           specRowsDeleted = true;
         } else {
           // Program-spec `updated` rows cannot be auto-undone: `comparable` captures
@@ -348,6 +355,7 @@ export async function undoImport(
             await repos.liftAlias.deleteFor({ liftId: key });
           }
           restored++;
+          removedRows++;
         }
       }
     }
@@ -369,7 +377,7 @@ export async function undoImport(
     await repos.importBatch.deleteById(batchId, userId);
   }
 
-  return { batchId, restored, skipped, flagged };
+  return { batchId, restored, removed: removedRows, skipped, flagged };
 }
 
 /**

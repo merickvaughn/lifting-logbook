@@ -187,7 +187,7 @@ test('import wizard DONE: undo import restores rows', async ({ page }) => {
 
   // After undo: result replaces the button.
   await expect(page.getByText(/Undo complete/)).toBeVisible();
-  await expect(page.getByText(/2 restored/)).toBeVisible();
+  await expect(page.getByText(/2 removed/)).toBeVisible();
 });
 
 test('import wizard MAP_COLUMNS: fuzzy-matched columns shown; override unmapped column enables Next', async ({ page, request }) => {

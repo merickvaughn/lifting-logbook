@@ -1,11 +1,14 @@
-import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG, formatWeight } from '@lifting-logbook/core';
+import { formatWeight } from '@lifting-logbook/core';
 import type { ImportDelta, ImportPreview, ImportPreviewResponse } from '@lifting-logbook/types';
 import {
   IMPORT_KIND_LABEL,
   LIFT_CLASSIFICATIONS,
+  liftBoxChoices,
   remainingCollisionRows,
+  unchangedMaxesNote,
   writtenGoalRows,
   type EditableMax,
+  type LiftBoxChoice,
   type ReviewFilter,
 } from '@lifting-logbook/view-models/import';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
@@ -38,12 +41,9 @@ export function ReviewStep({ w, preview, previewing }: { w: MobileImportWizard; 
   const { state, model } = w;
   const { previewBody, destination } = model;
   const { reviewMaxes, assignErrors } = state;
-  // The names a lift box offers, built once per list of custom lifts (#916): the slot map's, each
-  // catalog lift's and the lifter's own, without exact repeats (#911).
-  const names = useMemo(
-    () => [...new Set([...ALL_SLOT_MAP_ALIASES, ...LIFT_CATALOG.map((l) => l.name), ...state.customLifts.map((l) => l.name)])],
-    [state.customLifts],
-  );
+  // The lifts a lift box offers, built once per list of custom lifts (#916): each lift once, by
+  // its catalog or custom name, as the web's list (#3304).
+  const names = useMemo(() => liftBoxChoices(state.customLifts), [state.customLifts]);
   return (
     // Held during the dry run: Commit sends the request it previewed, so an edit made while it's
     // in flight would be left out of the commit (#1123). Touch is blocked here, TalkBack's taps by
@@ -100,7 +100,7 @@ function RememberChip({ spelling, on, dispatch }: { spelling: string; on: boolea
 }
 
 /** Every file but a training-max one: names to map, rows to fix, the filter chips and the rows. */
-function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBody: ImportPreview; names: readonly string[] }) {
+function RowReview({ w, previewBody, names }: { w: MobileImportWizard; previewBody: ImportPreview; names: readonly LiftBoxChoice[] }) {
   const { theme } = useTheme();
   const { state, dispatch, model, review } = w;
   const { pendingUnknownLifts, needsLiftCount, reviewCounts, visibleDeltas } = model;
@@ -225,7 +225,7 @@ function deltaCardProps(w: MobileImportWizard, d: ImportDelta) {
   };
 }
 
-type DeltaCardProps = ReturnType<typeof deltaCardProps> & { names: readonly string[]; dispatch: Dispatch; onCreateLift: CreateLift };
+type DeltaCardProps = ReturnType<typeof deltaCardProps> & { names: readonly LiftBoxChoice[]; dispatch: Dispatch; onCreateLift: CreateLift };
 
 /**
  * One row of the file: what it does, and for an ambiguous row the lift it is (#911). Memoised on
@@ -321,14 +321,17 @@ const DeltaCard = memo(function DeltaCard({
 });
 
 /** A training-max file's rows as an editable list: weights, lift mappings and removals. */
-function MaxReview({ w, reviewMaxes, names }: { w: MobileImportWizard; reviewMaxes: EditableMax[]; names: readonly string[] }) {
+function MaxReview({ w, reviewMaxes, names }: { w: MobileImportWizard; reviewMaxes: EditableMax[]; names: readonly LiftBoxChoice[] }) {
   const { theme } = useTheme();
   const { state, dispatch, model, props, review } = w;
   const kept = reviewMaxes.filter((row) => !state.excludedKeys.has(row.lift));
   const known = model.lifts.exact;
+  // Rows stored unchanged aren't listed, so the list says why it's shorter than the file (#3518).
+  const unchanged = unchangedMaxesNote(reviewMaxes, model.previewBody?.deltas ?? [], state.excludedKeys);
   return (
     <>
       <Hint>Edit weights or remove rows before you import.</Hint>
+      {unchanged ? <Note testID="import-unchanged-maxes">{unchanged}</Note> : null}
       {model.previewBody?.spellingCollisions?.map((collision) => (
         <SpellingCollisionNotice
           key={collision.key}

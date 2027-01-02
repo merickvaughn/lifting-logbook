@@ -58,11 +58,56 @@ export function trainingMaxCommitRows(
 }
 
 /**
+ * The rows of a training-max file that match a stored max exactly, which Review doesn't list and
+ * the import won't write (#3518): each lift's newest row, skipped, that Review has no row for.
+ */
+export function unchangedMaxDeltas(
+  reviewMaxes: readonly EditableMax[],
+  deltas: readonly ImportDelta[],
+  excludedKeys: ReadonlySet<string>,
+): ImportDelta[] {
+  const reviewed = new Set(reviewMaxes.map((row) => row.lift));
+  // A lift's first delta is its newest row, and the only one with a bare key.
+  return deltas.filter(
+    (d) =>
+      d.kind === 'skip' &&
+      d.before !== undefined &&
+      d.key === naturalKeyOf(d) &&
+      !reviewed.has(d.key) &&
+      !excludedKeys.has(d.key),
+  );
+}
+
+/** A lift as Preview names it: the stored name, and the file's spelling when it differs (#3518). */
+function maxName(label: string, fileLift: string | undefined): string {
+  return fileLift === undefined ? label : `${label} (${fileLift} in your file)`;
+}
+
+/**
+ * What Review says about the file's maxes it doesn't list because they're stored unchanged
+ * (#3518), or null when there are none. Without it a file of 3 rows showed 2 and the third read
+ * as lost.
+ */
+export function unchangedMaxesNote(
+  reviewMaxes: readonly EditableMax[],
+  deltas: readonly ImportDelta[],
+  excludedKeys: ReadonlySet<string>,
+): string | null {
+  const unchanged = unchangedMaxDeltas(reviewMaxes, deltas, excludedKeys);
+  if (unchanged.length === 0) return null;
+  const names = unchanged.map((d) => `${maxName(d.label, d.fileLift)} ${Number(d.after)} lbs`).join(', ');
+  return unchanged.length === 1
+    ? `1 max in this file is already stored with the same weight, so it isn’t listed here and won’t be written: ${names}.`
+    : `${unchanged.length} maxes in this file are already stored with the same weight, so they aren’t listed here and won’t be written: ${names}.`;
+}
+
+/**
  * Each training max the import writes, as the Preview step lists it (#3303): the lift's stored
- * name, which the server writes a file's other spelling of a catalog lift under, the weight, and
- * the stored weight it replaces. A row Review mapped to another lift names that lift as the
- * lifter typed it, since that lift's stored max isn't known here. A stored max the file repeats
- * unchanged comes last, as the same as stored and skipped.
+ * name, which the server writes a file's other spelling of a catalog lift under, with that
+ * spelling beside it (#3518), the weight, and the stored weight it replaces. A row Review mapped
+ * to another lift names that lift as the lifter typed it, since that lift's stored max isn't
+ * known here. A stored max the file repeats unchanged comes last, as the same as stored and
+ * skipped.
  */
 export function trainingMaxPreviewLines(
   reviewMaxes: readonly EditableMax[],
@@ -71,19 +116,11 @@ export function trainingMaxPreviewLines(
   mapped: { mappedMaxLifts: ReadonlyMap<string, string>; maxLiftText: ReadonlyMap<string, string> },
 ): string[] {
   const storedWeight = new Map(deltas.flatMap((d) => (d.before === undefined ? [] : [[d.key, d.before] as const])));
-  const reviewed = new Set(reviewMaxes.map((row) => row.lift));
-  // A stored max the file repeats unchanged, so the skip count has a name. A lift's first delta
-  // is its newest row, and the only one with a bare key.
-  const unchanged = deltas
-    .filter(
-      (d) =>
-        d.kind === 'skip' &&
-        d.before !== undefined &&
-        d.key === naturalKeyOf(d) &&
-        !reviewed.has(d.key) &&
-        !excludedKeys.has(d.key),
-    )
-    .map((d) => `${d.label}: ${Number(d.after)} lbs, the same as stored, so skipped`);
+  const fileLift = new Map(deltas.flatMap((d) => (d.fileLift === undefined ? [] : [[d.key, d.fileLift] as const])));
+  // A stored max the file repeats unchanged, so the skip count has a name.
+  const unchanged = unchangedMaxDeltas(reviewMaxes, deltas, excludedKeys).map(
+    (d) => `${maxName(d.label, d.fileLift)}: ${Number(d.after)} lbs, the same as stored, so skipped`,
+  );
   const written = reviewMaxes
     .filter((row) => !excludedKeys.has(row.lift) && Number(row.weight) > 0)
     .map((row) => {
@@ -91,10 +128,11 @@ export function trainingMaxPreviewLines(
       if (mapped.mappedMaxLifts.has(row.lift)) {
         return `${row.label} as ${mapped.maxLiftText.get(row.lift)?.trim() ?? ''}: ${weight}`;
       }
+      const name = maxName(row.label, fileLift.get(row.lift));
       const before = storedWeight.get(row.lift);
-      if (before === undefined) return `${row.label}: ${weight}, a new max`;
-      if (Number(before) === Number(row.weight)) return `${row.label}: ${weight}, the same as stored, so skipped`;
-      return `${row.label}: ${weight}, replacing ${Number(before)} lbs`;
+      if (before === undefined) return `${name}: ${weight}, a new max`;
+      if (Number(before) === Number(row.weight)) return `${name}: ${weight}, the same as stored, so skipped`;
+      return `${name}: ${weight}, replacing ${Number(before)} lbs`;
     });
   return [...written, ...unchanged];
 }

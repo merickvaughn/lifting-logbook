@@ -1825,9 +1825,16 @@ export function createApiClient(config: ApiClientConfig) {
       });
     },
     // `date` is the workout's own date, which a 5/3/1 wave lift plans its week for (#2581).
-    fetchFocusPlan(program: string, workoutNum: number, today: string, date?: string): Promise<FocusDayPlanResponse> {
+    // `blocksOn` plans the blocks running that day, not today's: the focus page's week preview (#3446).
+    fetchFocusPlan(
+      program: string,
+      workoutNum: number,
+      today: string,
+      { date, blocksOn }: { date?: string; blocksOn?: string } = {},
+    ): Promise<FocusDayPlanResponse> {
       const dateQuery = date === undefined ? '' : `&date=${enc(date)}`;
-      return request(`/programs/${enc(program)}/workouts/${workoutNum}/focus?today=${enc(today)}${dateQuery}`, {
+      const blocksOnQuery = blocksOn === undefined ? '' : `&blocksOn=${enc(blocksOn)}`;
+      return request(`/programs/${enc(program)}/workouts/${workoutNum}/focus?today=${enc(today)}${dateQuery}${blocksOnQuery}`, {
         cache: 'no-store',
       });
     },

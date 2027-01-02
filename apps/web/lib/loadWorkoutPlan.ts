@@ -129,7 +129,7 @@ export async function loadFocusPlan(
   const failed: FocusPlanResult = { plan: null, failed: true };
   const today = await getUserToday();
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const loaded = fetchFocusPlan(program, workoutNum, today, date).then(
+  const loaded = fetchFocusPlan(program, workoutNum, today, { date }).then(
     (plan): FocusPlanResult => {
       if (!isKnownFocusShape(plan)) {
         console.error(`[${caller}] focus plan has a placement or progression this build doesn’t know, showing planned lifts only`);

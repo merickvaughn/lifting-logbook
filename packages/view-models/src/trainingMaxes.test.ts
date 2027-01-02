@@ -16,6 +16,7 @@ import {
   maxHistoryMarkError,
   maxRowNames,
   missingMaxNotice,
+  maxFromWorkingWeight,
   parseWeight,
   repMaxResult,
   rowUnit,
@@ -24,6 +25,7 @@ import {
   undoSummary,
   type MaxRow,
 } from './trainingMaxes';
+import { computePlannedSets } from './workoutPlan';
 
 const max = (lift: string, weight: number, unit: 'lbs' | 'kg' = 'lbs'): TrainingMaxResponse =>
   ({ lift, weight, unit, dateUpdated: '2026-12-01' }) as TrainingMaxResponse;
@@ -107,6 +109,19 @@ describe('the missing-max row', () => {
     expect(parseWeight('-1')).toBeNull();
   });
 
+  // spec: requirement-358
+  it('works a max back from a working weight, so the row plans that weight (#3544)', () => {
+    expect(maxFromWorkingWeight(100, 2 / 3)).toBe(150);
+    expect(maxFromWorkingWeight(105, 2 / 3)).toBe(157.5);
+    expect(maxFromWorkingWeight(135, 1)).toBe(135);
+    // 5/3/1 Boring But Big's Lat Pulldown: 5 × 10 at 2/3 of the max.
+    const lat = { week: 1, lift: 'Lat Pulldown', order: 1, offset: 0, increment: 5, sets: 5, reps: 10, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '', loadPct: 2 / 3 };
+    for (const weight of [100, 105, 110]) {
+      const work = computePlannedSets(lat, maxFromWorkingWeight(weight, 2 / 3)).filter((s) => s.type === 'work');
+      expect(work.map((s) => s.weight)).toEqual([weight, weight, weight, weight, weight]);
+    }
+  });
+
   it('says where the estimate came from, with the year when it is not this year', () => {
     expect(missingMaxDate('2025-01-06', new Date('2026-06-01T12:00:00Z'))).toBe('6 Jan 2025');
     expect(estimateLine(entry)).toContain('Estimated from 180 kg × 5 on 6 Jan');
@@ -163,7 +178,7 @@ describe('the max history', () => {
 describe('an undone import', () => {
   it('says what was restored, skipped and flagged, and why rows were flagged', () => {
     const flagged = [{ reason: 'edited' }, { reason: 'deleted' }, { reason: 'edited' }];
-    const result = { restored: 3, skipped: 1, flagged } as unknown as Parameters<typeof undoSummary>[0];
+    const result = { restored: 3, removed: 0, skipped: 1, flagged } as unknown as Parameters<typeof undoSummary>[0];
     expect(undoSummary(result)).toBe('Undo complete: 3 restored, 1 skipped, 3 flagged.');
     expect(undoSummary({ ...result, skipped: 0, flagged: [] })).toBe('Undo complete: 3 restored.');
     expect(flaggedReasons(result)).toEqual([

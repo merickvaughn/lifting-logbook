@@ -1,4 +1,5 @@
 import type { ImportError } from '@lifting-logbook/types';
+import { liftBoxMatches, type LiftBoxChoice } from '@lifting-logbook/view-models/import';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -101,11 +102,9 @@ export function CountTile({ value, label }: { value: number; label: string }) {
 /** How many matching lift names a {@link LiftNameField} offers under the box. */
 const SHOWN_MATCHES = 4;
 
-/** The names a {@link LiftNameField} offers for what's typed: none once it's empty or exact. */
-export function liftMatches(value: string, names: readonly string[]): string[] {
-  const typed = value.trim().toLowerCase();
-  if (typed === '' || names.some((n) => n.toLowerCase() === typed)) return [];
-  return names.filter((n) => n.toLowerCase().includes(typed)).slice(0, SHOWN_MATCHES);
+/** The lifts a {@link LiftNameField} offers for what's typed, each once: none once it's empty or exact. */
+export function liftMatches(value: string, names: readonly LiftBoxChoice[]): string[] {
+  return liftBoxMatches(value, names, SHOWN_MATCHES);
 }
 
 /**
@@ -124,8 +123,8 @@ export function LiftNameField({
 }: {
   label: string;
   value: string;
-  /** Every name to offer: the slot map's, the catalog's and the lifter's custom lifts. */
-  names: readonly string[];
+  /** Every lift to offer, once each, with the spellings that find it (#3304). */
+  names: readonly LiftBoxChoice[];
   /** Why the box still needs fixing, announced under it; null once it names a lift. */
   hint: string | null;
   /** The file's spelling, when the box holds the catalog lift suggested for it. */

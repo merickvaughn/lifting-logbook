@@ -145,7 +145,7 @@ test('Assign: an import into a program that isn’t active is undone from Histor
   await page.getByRole('button', { name: 'Undo import of macrocycle 2' }).click();
   await page.getByRole('button', { name: 'Undo import', exact: true }).click();
   await expect(imported).toHaveCount(0);
-  await expect(page.getByText(/^Undo complete: \d+ restored/)).toBeFocused();
+  await expect(page.getByText(/^Undo complete: \d+ removed/)).toBeFocused();
 });
 
 // #1304: an import into the active template stays reachable in History after the lifter switches
@@ -173,7 +173,7 @@ test('Assign: an import into a template the lifter switched away from is undone 
   await page.getByRole('button', { name: 'Undo import of macrocycle 2' }).click();
   await page.getByRole('button', { name: 'Undo import', exact: true }).click();
   await expect(imported).toHaveCount(0);
-  await expect(page.getByText(/^Undo complete: \d+ restored/)).toBeFocused();
+  await expect(page.getByText(/^Undo complete: \d+ removed/)).toBeFocused();
 });
 
 // #1257: an import is undone from the past-macrocycles list once the wizard is gone.
@@ -186,7 +186,7 @@ test('Assign: an import is undone later from the past-macrocycles list', async (
 
   // Both of its macrocycles go, the outcome stays, and the earlier history numbers from 1 again.
   await expect(imported).toHaveCount(0);
-  await expect(page.getByText(/^Undo complete: \d+ restored/)).toBeFocused();
+  await expect(page.getByText(/^Undo complete: \d+ removed/)).toBeFocused();
   await expect(page.getByRole('row').filter({ hasText: '2024-09-02' }).getByRole('cell').first()).toHaveText('1');
 });
 

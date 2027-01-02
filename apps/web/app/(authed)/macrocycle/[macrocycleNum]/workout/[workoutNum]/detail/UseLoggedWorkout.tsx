@@ -2,6 +2,14 @@
 
 import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  MOVED_MAXES_ASKED,
+  MOVE_LOGGED_WORKOUT_FAILED,
+  USE_LOGGED_WORKOUT_HINT,
+  USE_LOGGED_WORKOUT_LABEL,
+  loggedWorkoutChoice,
+  moveLoggedWorkoutConfirm,
+} from '@lifting-logbook/view-models';
 import { attachWorkout } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
@@ -20,8 +28,6 @@ interface Props {
   /** Newest first, each saying which macrocycle it belongs to now. */
   workouts: LoggedWorkout[];
 }
-
-const setCount = (n: number) => (n === 1 ? '1 set' : `${n} sets`);
 
 /**
  * Use a workout you already logged (#2790): on an empty workout of the current macrocycle, moves
@@ -43,10 +49,7 @@ export default function UseLoggedWorkout({ program, macrocycleNum, macrocycleId,
     const source = workouts[chosen];
     if (!source) return;
     if (
-      !window.confirm(
-        `Move ${setCount(source.sets)} logged on ${formatDay(source.date)} into workout ${workoutNum}? ` +
-          `That workout is ${source.belongsTo} now; after the move it is part of this macrocycle and gone from there.`,
-      )
+!window.confirm(moveLoggedWorkoutConfirm(source, workoutNum, formatDay))
     ) {
       return;
     }
@@ -69,19 +72,16 @@ export default function UseLoggedWorkout({ program, macrocycleNum, macrocycleId,
       setMessage('');
       setLoading(false);
       if (followMovedMacrocycle(e)) return;
-      setError(writeFailureMessage(e, 'Couldn’t move the workout. Please try again.'));
+      setError(writeFailureMessage(e, MOVE_LOGGED_WORKOUT_FAILED));
     }
   }
 
   return (
     <>
       {open ? (
-        <div ref={formRef} role="group" aria-label="Use a workout you already logged" tabIndex={-1} className={styles.form}>
+        <div ref={formRef} role="group" aria-label={USE_LOGGED_WORKOUT_LABEL} tabIndex={-1} className={styles.form}>
           <p id={`${ids}-hint`} className={styles.infoBox}>
-            Did this workout before the plan had it here, as a non-cycle workout or in another macrocycle? Move it in.
-            The sets move rather than copy, so they count once, and they keep their date. The macrocycle it comes from
-            loses it from its history; its training maxes stay as they are. Then, as when you finish a workout, you’re
-            asked whether each lift’s training max here follows its sets.
+            {`${USE_LOGGED_WORKOUT_HINT} ${MOVED_MAXES_ASKED}`}
           </p>
           <div className={styles.field}>
             <label className={styles.label} htmlFor={`${ids}-workout`}>
@@ -97,7 +97,7 @@ export default function UseLoggedWorkout({ program, macrocycleNum, macrocycleId,
             >
               {workouts.map((w, i) => (
                 <option key={`${w.macrocycleId}:${w.workoutNum}`} value={i}>
-                  {`${formatDay(w.date)} · ${setCount(w.sets)} · ${w.belongsTo}`}
+                  {loggedWorkoutChoice(w, formatDay)}
                 </option>
               ))}
             </select>
@@ -134,7 +134,7 @@ export default function UseLoggedWorkout({ program, macrocycleNum, macrocycleId,
             setOpen(true);
           }}
         >
-          Use a workout you already logged
+          {USE_LOGGED_WORKOUT_LABEL}
         </button>
       )}
       {/* Always on the page, so that a screen reader hears its text change. */}

@@ -1082,6 +1082,8 @@ describe('Import breakdown (#1254, e2e, in-memory adapters)', () => {
       try {
         const res = await undoRequest(batchId);
         expect(res.statusCode).toBe(404);
+        // The code clients read to say the import is already gone, not that the undo failed (#3460).
+        expect(res.json()).toMatchObject({ code: 'import-batch-not-found' });
       } finally {
         findById.mockRestore();
       }

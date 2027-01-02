@@ -670,16 +670,35 @@ describe('Manage Lifts from the workout (#3190)', () => {
 });
 
 describe('guidance after a program switch (#3169)', () => {
-  // spec: requirement-342
-  it('says which lifts have no training max, and sets one here', async () => {
+  // spec: requirement-358
+  it('says which lifts have no training max, and asks what is lifted for the reps', async () => {
     api.maxes = ['Pull-up', 'Deadlift'];
     await show();
     const card = within(screen.getByTestId('no-max-card'));
-    expect(card.getByText('Squat has no training max in this program yet, so its weights show 0 lbs. Set it here to plan its sets.')).toBeTruthy();
-    fireEvent.changeText(card.getByLabelText('Squat training max (lbs)'), '250');
-    fireEvent.press(card.getByRole('button', { name: 'Set Squat training max' }));
+    expect(
+      card.getByText('Squat has no training max in this program yet, so its weights show 0 lbs. Enter what you lift for the reps asked, and the app works out its max from it.'),
+    ).toBeTruthy();
+    // A row planned at the whole max: the weight is the max.
+    fireEvent.changeText(card.getByLabelText('Squat: what do you lift for 5? (lbs)'), '250');
+    fireEvent.press(card.getByRole('button', { name: 'Set Squat weight' }));
     await waitFor(() => expect(api.maxWrites).toEqual([{ maxes: [{ lift: 'Squat', weight: 250, unit: 'lbs' }] }]));
     await waitFor(() => expect(screen.queryByTestId('no-max-card') === null).toBe(true));
+    expect(squatSet(1).getByText('Planned: 5 × 250 lbs')).toBeTruthy();
+  });
+
+  // spec: requirement-358
+  it('works the max back from the share of it the sets are planned at (#3544)', async () => {
+    api.maxes = ['Pull-up', 'Deadlift'];
+    // 5/3/1 Boring But Big's accessory shape: 5 × 10 at 2/3 of the max.
+    api.specs = [row('Squat', 0, { sets: 5, reps: 10, loadPct: 2 / 3 }), ...SPECS.slice(1)];
+    await show();
+    const card = within(screen.getByTestId('no-max-card'));
+    fireEvent.changeText(card.getByLabelText('Squat: what do you lift for 10? (lbs)'), '100');
+    fireEvent.press(card.getByRole('button', { name: 'Set Squat weight' }));
+    await waitFor(() => expect(api.maxWrites).toEqual([{ maxes: [{ lift: 'Squat', weight: 150, unit: 'lbs' }] }]));
+    await waitFor(() => expect(screen.queryByTestId('no-max-card') === null).toBe(true));
+    expect(squatSet(1).getByText('Planned: 10 × 100 lbs')).toBeTruthy();
+    expect(squatSet(5).getByText('Planned: 10 × 100 lbs')).toBeTruthy();
   });
 
   // The usability run found nothing changed after Set until the slow re-read ended (#3169).
@@ -687,12 +706,13 @@ describe('guidance after a program switch (#3169)', () => {
     const onSaved = jest.fn();
     render(
       <ThemeProvider>
-        <NoMaxCard program={PROGRAM} lifts={[{ lift: 'Squat', name: 'Squat' }]} unit="lbs" onSaved={onSaved} />
+        <NoMaxCard program={PROGRAM} lifts={[{ lift: 'Squat', name: 'Squat', share: 2 / 3, reps: 10 }]} unit="lbs" onSaved={onSaved} />
       </ThemeProvider>,
     );
-    fireEvent.changeText(screen.getByLabelText('Squat training max (lbs)'), '250');
-    fireEvent.press(screen.getByRole('button', { name: 'Set Squat training max' }));
-    expect(await screen.findByText('Saved. Planning Squat’s sets…')).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('Squat: what do you lift for 10? (lbs)'), '105');
+    fireEvent.press(screen.getByRole('button', { name: 'Set Squat weight' }));
+    // The max it saved, so the lifter can see what the sets plan from (#3544).
+    expect(await screen.findByText('Saved a training max of 157.5 lbs. Planning Squat’s sets…')).toBeTruthy();
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
@@ -749,7 +769,8 @@ describe('guidance after a program switch (#3169)', () => {
     api.extraLifts = [{ lift: 'Squat', occurrence: 1, sets: [], planned: true }];
     await show();
     const card = within(screen.getByTestId('no-max-card'));
-    expect(card.getAllByLabelText(/training max \(lbs\)$/)).toHaveLength(1);
-    expect(card.getByLabelText('Squat training max (lbs)')).toBeTruthy();
+    expect(card.getAllByLabelText(/what do you lift for/)).toHaveLength(1);
+    // Asked about the first slot, the AMRAP 3 × 5 at the whole max.
+    expect(card.getByLabelText('Squat: what do you lift for 5? (lbs)')).toBeTruthy();
   });
 });

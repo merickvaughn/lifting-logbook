@@ -89,7 +89,7 @@ beforeEach(() => {
     if (/\/import\/batches\/b1\/undo/.test(url) || (url.includes('/import/') && method === 'POST')) {
       imports = [];
       maxes = maxes.map((m) => (m.lift === 'back-squat' ? { ...m, weight: 300 } : m));
-      return json({ restored: 1, skipped: 0, flagged: [] });
+      return json({ restored: 1, removed: 0, skipped: 0, flagged: [] });
     }
     if (url.includes('/lifts/custom')) return json([]);
     if (url.endsWith('/training-maxes/missing')) return json(missing);

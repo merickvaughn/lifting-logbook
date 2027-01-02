@@ -9,6 +9,7 @@ import {
   liftSets,
   planLift,
   slotName,
+  workingWeightBasis,
   workoutDateResolver,
 } from './workoutPlan';
 import type { WeekRow, WorkoutCell, WorkoutLiftDetail } from './workoutPlan';
@@ -494,6 +495,28 @@ describe('planLift — the plan follows the lift’s progression type (#1211)', 
     const squat = makeSpec({ sets: 2, reps: 5, wtDecrementPct: 0.1, warmUpPct: '' });
     const linear = { type: 'linear' as const, repsLow: null, repsHigh: 5, increment: 5 };
     expect(planLift(squat, 200, { progression: { rule: linear } })).toEqual(planLift(squat, 200));
+  });
+});
+
+// spec: requirement-358
+describe('workingWeightBasis — what a lift with no max is asked for (#3544)', () => {
+  it('asks for the top set’s reps at the row’s load percentage, or the whole max', () => {
+    expect(workingWeightBasis(makeSpec({ sets: 5, reps: 10, loadPct: 2 / 3 }), undefined)).toEqual({ share: 2 / 3, reps: 10 });
+    expect(workingWeightBasis(makeSpec({ sets: 3, reps: 5 }), undefined)).toEqual({ share: 1, reps: 5 });
+    // An ascending row's top set is its last, with its own target (#1819).
+    const ascending = makeSpec({ sets: 3, reps: 5, ascending: true, setReps: [8, 6, 4], wtDecrementPct: 0.1 });
+    expect(workingWeightBasis(ascending, undefined)).toEqual({ share: 1, reps: 4 });
+  });
+
+  it('asks a double lift for the bottom of its range, as it plans', () => {
+    const curlRow = makeSpec({ lift: 'Cable Curl', sets: 3, reps: 12, repsLow: 8, progression: 'double', increment: 2.5, loadPct: 0.8 });
+    const rule = { type: 'double' as const, repsLow: 8, repsHigh: 12, increment: 2.5 };
+    const basis = workingWeightBasis(curlRow, { rule });
+    expect(basis).toEqual({ share: 0.8, reps: 8 });
+    const work = planLift(curlRow, 40 / basis.share, { progression: { rule } }).filter((s) => s.type === 'work');
+    expect(work.map((s) => `${s.reps}@${s.weight}`)).toEqual(['8@40', '8@40', '8@40']);
+    // With no bottom of its own, the row's reps.
+    expect(workingWeightBasis(curlRow, { rule: { ...rule, repsLow: null } })).toEqual({ share: 0.8, reps: 12 });
   });
 });
 

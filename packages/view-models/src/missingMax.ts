@@ -42,6 +42,16 @@ export function parseWeight(value: string): number | null {
   return value.trim() !== '' && Number.isFinite(weight) && weight > 0 ? weight : null;
 }
 
+/**
+ * The training max whose top set plans `weight`, for a row that plans its top set at `share` of
+ * the max (#3544): a lifter knows what they lift for the row's reps, not a max. To the hundredth,
+ * which absorbs a share like 2/3 and keeps the planned top set at `weight`
+ * (`docs/standards/training-max-precision.md`: the lifter's weight is directly known).
+ */
+export function maxFromWorkingWeight(weight: number, share: number): number {
+  return Math.round((weight / share) * 100) / 100;
+}
+
 /** Where the starting weight came from, under the row. */
 export function estimateLine(entry: MissingMaxEntry): string {
   const { estimate } = entry;

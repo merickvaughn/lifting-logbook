@@ -33,6 +33,7 @@ import {
   sessionDateOf,
   setKey,
   toCustomLiftName,
+  workingWeightBasis,
   type AddedSet,
   type ComplexSlot,
   type DayState,
@@ -93,9 +94,10 @@ export interface LoggableLift {
   increment: number;
   /**
    * No training max plans its sets (#3169): it has none, isn't a bodyweight lift and every working
-   * set planned at 0, so the screen offers to set one.
+   * set planned at 0, so the screen asks what the lifter lifts for the top set's `reps` and stores
+   * that weight over `share`, the part of the max the top set plans at (#3544).
    */
-  noMax?: boolean;
+  noMax?: { share: number; reps: number };
   /** The group the workout plans it in, by letter (#1739, #1743): a superset or circuit (#3107). */
   group?: string;
   /** How the program's rows time that group (#2066). */
@@ -362,7 +364,7 @@ export async function loadCurrentWorkout(
       // A modification belongs to one lift, so a swap's replacement doesn't take the slot's (#1155).
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
       increment: spec?.increment ?? progression?.rule.increment ?? DEFAULT_WEIGHT_INCREMENT,
-      ...(noMax && { noMax: true }),
+      ...(noMax && { noMax: workingWeightBasis(spec, progression) }),
       ...(wl.group !== undefined && { group: wl.group }),
       ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
