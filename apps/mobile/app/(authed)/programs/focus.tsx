@@ -320,7 +320,7 @@ function ThisWeek({ context, today, week }: { context: FocusScreenContext; today
           style={{ gap: 2, paddingTop: 8, borderTopWidth: 1, borderColor: theme.colorBorder }}
         >
           <Text style={{ ...text, fontWeight: '600' }}>{row.day}</Text>
-          <Text style={text}>{row.lifts.length > 0 ? row.lifts.join(', ') : '—'}</Text>
+          <Text style={text}>{row.lifts.length > 0 ? row.lifts.join(', ') : 'No focus work'}</Text>
           <Text style={{ fontSize: 14, color: row.over ? theme.colorWarnText : theme.colorTextMuted }}>{row.totals}</Text>
           {row.why ? <Text style={{ fontSize: 14, color: theme.colorTextMuted }}>{row.why}</Text> : null}
         </View>

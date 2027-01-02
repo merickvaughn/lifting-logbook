@@ -1175,6 +1175,7 @@ describe('FocusSetup', () => {
       expect(monday.getByText('Lateral Raise')).toBeInTheDocument();
       expect(within(screen.getByTestId('focus-week-5')).queryByText('Lateral Raise')).not.toBeInTheDocument();
       expect(within(screen.getByTestId('focus-week-5')).getByText('0 sets · 0 min')).toBeInTheDocument();
+      expect(within(screen.getByTestId('focus-week-5')).getByText('No focus work')).toBeInTheDocument();
     });
 
     // spec: requirement-368

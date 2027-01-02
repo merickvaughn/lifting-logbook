@@ -1068,7 +1068,7 @@ function ThisWeek({ workouts, week }: { workouts: FocusWeekWorkout[]; week: Week
         <div key={row.workoutNum} className={styles.weekRow} data-testid={`focus-week-${row.workoutNum}`}>
           <span>{row.day}</span>
           <span className={styles.weekLifts}>
-            {row.lifts.length > 0 ? row.lifts.join(', ') : '—'}
+            {row.lifts.length > 0 ? row.lifts.join(', ') : 'No focus work'}
             {row.why ? <span className={styles.weekWhy}>{row.why}</span> : null}
           </span>
           <span className={`${styles.weekNum} ${row.over ? styles.warnText : ''}`}>{row.totals}</span>
