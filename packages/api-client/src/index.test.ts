@@ -1288,7 +1288,7 @@ describe('createApiClient', () => {
     });
 
     it('undoImport sends the user day with the undo (#1257)', async () => {
-      mockFetch.mockResolvedValue(new Response(JSON.stringify({ batchId: 'b-1', restored: 1, skipped: 0, flagged: [] })));
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ batchId: 'b-1', restored: 1, removed: 0, skipped: 0, flagged: [] })));
       await makeClient().undoImport('5-3-1', 'b-1', '2026-11-13');
       expect(mockFetch.mock.calls[0]?.[0]).toBe('http://api.test/v1/programs/5-3-1/import/b-1/undo?today=2026-11-13');
     });

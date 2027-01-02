@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { duplicateLiftFailed, duplicateLiftQuestion } from '@lifting-logbook/view-models';
 import { upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -39,7 +40,7 @@ export default function DuplicateLiftAdvisory({ program, macrocycleNum, macrocyc
     } catch (err) {
       logClientError('upsertLiftOverride', err, { action, program, macrocycleNum, workoutNum, lift });
       if (followMovedMacrocycle(err)) return;
-      setError(writeFailureMessage(err, `Failed to save your answer for ${name}. Please try again.`));
+      setError(writeFailureMessage(err, duplicateLiftFailed(name)));
     } finally {
       setPending(null);
     }
@@ -50,10 +51,7 @@ export default function DuplicateLiftAdvisory({ program, macrocycleNum, macrocyc
     <section className={styles.duplicateAdvisory} aria-label="Duplicate lifts">
       {lifts.map(({ lift, name }) => (
         <div key={lift} role="status">
-          <p>
-            {name} is listed more than once, and the program doesn’t plan it that way. Combine them into one, or
-            leave them as they are?
-          </p>
+          <p>{duplicateLiftQuestion(name)}</p>
           <button type="button" disabled={pending !== null} onClick={() => void answer(lift, name, 'combine')}>
             Combine {name}
           </button>{' '}

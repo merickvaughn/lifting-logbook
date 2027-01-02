@@ -5,8 +5,20 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import type React from 'react';
 import { AppState, PermissionsAndroid, Platform, Vibration } from 'react-native';
 
-import { NOTIFICATION_LABEL, OPEN_ANDROID_SETTINGS, TimerSettingsView } from './components/timer/TimerSettingsView';
+import { TIMER_SOUND_RECIPES, cueSeconds } from '@lifting-logbook/view-models/timer';
+import * as Speech from 'expo-speech';
+
+import {
+  KEEP_BEEP_LABEL,
+  MUSIC_HINT,
+  MUSIC_LABEL,
+  NOTIFICATION_LABEL,
+  OPEN_ANDROID_SETTINGS,
+  SOUNDS_ON_THE_WEB_BUTTON,
+  TimerSettingsView,
+} from './components/timer/TimerSettingsView';
 import { WorkoutTimer } from './modules/workout-timer';
+import { cancelSpeech, resetTimerVoices } from './lib/timerSpeech';
 import { useTimerNotification } from './lib/useTimerNotification';
 import { useWorkoutTimer } from './lib/useWorkoutTimer';
 import { ThemeProvider } from './theme';
@@ -48,6 +60,7 @@ jest.mock('./modules/workout-timer', () => {
     WorkoutTimer: {
       show: jest.fn(),
       stop: jest.fn(),
+      play: jest.fn(),
       notificationsEnabled: jest.fn(() => true),
       addListener: jest.fn((name: string, listener: (event: unknown) => void) => {
         if (!listeners.has(name)) listeners.set(name, new Set());
@@ -64,6 +77,7 @@ const { files } = require('expo-file-system') as { files: Map<string, string> };
 const native = WorkoutTimer as unknown as {
   show: jest.Mock;
   stop: jest.Mock;
+  play: jest.Mock;
   notificationsEnabled: jest.Mock;
   emit: (name: string, event?: unknown) => void;
 };
@@ -129,6 +143,8 @@ beforeEach(() => {
   files.clear();
   native.show.mockClear();
   native.stop.mockClear();
+  // A reset, not a clear: a test that makes the phone refuse sounds can't leak that into the next.
+  native.play.mockReset();
   native.notificationsEnabled.mockReset().mockReturnValue(true);
   setAppState('active');
   jest.replaceProperty(Platform, 'OS', 'android');
@@ -140,6 +156,8 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  // A phase still waiting for its end sound mustn't speak during the next test.
+  cancelSpeech();
 });
 
 // spec: requirement-350
@@ -333,5 +351,208 @@ describe('the Notification setting on the phone (#3082)', () => {
     await renderSettled(<Settings permission="unsupported" />);
     await screen.findByText('Alerts and behavior');
     expect(screen.queryByRole('switch', { name: NOTIFICATION_LABEL })).toBeNull();
+  });
+});
+
+/** The cues played, by their tones, as the recipes name them. */
+function played(): string[] {
+  const names = Object.entries(TIMER_SOUND_RECIPES);
+  return native.play.mock.calls.map(([tones]) => names.find(([, recipe]) => recipe === tones)?.[0] ?? 'unknown');
+}
+
+// spec: requirement-361
+describe('the timer’s sounds on Android (#3082)', () => {
+  it('plays the start chime on Start, then a phase’s end sound from the heartbeat in the background', async () => {
+    const start = Date.parse('2026-12-31T10:00:00Z');
+    let now = start;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const { result } = await hydrated();
+    act(() => result.current.next());
+    expect(played()).toEqual(['start']);
+    const first = result.current.phase;
+    if (!first) throw new Error('no first phase');
+    const { volume, audioSession, sounds } = result.current.settings.behavior;
+    expect(native.play).toHaveBeenLastCalledWith(TIMER_SOUND_RECIPES.start, volume / 100, audioSession);
+
+    // Just past the phase's end, with the app in the background and its screen tick asleep.
+    setAppState('background');
+    now = start + first.dur * 1000 + 200;
+    native.play.mockClear();
+    act(() => native.emit('onHeartbeat'));
+    expect(played()).toEqual([sounds[first.kind].end]);
+    expect(result.current.phase).not.toBe(first);
+  });
+
+  it('ticks through a phase’s countdown, one sound a second', async () => {
+    const start = Date.parse('2026-12-31T10:00:00Z');
+    let now = start;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const { result } = await hydrated();
+    act(() => result.current.next());
+    const first = result.current.phase;
+    if (!first) throw new Error('no first phase');
+    const { countdown, tick } = result.current.settings.behavior.sounds[first.kind];
+    expect(countdown).toBeGreaterThan(1);
+    setAppState('background');
+    native.play.mockClear();
+    now = start + (first.dur - 1.5) * 1000;
+    act(() => native.emit('onHeartbeat'));
+    act(() => native.emit('onHeartbeat'));
+    now += 1000;
+    act(() => native.emit('onHeartbeat'));
+    expect(played()).toEqual([tick, tick]);
+  });
+
+  it('plays nothing when the Alert setting is Vibrate or Silent, or the volume is 0', async () => {
+    const { result } = await hydrated();
+    // Each case on its own, from the defaults (Both, a volume above 0), so volume 0 is tested alone.
+    const base = result.current.settings;
+    expect(base.behavior.alert).toBe('Both');
+    expect(base.behavior.volume).toBeGreaterThan(0);
+    for (const patch of [{ alert: 'Vibrate' }, { alert: 'Silent' }, { volume: 0 }] as const) {
+      act(() => {
+        result.current.updateSettings({ ...base, behavior: { ...base.behavior, ...patch } });
+      });
+      act(() => result.current.next());
+      act(() => result.current.end());
+    }
+    expect(native.play).not.toHaveBeenCalled();
+  });
+
+  // The voice after the end sound, or in its place, as on the web (#2712, #3396).
+  it('says the next phase after the end sound, and in its place with Keep the beep off', async () => {
+    const start = Date.parse('2026-12-31T10:00:00Z');
+    let now = start;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const { result } = await hydrated();
+    act(() => result.current.next());
+    const first = result.current.phase;
+    if (!first) throw new Error('no first phase');
+    const end = result.current.settings.behavior.sounds[first.kind].end;
+    expect(cueSeconds(end)).toBeGreaterThan(0);
+    setAppState('background');
+    jest.useFakeTimers({ doNotFake: ['Date'] });
+    try {
+      // Keep the beep on: the bell, then the voice once it has rung.
+      now = start + first.dur * 1000 + 200;
+      native.play.mockClear();
+      jest.mocked(Speech.speak).mockClear();
+      act(() => native.emit('onHeartbeat'));
+      expect(played()).toEqual([end]);
+      expect(Speech.speak).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(cueSeconds(end) * 1000));
+      expect(Speech.speak).toHaveBeenCalledTimes(1);
+
+      // Keep the beep off: the voice at once, and no end sound.
+      act(() => {
+        const settings = result.current.settings;
+        result.current.updateSettings({ ...settings, behavior: { ...settings.behavior, keepBeep: false } });
+      });
+      const second = result.current.phase;
+      if (!second) throw new Error('no second phase');
+      now += second.dur * 1000;
+      native.play.mockClear();
+      jest.mocked(Speech.speak).mockClear();
+      act(() => native.emit('onHeartbeat'));
+      expect(played()).toEqual([]);
+      expect(Speech.speak).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // The web's `willSpeak`: with no voice to say it, Keep the beep off still plays the end sound.
+  it('keeps the end sound with Keep the beep off when the phone has no voices', async () => {
+    resetTimerVoices();
+    jest.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([]);
+    const start = Date.parse('2026-12-31T10:00:00Z');
+    let now = start;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const { result } = await hydrated();
+    act(() => {
+      const settings = result.current.settings;
+      result.current.updateSettings({ ...settings, behavior: { ...settings.behavior, keepBeep: false } });
+    });
+    act(() => result.current.next());
+    const first = result.current.phase;
+    if (!first) throw new Error('no first phase');
+    setAppState('background');
+    now = start + first.dur * 1000 + 200;
+    native.play.mockClear();
+    act(() => native.emit('onHeartbeat'));
+    expect(played()).toEqual([result.current.settings.behavior.sounds[first.kind].end]);
+    resetTimerVoices();
+  });
+
+  it('keeps the timer going when the phone refuses a sound', async () => {
+    native.play.mockImplementation(() => {
+      throw new Error('no audio');
+    });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { result } = await hydrated();
+    act(() => result.current.next());
+    expect(result.current.running).toBe(true);
+    expect(warn).toHaveBeenCalledWith('[timer] sound failed', expect.any(Error));
+  });
+});
+
+// spec: requirement-361
+describe('the Sounds settings on the phone (#3082)', () => {
+  function Settings() {
+    const timer = useWorkoutTimer(client, LIFTS, WORKOUT);
+    return (
+      <ThemeProvider>
+        <TimerSettingsView
+          settings={timer.settings}
+          effectiveLifts={timer.effectiveLifts}
+          updateSettings={timer.updateSettings}
+          settingsReady={timer.settingsReady}
+          notificationPermission="granted"
+          askNotificationPermission={timer.notification.askPermission}
+          onBack={() => {}}
+          onOpenWebSettings={() => {}}
+        />
+      </ThemeProvider>
+    );
+  }
+
+  it('steps the volume and previews it, whatever the Alert setting says', async () => {
+    await renderSettled(<Settings />);
+    await screen.findByText('Sounds');
+    expect(screen.queryByRole('link', { name: SOUNDS_ON_THE_WEB_BUTTON })).toBeNull();
+    const before = Number(screen.getByLabelText(/^Volume \d+%$/).props.children.replace('%', ''));
+
+    fireEvent.press(screen.getByRole('button', { name: 'Decrease volume' }));
+    expect(screen.getByLabelText(`Volume ${before - 10}%`)).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Preview volume' }));
+    expect(native.play).toHaveBeenLastCalledWith(expect.any(Array), (before - 10) / 100, expect.any(String));
+  });
+
+  it('chooses how sounds meet music', async () => {
+    await renderSettled(<Settings />);
+    await screen.findByText(MUSIC_LABEL);
+    expect(screen.getByText(MUSIC_HINT)).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('radio', { name: 'Lower the music' }));
+    expect(screen.getByRole('radio', { name: 'Lower the music' })).toBeChecked();
+  });
+
+  it('opens a phase, plays a sound as it is chosen, and steps its countdown', async () => {
+    await renderSettled(<Settings />);
+    fireEvent.press(await screen.findByRole('button', { name: /^Rest sounds, / }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Rest end sound: Whistle' }));
+    expect(played()).toEqual(['whistle']);
+    expect(screen.getByRole('radio', { name: 'Rest end sound: Whistle' })).toBeChecked();
+    expect(screen.getByRole('button', { name: /^Rest sounds, .*ends Whistle$/ })).toBeTruthy();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Increase Rest countdown' }));
+    expect(screen.getByRole('button', { name: /^Rest sounds, / }).props.accessibilityLabel).toMatch(/Countdown \d+ s/);
+  });
+
+  it('offers Keep the beep beside the voice, and saves it', async () => {
+    await renderSettled(<Settings />);
+    const keep = await screen.findByRole('switch', { name: KEEP_BEEP_LABEL });
+    expect(keep).toBeChecked();
+    fireEvent.press(keep);
+    expect(screen.getByRole('switch', { name: KEEP_BEEP_LABEL })).not.toBeChecked();
   });
 });

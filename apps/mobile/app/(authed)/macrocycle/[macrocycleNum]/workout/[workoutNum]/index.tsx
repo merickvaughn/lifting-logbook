@@ -1,21 +1,34 @@
 import { formatWeight } from '@lifting-logbook/core';
+import { FOCUS_WORK_FAILED } from '@lifting-logbook/view-models/focusWorkout';
 import { formatPlannedWeight, hasLoggedSets, isTimeable, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../../../../api';
 import { Button } from '../../../../../../components/Button';
 import { Card } from '../../../../../../components/Card';
 import { LoadState } from '../../../../../../components/LoadState';
+import { noMaxLine } from '../../../../../../components/NoMaxCard';
 import { Screen } from '../../../../../../components/Screen';
+import { SkipForm } from '../../../../../../components/SkipForm';
 import { WorkoutStatusBadge } from '../../../../../../components/WorkoutStatusBadge';
-import { liftDetailHref, workoutDetailHref } from '../../../../../../lib/dashboard';
+import { DuplicateLiftAdvisory } from '../../../../../../components/workoutDetail/DuplicateLiftAdvisory';
+import { FocusWorkList } from '../../../../../../components/workoutDetail/FocusWorkList';
+import { RescheduleForm } from '../../../../../../components/workoutDetail/RescheduleForm';
+import { UseLoggedWorkout } from '../../../../../../components/workoutDetail/UseLoggedWorkout';
+import type { WorkoutWrites } from '../../../../../../components/workoutDetail/useWorkoutWrite';
+import { liftDetailHref } from '../../../../../../lib/dashboard';
 import { useLatestRequest } from '../../../../../../lib/useLatestRequest';
+import { useSingleFlight } from '../../../../../../lib/useSingleFlight';
 import { useTheme, type Theme } from '../../../../../../theme';
 import { loadWorkoutPlan, type WorkoutPlanView } from '../../../../../../workoutPlan';
 
-type Params = { macrocycleNum: string; workoutNum: string };
+// `notice` carries what the last write said to the workout in its new macrocycle (#1198).
+type Params = { macrocycleNum: string; workoutNum: string; notice?: string };
+
+/** Said after a write when the read meant to show it failed, so the screen still shows the old workout. */
+export const REFRESH_FAILED = 'This screen couldn’t show the change. Leave it and come back to see it.';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'loaded'; plan: WorkoutPlanView };
 
@@ -23,46 +36,77 @@ type Load = { status: 'loading' } | { status: 'error' } | { status: 'missing' } 
  * The web's workout detail page on the phone (#3420): the workout's day, week, phase and status,
  * Manage Lifts and, for the Workout tab's workout, Start or Continue Logging; a summary; then each
  * planned lift with its warm-up and working sets, a logged set marked Logged. Planned as the web
- * plans it (`loadWorkoutPlan`). Focus work, rescheduling, skipping and the duplicate-lift advisory
- * stay on the web for now.
+ * plans it (`loadWorkoutPlan`). With a focus block active, the day's focus work is listed with the
+ * planned lifts, as the web lists it; a lift listed twice asks Combine or Leave; and the workout can
+ * be rescheduled, or take a workout already logged, as on the web (#3438). A workout with nothing logged can be skipped with a
+ * reason, or its skip undone (#3575).
  */
 export default function WorkoutDetailScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
-  const { macrocycleNum: macrocycleParam, workoutNum: workoutParam } = useLocalSearchParams<Params>();
+  const { macrocycleNum: macrocycleParam, workoutNum: workoutParam, notice: noticeParam } = useLocalSearchParams<Params>();
   const workoutNum = Number(workoutParam);
   // A number no workout can have isn't read, as the web answers it with Not Found before any read.
   const valid = Number.isInteger(workoutNum) && workoutNum >= 1;
   const [load, setLoad] = useState<Load>(valid ? { status: 'loading' } : { status: 'missing' });
+  // What the last write did, said under the actions: the read after it can take the form away.
+  // It goes when the next write starts or the lifter leaves the screen.
+  const [notice, setNotice] = useState(noticeParam ?? '');
   const requests = useLatestRequest();
 
   const read = useCallback(
-    (quiet = false) => {
+    (quiet = false, afterWrite = false) => {
       if (!valid) return;
       const id = requests.begin();
       if (!quiet) setLoad({ status: 'loading' });
       loadWorkoutPlan(client, workoutNum).then(
         (plan) => requests.isLatest(id) && setLoad(plan === null ? { status: 'missing' } : { status: 'loaded', plan }),
-        () => requests.isLatest(id) && setLoad((l) => (quiet && l.status === 'loaded' ? l : { status: 'error' })),
+        (err: unknown) => {
+          console.warn('[workout] read failed', err);
+          if (!requests.isLatest(id)) return;
+          // A quiet read keeps the workout shown, which after a write is the one before it.
+          if (afterWrite) setNotice((n) => `${n} ${REFRESH_FAILED}`);
+          setLoad((l) => (quiet && l.status === 'loaded' ? l : { status: 'error' }));
+        },
       );
     },
     [client, requests, valid, workoutNum],
   );
+
+  const writes: WorkoutWrites = {
+    flight: useSingleFlight(),
+    started: () => setNotice(''),
+    changed: (said) => {
+      setNotice(said);
+      read(true, true);
+    },
+  };
+  // Read by the redirect below, which shouldn't run again when the notice changes.
+  const noticeNow = useRef(notice);
+  noticeNow.current = notice;
 
   // The plan is the current macrocycle's, so a link to an older one follows it, as the web
   // redirects (#1198): the screen's links then carry the macrocycle it shows.
   const shownMacrocycle = load.status === 'loaded' ? load.plan.macrocycleNum : undefined;
   useEffect(() => {
     if (shownMacrocycle === undefined || String(shownMacrocycle) === macrocycleParam) return;
-    router.replace(workoutDetailHref(shownMacrocycle, workoutNum));
+    // What the last write said goes along, as the replaced screen starts afresh.
+    const said = noticeNow.current;
+    router.replace({
+      pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
+      params: { macrocycleNum: String(shownMacrocycle), workoutNum: String(workoutNum), ...(said ? { notice: said } : {}) },
+    });
   }, [shownMacrocycle, macrocycleParam, workoutNum]);
 
   // Read on opening, and again on coming back from Manage Lifts, which may have changed the lifts.
   useFocusEffect(
     useCallback(() => {
       read(true);
-      return requests.invalidate;
+      return () => {
+        requests.invalidate();
+        setNotice('');
+      };
     }, [read, requests]),
   );
 
@@ -83,7 +127,13 @@ export default function WorkoutDetailScreen() {
           <Button label="Back" variant="secondary" onPress={() => router.back()} />
         </View>
       ) : (
-        <WorkoutDetail plan={load.plan} styles={styles} />
+        <WorkoutDetail
+          plan={load.plan}
+          styles={styles}
+          notice={notice}
+          writes={writes}
+          onChanged={() => read(true)}
+        />
       )}
     </Screen>
   );
@@ -92,9 +142,18 @@ export default function WorkoutDetailScreen() {
 function WorkoutDetail({
   plan,
   styles,
+  notice,
+  writes,
+  onChanged,
 }: {
   plan: WorkoutPlanView;
   styles: Styles;
+  /** What the last write did. */
+  notice: string;
+  /** The forms' writes: one at a time, and what each did said here. */
+  writes: WorkoutWrites;
+  /** Reads the workout again, after a skip or its undo. */
+  onChanged: () => void;
 }) {
   const { macrocycleNum, workoutNum, week, dayNumber, sessionDate, status, liftDetails, unit } = plan;
   const weekLabel = `Week ${week}${dayNumber !== undefined ? `, Day ${dayNumber}` : ''}`;
@@ -105,6 +164,21 @@ function WorkoutDetail({
   const loggedSets = plan.actualSets < plannedWork ? `${plan.actualSets} of ${plannedWork}` : String(plan.actualSets);
   // Only the Workout tab's workout, which the tab opens, until it opens any workout (#3199).
   const canLog = plan.current && isTimeable(status);
+  const { program, macrocycleId } = plan;
+  const ids = { program, macrocycleNum, macrocycleId, workoutNum };
+  const liftCard = (detail: WorkoutLiftDetail, i: number) => (
+    <LiftCard
+      key={`${detail.lift}:${i}`}
+      // A workout can list a lift twice, so its place keeps the id unique.
+      testID={`lift-${i}-${detail.lift}`}
+      detail={detail}
+      name={slotName(detail, plan.liftName)}
+      unit={unit}
+      logged={plan.loggedSetNums[i] ?? []}
+      onHistory={detail.complex === undefined ? () => router.push(liftDetailHref(macrocycleNum, workoutNum, detail.lift)) : undefined}
+      styles={styles}
+    />
+  );
 
   return (
     <View style={styles.container}>
@@ -127,6 +201,9 @@ function WorkoutDetail({
         ) : null}
       </View>
 
+      {/* Shown whatever the status, as Manage Lifts is, which is where a duplicate comes from. */}
+      <DuplicateLiftAdvisory {...ids} lifts={plan.duplicateLifts} writes={writes} />
+
       <View style={styles.actions}>
         {canLog ? (
           <Button
@@ -146,32 +223,62 @@ function WorkoutDetail({
         />
       </View>
 
-      <Card testID="workout-summary" style={styles.summary}>
-        <Text accessibilityRole="header" style={styles.subheading}>
-          Workout Summary
-        </Text>
-        <Text style={styles.body}>Total Lifts: {liftDetails.length}</Text>
-        <Text style={styles.body}>
-          {logged ? 'Sets Logged' : 'Total Sets'}: {logged ? loggedSets : plannedSets}
-        </Text>
-      </Card>
-
-      <Text accessibilityRole="header" style={styles.subheading}>
-        Planned Lifts
-      </Text>
-      {liftDetails.map((detail, i) => (
-        <LiftCard
-          key={`${detail.lift}:${i}`}
-          // A workout can list a lift twice, so its place keeps the id unique.
-          testID={`lift-${i}-${detail.lift}`}
-          detail={detail}
-          name={slotName(detail, plan.liftName)}
+      {plan.focus.plan ? (
+        <FocusWorkList
+          plan={plan.focus.plan}
+          week={week}
           unit={unit}
-          logged={plan.loggedSetNums[i] ?? []}
-          onHistory={detail.complex === undefined ? () => router.push(liftDetailHref(macrocycleNum, workoutNum, detail.lift)) : undefined}
-          styles={styles}
+          liftDetails={liftDetails}
+          liftName={plan.liftName}
+          macrocycleNum={macrocycleNum}
+          workoutNum={workoutNum}
+          plannedLift={(i) => {
+            const detail = liftDetails[i];
+            return detail ? liftCard(detail, i) : null;
+          }}
         />
-      ))}
+      ) : (
+        <>
+          <Card testID="workout-summary" style={styles.summary}>
+            <Text accessibilityRole="header" style={styles.subheading}>
+              Workout Summary
+            </Text>
+            <Text style={styles.body}>Total Lifts: {liftDetails.length}</Text>
+            <Text style={styles.body}>
+              {logged ? 'Sets Logged' : 'Total Sets'}: {logged ? loggedSets : plannedSets}
+            </Text>
+          </Card>
+
+          {plan.focus.failed ? <Text style={styles.muted}>{FOCUS_WORK_FAILED}</Text> : null}
+
+          <Text accessibilityRole="header" style={styles.subheading}>
+            Planned Lifts
+          </Text>
+          {liftDetails.map(liftCard)}
+        </>
+      )}
+
+      <View style={styles.actions}>
+        <RescheduleForm {...ids} currentDate={sessionDate} writes={writes} />
+        {plan.loggedWorkouts.length > 0 && macrocycleId !== undefined ? (
+          <UseLoggedWorkout {...ids} macrocycleId={macrocycleId} workouts={plan.loggedWorkouts} writes={writes} />
+        ) : null}
+        {/* A workout with sets logged can't be skipped, as on the web. */}
+        {!logged ? (
+          <SkipForm
+            program={plan.program}
+            macrocycleNum={macrocycleNum}
+            macrocycleId={plan.macrocycleId}
+            workoutNum={workoutNum}
+            skipped={status === 'skipped'}
+            onChanged={onChanged}
+          />
+        ) : null}
+        {/* Always rendered, so a screen reader hears its text change. */}
+        <Text testID="workout-notice" accessibilityLiveRegion="polite" style={styles.muted}>
+          {notice}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -224,6 +331,10 @@ function LiftCard({
         {name}
       </Text>
       {detail.tm > 0 ? <Text style={styles.muted}>Training max: {formatWeight(detail.tm, 'lbs', unit)}</Text> : null}
+      {/* Planned at 0 for want of a max (#3493); a bodyweight lift reads as body weight instead. */}
+      {detail.tm === 0 && complex === undefined && !detail.bodyweight && plannedSets.length > 0 ? (
+        <Text style={styles.muted}>{noMaxLine(unit)}</Text>
+      ) : null}
       <Text style={styles.muted}>{summary}</Text>
       {activation !== undefined ? (
         <View style={styles.group}>

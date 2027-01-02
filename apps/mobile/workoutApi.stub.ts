@@ -1,6 +1,8 @@
 import { complexSetKey, localToday } from '@lifting-logbook/core';
 import type {
+  AttachableWorkoutResponse,
   BarbellComplexResponse,
+  FocusDayPlanResponse,
   LiftingProgramSpecResponse,
   LiftModificationResponse,
   MissingTrainingMaxResponse,
@@ -130,7 +132,30 @@ export interface WorkoutApi {
   missingReads: string[][];
   /** Each complex's max write (`PATCH /lifts/complexes/:id`), its id and parsed body (#3543). */
   complexWrites: { id: string; body: Record<string, unknown> }[];
+  /**
+   * The day's focus plan (`…/workouts/:n/focus`, #3438): this plan, none active (`null`, an empty
+   * plan), `'fails'` for a failed read, or `'hangs'` for one that never answers.
+   */
+  focusPlan: FocusDayPlanResponse | null | 'fails' | 'hangs';
+  /** The logged workouts that could move into an empty one (#3438), or `'fails'` for a failed read. */
+  attachable: AttachableWorkoutResponse[] | 'fails';
 }
+
+/** A day with no focus block active: the API's plan with no groups. */
+const EMPTY_FOCUS_PLAN: FocusDayPlanResponse = {
+  program: PROGRAM,
+  macrocycleNum: 1,
+  workoutNum: 1,
+  today: '',
+  plannedLifts: [],
+  budget: { sets: 9, minutes: 20 },
+  dayState: { modes: {}, picks: {}, trims: {}, placement: 'after', order: null, dismissed: false },
+  groups: [],
+  sets: 0,
+  seconds: 0,
+  over: false,
+  suggestion: null,
+};
 
 /** A modification of `lift`, with no amount and no max of its own unless given. */
 export const modification = (id: string, name: string, lift: string, extra: Partial<LiftModificationResponse> = {}): LiftModificationResponse => ({
@@ -183,6 +208,8 @@ export function install(): WorkoutApi {
     complexesFail: false,
     maxes: ['Squat', 'Pull-up', 'Deadlift', 'Bench Press'],
     maxWrites: [],
+    focusPlan: null,
+    attachable: [],
     programs: [{ id: PROGRAM, name: 'My Strength Program' }],
     dates: {},
     missing: [],
@@ -190,6 +217,7 @@ export function install(): WorkoutApi {
     complexWrites: [],
   };
   const today = localToday();
+  const written = new Map<string, number>();
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/users/me/settings')) return json({ activeProgram: PROGRAM, unit: 'lbs', defaultProgression: null, defaultWeightIncrement: null });
@@ -209,14 +237,17 @@ export function install(): WorkoutApi {
     if (url.endsWith(`/programs/${PROGRAM}/spec`)) {
       return api.specFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.specs);
     }
+    // Every max is 300, except one written here, which reads back as written (#3544).
+    const maxOf = (lift: string) => ({ lift, weight: written.get(lift) ?? 300, dateUpdated: '2026-12-01', unit: 'lbs' });
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`) && init?.method === 'PATCH') {
-      const body = JSON.parse(String(init.body)) as { maxes: { lift: string }[] };
+      const body = JSON.parse(String(init.body)) as { maxes: { lift: string; weight: number }[] };
       api.maxWrites.push(body);
+      for (const m of body.maxes) written.set(m.lift, m.weight);
       api.maxes = [...api.maxes, ...body.maxes.map((m) => m.lift)];
-      return json(api.maxes.map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+      return json(api.maxes.map(maxOf));
     }
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
-      return json(api.maxes.map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+      return json(api.maxes.map(maxOf));
     }
     if (url.includes(`/programs/${PROGRAM}/training-maxes/missing?`)) {
       const lifts = new URL(url).searchParams.getAll('lifts');
@@ -259,6 +290,14 @@ export function install(): WorkoutApi {
         return api.changeGate.then(() => changeResponse(api, id, method));
       }
       return changeResponse(api, id, init.method);
+    }
+    if (url.includes(`/programs/${PROGRAM}/workouts/`) && url.includes('/focus?')) {
+      if (api.focusPlan === 'fails') return json({ code: 'internal-error', message: 'x' }, 500);
+      if (api.focusPlan === 'hangs') return new Promise<Response>(() => {});
+      return json(api.focusPlan ?? { ...EMPTY_FOCUS_PLAN, today });
+    }
+    if (url.endsWith(`/programs/${PROGRAM}/macrocycles/1/attachable-workouts`)) {
+      return api.attachable === 'fails' ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.attachable);
     }
     if (url.includes(`/programs/${PROGRAM}/workouts/`)) {
       if (api.readFails) return json({ code: 'internal-error', message: 'x' }, 500);

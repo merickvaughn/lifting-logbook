@@ -2,19 +2,11 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import {
-  convertWeight,
-  daysLeft,
-  focusSettingsFor,
-  formatWeight,
-  nextStart,
-  rangeLabel,
-} from '@lifting-logbook/core';
+import { daysLeft, rangeLabel } from '@lifting-logbook/core';
 import type {
   BodyWeightResponse,
   EquipmentItem,
   FocusBlockResponse,
-  FocusBlockStatus,
   FocusBlockSummaryResponse,
   FocusTarget,
   PhaseSetting,
@@ -26,7 +18,6 @@ import {
   FOCUS_TARGETS,
 } from '@lifting-logbook/types/values';
 import { PHASE_SETTING_LABELS, stretchLabel } from '@/lib/phases';
-import { formatDay } from '@lifting-logbook/view-models/supplements';
 import {
   createFocusBlock,
   deleteFocusBlock,
@@ -38,14 +29,25 @@ import { withEquipmentFallback } from '@/lib/equipment-timeout';
 import {
   autoRollSource,
   barPlacement,
+  blockSpan,
   blockWeek,
+  calendarRenewal,
   calendarWindow,
+  FOCUS_STATUS_LABELS,
   focusLanes,
   monthTicks,
+  offersRenew,
+  phaseSpan,
+  prLine,
+  queuedNote,
+  stretchSpan,
   todayOffset,
+  weightLine,
+  whenItEnds,
+  withoutQueued,
   type CalendarWindow,
   type DatedPhase,
-} from '@/lib/focusCalendar';
+} from '@lifting-logbook/view-models/calendar';
 import { SelectOptions } from '@/components/form/Select';
 import { focusAreaColor, focusTargetOptions } from '@/lib/focusDisplay';
 import { localToday } from '@/lib/calendarDay';
@@ -53,20 +55,12 @@ import {
   FOCUS_PROGRESSION_LABELS,
   nextMonthName,
   OVERLAP_LABELS,
-  RENEW_WINDOW_DAYS,
   runLabel,
   SELECTION_LABELS,
-  shortDate,
 } from '@lifting-logbook/view-models';
 import { logClientError } from '@/lib/log-client-error';
 import ConfirmRemove from '../programs/focus/ConfirmRemove';
 import styles from './FocusCalendar.module.css';
-
-const STATUS_LABELS: Record<FocusBlockStatus, string> = {
-  active: 'Active',
-  ended: 'Ended',
-  queued: 'Queued',
-};
 
 type Selection = { kind: 'phase'; index: number } | { kind: 'block'; id: string } | { kind: 'stretch'; id: string };
 
@@ -455,32 +449,7 @@ function BodyWeightRow({
   unit: WeightUnit;
   grid: ReactNode;
 }) {
-  const inView = entries
-    .filter((e) => e.date >= view.start && e.date <= view.end)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((e) => ({
-      ...e,
-      shown: convertWeight(e.weight, e.unit, unit),
-      label: formatWeight(e.weight, e.unit, unit),
-    }));
-  const lightest = inView.reduce((a, e) => (e.shown < a.shown ? e : a), inView[0]);
-  const heaviest = inView.reduce((a, e) => (e.shown > a.shown ? e : a), inView[0]);
-  const low = lightest?.shown;
-  const high = heaviest?.shown;
-  const points = inView.map((e) => ({
-    // The same placement as the Today line: the middle of the day.
-    x: todayOffset(e.date, view),
-    // Highest at the top; a single weight, or all equal, sits in the middle.
-    y: high === low ? 50 : ((high - e.shown) / (high - low)) * 100,
-    title: `${shortDate(e.date)}: ${e.label}`,
-  }));
-  // Dated as the bars are, so a screen reader hears one format across the calendar.
-  const lineLabel =
-    inView.length === 0
-      ? ''
-      : inView.length === 1
-        ? `Body weight, 1 weigh-in on ${shortDate(lightest.date)}, ${lightest.label}`
-        : `Body weight, ${inView.length} weigh-ins, ${runLabel(inView[0].date, inView[inView.length - 1].date)}, between ${lightest.label} and ${heaviest.label}`;
+  const { points, label: lineLabel } = weightLine(entries, view, unit);
 
   return (
     <div className={styles.row}>
@@ -520,17 +489,6 @@ function BodyWeightRow({
   );
 }
 
-/**
- * A stretch's dates: "Dec 1 – Jan 31, 2025", or "Feb 1, 2025 onward" when it has no end. A closed
- * range uses `runLabel`, as every other bar on the calendar does, rather than Settings → Phases'
- * "Dec 1, 2024 to Jan 31, 2025": on this page it should read like the bars beside it.
- */
-function stretchSpan(stretch: PhaseStretchResponse): string {
-  return stretch.endDate === null ?
-      `${formatDay(stretch.startDate)} onward`
-    : runLabel(stretch.startDate, stretch.endDate);
-}
-
 /** The card for a tapped diet or training phase band (#1564): its dates and where to change it. */
 function StretchDetail({ stretch }: { stretch: PhaseStretchResponse }) {
   const setting = PHASE_SETTING_LABELS[stretch.setting];
@@ -552,9 +510,7 @@ function PhaseDetail({ phase }: { phase: DatedPhase }) {
   return (
     <section className={styles.card} aria-label="Selected program span">
       <h2 className={styles.detailTitle}>{phase.name}</h2>
-      <p className={styles.hint}>
-        {runLabel(phase.start, phase.end)} · {phase.weeks} {phase.weeks === 1 ? 'week' : 'weeks'}
-      </p>
+      <p className={styles.hint}>{phaseSpan(phase)}</p>
     </section>
   );
 }
@@ -584,13 +540,8 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
     try {
       // Deleting a queued focus block also stops the one it rolls from creating it again.
       await deleteFocusBlock(block.id);
-      await onChanged((current) => {
-        // The API also sets the focus block this one rolled from to prompt; mirror that.
-        const source = autoRollSource(block, current);
-        return current
-          .filter((b) => b.id !== block.id)
-          .map((b) => (b.id === source?.id ? { ...b, onEnd: 'prompt' as const } : b));
-      }, block);
+      // The API also sets the focus block this one rolled from to prompt; mirror that.
+      await onChanged((current) => withoutQueued(current, block), block);
     } catch (err) {
       logClientError('deleteFocusBlock', err, { blockId: block.id });
       setError('Couldn’t remove this focus block. Please try again.');
@@ -606,15 +557,10 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
         <Dot area={block.area} />
         {block.area} · {rangeLabel(block)}{' '}
         <span className={`${styles.statusPill} ${block.status === 'active' ? styles.statusActive : ''}`}>
-          {STATUS_LABELS[block.status]}
+          {FOCUS_STATUS_LABELS[block.status]}
         </span>
       </h2>
-      <p className={styles.hint}>
-        {runLabel(block.rangeStart, block.rangeEnd)} ·{' '}
-        {block.period === 'macrocycle' ?
-          'for the macrocycle'
-        : `${block.period}, ${block.align === 'calendar' ? 'calendar-aligned' : 'custom start'}`}
-      </p>
+      <p className={styles.hint}>{blockSpan(block)}</p>
 
       {block.status === 'ended' && <BlockSummary blockId={block.id} unit={unit} />}
 
@@ -624,11 +570,7 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
 
       {block.status === 'queued' && (
         <>
-          <p className={styles.hint}>
-            {source
-              ? `Auto-rolls from ${source.area} when it ends. Removing it turns that off.`
-              : `Queued. Starts ${shortDate(block.rangeStart)}.`}
-          </p>
+          <p className={styles.hint}>{queuedNote(block, source)}</p>
           <ConfirmRemove
             label="Remove this focus block"
             name={`${block.area} (${rangeLabel(block)})`}
@@ -655,14 +597,7 @@ function ActiveDetail({
   onChanged,
 }: Pick<BlockDetailProps, 'block' | 'blocks' | 'today' | 'onChanged'>) {
   const { week, weeks } = blockWeek(block, today);
-  // Core's expandRollovers skips an auto-roll with no next area, so that one prompts too.
-  const rolls = block.onEnd === 'autoroll' && block.nextArea !== null;
-  // A macrocycle block ends with the program; the next macrocycle's setup chooses what follows (#2672).
-  const showRenew =
-    !rolls &&
-    block.period !== 'macrocycle' &&
-    daysLeft(block, today) <= RENEW_WINDOW_DAYS &&
-    !blocks.some((b) => b.series === block.series && b.status === 'queued');
+  const showRenew = offersRenew(block, blocks, today);
 
   return (
     <>
@@ -687,11 +622,7 @@ function ActiveDetail({
         <dt>Pool</dt>
         <dd>{block.pool.length > 0 ? block.pool.map((p) => p.lift).join(', ') : 'Empty'}</dd>
         <dt>When it ends</dt>
-        <dd>
-          {rolls ? `Auto-roll to ${block.nextArea}`
-          : block.period === 'macrocycle' ? 'Let it end'
-          : 'Prompt me'}
-        </dd>
+        <dd>{whenItEnds(block)}</dd>
       </dl>
       {showRenew && <RenewPrompt block={block} today={today} onChanged={onChanged} />}
       <Link className={styles.button} href={`/programs/focus?block=${encodeURIComponent(block.id)}`}>
@@ -734,7 +665,6 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
   const [error, setError] = useState<string | null>(null);
   if (dismissed) return null;
 
-  const start = nextStart(block);
   const left = daysLeft(block, today);
 
   async function queue(area: FocusTarget) {
@@ -745,25 +675,7 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
       const owned = area === block.area ? undefined : await (ownedRead.current ??= readOwnedEquipment(block.series));
       // The successor joins this series and keeps its priority, as an auto-roll successor
       // does, so it takes over this lane when this one ends.
-      const created = await createFocusBlock(
-        {
-          series: block.series,
-          priority: block.priority,
-          area,
-          period: block.period,
-          align: block.align,
-          start,
-          overlap: block.overlap,
-          deload: block.deload,
-          timer: block.timer,
-          onEnd: block.onEnd,
-          nextArea: block.nextArea,
-          ...(area === block.area ?
-            { selection: block.selection, progression: block.progression, pool: block.pool }
-          : focusSettingsFor(area, block, owned)),
-        },
-        today,
-      );
+      const created = await createFocusBlock(calendarRenewal(block, area, owned), today);
       // Idempotent: a refetch that landed first may already include it.
       await onChanged((current) => [...current.filter((b) => b.id !== created.id), created], null);
     } catch (err) {
@@ -809,15 +721,6 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
       )}
     </div>
   );
-}
-
-/** Two decimals at most, so a difference of decimal weights shows no float noise. */
-const WEIGHT_DELTA = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-
-function prDelta(pr: FocusBlockSummaryResponse['prs'][number], unit: WeightUnit): string {
-  return pr.weight > pr.previousWeight
-    ? `+${WEIGHT_DELTA.format(pr.weight - pr.previousWeight)} ${unit}`
-    : `+${pr.reps - pr.previousReps} ${pr.reps - pr.previousReps === 1 ? 'rep' : 'reps'}`;
 }
 
 function BlockSummary({ blockId, unit }: { blockId: string; unit: WeightUnit }) {
@@ -871,9 +774,7 @@ function BlockSummary({ blockId, unit }: { blockId: string; unit: WeightUnit }) 
       {summary.prs.length > 0 ? (
         <ul className={styles.prList}>
           {summary.prs.map((pr) => (
-            <li key={pr.lift}>
-              {pr.lift}: {pr.weight} {unit} × {pr.reps} ({prDelta(pr, unit)})
-            </li>
+            <li key={pr.lift}>{prLine(pr, unit)}</li>
           ))}
         </ul>
       ) : (

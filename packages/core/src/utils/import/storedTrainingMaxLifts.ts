@@ -32,7 +32,12 @@ export function storedTrainingMaxLift(existing: readonly Pick<TrainingMax, 'lift
   };
 }
 
-/** The incoming training maxes, each under {@link storedTrainingMaxLift}'s spelling. */
+/**
+ * The incoming training maxes, each under {@link storedTrainingMaxLift}'s spelling: one row per
+ * incoming row, in the same order, and the same object where the spelling is unchanged.
+ * `buildTrainingMaxPreview` pairs rows by index and keys the file's spelling by the returned
+ * object (#3518), so keep both guarantees.
+ */
 export function onStoredTrainingMaxLifts(
   incoming: readonly TrainingMax[],
   existing: readonly Pick<TrainingMax, 'lift'>[],

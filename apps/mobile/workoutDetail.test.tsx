@@ -120,6 +120,18 @@ describe('Workout detail', () => {
       '300 lbs × 5',
     ]);
     expect(lift.queryByText('Logged')).toBeNull();
+    expect(lift.queryByText(/^No training max/)).toBeNull();
+  });
+
+  it('says why a lift with no training max reads 0 (#3493)', async () => {
+    api.maxes = ['Squat', 'Pull-up', 'Bench Press'];
+    await openDetail(2);
+    const lift = within(screen.getByTestId('lift-0-Deadlift'));
+    expect(lift.queryByText(/^Training max:/)).toBeNull();
+    // Only the Workout tab sets a max for a lift with none: Settings lists no field for it (#3493).
+    expect(
+      lift.getByText('No training max in this program yet, so its weights show 0 lbs. The Workout tab asks for it when this workout is up.'),
+    ).toBeTruthy();
   });
 
   it('shows a partly logged workout: its logged sets marked and counted', async () => {
@@ -262,6 +274,8 @@ describe('Workout detail when an optional read fails', () => {
     api.weighIn = 180;
     await openDetail(2);
     expect(within(screen.getByTestId('lift-1-Dip')).queryByText(/body weight not logged/)).toBeNull();
+    // The Dip has no training max, but its 0 reads as body weight, so it gets no no-max line (#3493).
+    expect(within(screen.getByTestId('lift-1-Dip')).queryByText(/^No training max/)).toBeNull();
   });
 
   it('says a bodyweight lift has no weigh-in when it can’t be read', async () => {
@@ -313,5 +327,130 @@ describe('Workout detail when an optional read fails', () => {
     api.readFails = false;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('workout-detail-header')).toBeTruthy();
+  });
+});
+
+// spec: requirement-31, requirement-320
+describe('Skipping a workout on its detail screen (#3575)', () => {
+  /** Each skip write the screen sent to workout 2. */
+  let sent: { method: string; body: unknown; macrocycleId: string | null }[];
+  /** How the next skip write is answered: stored, a failed connection, or a moved macrocycle. */
+  let answer: 'ok' | 'fails' | 'moved';
+
+  beforeEach(() => {
+    sent = [];
+    answer = 'ok';
+    const previous = global.fetch;
+    global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
+      if (!String(input).endsWith('/macrocycles/1/workouts/2/skip')) return previous(input as RequestInfo, init);
+      const method = init?.method ?? 'GET';
+      sent.push({
+        method,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        macrocycleId: new Headers(init?.headers).get('X-Macrocycle-Id'),
+      });
+      if (answer === 'fails') return new Response('{}', { status: 500 });
+      if (answer === 'moved') {
+        const body = { statusCode: 409, message: 'The macrocycle moved.', code: 'macrocycle-moved' };
+        return new Response(JSON.stringify(body), { status: 409, headers: { 'Content-Type': 'application/json' } });
+      }
+      // The workout reads back as the API stores it.
+      const sentBody = (sent[sent.length - 1]?.body ?? {}) as { reason?: string; reasonCode?: string };
+      patch =
+        method === 'POST'
+          ? {
+              skipped: true,
+              ...(sentBody.reasonCode !== undefined && { skipReasonCode: sentBody.reasonCode as WorkoutResponse['skipReasonCode'] }),
+              ...(sentBody.reason !== undefined && { skipReason: sentBody.reason }),
+            }
+          : {};
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+  });
+
+  const skipForm = () => within(screen.getByTestId('skip-form'));
+
+  it('offers no skip on a workout with sets logged', async () => {
+    api.completed = [1];
+    api.squatSets = [{ id: 'r-1', setNum: 1, weight: 195, reps: 5, amrap: false, notes: '' }];
+    await openDetail(1);
+    expect(screen.queryByTestId('skip-form')).toBeNull();
+  });
+
+  it('skips with a reason and a note, then shows the reason and offers Undo Skip', async () => {
+    workoutOneDone();
+    await openDetail(2);
+    fireEvent.press(skipForm().getByRole('button', { name: 'Mark as Skipped' }));
+    // The phone has no screen called the dashboard; Today is where the skip shows.
+    expect(skipForm().getByText(/^Today will show this workout as skipped\./)).toBeTruthy();
+    // No reason, then the six compliance reasons.
+    expect(skipForm().getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual([
+      'No reason',
+      'Injury',
+      'Excessive fatigue',
+      'Illness',
+      'Travel',
+      'Schedule conflict',
+      'Other',
+    ]);
+    fireEvent.press(skipForm().getByRole('radio', { name: 'Illness' }));
+    fireEvent.changeText(skipForm().getByLabelText('Note (optional)'), '  Flu  ');
+    fireEvent.press(skipForm().getByRole('button', { name: 'Skip Workout' }));
+    const header = within(screen.getByTestId('workout-detail-header'));
+    expect(await header.findByText('Reason for skipping: Illness: Flu')).toBeTruthy();
+    expect(header.getByText('Skipped')).toBeTruthy();
+    expect(sent).toEqual([{ method: 'POST', body: { reason: 'Flu', reasonCode: 'illness' }, macrocycleId: 'mc-1' }]);
+    expect(skipForm().getByText('Workout skipped.')).toBeTruthy();
+    expect(skipForm().getByRole('button', { name: 'Undo Skip' })).toBeTruthy();
+    // The confirmation sits above the button, clear of the gesture bar at the page's foot.
+    const form = JSON.stringify(screen.toJSON());
+    expect(form.indexOf('Workout skipped.')).toBeLessThan(form.indexOf('Undo Skip'));
+  });
+
+  it('skips with neither a reason nor a note', async () => {
+    workoutOneDone();
+    await openDetail(2);
+    fireEvent.press(skipForm().getByRole('button', { name: 'Mark as Skipped' }));
+    fireEvent.press(skipForm().getByRole('button', { name: 'Skip Workout' }));
+    expect(await within(screen.getByTestId('workout-detail-header')).findByText('Skipped')).toBeTruthy();
+    expect(sent).toEqual([{ method: 'POST', body: {}, macrocycleId: 'mc-1' }]);
+  });
+
+  it('undoes a skip, which returns the workout to Upcoming', async () => {
+    patch = { skipped: true, skipReasonCode: 'travel' };
+    workoutOneDone();
+    await openDetail(2);
+    fireEvent.press(skipForm().getByRole('button', { name: 'Undo Skip' }));
+    expect(skipForm().getByText(/Any reason you gave is removed\./)).toBeTruthy();
+    fireEvent.press(skipForm().getByRole('button', { name: 'Undo Skip' }));
+    const header = within(screen.getByTestId('workout-detail-header'));
+    expect(await header.findByText('Upcoming')).toBeTruthy();
+    expect(header.queryByText(/Reason for skipping/)).toBeNull();
+    expect(sent).toEqual([{ method: 'DELETE', body: undefined, macrocycleId: 'mc-1' }]);
+    expect(skipForm().getByText('Skip undone.')).toBeTruthy();
+  });
+
+  it('says so when the skip fails, and keeps the form open with its choice', async () => {
+    answer = 'fails';
+    workoutOneDone();
+    await openDetail(2);
+    fireEvent.press(skipForm().getByRole('button', { name: 'Mark as Skipped' }));
+    fireEvent.press(skipForm().getByRole('radio', { name: 'Travel' }));
+    fireEvent.press(skipForm().getByRole('button', { name: 'Skip Workout' }));
+    expect(await skipForm().findByText('Couldn’t skip the workout. Check your connection and try again.')).toBeTruthy();
+    expect(skipForm().getByRole('radio', { name: 'Travel' }).props.accessibilityState).toMatchObject({ checked: true });
+    expect(within(screen.getByTestId('workout-detail-header')).getByText('Upcoming')).toBeTruthy();
+  });
+
+  it('reads the workout again when its macrocycle changed, and says nothing was saved', async () => {
+    answer = 'moved';
+    workoutOneDone();
+    await openDetail(2);
+    const reads = () => jest.mocked(global.fetch).mock.calls.filter(([url, init]) => String(url).endsWith('/workouts/2') && !init?.method).length;
+    const before = reads();
+    fireEvent.press(skipForm().getByRole('button', { name: 'Mark as Skipped' }));
+    fireEvent.press(skipForm().getByRole('button', { name: 'Skip Workout' }));
+    expect(await skipForm().findByText(/This workout changed since it was opened, so nothing was saved\./)).toBeTruthy();
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 });

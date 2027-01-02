@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { RESCHEDULE_FAILED, RESCHEDULE_HINT, rescheduledText } from '@lifting-logbook/view-models';
 import { rescheduleWorkout } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -35,12 +36,12 @@ export default function RescheduleForm({ program, macrocycleNum, macrocycleId, w
       setOpen(false);
       setNewDate('');
       // The date at the top of the page is the old one until the refresh lands.
-      setMessage(`Workout moved to ${newDate}.`);
+      setMessage(rescheduledText(newDate));
       router.refresh();
     } catch (err) {
       logClientError('rescheduleWorkout', err, { program, macrocycleNum, workoutNum });
       if (followMovedMacrocycle(err)) return;
-      setError(writeFailureMessage(err, 'Failed to reschedule. Please try again.'));
+      setError(writeFailureMessage(err, RESCHEDULE_FAILED));
     } finally {
       setLoading(false);
     }
@@ -50,9 +51,7 @@ export default function RescheduleForm({ program, macrocycleNum, macrocycleId, w
     <>
       {open ? (
         <div ref={formRef} role="group" aria-label="Reschedule workout" tabIndex={-1} className={styles.form}>
-          <p className={styles.infoBox}>
-            Move this workout to a different day. Lifts stay the same.
-          </p>
+          <p className={styles.infoBox}>{RESCHEDULE_HINT}</p>
           <p className={styles.currentDate}>
             Current date: <time dateTime={currentDate}>{currentDate}</time>
           </p>

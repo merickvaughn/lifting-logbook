@@ -72,15 +72,15 @@ export function ErrorText({ children }: { children: ReactNode }) {
 
 /**
  * Removes something only once confirmed, as the web's `ConfirmRemove` does (#2337): the button
- * turns into Confirm remove and Keep.
+ * turns into Confirm remove and Keep. `busy` disables Confirm remove while a change is waiting.
  */
-export function ConfirmRemove({ label, name, onConfirm }: { label: string; name: string; onConfirm: () => void }) {
+export function ConfirmRemove({ label, name, onConfirm, busy = false }: { label: string; name: string; onConfirm: () => void; busy?: boolean }) {
   const [asking, setAsking] = useState(false);
   if (!asking) return <Button label={label} variant="secondary" accessibilityLabel={`${label}: ${name}`} onPress={() => setAsking(true)} />;
   return (
     <View style={{ flexDirection: 'row', gap: 12 }}>
       <View style={{ flex: 1 }}>
-        <Button label="Confirm remove" accessibilityLabel={`Confirm remove: ${name}`} onPress={onConfirm} />
+        <Button label="Confirm remove" accessibilityLabel={`Confirm remove: ${name}`} disabled={busy} onPress={onConfirm} />
       </View>
       <View style={{ flex: 1 }}>
         <Button label="Keep" variant="secondary" accessibilityLabel={`Keep ${name}`} onPress={() => setAsking(false)} />

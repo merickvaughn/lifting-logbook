@@ -3,7 +3,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreateFocusBlockRequest, FocusBlockResponse } from '@lifting-logbook/types';
-import { makeBlock } from '@/lib/__tests__/focusBlockFixture';
+import { makeBlock } from '@lifting-logbook/view-models/test-support/focusBlockFixture';
 import { setAuthTokenGetter } from '@/lib/client-api';
 import FocusSetup from './FocusSetup';
 

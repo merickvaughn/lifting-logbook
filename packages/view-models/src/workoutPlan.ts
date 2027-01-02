@@ -3,6 +3,7 @@ import {
   readWarmUp,
   rowWorkPcts,
   setRepsTarget,
+  topSetNum,
   warmUpBasisOf,
   warmUpSets,
   activationExercise,
@@ -94,8 +95,11 @@ export interface WorkoutCell {
   dayNumber?: number;
   date: string; // YYYY-MM-DD
   status: 'completed' | 'upcoming' | 'missed' | 'skipped';
-  /** `bodyweight`: a bodyweight-component lift, whose set with no load reads as body weight (#2935). */
-  lifts: { name: string; bodyweight?: boolean; sets: PlannedSet[] }[];
+  /**
+   * `bodyweight`: a bodyweight-component lift, whose set with no load reads as body weight (#2935).
+   * `noMax`: the lift has no training max, so its sets are planned at 0 (#3493).
+   */
+  lifts: { name: string; bodyweight?: boolean; noMax?: boolean; sets: PlannedSet[] }[];
 }
 
 /** One week's working sets counted per muscle group and per movement pattern. */
@@ -344,6 +348,22 @@ export function planLift(
     return flatSets([], OFF_PROGRAM_SETS, MROUND(max, rule.increment), () => repsHigh);
   }
   return [];
+}
+
+/**
+ * What a lift with no max is asked for (#3544): the reps of the set its row plans heaviest, and the
+ * share of the max that set is planned at, so a weight lifted for those reps gives the max back
+ * (`maxFromWorkingWeight`). A row's top set is at its load percentage ({@link computePlannedSets});
+ * a `double` lift plans every set there at the bottom of its range ({@link planDouble}).
+ */
+export function workingWeightBasis(
+  spec: LiftingProgramSpecResponse,
+  progression: ProgressionPlan | undefined,
+): { share: number; reps: number } {
+  const share = loadShare(spec);
+  const rule = progression?.rule;
+  if (rule?.type === 'double') return { share, reps: rule.repsLow ?? spec.reps };
+  return { share, reps: setRepsTarget(spec, topSetNum(spec)) };
 }
 
 /**

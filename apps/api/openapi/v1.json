@@ -7370,6 +7370,7 @@
           "history-entry-not-found",
           "idempotency-key-in-use",
           "idempotency-key-reused",
+          "import-batch-not-found",
           "import-in-progress",
           "import-undo-refused",
           "length-plan-changed",
@@ -11908,6 +11909,9 @@
           },
           "date": {
             "type": "string"
+          },
+          "fileLift": {
+            "type": "string"
           }
         },
         "required": [
@@ -12698,6 +12702,9 @@
           "restored": {
             "type": "number"
           },
+          "removed": {
+            "type": "number"
+          },
           "skipped": {
             "type": "number"
           },
@@ -12723,6 +12730,7 @@
         "required": [
           "batchId",
           "restored",
+          "removed",
           "skipped",
           "flagged"
         ]

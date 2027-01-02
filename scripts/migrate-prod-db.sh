@@ -64,11 +64,22 @@ done
 remove_public_ip() {
   if $PUBLIC_IP_ENABLED; then
     echo "==> Removing temporary public IP from Cloud SQL instance ..."
-    gcloud sql instances patch "$INSTANCE_NAME" \
-      --no-assign-ip \
-      --project="$PROJECT_ID" \
-      --quiet \
-      || echo "WARNING: Failed to remove public IP — remove manually: gcloud sql instances patch $INSTANCE_NAME --no-assign-ip --project=$PROJECT_ID"
+    # A patch while another operation runs (the --assign-ip one can still be finishing) fails
+    # with HTTP 409, so wait for in-flight operations and retry before giving up (#3583).
+    local attempt i
+    for attempt in 1 2 3 4 5 6; do
+      for i in $(seq 40); do
+        gcloud sql operations list --instance="$INSTANCE_NAME" --project="$PROJECT_ID" \
+          --filter="status!=DONE" --format="value(name)" 2>/dev/null | grep -q . || break
+        sleep 10
+      done
+      gcloud sql instances patch "$INSTANCE_NAME" \
+        --no-assign-ip \
+        --project="$PROJECT_ID" \
+        --quiet && return 0
+      sleep 20
+    done
+    echo "WARNING: Failed to remove public IP — remove manually: gcloud sql instances patch $INSTANCE_NAME --no-assign-ip --project=$PROJECT_ID"
   fi
 }
 
@@ -148,22 +159,20 @@ echo "    Instance: $INSTANCE_CONNECTION_NAME"
 # The proxy still requires IAM auth — the public IP alone does not grant DB access.
 
 echo "==> Enabling temporary public IP on Cloud SQL instance ..."
-OPERATOR_IP=$(curl -fsSL ifconfig.me 2>/dev/null || curl -fsSL api.ipify.org 2>/dev/null || echo "")
-if [[ -n "$OPERATOR_IP" ]]; then
-  echo "    Scoping authorized_networks to operator IP: $OPERATOR_IP/32"
-  gcloud sql instances patch "$INSTANCE_NAME" \
-    --assign-ip \
-    --authorized-networks="$OPERATOR_IP/32" \
-    --project="$PROJECT_ID" \
-    --quiet
-else
-  echo "WARNING: Could not detect operator IP — public IP enabled without authorized_networks restriction." >&2
-  gcloud sql instances patch "$INSTANCE_NAME" \
-    --assign-ip \
-    --project="$PROJECT_ID" \
-    --quiet
+# Cloud SQL authorized-networks takes IPv4 only, so ask for the IPv4 address. Without one, stop
+# rather than open the production instance to every address (#3583).
+OPERATOR_IP=$(curl -4 -fsSL api4.ipify.org 2>/dev/null || curl -4 -fsSL ifconfig.me 2>/dev/null || echo "")
+if ! [[ "$OPERATOR_IP" =~ ^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+  echo "Could not detect this machine's IPv4 address (got '${OPERATOR_IP}'); not enabling a public IP." >&2
+  exit 1
 fi
+echo "    Scoping authorized_networks to operator IP: $OPERATOR_IP/32"
 PUBLIC_IP_ENABLED=true
+gcloud sql instances patch "$INSTANCE_NAME" \
+  --assign-ip \
+  --authorized-networks="$OPERATOR_IP/32" \
+  --project="$PROJECT_ID" \
+  --quiet
 
 echo "    Waiting for instance to be ready ..."
 until gcloud sql instances describe "$INSTANCE_NAME" \
@@ -172,8 +181,8 @@ until gcloud sql instances describe "$INSTANCE_NAME" \
   echo "    Instance not ready yet, retrying in 5s ..."
   sleep 5
 done
-echo "    Instance ready. Waiting an additional 15s for IP to become routable ..."
-sleep 15
+echo "    Instance ready. Waiting an additional 30s for IP to become routable ..."
+sleep 30  # 15s was sometimes too short in production (#3583); staging already waits 30s
 
 # ─── Get DATABASE_URL from Secret Manager ────────────────────────────────────
 

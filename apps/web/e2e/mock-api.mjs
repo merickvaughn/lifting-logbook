@@ -4408,7 +4408,7 @@ const server = createServer(async (req, res) => {
       if (tm && tm.batch.id === rest[1]) {
         state.trainingMaxes.find((m) => m.lift === tm.lift).weight = tm.before;
         state.trainingMaxImport = null;
-        json(res, { batchId: rest[1], restored: 1, skipped: 0, flagged: [] });
+        json(res, { batchId: rest[1], restored: 1, removed: 0, skipped: 0, flagged: [] });
         return;
       }
       // Undoing a recorded batch removes its macrocycles (#1257).
@@ -4417,7 +4417,8 @@ const server = createServer(async (req, res) => {
         state.assignedMacrocycles = state.assignedMacrocycles.filter((m) => !batch.macrocycleIds.includes(m.id));
         state.importBatches = state.importBatches.filter((b) => b !== batch);
       }
-      json(res, { batchId: rest[1], restored: 2, skipped: 0, flagged: [] });
+      // Both rows were ones the import created, so the undo removed them (#3460).
+      json(res, { batchId: rest[1], restored: 2, removed: 2, skipped: 0, flagged: [] });
       return;
     }
   }

@@ -8,11 +8,11 @@ import type {
   ImportKind,
   ImportPreviewResponse,
   ImportSuggestionsResponse,
-  ImportUndoResponse,
   LiftClassification,
   LiftProgressionType,
 } from '@lifting-logbook/types';
 import type { AssignDraft } from './assignDraft';
+import type { WizardUndoResult } from './importUndo';
 import { NO_COLUMN_OVERRIDES, type ReviewFilter } from './importReview';
 import { ImportStep, type ImportStepValue } from './importSteps';
 import type { EditableMax } from './trainingMaxCommit';
@@ -44,7 +44,7 @@ export type CompletedTab = {
   programId: string;
   result: ImportCommitResponse;
   batchId: string | null;
-  undo: ImportUndoResponse | null;
+  undo: WizardUndoResult | null;
 };
 
 /**
@@ -145,7 +145,7 @@ export interface ImportWizardState<F, O> {
   needsLiftSnapshot: ReadonlySet<string>;
   reviewEditsDiscarded: boolean;
   batchId: string | null;
-  undoResult: ImportUndoResponse | null;
+  undoResult: WizardUndoResult | null;
   /** Column mapping overrides from the Map columns step, by source header. */
   columnOverrides: ReadonlyMap<string, string>;
 

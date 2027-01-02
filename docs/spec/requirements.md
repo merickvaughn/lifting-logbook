@@ -2333,9 +2333,10 @@ closes and opens again, and the screen stays on while it runs. The timer's setti
 sheet, with the web's duration and behaviour settings: the preset, set and rest durations, when a
 rest ends, between lifts, setup, activation, lift change, per-lift overrides, deload and accessory
 defaults, the alert, keeping the screen awake and skipping warm-up timers. A change saves on the
-phone and to the account at once, and applies to the phase running now. Its alerts vibrate; sounds
-and voice cues are on the web until the app has them ([#3082][i-3082]). On Android a run also shows
-an ongoing notification ([requirement-350](#requirement-350)).
+phone and to the account at once, and applies to the phase running now. Its alerts vibrate; on
+Android they also sound ([requirement-361](#requirement-361)), and each phase is said aloud
+([requirement-337](#requirement-337)). On Android a run also shows an ongoing notification
+([requirement-350](#requirement-350)).
 
 ### requirement-350
 
@@ -2350,6 +2351,20 @@ the run keeps moving on and vibrating with the app in the background and the scr
 notification permission is asked at the first Start or when the setting is turned on, never on
 opening a screen; refused, the timer still keeps going and vibrating in the background, and the
 setting says it is blocked, with a way to Android's settings.
+
+### requirement-361
+
+**Status:** accepted · **Authority:** [#3082][i-3082], under mobile parity [#3127][i-3127] (2027-01-01)
+
+On Android, the mobile app's workout timer plays the web's sounds: the start chime on Start, each
+phase's countdown ticks and end sound, and the workout's done sound, built from the same tones and
+envelope as the web's. They play with the app in the background and the screen off while the
+notification's service runs, at the timer's volume, and only when the Alert setting is Both or Beep.
+The timer's settings have the web's Sounds settings: the volume with a preview, how sounds meet music
+(mix, lower or pause it), and each phase's countdown, tick sound and end sound, and the done sound;
+choosing a sound plays it. As on the web, a phase's end sound plays before the next phase is said
+aloud ([requirement-337](#requirement-337)), and with Keep the beep off the voice takes its place.
+Where the phone can't play sounds, the settings say so and link to the web.
 
 ### requirement-300
 
@@ -2683,14 +2698,38 @@ marked Logged. It offers Manage Lifts, and Start or Continue Logging for the Wor
 while it can still be logged. A lift's history opens on the web until the app has its own lift
 page.
 
+### requirement-364
+
+**Status:** proposed · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3438][i-3438]
+
+The mobile app's workout detail screen also lists the day's focus work, with an active focus block,
+as the web's workout detail page lists it: the planned and focus sets and time against the daily
+focus guide, then the planned lifts and each focus block's lifts in the day's placement (before,
+after or mixed in), with each block's notes and each focus lift's sets, hint and notes; when the
+focus work can't be read, it says so and lists the planned lifts. The day's focus choices are changed
+on the web. The screen reschedules a workout to a typed day, moves a logged workout into a workout
+with nothing logged after a confirmation that says where that workout belongs now, and asks Combine
+or Leave for a lift the workout lists twice, saving the answer, each with the web's words.
+
 ### requirement-342
 
-**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+**Status:** superseded by [requirement-358](#requirement-358) · **Authority:** usability task test findings, [#3169][i-3169]
 
 When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
 lift, every working set at 0), it says which lifts have none and that their weights show 0, with a
 field to set each one's max there. Saving it reads the workout again, so its sets plan from the new
 max.
+
+### requirement-358
+
+**Status:** accepted · **Authority:** owner decision, [#3544][i-3544] (2027-01-01)
+
+When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
+lift, every working set at 0), it says which lifts have none and that their weights show 0, and asks
+what the lifter lifts for the reps of the set the lift plans heaviest. It saves as the lift's
+training max that weight divided by the share of the max that set is planned at (its load
+percentage, or the whole max), to the hundredth, and says the max it saved. Saving reads the
+workout again, so that set plans at the weight entered, to the row's increment.
 
 ### requirement-343
 
@@ -2948,6 +2987,19 @@ link, its current training max, its training-max history newest first with each 
 its logged sets newest first, which the lifter can narrow by a lightest weight and by date. A lift
 that isn't in the logbook says so.
 
+### requirement-356
+
+**Status:** accepted · **Authority:** [#3542][i-3542] (2027-01-01)
+
+The mobile app's More → Calendar shows what the web's calendar does ([requirement-127](#requirement-127)),
+placed by the same rules: the current macrocycle's phases, the diet and training phases, a line
+through the weigh-ins and a lane per focus block series, over seven months from the month before
+today, with the months and a Today line. Tapping a bar shows its card: a program phase's dates and
+weeks; a phase's dates, with a way to Settings → Phases; and a focus block's dates and status, with a
+running block's settings, a way to edit it in Focus work and, when it is about to end, the offer to
+renew it or queue another area, a queued block's removal, and an ended block's summary. A row whose
+read fails says so, and the rest still show.
+
 ### requirement-360
 
 **Status:** accepted · **Authority:** [#3523][i-3523] (2027-01-01)
@@ -3174,10 +3226,13 @@ rest of that proposal does.
 [i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
 [i-3523]: https://github.com/merickvaughn/lifting-logbook/issues/3523
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
+[i-3438]: https://github.com/merickvaughn/lifting-logbook/issues/3438
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
+[i-3544]: https://github.com/merickvaughn/lifting-logbook/issues/3544
 [i-3476]: https://github.com/merickvaughn/lifting-logbook/issues/3476
 [i-3543]: https://github.com/merickvaughn/lifting-logbook/issues/3543
 [i-3437]: https://github.com/merickvaughn/lifting-logbook/issues/3437
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133
+[i-3542]: https://github.com/merickvaughn/lifting-logbook/issues/3542

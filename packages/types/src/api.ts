@@ -1887,6 +1887,12 @@ export interface ImportDelta {
    * at commit, so a stored max keeps the file's date (#1128).
    */
   date?: string;
+  /**
+   * On a training-max delta, the file's own spelling of the lift when the row writes a stored
+   * max spelled another way ("Back Squat" in the file updating a stored "Squat"), so Preview can
+   * name both (#3518). Absent when the file's spelling is the stored one.
+   */
+  fileLift?: string;
 }
 
 /** Aggregate counts plus per-row deltas for a previewed import. */
@@ -2642,6 +2648,11 @@ export interface ImportUndoResponse {
   batchId: string;
   /** Rows successfully restored to their pre-import state (or deleted if newly created). */
   restored: number;
+  /**
+   * How many of `restored` the undo removed, because the import created them (#3460). The rest
+   * were put back as they were before the import.
+   */
+  removed: number;
   /** Rows skipped because they have been edited since the import (post-edit guard). */
   skipped: number;
   /** Detail on rows that were flagged (key + reason for each). */
