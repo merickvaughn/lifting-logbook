@@ -45,6 +45,10 @@
       "types": "./dist/focus.d.ts",
       "default": "./dist/focus.js"
     },
+    "./calendar": {
+      "types": "./dist/calendar.d.ts",
+      "default": "./dist/calendar.js"
+    },
     "./physique": {
       "types": "./dist/physique.d.ts",
       "default": "./dist/physique.js"

@@ -31,6 +31,7 @@
       "@lifting-logbook/view-models/phases": ["../../packages/view-models/src/phases.ts"],
       "@lifting-logbook/view-models/phaseFocus": ["../../packages/view-models/src/phaseFocus.ts"],
       "@lifting-logbook/view-models/focus": ["../../packages/view-models/src/focus.ts"],
+      "@lifting-logbook/view-models/calendar": ["../../packages/view-models/src/calendar.ts"],
       "@lifting-logbook/view-models/userPrograms": ["../../packages/view-models/src/userPrograms.ts"],
       "@lifting-logbook/view-models/programBrowse": ["../../packages/view-models/src/programBrowse.ts"],
       "@lifting-logbook/view-models/volume": ["../../packages/view-models/src/volume.ts"],

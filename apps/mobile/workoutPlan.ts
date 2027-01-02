@@ -34,7 +34,7 @@ import { dayBodyWeight, readComplexes } from './workout';
 
 /** One workout as the web's workout detail page shows it (#3420). */
 export interface WorkoutPlanView {
-  /** The program the workout is in, which the screen's writes go to. */
+  /** The program the workout is in, which the screen's writes and a skip (#3575) go to. */
   program: string;
   macrocycleNum: number;
   /** The macrocycle's stable id, sent with a write so a stale screen can't write to another (#1198). */

@@ -9,7 +9,9 @@ import { useApiClient } from '../../../../../../api';
 import { Button } from '../../../../../../components/Button';
 import { Card } from '../../../../../../components/Card';
 import { LoadState } from '../../../../../../components/LoadState';
+import { noMaxLine } from '../../../../../../components/NoMaxCard';
 import { Screen } from '../../../../../../components/Screen';
+import { SkipForm } from '../../../../../../components/SkipForm';
 import { WorkoutStatusBadge } from '../../../../../../components/WorkoutStatusBadge';
 import { DuplicateLiftAdvisory } from '../../../../../../components/workoutDetail/DuplicateLiftAdvisory';
 import { FocusWorkList } from '../../../../../../components/workoutDetail/FocusWorkList';
@@ -36,7 +38,8 @@ type Load = { status: 'loading' } | { status: 'error' } | { status: 'missing' } 
  * planned lift with its warm-up and working sets, a logged set marked Logged. Planned as the web
  * plans it (`loadWorkoutPlan`). With a focus block active, the day's focus work is listed with the
  * planned lifts, as the web lists it; a lift listed twice asks Combine or Leave; and the workout can
- * be rescheduled, or take a workout already logged, as on the web (#3438).
+ * be rescheduled, or take a workout already logged, as on the web (#3438). A workout with nothing logged can be skipped with a
+ * reason, or its skip undone (#3575).
  */
 export default function WorkoutDetailScreen() {
   const { theme } = useTheme();
@@ -129,6 +132,7 @@ export default function WorkoutDetailScreen() {
           styles={styles}
           notice={notice}
           writes={writes}
+          onChanged={() => read(true)}
         />
       )}
     </Screen>
@@ -140,6 +144,7 @@ function WorkoutDetail({
   styles,
   notice,
   writes,
+  onChanged,
 }: {
   plan: WorkoutPlanView;
   styles: Styles;
@@ -147,6 +152,8 @@ function WorkoutDetail({
   notice: string;
   /** The forms' writes: one at a time, and what each did said here. */
   writes: WorkoutWrites;
+  /** Reads the workout again, after a skip or its undo. */
+  onChanged: () => void;
 }) {
   const { macrocycleNum, workoutNum, week, dayNumber, sessionDate, status, liftDetails, unit } = plan;
   const weekLabel = `Week ${week}${dayNumber !== undefined ? `, Day ${dayNumber}` : ''}`;
@@ -256,6 +263,17 @@ function WorkoutDetail({
         {plan.loggedWorkouts.length > 0 && macrocycleId !== undefined ? (
           <UseLoggedWorkout {...ids} macrocycleId={macrocycleId} workouts={plan.loggedWorkouts} writes={writes} />
         ) : null}
+        {/* A workout with sets logged can't be skipped, as on the web. */}
+        {!logged ? (
+          <SkipForm
+            program={plan.program}
+            macrocycleNum={macrocycleNum}
+            macrocycleId={plan.macrocycleId}
+            workoutNum={workoutNum}
+            skipped={status === 'skipped'}
+            onChanged={onChanged}
+          />
+        ) : null}
         {/* Always rendered, so a screen reader hears its text change. */}
         <Text testID="workout-notice" accessibilityLiveRegion="polite" style={styles.muted}>
           {notice}
@@ -313,6 +331,10 @@ function LiftCard({
         {name}
       </Text>
       {detail.tm > 0 ? <Text style={styles.muted}>Training max: {formatWeight(detail.tm, 'lbs', unit)}</Text> : null}
+      {/* Planned at 0 for want of a max (#3493); a bodyweight lift reads as body weight instead. */}
+      {detail.tm === 0 && complex === undefined && !detail.bodyweight && plannedSets.length > 0 ? (
+        <Text style={styles.muted}>{noMaxLine(unit)}</Text>
+      ) : null}
       <Text style={styles.muted}>{summary}</Text>
       {activation !== undefined ? (
         <View style={styles.group}>
