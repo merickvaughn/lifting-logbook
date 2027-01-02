@@ -1503,7 +1503,7 @@ proxy and removes the IP however the shell exits. From the repo root, for produc
   terraform workspace select production >/dev/null
   INSTANCE=$(terraform output -raw database_instance_name)
   # Authorized networks take IPv4 only; stop before patching if there is none.
-  MY_IP=$(curl -4 -fsSL api4.ipify.org || curl -4 -fsSL ifconfig.me)
+  MY_IP=$(curl -4 -fsSL api4.ipify.org || curl -4 -fsSL ifconfig.me || true)
   [[ "$MY_IP" =~ ^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "No IPv4 address (got '$MY_IP'); stopping." >&2; exit 1; }
   # A patch while another operation is still running fails with HTTP 409: wait for it, then retry.
   remove_ip() {

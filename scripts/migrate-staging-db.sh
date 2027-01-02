@@ -160,27 +160,20 @@ echo "    Instance: $INSTANCE_CONNECTION_NAME"
 # The proxy still requires IAM auth — the public IP alone does not grant DB access.
 
 echo "==> Enabling temporary public IP on Cloud SQL instance ..."
-OPERATOR_IP=$(curl -fsSL api4.ipify.org 2>/dev/null || curl -fsSL ifconfig.me 2>/dev/null || echo "")
-# Validate IPv4 -- Cloud SQL authorized-networks rejects IPv6; the gcloud error is not obvious
-if [[ -n "$OPERATOR_IP" ]] && ! [[ "$OPERATOR_IP" =~ ^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-  echo "WARNING: Detected non-IPv4 address ($OPERATOR_IP) -- skipping authorized_networks restriction." >&2
-  OPERATOR_IP=""
+# Cloud SQL authorized-networks takes IPv4 only. Without an IPv4 address, stop rather than open
+# the instance to every address, as migrate-prod-db.sh does (#3583).
+OPERATOR_IP=$(curl -4 -fsSL api4.ipify.org 2>/dev/null || curl -4 -fsSL ifconfig.me 2>/dev/null || echo "")
+if ! [[ "$OPERATOR_IP" =~ ^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+  echo "Could not detect this machine's IPv4 address (got '${OPERATOR_IP}'); not enabling a public IP." >&2
+  exit 1
 fi
-if [[ -n "$OPERATOR_IP" ]]; then
-  echo "    Scoping authorized_networks to operator IP: $OPERATOR_IP/32"
-  gcloud sql instances patch "$INSTANCE_NAME" \
-    --assign-ip \
-    --authorized-networks="$OPERATOR_IP/32" \
-    --project="$PROJECT_ID" \
-    --quiet
-else
-  echo "WARNING: Could not detect operator IP — public IP enabled without authorized_networks restriction." >&2
-  gcloud sql instances patch "$INSTANCE_NAME" \
-    --assign-ip \
-    --project="$PROJECT_ID" \
-    --quiet
-fi
+echo "    Scoping authorized_networks to operator IP: $OPERATOR_IP/32"
 PUBLIC_IP_ENABLED=true
+gcloud sql instances patch "$INSTANCE_NAME" \
+  --assign-ip \
+  --authorized-networks="$OPERATOR_IP/32" \
+  --project="$PROJECT_ID" \
+  --quiet
 
 echo "    Waiting for instance to be ready ..."
 until gcloud sql instances describe "$INSTANCE_NAME" \
