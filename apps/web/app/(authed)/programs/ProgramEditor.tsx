@@ -989,6 +989,13 @@ export default function ProgramEditor({
                 </button>
               </div>
 
+              {/* What a group letter does, on screen where grouping is possible: a tooltip never shows on
+                  touch, and the field guide starts closed (#1975). The selects' description is the guide's. */}
+              {day.instances.length > 1 && (
+                <p className={styles.infoText}>
+                  Lifts with the same group letter are done together: two make a superset, three or more a circuit.
+                </p>
+              )}
               {day.instances.length === 0 ? (
                 <p className={styles.infoText}>No lifts yet — add one below.</p>
               ) : (
@@ -1036,7 +1043,6 @@ export default function ProgramEditor({
                       Group{' '}
                       <select
                         value={slotGroup(inst)}
-                        title="Lifts of this day with the same letter are done together: two make a superset, three or more a circuit"
                         aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} group`}
                         aria-describedby={guideId('group')}
                         onChange={(e) => setInstanceGroup(day.id, inst.id, e.target.value)}
@@ -1476,7 +1482,7 @@ export default function ProgramEditor({
         </button>
 
         <h2 className={styles.sectionLabel}>Sets per week</h2>
-        <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} />
+        <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} announceChanges />
       </div>
 
       <ProposedAdditionsSection

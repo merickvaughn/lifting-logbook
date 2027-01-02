@@ -111,17 +111,31 @@ export interface ProgramVolumeColumns {
  */
 export function programVolume(specs: readonly VolumeSpecRow[], inputs?: VolumeResolverInputs): ProgramVolumeColumns {
   const customLifts = inputs?.customLifts ?? [];
-  const slots: VolumeSlot[] = expandComplexSlots(
+  return {
+    muscles: weekColumns(collapseIdenticalWeeks(programMuscleWeeks(specs, inputs))),
+    patterns: weekColumns(
+      collapseIdenticalWeeks(
+        weeklySetsByPattern(programSlots(specs), (lift) => movementPatternsFor(lift, customLifts)),
+      ),
+    ),
+  };
+}
+
+/** The spec rows as counted slots, a built-in complex expanded into its lifts (#1818). */
+function programSlots(specs: readonly VolumeSpecRow[]): VolumeSlot[] {
+  return expandComplexSlots(
     specs.map(({ week, lift, sets }) => ({ week, lift, sets })),
     (id) => builtInComplexFor(id)?.components.map((c) => c.lift),
   );
-  const targetsFor = buildMuscleTargetResolver(inputs?.overrides ?? [], customLifts);
-  return {
-    muscles: weekColumns(collapseIdenticalWeeks(weeklySetsByMuscleGroup(slots, targetsFor))),
-    patterns: weekColumns(
-      collapseIdenticalWeeks(weeklySetsByPattern(slots, (lift) => movementPatternsFor(lift, customLifts))),
-    ),
-  };
+}
+
+/**
+ * A program's weekly sets per muscle group, one entry per week, before identical weeks share a
+ * column: what the builder compares to say what a change did (#1975).
+ */
+export function programMuscleWeeks(specs: readonly VolumeSpecRow[], inputs?: VolumeResolverInputs): WeeklyVolume[] {
+  const targetsFor = buildMuscleTargetResolver(inputs?.overrides ?? [], inputs?.customLifts ?? []);
+  return weeklySetsByMuscleGroup(programSlots(specs), targetsFor);
 }
 
 /** What the counts are missing because a read failed, one sentence each. */

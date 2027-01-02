@@ -39,4 +39,18 @@ describe('VolumeSummary (#1017)', () => {
     await user.click(screen.getByRole('button', { name: 'Muscles' }));
     expect(screen.getByRole('rowheader', { name: 'Chest' })).toBeInTheDocument();
   });
+
+  // #1975: how the counts are made is said beside them, not left to a tooltip.
+  it('says how a half set arises in the muscle view, and that groups count as straight sets in both', async () => {
+    const user = userEvent.setup();
+    renderSummary();
+    const HALF = /counts 1 for each muscle a lift mainly works and ½ for each muscle it also works/;
+    const GROUPS = 'Supersets and circuits count each lift’s sets the same as straight sets.';
+    expect(screen.getByText(HALF)).toBeVisible();
+    expect(screen.getByText(HALF)).toHaveTextContent(GROUPS);
+
+    await user.click(screen.getByRole('button', { name: 'Patterns' }));
+    expect(screen.queryByText(HALF)).not.toBeInTheDocument();
+    expect(screen.getByText(GROUPS)).toBeVisible();
+  });
 });

@@ -48,6 +48,21 @@ describe('ProgramEditor — group', () => {
     expect(specs.map((s) => s.group)).toEqual([null, null, null, null, null, null]);
   });
 
+  // #1975: what a letter does is on screen, not only in a tooltip touch screens never show.
+  // The selects' description comes from the field guide, which says the same, so it isn't read twice.
+  it('says under the day what a shared letter makes, once the day has two lifts, and the selects say it too', async () => {
+    const user = userEvent.setup();
+    const HELP = 'Lifts with the same group letter are done together: two make a superset, three or more a circuit.';
+    const DESCRIPTION = /^Lifts of this day with the same letter are done together: two make a superset ?, three or more a circuit\./;
+    await renderWithLifts(user, ['Bench Press']);
+    expect(screen.queryByText(HELP)).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Barbell Row');
+    expect(screen.getByText(HELP)).toBeVisible();
+    expect(screen.getByLabelText(GROUP('Bench Press', 1))).toHaveAccessibleDescription(DESCRIPTION);
+    expect(screen.getByLabelText(GROUP('Barbell Row', 2))).toHaveAccessibleDescription(DESCRIPTION);
+    expect(screen.getByLabelText(GROUP('Bench Press', 1))).not.toHaveAttribute('title');
+  });
+
   // A lift timed work/rest is a group on its own (#2150), so each lift has room for a letter.
   it('offers a letter per lift on the day', async () => {
     const user = userEvent.setup();

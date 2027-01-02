@@ -1,4 +1,4 @@
-import { PRESET_BASE_SPECS, type WeeklyVolume } from '@lifting-logbook/core';
+import { PRESET_BASE_SPECS, collapseIdenticalWeeks, type WeeklyVolume } from '@lifting-logbook/core';
 import type { LiftMetadataResponse } from '@lifting-logbook/types';
 import {
   VOLUME_VIEW,
@@ -6,6 +6,7 @@ import {
   viewColumns,
   volumeResolverInputs,
   builtInProgramSpecs,
+  programMuscleWeeks,
   programVolume,
   volumeInputNotes,
   volumeTableView,
@@ -95,6 +96,23 @@ describe('programVolume (#1018, #3241)', () => {
     ]);
     expect(muscles.map((c) => c.label)).toEqual(['Week 1', 'Week 2']);
     expect(row(muscles, 'Chest')).toEqual(['3', '4']);
+  });
+});
+
+describe('programMuscleWeeks (#1975)', () => {
+  it('keeps one entry per week, even where weeks are the same', () => {
+    const weeks = programMuscleWeeks([
+      { week: 1, lift: 'Bench Press', sets: 3 },
+      { week: 2, lift: 'Bench Press', sets: 3 },
+    ]);
+    expect(weeks.map((w) => w.week)).toEqual([1, 2]);
+    expect(weeks[1]?.counts.find((c) => c.key === 'Chest')?.sets).toBe(3);
+  });
+
+  it('expands a built-in complex as programVolume does', () => {
+    const specs = preset('javorek-complexes');
+    const fromWeeks = weekColumns(collapseIdenticalWeeks(programMuscleWeeks(specs)));
+    expect(fromWeeks).toEqual(programVolume(specs).muscles);
   });
 });
 

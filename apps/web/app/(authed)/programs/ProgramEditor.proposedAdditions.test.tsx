@@ -377,7 +377,8 @@ describe('ProgramEditor — promote and move (#2854)', () => {
     const user = userEvent.setup();
     renderEditor();
     await screen.findByRole('list', { name: 'Proposed additions' });
-    const status = screen.getByRole('status');
+    // The weekly sets summary has a status region of its own; this one is the section's.
+    const status = within(screen.getByRole('region', { name: 'Proposed additions' })).getByRole('status');
 
     await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
     expect(status).toHaveTextContent('Back Squat is out of every week and moves to proposed additions when you save the program.');
