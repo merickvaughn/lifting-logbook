@@ -1,9 +1,9 @@
 // The font-scale config plugin (#3320), run on the activity `expo prebuild` writes for Expo SDK 55.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the plugin is CommonJS, as Expo loads it
-const {
-  applyFontScaleConfigChange,
-  applyFontScaleRemeasure,
-} = require('./plugins/with-font-scale-config-change');
+const plugin = require('./plugins/with-font-scale-config-change');
+const { applyFontScaleConfigChange, applyFontScaleRemeasure } = plugin;
+import fs from 'fs';
+import path from 'path';
 import appJson from './app.json';
 
 const PREBUILD_CHANGES =
@@ -83,6 +83,24 @@ describe('font-scale config plugin', () => {
     it('adds it once when prebuild runs again', () => {
       const once: string = applyFontScaleRemeasure(ACTIVITY);
       expect(applyFontScaleRemeasure(once)).toBe(once);
+    });
+
+    it('reflects only names the installed React Native still declares', () => {
+      // The Kotlin reaches these by reflection, so a React Native upgrade that renames one would
+      // compile and quietly fall back to the clipped layout. Read React Native's own sources instead.
+      const androidSources = path.join(
+        path.dirname(require.resolve('react-native/package.json')),
+        'ReactAndroid/src/main/java/com/facebook/react',
+      );
+      const read = (file: string) => fs.readFileSync(path.join(androidSources, file), 'utf8');
+      const surfaceView = read('runtime/ReactSurfaceView.kt');
+      expect(surfaceView).toMatch(/private val surface: ReactSurfaceImpl/);
+      expect(surfaceView).toMatch(/private var widthMeasureSpec = 0/);
+      expect(surfaceView).toMatch(/private var heightMeasureSpec = 0/);
+      expect(read('runtime/ReactSurfaceImpl.kt')).toContain('@get:JvmName("getSurfaceHandler")');
+      expect(read('fabric/SurfaceHandlerBinding.kt')).toMatch(
+        /fun setLayoutConstraints\(\s*widthMeasureSpec: Int,\s*heightMeasureSpec: Int,\s*offsetX: Int,\s*offsetY: Int,\s*doLeftAndRightSwapInRTL: Boolean,\s*isRTL: Boolean,\s*pixelDensity: Float,\s*fontScale: Float,?\s*\)/,
+      );
     });
 
     it('fails the build when MainActivity is not the ReactActivity prebuild writes', () => {
