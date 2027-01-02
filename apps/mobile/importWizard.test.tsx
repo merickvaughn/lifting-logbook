@@ -1,4 +1,5 @@
 import type { AssignSession, AssignStretch, GoogleSheetTab, ImportAssignResponse, ImportPreviewResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
+import { liftRecordLabel } from '@lifting-logbook/core';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
 import { UNDO_ALREADY_GONE, undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
@@ -457,6 +458,22 @@ describe('Mobile import wizard (#3281)', () => {
     expect(await screen.findByText('Import undone')).toBeTruthy();
     expect(screen.getByText(undoSummary(UNDO))).toBeTruthy();
     expect(imports().at(-1)).toMatch(new RegExp(`^POST /v1/programs/${PROGRAM}/import/batch-1/undo\\?today=`));
+  });
+
+  // Review said "(20250303)" where Assign said "Mar 3, 2025" (#3373). The label is core's own.
+  // spec: requirement-373
+  it('gives a Review row its date in the app’s date format', async () => {
+    const label = liftRecordLabel(
+      { program: 'rpt', macrocycleNum: 1, workoutNum: 2, date: new Date('2025-03-03T00:00:00Z'), lift: 'squat', setNum: 1, weight: 300, reps: 5, notes: '' },
+      new Map([['squat', 'Squat']]),
+    );
+    preview = {
+      ...LIFTS_PREVIEW,
+      preview: { creates: 1, updates: 0, skips: 0, unresolved: 0, deltas: [{ key: 'row-1', label, kind: 'create', after: '300 × 5' }] },
+    };
+    await openImport();
+    await toReview();
+    expect(screen.getByText('Squat · macrocycle 1 workout 2 set 1 (Mar 3, 2025)')).toBeTruthy();
   });
 
   it('imports a lift-history file: fixes a row’s lift by name, leaves a row out, and commits', async () => {

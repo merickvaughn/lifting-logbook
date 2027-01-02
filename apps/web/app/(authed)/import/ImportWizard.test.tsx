@@ -1,4 +1,4 @@
-import { importErrorList } from '@lifting-logbook/core';
+import { importErrorList, liftRecordLabel } from '@lifting-logbook/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import type {
@@ -5396,7 +5396,7 @@ describe('ImportWizard Assign step (#1256)', () => {
 
   // The total went from 7 to 8 once Assign was known (#3373), and each new step kept the last
   // one's scroll position, its heading out of view and unannounced (#3506).
-// spec: requirement-373
+  // spec: requirement-373
   it('gives no total until the kind is settled, then one that holds, and focuses each new step’s heading', async () => {
     const user = userEvent.setup();
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -5429,6 +5429,23 @@ describe('ImportWizard Assign step (#1256)', () => {
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     expect(await screen.findByRole('heading', { name: 'Import complete' })).toHaveFocus();
     expect(screen.getByText('Step 8 of 8 · Done')).toBeInTheDocument();
+  });
+
+  // Review said "(20250303)" where Assign said "Mar 3, 2025" (#3373). The label is core's own.
+  // spec: requirement-373
+  it('gives a Review row its date in the app’s date format', async () => {
+    const user = userEvent.setup();
+    const label = liftRecordLabel(
+      { program: 'rpt', macrocycleNum: 1, workoutNum: 2, date: new Date('2025-03-03T00:00:00Z'), lift: 'squat', setNum: 1, weight: 300, reps: 5, notes: '' },
+      new Map([['squat', 'Squat']]),
+    );
+    mockPreview.mockResolvedValue({
+      ...LIFT_RECORDS_PREVIEW,
+      preview: { creates: 1, updates: 0, skips: 0, unresolved: 0, deltas: [{ key: 'row-1', label, kind: 'create', after: '300 × 5' }] },
+    });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await navigateToLiftRecordsReview(user, ASSIGN_FILE());
+    expect(await screen.findByText('Squat · macrocycle 1 workout 2 set 1 (Mar 3, 2025)')).toBeInTheDocument();
   });
 
   it('looks as it did with the step off: the number columns are required and there is no Assign step', async () => {
