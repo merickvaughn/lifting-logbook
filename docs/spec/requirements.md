@@ -662,7 +662,7 @@ the program.
 
 ### requirement-332
 
-**Status:** accepted · **Authority:** owner request, [#3393][i-3393] (2026-12-30)
+**Status:** accepted · **Authority:** owner request, [#3393][i-3393] (2026-12-30); on the phone, [#3413][i-3413]
 
 On the web logger, logging the last set left to log of the lift or group shown moves the logger
 to the next lift or group that still has a set to log, as Next does, looking past the last to the
@@ -672,6 +672,11 @@ those, it opens the overview and finish view and says that. It stays where it is
 the lift's last, after saving an edit, while the lifter has gone on to another set's field, for a
 set kept to send later (so "Not sent yet" stays in sight), and on a group whose time is up until
 its last set is logged.
+
+On the phone, the Workout tab does the same by scrolling: to the next lift's or group's card with a
+set to log, looking past the last to the first, then to a complex card with no round saved, then to
+Finish and End workout at the foot. A screen reader hears "Logged Squat, set 3. Next: Bench Press.";
+with a lift left for the web, the end says "Every set here is logged; the rest is on the web."
 
 ### requirement-346
 
@@ -3255,6 +3260,7 @@ rest of that proposal does.
 [i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
 [i-3367]: https://github.com/merickvaughn/lifting-logbook/issues/3367
 [i-3393]: https://github.com/merickvaughn/lifting-logbook/issues/3393
+[i-3413]: https://github.com/merickvaughn/lifting-logbook/issues/3413
 [i-3395]: https://github.com/merickvaughn/lifting-logbook/issues/3395
 [i-3440]: https://github.com/merickvaughn/lifting-logbook/issues/3440
 [i-3449]: https://github.com/merickvaughn/lifting-logbook/issues/3449

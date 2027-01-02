@@ -37,7 +37,7 @@ import {
 import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Alert, AppState, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Button } from '../../../components/Button';
@@ -63,6 +63,7 @@ import {
   liftDataOf,
   loadCurrentWorkout,
   loggedState,
+  moveAfterLog,
   pastPlan,
   shownSets,
   storedKeys,
@@ -585,8 +586,11 @@ export default function WorkoutScreen() {
   const logFromTimer = (ref: LoggedSetRef) => {
     const found = timerSet(ref);
     if (!found) return;
+    const from = TextInput.State.currentlyFocusedInput();
     void logger.logSet(workout, found.lift, found.set, found.offered.value, found.entry, logOptionsOf(found.lift, found.set.setNum)).then((done) => {
-      if (done) options.logged(found.key);
+      if (!done) return;
+      options.logged(found.key);
+      moveOn(found.lift, found.set.setNum, found.key, from);
     });
   };
   const timerEntry = (ref: LoggedSetRef) => {
@@ -602,6 +606,23 @@ export default function WorkoutScreen() {
   const timerLogState = (ref: LoggedSetRef) => {
     const lift = loggableLift(ref);
     return lift ? logger.sendOf(setKey(lift, ref.setNum)) : ({ status: 'idle' } as const);
+  };
+
+  // A Log that took a lift's or group's last set to log moves on to the next card with one (#3413,
+  // as the web's #3393), and says so: not while the lifter has gone on to another field as the set
+  // was on its way (`from` is the field focused when Log was tapped).
+  const moveOn = (lift: LoggableLift, setNum: number, key: string, from: ReturnType<typeof TextInput.State.currentlyFocusedInput>) => {
+    const focused = TextInput.State.currentlyFocusedInput();
+    if (focused !== null && focused !== from) return;
+    const move = moveAfterLog(shownLifts, logger.recordOf, key);
+    if (move === null) return;
+    const y = move.to === 'card' ? cardY.current[move.index] : undefined;
+    if (move.to === 'finish') scroll.current?.scrollToEnd({ animated: true });
+    else if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - SCROLL_MARGIN), animated: true });
+    // With a lift left for the web, the finish is End workout there, so it doesn't say "ready to finish".
+    const done = webLifts > 0 ? 'Every set here is logged; the rest is on the web.' : 'Every lift is logged, ready to finish.';
+    const next = move.to === 'finish' ? done : `Next: ${move.name}.`;
+    AccessibilityInfo.announceForAccessibility(`Logged ${lift.name}, set ${setNum}. ${next}`);
   };
 
   // Opens at the first set still to log (#3121), once its card and row are laid out.
@@ -704,11 +725,14 @@ export default function WorkoutScreen() {
           else setEntries((e) => ({ ...e, [key]: { ...(e[key] ?? entry), [field]: value } }));
           logger.clearFailure(key);
         }}
-        onLog={() =>
+        onLog={() => {
+          const from = TextInput.State.currentlyFocusedInput();
           void logger.logSet(workout, lift, set, offered.value, entry, logOptionsOf(lift, set.setNum)).then((done) => {
-            if (done) options.logged(key);
-          })
-        }
+            if (!done) return;
+            options.logged(key);
+            moveOn(lift, set.setNum, key, from);
+          });
+        }}
         {...(record &&
           changeable && {
           // The form opens at the set as logged, as the web's Edit does.
@@ -932,7 +956,17 @@ export default function WorkoutScreen() {
         }
         if (lift.kind === 'complex') {
           // Keyed by its slot, so its unsaved rounds stay with it when a lift before it goes.
-          return <ComplexCard key={`${id}-complex-${lift.slot.ordinal}`} slot={lift.slot} workout={result.workout} client={client} readAgain={readAgain} />;
+          return (
+            // Its place kept, as a lift card's is, for the move on to it after the last lift (#3413).
+            <View
+              key={`${id}-complex-${lift.slot.ordinal}`}
+              onLayout={(e) => {
+                cardY.current[i] = e.nativeEvent.layout.y;
+              }}
+            >
+              <ComplexCard slot={lift.slot} workout={result.workout} client={client} readAgain={readAgain} />
+            </View>
+          );
         }
         const group = groupOf.get(occurrenceKey(lift));
         if (group) {

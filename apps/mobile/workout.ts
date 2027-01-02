@@ -17,6 +17,7 @@ import {
   dayGroupLetters,
   dayGroups,
   groupRounds,
+  groupTitle,
   isOffWeek,
   isUnderWay,
   liftListing,
@@ -500,6 +501,43 @@ export function loggedState(
   const index = first && indexOf.get(first.lift);
   const next = first && index !== undefined ? { index, key: setKey(first.lift, first.set.setNum) } : undefined;
   return { lifts: data, state, groups, ...(next && { next }) };
+}
+
+/** Where the Workout tab goes once a set's Log lands (#3413): a card by its place in `lifts`, or the finish. */
+export type MoveAfterLog = { to: 'card'; index: number; name: string } | { to: 'finish' };
+
+/**
+ * Once the set `key` is logged, where the Workout tab moves (#3413, requirement-332, as the web
+ * logger's #3393): null while its card (its lift, or its superset or circuit) still has a set to
+ * log. Otherwise the next card that has one, looking past the last to the first; with none, the
+ * first complex with no round saved; then the finish. A lift only the web logs is passed over, as
+ * the phone can't tell what is logged there.
+ */
+export function moveAfterLog(lifts: readonly WorkoutLift[], recordOf: RecordOf, key: string): MoveAfterLog | null {
+  const { lifts: data, state, groups } = loggedState(lifts, recordOf);
+  const groupOf = new Map<LiftData, LoggerGroup>();
+  for (const group of groups) for (const member of group.members) groupOf.set(member, group);
+  const open = (lift: LiftData) => lift.workingSets.some((s) => setKey(lift, s.setNum) !== key && !state.loggedSets.has(setKey(lift, s.setNum)));
+  // The cards in the order the tab shows them: a group at its first lift's place.
+  const cards: { index: number; name: string; members: LiftData[] }[] = [];
+  let at = 0;
+  for (const [index, l] of lifts.entries()) {
+    if (l.kind !== 'sets') continue;
+    const lift = data[at++];
+    if (!lift) continue;
+    const group = groupOf.get(lift);
+    if (group && group.members[0] !== lift) continue;
+    cards.push({ index, name: group ? groupTitle(group) : l.name, members: group ? [...group.members] : [lift] });
+  }
+  const here = cards.findIndex((card) => card.members.some((m) => m.workingSets.some((s) => setKey(m, s.setNum) === key)));
+  const card = cards[here];
+  if (!card || card.members.some(open)) return null;
+  const next = [...cards.slice(here + 1), ...cards.slice(0, here)].find((c) => c.members.some(open));
+  if (next) return { to: 'card', index: next.index, name: next.name };
+  const complex = lifts.findIndex((l) => l.kind === 'complex' && l.slot.logged.length === 0);
+  const found = lifts[complex];
+  if (found) return { to: 'card', index: complex, name: `${found.name}, complex` };
+  return { to: 'finish' };
 }
 
 /**
