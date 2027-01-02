@@ -217,6 +217,7 @@ export function install(): WorkoutApi {
     complexWrites: [],
   };
   const today = localToday();
+  const written = new Map<string, number>();
   global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/users/me/settings')) return json({ activeProgram: PROGRAM, unit: 'lbs', defaultProgression: null, defaultWeightIncrement: null });
@@ -236,14 +237,17 @@ export function install(): WorkoutApi {
     if (url.endsWith(`/programs/${PROGRAM}/spec`)) {
       return api.specFails ? json({ code: 'internal-error', message: 'x' }, 500) : json(api.specs);
     }
+    // Every max is 300, except one written here, which reads back as written (#3544).
+    const maxOf = (lift: string) => ({ lift, weight: written.get(lift) ?? 300, dateUpdated: '2026-12-01', unit: 'lbs' });
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`) && init?.method === 'PATCH') {
-      const body = JSON.parse(String(init.body)) as { maxes: { lift: string }[] };
+      const body = JSON.parse(String(init.body)) as { maxes: { lift: string; weight: number }[] };
       api.maxWrites.push(body);
+      for (const m of body.maxes) written.set(m.lift, m.weight);
       api.maxes = [...api.maxes, ...body.maxes.map((m) => m.lift)];
-      return json(api.maxes.map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+      return json(api.maxes.map(maxOf));
     }
     if (url.endsWith(`/programs/${PROGRAM}/training-maxes`)) {
-      return json(api.maxes.map((lift) => ({ lift, weight: 300, dateUpdated: '2026-12-01', unit: 'lbs' })));
+      return json(api.maxes.map(maxOf));
     }
     if (url.includes(`/programs/${PROGRAM}/training-maxes/missing?`)) {
       const lifts = new URL(url).searchParams.getAll('lifts');

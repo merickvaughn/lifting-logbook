@@ -16,6 +16,7 @@ import {
   maxHistoryMarkError,
   maxRowNames,
   missingMaxNotice,
+  maxFromWorkingWeight,
   parseWeight,
   repMaxResult,
   rowUnit,
@@ -24,6 +25,7 @@ import {
   undoSummary,
   type MaxRow,
 } from './trainingMaxes';
+import { computePlannedSets } from './workoutPlan';
 
 const max = (lift: string, weight: number, unit: 'lbs' | 'kg' = 'lbs'): TrainingMaxResponse =>
   ({ lift, weight, unit, dateUpdated: '2026-12-01' }) as TrainingMaxResponse;
@@ -105,6 +107,19 @@ describe('the missing-max row', () => {
     expect(parseWeight('185.5')).toBe(185.5);
     expect(parseWeight(' ')).toBeNull();
     expect(parseWeight('-1')).toBeNull();
+  });
+
+  // spec: requirement-358
+  it('works a max back from a working weight, so the row plans that weight (#3544)', () => {
+    expect(maxFromWorkingWeight(100, 2 / 3)).toBe(150);
+    expect(maxFromWorkingWeight(105, 2 / 3)).toBe(157.5);
+    expect(maxFromWorkingWeight(135, 1)).toBe(135);
+    // 5/3/1 Boring But Big's Lat Pulldown: 5 × 10 at 2/3 of the max.
+    const lat = { week: 1, lift: 'Lat Pulldown', order: 1, offset: 0, increment: 5, sets: 5, reps: 10, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '', loadPct: 2 / 3 };
+    for (const weight of [100, 105, 110]) {
+      const work = computePlannedSets(lat, maxFromWorkingWeight(weight, 2 / 3)).filter((s) => s.type === 'work');
+      expect(work.map((s) => s.weight)).toEqual([weight, weight, weight, weight, weight]);
+    }
   });
 
   it('says where the estimate came from, with the year when it is not this year', () => {
