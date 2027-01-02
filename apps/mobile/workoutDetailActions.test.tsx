@@ -80,8 +80,9 @@ const ROUTES = {
 };
 
 async function openDetail(workoutNum: number) {
-  renderRouter(ROUTES, { initialUrl: `/macrocycle/1/workout/${workoutNum}` });
+  const router = renderRouter(ROUTES, { initialUrl: `/macrocycle/1/workout/${workoutNum}` });
   await screen.findByTestId('workout-detail-header');
+  return router;
 }
 
 /** The test ids of the screen's lift cards, top to bottom. */
@@ -185,8 +186,9 @@ describe('focus work on the workout detail screen (#3438)', () => {
 
 describe('Reschedule (#3438)', () => {
   const open = async () => {
-    await openDetail(2);
+    const router = await openDetail(2);
     fireEvent.press(await screen.findByRole('button', { name: 'Reschedule' }));
+    return router;
   };
 
   it('moves the workout to the typed day and says so', async () => {
@@ -227,11 +229,11 @@ describe('Reschedule (#3438)', () => {
 
   it('still says nothing was saved once the workout opens in its new macrocycle', async () => {
     answer = 'macrocycle-moved';
-    await open();
+    const router = await open();
     movedTo = 2;
     fireEvent.changeText(screen.getByLabelText('New date (YYYY-MM-DD)'), '2027-02-03');
     fireEvent.press(screen.getByRole('button', { name: 'Move' }));
-    await waitFor(() => expect(screen).toHavePathname('/macrocycle/2/workout/2'));
+    await waitFor(() => expect(router.getPathname()).toBe('/macrocycle/2/workout/2'));
     expect(await screen.findByText(WORKOUT_CHANGED_MESSAGE)).toBeTruthy();
   });
 
