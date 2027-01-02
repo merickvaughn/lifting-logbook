@@ -42,8 +42,8 @@ export function ImportWizard({
   const { step, preview, commitResult } = state;
   const { destination, currentTab } = model;
 
-  // Each new step, and each new tab, opens at its heading, which takes focus so a screen reader
-  // reads it out, rather than keeping the last step's scroll position (#3506). Not on the first
+  // Each new step, and each new tab, opens at the wizard's top, so the step count and tab name show
+  // too, and its heading takes focus so a screen reader reads it out (#3506). Not on the first
   // render: the page opening mustn't move focus. Analyzing has no heading and is passed by, and
   // Assign places focus itself: its heading, its suggestions question, or Back after a refused
   // grouping (#1174, #1256).
@@ -60,8 +60,9 @@ export function ImportWizard({
     if (!heading) return;
     shownStep.current = key;
     heading.tabIndex = -1;
-    heading.focus({ preventScroll: true });
-    heading.scrollIntoView?.({ block: 'start' });
+    // jsdom has no scrollIntoView.
+    heading.closest('main')?.scrollIntoView?.({ block: 'start' });
+    heading.focus();
   }, [step, state.tabIndex]);
 
   return (

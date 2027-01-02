@@ -78,6 +78,7 @@ beforeEach(() => {
 });
 
 // The picker called the active template "(template)" while History called it "(active)" (#3373).
+// spec: requirement-373
 describe('the program picker', () => {
   it('labels the active program as active and any other template as a template', () => {
     render(<ImportWizard programs={[{ ...TEMPLATE, isActive: true }, CUSTOM, { id: 'rpt', name: 'RPT', isTemplate: true }]} customLifts={[]} />);

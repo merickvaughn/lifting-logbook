@@ -81,10 +81,23 @@ test('Google Sheets import: the tab overview fits a 375 px screen (#3504)', asyn
   await expect(page.getByText('2 new · 1 updated · 0 skipped')).toBeVisible();
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  // Each tab's kind picker shows its whole label.
+  // The kind picker shows its whole label. A select doesn't report clipped text, so measure it.
   const picker = page.getByLabel('Import TRAINING_MAXES as');
+  await picker.scrollIntoViewIfNeeded();
   await expect(picker).toBeInViewport({ ratio: 1 });
-  expect(await picker.evaluate((el: HTMLSelectElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const { label, room } = await picker.evaluate((el: HTMLSelectElement) => {
+    const style = getComputedStyle(el);
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('no canvas context');
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return {
+      label: context.measureText(el.selectedOptions[0]?.text ?? '').width,
+      room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    };
+  });
+  expect(label).toBeGreaterThan(0);
+  expect(label).toBeLessThanOrEqual(room);
+  await expect(page.getByText('2 new · 1 updated · 0 skipped')).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('sheet-overview-375.png'), fullPage: true });
 });
 

@@ -10,6 +10,7 @@ import {
 
 // The step counter's total changed from 7 to 8 once Assign was known, and a Google Sheets tab
 // skipped from Step 1 to Step 4 past the Classify it never shows (#3373, #3462).
+// spec: requirement-373
 describe('the step counter', () => {
   it('leaves Classify out of a Google Sheets run, so its numbers have no gap', () => {
     expect(visibleImportSteps(false, true)).not.toContain(ImportStep.CLASSIFY);

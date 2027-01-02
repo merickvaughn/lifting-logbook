@@ -5396,6 +5396,7 @@ describe('ImportWizard Assign step (#1256)', () => {
 
   // The total went from 7 to 8 once Assign was known (#3373), and each new step kept the last
   // one's scroll position, its heading out of view and unannounced (#3506).
+// spec: requirement-373
   it('gives no total until the kind is settled, then one that holds, and focuses each new step’s heading', async () => {
     const user = userEvent.setup();
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);

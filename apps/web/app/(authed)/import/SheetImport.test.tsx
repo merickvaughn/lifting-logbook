@@ -262,6 +262,7 @@ describe('Google Sheets import (#1111)', () => {
     expect(await screen.findByText('This sheet is not shared.')).toBeInTheDocument();
   });
 
+// spec: requirement-373
   it('steps through each selected tab, committing each and offering undo for earlier ones', async () => {
     const user = userEvent.setup();
     mockFetchSheet.mockResolvedValue({ tabs: TABS });

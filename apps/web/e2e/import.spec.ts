@@ -95,7 +95,11 @@ test('import wizard: each new step opens at its heading, focused, at 375 px (#35
   for (const heading of ['What we found', 'Map columns', 'Review', 'Preview changes']) {
     const h = page.getByRole('heading', { name: heading, exact: true });
     await expect(h).toBeFocused();
-    await expect(h).toBeInViewport();
+    await expect(h).toBeInViewport({ ratio: 1 });
+    // The step count above it shows too, clear of the app's sticky header.
+    const header = await page.getByRole('banner').first().boundingBox();
+    const count = await page.getByText(/^Step \d/).boundingBox();
+    expect(count?.y).toBeGreaterThanOrEqual((header?.y ?? 0) + (header?.height ?? 0));
     if (heading === 'Preview changes') break;
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.getByRole('button', { name: 'Next', exact: true }).click();

@@ -13,6 +13,7 @@ import {
 } from './sheetTabs';
 
 // Only the best tab of each default kind starts checked, and the other gave no reason (#3462).
+// spec: requirement-373
 describe('uncheckedTabReason', () => {
   function sheetTab(name: string, type: ImportKind | null, confidence: number): GoogleSheetTab {
     return {
