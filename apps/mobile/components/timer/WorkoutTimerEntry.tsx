@@ -46,6 +46,11 @@ interface Props {
    * its stages show: the timer times a rest-pause set's mini-sets after the set's own phase.
    */
   stagedOf: (set: LoggedSetRef) => boolean;
+  /**
+   * The set whose own time ran out, or that End set ended, so its reps are due (#3409): the tab
+   * focuses its reps field. Called once the timer sheet is closed, not behind it.
+   */
+  onRepsDue?: (set: LoggedSetRef) => void;
 }
 
 /** Where a set's Log stands: not sent, on its way, or refused or lost with the reason. */
@@ -60,7 +65,7 @@ const loggedKey = ({ lift, occurrence, setNum }: LoggedSetRef) => `${liftOccurre
  * plan is read when the lifter opens the timer, or at once when a run they left going is saved for
  * this workout. A set logged on the tab moves the timer on to that set's rest, as on the web.
  */
-export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf, canLog, stagedOf }: Props) {
+export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogSet, logStateOf, entryOf, canLog, stagedOf, onRepsDue }: Props) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<Plan>({ status: 'idle' });
@@ -248,6 +253,32 @@ export function WorkoutTimerEntry({ client, workout, webPath, loggedSets, onLogS
           },
         }
       : null;
+
+  // A set's reps are due when the timer leaves its own time for what follows (#3409, as the web's
+  // #3392): its time ran out, or End set ended it. Not on a run read back on load, and not going
+  // back. Behind the open sheet the reps wait until it closes, so the keyboard doesn't open under
+  // it. A set the lifter's Log moved on from is logged, so its row has no field to focus.
+  const dueRef = useRef(onRepsDue);
+  dueRef.current = onRepsDue;
+  const onSetAt = useRef<{ idx: number; ref: LoggedSetRef | null } | null>(null);
+  const dueBehindSheet = useRef<{ idx: number; ref: LoggedSetRef } | null>(null);
+  useEffect(() => {
+    if (open || dueBehindSheet.current === null) return;
+    dueRef.current?.(dueBehindSheet.current.ref);
+    dueBehindSheet.current = null;
+  }, [open]);
+  const runIdx = timer.run?.idx ?? null;
+  useEffect(() => {
+    const held = dueBehindSheet.current;
+    if (held && runIdx !== null && runIdx <= held.idx) dueBehindSheet.current = null;
+    const was = onSetAt.current;
+    onSetAt.current = runIdx !== null && current?.kind === 'set' ? { idx: runIdx, ref: workSetOf(current) } : null;
+    if (was === null || was.ref === null) return;
+    const movedOn = runIdx === null ? finished : runIdx > was.idx;
+    if (!movedOn) return;
+    if (open) dueBehindSheet.current = { idx: was.idx, ref: was.ref };
+    else dueRef.current?.(was.ref);
+  }, [current, runIdx, finished, open, workSetOf]);
 
   function openTimer() {
     setOpen(true);

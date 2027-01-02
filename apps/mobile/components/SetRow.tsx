@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
 import { useRevealFocused } from '../lib/useKeyboardRoom';
@@ -43,6 +43,8 @@ type Props = {
   children?: ReactNode;
   /** Shown under the Log button while the set is unlogged: Remove for a set added past the plan (#3330). */
   afterLog?: ReactNode;
+  /** Grows each time the timer leaves this set's own time (#3409): its reps field takes the focus. */
+  repsDue?: number | null;
 };
 
 /**
@@ -70,6 +72,7 @@ export function SetRow({
   onLayout,
   children,
   afterLog,
+  repsDue = null,
 }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -82,6 +85,25 @@ export function SetRow({
   // Which write a Retry sends again: a failed save saves, a failed remove removes.
   const failedOp = send.status === 'failed' ? send.op : undefined;
   const sendingOp = send.status === 'sending' ? send.op : undefined;
+
+  // The set's own time ended (#3409, as the web's #3392): its reps are due, so the reps field takes
+  // the focus, its text selected to type over. Not while the lifter is typing in another field, not
+  // while a write is on its way, and not on a set already logged, which shows no field. Only a change
+  // seen while the row is on screen counts: a row mounting while its reps are due leaves the focus.
+  const repsInput = useRef<TextInput>(null);
+  const repsDueSeen = useRef(repsDue);
+  const repsLength = useRef(reps.length);
+  repsLength.current = reps.length;
+  useEffect(() => {
+    if (repsDue === null || repsDue === repsDueSeen.current) return;
+    repsDueSeen.current = repsDue;
+    const field = repsInput.current;
+    if (!field || sending) return;
+    const focused = TextInput.State.currentlyFocusedInput();
+    if (focused !== null && focused !== field) return;
+    field.focus();
+    field.setSelection(0, repsLength.current);
+  }, [repsDue, sending]);
   return (
     <View style={styles.row} testID={`set-row-${liftName}-${label}`} onLayout={onLayout}>
       <Text style={styles.heading}>
@@ -117,6 +139,7 @@ export function SetRow({
             <View style={styles.field}>
               <Text style={styles.fieldLabel}>Reps</Text>
               <TextInput
+                ref={repsInput}
                 accessibilityLabel={`${named} reps`}
                 onFocus={revealFocused}
                 inputMode="numeric"
