@@ -10,10 +10,11 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-
 import { renderRouter } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
 
-import { focusBlock } from '../../packages/view-models/src/focusPlanFixture.test-support';
+import { focusBlock, focusPlan, planGroup, planItem } from '../../packages/view-models/src/focusPlanFixture.test-support';
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
+import MoreScreen from './app/(authed)/(tabs)/more';
 import FocusScreen from './app/(authed)/programs/focus';
 import RootLayout from './app/_layout';
 
@@ -57,6 +58,7 @@ const ROUTES = {
   '(authed)/_layout': { default: AuthedLayout, unstable_settings },
   '(authed)/(tabs)/_layout': TabsLayout,
   '(authed)/(tabs)/index': HomeScreen,
+  '(authed)/(tabs)/more': MoreScreen,
   '(authed)/programs/focus': FocusScreen,
 };
 
@@ -92,6 +94,12 @@ let equipmentFails: boolean;
 let spec: LiftingProgramSpecResponse[];
 /** The lifter's muscles for the lifts they changed; null answers the read with a 404. */
 let metadata: Pick<LiftMetadataResponse, 'lift' | 'muscleGroups'>[] | null;
+/** The active program; another's reads are answered as 5-3-1's. */
+let activeProgram: string;
+/** The current macrocycle; null answers with none (a 204). */
+let dashboard: Record<string, unknown> | null;
+/** The focus plans read, as workout number and the day whose blocks each planned (#3446). */
+let planReads: { workoutNum: number; blocksOn: string | null }[];
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -117,10 +125,16 @@ beforeEach(() => {
   equipmentFails = false;
   spec = [];
   metadata = null;
+  dashboard = null;
+  planReads = [];
+  activeProgram = '5-3-1';
   jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
   global.fetch = jest.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
-    const path = url.replace(/^.*\/v1/, '').replace(/\?.*$/, '');
+    const path = url
+      .replace(/^.*\/v1/, '')
+      .replace(/\?.*$/, '')
+      .replace(`/programs/${activeProgram}/`, '/programs/5-3-1/');
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     if (method !== 'GET' && failNext?.path.test(path)) {
@@ -128,9 +142,31 @@ beforeEach(() => {
       failNext = null;
       return json({ code, message: 'refused' }, status);
     }
-    if (path === '/users/me/settings') return json({ activeProgram: '5-3-1', unit: 'lbs', phaseSuggestionDays: 14 });
+    if (path === '/users/me/settings') return json({ activeProgram, unit: 'lbs', phaseSuggestionDays: 14 });
     // No macrocycle yet: the screen still sets focus work up, and says there's no week to show.
-    if (path === '/programs/5-3-1/macrocycles/current') return new Response(null, { status: 204 });
+    if (path === '/programs/5-3-1/macrocycles/current') return dashboard ? json(dashboard) : new Response(null, { status: 204 });
+    const planned = /^\/programs\/5-3-1\/workouts\/(\d+)\/focus$/.exec(path);
+    if (planned && method === 'GET') {
+      // As the API plans it: the blocks running on `blocksOn`, or today's without it.
+      const blocksOn = new URL(url).searchParams.get('blocksOn');
+      const workoutNum = Number(planned[1]);
+      planReads.push({ workoutNum, blocksOn });
+      const day = blocksOn ?? '2026-11-20';
+      const groups = stored
+        .filter((block) => block.rangeStart <= day && day <= block.rangeEnd)
+        .map((block) =>
+          block.area === 'Shoulders' ?
+            // Overhead Press is planned, so Reduce takes a set off each shoulders lift.
+            planGroup({
+              block,
+              items: [planItem('Arnold Press', 2, { reducedFrom: 3 }), planItem('Face Pull', 2, { reducedFrom: 3 })],
+              overlap: { lifts: ['Overhead Press'], mode: 'reduce' },
+            })
+          : planGroup({ block, items: [planItem(block.pool[0]?.lift ?? 'Plank')] }),
+        );
+      const sets = groups.flatMap((group) => group.items).reduce((total, item) => total + item.sets, 0);
+      return json(focusPlan({ workoutNum, today: '2026-11-20', groups, sets, seconds: sets * 120 }));
+    }
     if (path === '/programs/5-3-1/spec') return json(spec);
     // The lifter's muscles: none by default, which 404s, so the catalog's are used.
     if (path === '/lifts/metadata' && metadata) return json(metadata);
@@ -289,7 +325,7 @@ describe('Focus work on the phone (#3377)', () => {
     await open();
     failNext = { path: /^\/focus\/settings$/, status: 500, code: 'internal-error' };
     fireEvent.press(await screen.findByRole('button', { name: 'Increase Extra sets per day' }));
-    expect(await screen.findByText('A change didn’t save, so the screen now shows what was saved.')).toBeTruthy();
+    expect(await screen.findByText('Your change to the daily focus guide didn’t save, so the screen now shows what was saved.')).toBeTruthy();
     expect(screen.getByLabelText('Extra sets per day: 9')).toBeTruthy();
   });
 
@@ -489,7 +525,12 @@ describe('Focus work on the phone (#3377)', () => {
       await waitFor(() => expect(pools()).toHaveLength(count));
       return pools()[count - 1] as FocusPoolEntry[];
     }
-    const row = (lift: string) => within(screen.getByTestId(`focus-pool-${lift}`));
+    /** A lift's row, opened first when it is closed to its summary (#3517). */
+    const row = (lift: string) => {
+      const toggle = within(screen.getByTestId(`focus-pool-${lift}`)).getByRole('button', { name: `Settings for ${lift}` });
+      if (!toggle.props.accessibilityState?.expanded) fireEvent.press(toggle);
+      return within(screen.getByTestId(`focus-pool-${lift}`));
+    };
     const choose = (lift: string, sheet: RegExp, option: string | RegExp) => {
       fireEvent.press(row(lift).getByRole('button', { name: sheet }));
       fireEvent.press(screen.getByRole('radio', { name: option }));
@@ -513,7 +554,48 @@ describe('Focus work on the phone (#3377)', () => {
 
       fireEvent.press(row('Face Pull').getByRole('button', { name: 'Remove Face Pull from the pool' }));
       expect((await sent(2)).map((entry) => entry.lift)).toEqual(['Lateral Raise', 'Arnold Press']);
-      expect(await shoulders.findByText('Removed Face Pull from the Shoulders pool.')).toBeTruthy();
+      // Under the pool's heading, in view of the Remove just tapped, not below every lift (#3517).
+      // spec: requirement-369
+      expect(await within(screen.getByTestId('focus-pool-head-b-shoulders')).findByText('Removed Face Pull from the Shoulders pool.')).toBeTruthy();
+    });
+
+    // spec: requirement-369
+    it('closes each lift to its name and a summary, so Add a lift is in reach (#3517)', async () => {
+      const shoulders = await openShoulders();
+      const lateral = within(screen.getByTestId('focus-pool-Lateral Raise'));
+      const toggle = lateral.getByRole('button', { name: 'Settings for Lateral Raise' });
+      expect(toggle.props.accessibilityState).toMatchObject({ expanded: false });
+      expect(lateral.getByText(/^Follows selection · \d+ sets of \d+–\d+ reps at /)).toBeTruthy();
+      // No lift's settings stand between the pool's heading and its Add a lift.
+      expect(shoulders.queryByRole('button', { name: /^Include: / })).toBeNull();
+      expect(shoulders.queryByRole('button', { name: /^Increase Sets / })).toBeNull();
+      expect(shoulders.getByRole('button', { name: 'Add a lift to the Shoulders pool: choose one' })).toBeTruthy();
+      fireEvent.press(toggle);
+      expect(lateral.getByRole('button', { name: 'Increase Sets (Lateral Raise)' })).toBeTruthy();
+      expect(within(screen.getByTestId('focus-pool-Face Pull')).queryByRole('button', { name: /^Include: / })).toBeNull();
+    });
+
+    // spec: requirement-369
+    it('says its terms in plain words (#3517)', async () => {
+      spec = [
+        { week: 1, lift: 'Squat', order: 1, offset: 0, increment: 5, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' },
+        { week: 1, lift: 'Curl', order: 2, offset: 0, increment: 2.5, sets: 3, reps: 8, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' },
+      ];
+      stored = [{ ...SHOULDERS, progression: 'rpe' }, BICEPS];
+      activeProgram = 'rpt';
+      const shoulders = await openShoulders();
+      expect(shoulders.getByText('Priority 1')).toBeTruthy();
+      expect(shoulders.queryByText('P1')).toBeNull();
+      expect(within(screen.getByTestId('focus-pool-Face Pull')).getByText(/\(secondary\)/)).toBeTruthy();
+      expect(shoulders.getByRole('tab', { name: '% of training max' })).toBeTruthy();
+      expect(shoulders.getByText(/RPE, rate of perceived exertion, out of 10/)).toBeTruthy();
+      expect(shoulders.getByText(/^Prompt me: as it ends, you choose what follows\. Auto-roll: /)).toBeTruthy();
+      // The program by its name, as Workout shows it, not its id.
+      expect(screen.getByText('Program: Reverse Pyramid Training (Lyle/Eric Helms)')).toBeTruthy();
+      expect(screen.queryByText('Program: rpt')).toBeNull();
+      // A wave's plate note, in words.
+      choose('Lateral Raise', /^Style: /, /^5\/3\/1 wave/);
+      expect(await row('Lateral Raise').findByText(/don’t all round to the same weight step/)).toBeTruthy();
     });
 
     it('clears the pool’s confirmation when the next save fails, as the web does (#2559)', async () => {
@@ -522,7 +604,7 @@ describe('Focus work on the phone (#3377)', () => {
       expect(await shoulders.findByText('Saved Lateral Raise’s settings.')).toBeTruthy();
       failNext = { path: /^\/focus\/blocks\/b-shoulders$/, status: 500, code: 'internal-error' };
       choose('Lateral Raise', /^Include: /, 'Off');
-      expect(await screen.findByText('A change didn’t save, so the screen now shows what was saved.')).toBeTruthy();
+      expect(await screen.findByText('Your change to the Shoulders block’s lifts didn’t save, so the screen now shows what was saved.')).toBeTruthy();
       expect(shoulders.queryByText('Saved Lateral Raise’s settings.')).toBeNull();
     });
 
@@ -631,6 +713,101 @@ describe('Focus work on the phone (#3377)', () => {
       metadata = [{ lift: 'Lateral Raise', muscleGroups: ['Chest'] }];
       await openShoulders();
       expect(await row('Lateral Raise').findByText('Lateral Raise doesn’t train Shoulders.')).toBeTruthy();
+    });
+  });
+
+  // spec: requirement-369
+  it('opens from More (#3517)', async () => {
+    renderRouter(ROUTES, { initialUrl: '/more' });
+    fireEvent.press(await screen.findByRole('button', { name: /^Focus work, / }));
+    expect(await screen.findByTestId('focus-block-b-shoulders')).toBeTruthy();
+  });
+
+  // spec: requirement-366
+  it('names the block and the setting a failed save lost, or says the block is gone (#3411)', async () => {
+    const shoulders = await open();
+    fireEvent.press(shoulders.getByRole('button', { name: /^Shoulders, Quarterly, / }));
+    failNext = { path: /^\/focus\/blocks\/b-shoulders$/, status: 500, code: 'internal-error' };
+    fireEvent.press(shoulders.getByRole('tab', { name: 'Monthly' }));
+    expect(await screen.findByText('Your change to the Shoulders block’s period didn’t save, so the screen now shows what was saved.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Dismiss' }));
+
+    // Removed elsewhere: the save 404s and the re-read no longer lists it.
+    const biceps = within(screen.getByTestId('focus-block-b-biceps'));
+    fireEvent.press(biceps.getByRole('button', { name: /^Biceps, Monthly, / }));
+    stored = stored.filter((block) => block.id !== 'b-biceps');
+    failNext = { path: /^\/focus\/blocks\/b-biceps$/, status: 404, code: 'not-found' };
+    fireEvent.press(biceps.getByRole('tab', { name: 'Quarterly' }));
+    expect(await screen.findByText('The Biceps block no longer exists.')).toBeTruthy();
+    expect(screen.queryByText(/Biceps block’s period didn’t save/)).toBeNull();
+  });
+
+  describe('This week (#3446, #3516)', () => {
+    beforeEach(() => {
+      // Three workouts a week from Monday the 16th; the first moved to Saturday, so numbers and days disagree.
+      spec = [0, 2, 4].map((offset, i) => ({
+        week: 1,
+        lift: ['Squat', 'Bench Press', 'Deadlift'][i] as string,
+        order: 1,
+        offset,
+        increment: 5,
+        sets: 3,
+        reps: 5,
+        amrap: false,
+        warmUpPct: '',
+        wtDecrementPct: 0,
+        activation: '',
+      }));
+      dashboard = {
+        program: '5-3-1',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-11-16',
+        weeks: [],
+        dateOverrides: { 1: '2026-11-21' },
+        loggedDates: {},
+        skippedWorkoutNums: [],
+        completedWorkoutNums: [],
+      };
+      // Back ends on Thursday the 19th; Core is queued to start on Saturday the 21st.
+      const back = focusBlock({
+        id: 'b-back', series: 'b-back', area: 'Back', period: 'monthly', align: 'custom', start: '2026-10-20',
+        rangeStart: '2026-10-20', rangeEnd: '2026-11-19', status: 'ended', priority: 3, pool: [SHOULDERS.pool[0]!, SHOULDERS.pool[1]!].map((e) => ({ ...e, lift: 'Barbell Row' })).slice(0, 1),
+      });
+      const core = focusBlock({
+        id: 'b-core', series: 'b-core', area: 'Core', period: 'monthly', align: 'custom', start: '2026-11-21',
+        rangeStart: '2026-11-21', rangeEnd: '2026-12-20', status: 'queued', priority: 4, pool: [{ ...SHOULDERS.pool[0]!, lift: 'Plank' }],
+      });
+      stored = [SHOULDERS, BICEPS, back, core];
+    });
+
+    // spec: requirement-367
+    it("plans each workout with the blocks running on its own date", async () => {
+      await open();
+      await screen.findByTestId('focus-this-week');
+      expect(planReads.sort((a, b) => a.workoutNum - b.workoutNum)).toEqual([
+        { workoutNum: 1, blocksOn: '2026-11-21' },
+        { workoutNum: 2, blocksOn: '2026-11-18' },
+        { workoutNum: 3, blocksOn: '2026-11-20' },
+      ]);
+      const lifts = (num: number) => within(screen.getByTestId(`focus-week-${num}`));
+      // Back ended on Thursday, so only Wednesday's workout lists its row.
+      expect(lifts(2).getByText(/Barbell Row/)).toBeTruthy();
+      expect(lifts(3).queryByText(/Barbell Row/)).toBeNull();
+      // Core starts on Saturday, so only Saturday's lists it.
+      expect(lifts(1).getByText(/Plank/)).toBeTruthy();
+      expect(lifts(3).queryByText(/Plank/)).toBeNull();
+    });
+
+    // spec: requirement-368
+    it('lists the days in date order, each saying why its sets are fewer', async () => {
+      await open();
+      const week = within(await screen.findByTestId('focus-this-week'));
+      expect(week.getAllByText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /).map((day) => day.props.children)).toEqual([
+        'Wed, Nov 18',
+        'Fri, Nov 20',
+        'Sat, Nov 21',
+      ]);
+      expect(within(screen.getByTestId('focus-week-3')).getByText('Reduced: Overhead Press trains shoulders')).toBeTruthy();
     });
   });
 

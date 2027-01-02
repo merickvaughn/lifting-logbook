@@ -165,7 +165,7 @@ test.describe('keyboard focus after a create', () => {
   test('stays on + Add focus block when the save fails', async ({ page }) => {
     await page.route('**/v1/focus**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
     await page.getByRole('button', { name: '+ Add focus block' }).press('Enter');
-    await expect(page.getByText(/A change didn’t save/)).toBeVisible();
+    await expect(page.getByText(/^Adding an? .* block didn’t save/)).toBeVisible();
     expect(await focused(page)).toBe('+ Add focus block');
   });
 

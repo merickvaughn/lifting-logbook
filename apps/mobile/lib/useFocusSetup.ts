@@ -25,7 +25,9 @@ import {
   autoRollSuccessor,
   currentWeek,
   editVersion,
+  focusEditChange,
   focusProgramContext,
+  focusSaveFailureMessage,
   followOnBlock,
   newFocusBlock,
   poolChange,
@@ -35,10 +37,12 @@ import {
   shortDate,
   upNext,
   withPriorities,
+  type FocusChange,
   type FocusProgramContext,
   type OwnLift,
   type PhaseFocusSuggestion,
 } from '@lifting-logbook/view-models/focus';
+import { isCustomProgramId, userPrograms } from '@lifting-logbook/view-models/userPrograms';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useApiClient } from '../api';
@@ -50,6 +54,8 @@ import { useLatestRequest } from './useLatestRequest';
 /** What the Focus work screen plans against, read once when it opens (#3377). */
 export type FocusScreenContext = FocusProgramContext & {
   program: string;
+  /** The program's name, as Workout and History show it; undefined when a custom program's read failed. */
+  programName: string | undefined;
   macrocycleNum: number | null;
   unit: WeightUnit;
   /** Days before a phase starts that it is suggested a block (#2478), from Settings → Phases. */
@@ -97,7 +103,7 @@ export function useFocusContext(): FocusContextState & { reload: () => void } {
 async function readContext(client: ApiClient): Promise<FocusScreenContext> {
   const settings = await client.fetchUserSettings();
   const program = programOf(settings);
-  const [dashboard, programSpecs, customLifts, owned, muscleOverrides] = await Promise.all([
+  const [dashboard, programSpecs, customLifts, owned, muscleOverrides, programName] = await Promise.all([
     client.fetchMacrocycleDashboard(program),
     client.fetchProgramSpec(program),
     client.fetchCustomLifts(),
@@ -108,6 +114,13 @@ async function readContext(client: ApiClient): Promise<FocusScreenContext> {
     ),
     // fallback-covered-by: apps/mobile/focus.test.tsx
     client.fetchAllLiftMetadata().catch(() => undefined),
+    // The program's name, as Workout shows it, not its id (#3517). Only a custom program's needs a
+    // read; a failed one shows no name rather than an id.
+    // fallback-covered-by: apps/mobile/focus.test.tsx
+    (isCustomProgramId(program) ? client.fetchCustomPrograms() : Promise.resolve([])).then(
+      (custom) => userPrograms(custom, program).find((p) => p.id === program)?.name,
+      () => undefined,
+    ),
   ]);
   return {
     ...focusProgramContext({
@@ -118,6 +131,7 @@ async function readContext(client: ApiClient): Promise<FocusScreenContext> {
       defaultIncrement: settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT,
     }),
     program,
+    programName,
     macrocycleNum: dashboard ? dashboard.macrocycleNum : null,
     unit: settings.unit ?? DEFAULT_WEIGHT_UNIT,
     phaseSuggestionDays: resolvePhaseSuggestionDays(settings.phaseSuggestionDays),
@@ -138,9 +152,6 @@ interface Reread {
 const NOTHING: Reread = { blocks: false, week: false, guide: false };
 const EVERYTHING: Reread = { blocks: true, week: true, guide: true };
 const BLOCKS_AND_WEEK: Reread = { blocks: true, week: true, guide: false };
-
-/** Why the last saves failed: `stale` when one was refused because its block changed after the screen read it. */
-export type SaveFailure = 'failed' | 'stale';
 
 /** How a create went, for the caller that asked for it. */
 type CreateOutcome = { saved: (created: StoredFocusBlock) => void; failed?: () => void };
@@ -164,7 +175,8 @@ export function useFocusBlocks(context: FocusScreenContext) {
   const [dismissFailed, setDismissFailed] = useState<string | null>(null);
   const [budget, setBudget] = useState<FocusBudget | null>(null);
   const [guideFailed, setGuideFailed] = useState(false);
-  const [saveFailed, setSaveFailed] = useState<SaveFailure | null>(null);
+  /** What the last saves that failed didn't save, said once the re-read shows what did (#3411). */
+  const [saveFailed, setSaveFailed] = useState<string | null>(null);
   const [week, setWeek] = useState<WeekPlans>({ status: 'loading' });
   const [letItEnd, setLetItEnd] = useState<ReadonlySet<string>>(() => new Set());
   /** Creates still in flight: the buttons that create are held until they land. */
@@ -182,7 +194,8 @@ export function useFocusBlocks(context: FocusScreenContext) {
   const generation = useRef(0);
   const weekRequest = useRef(0);
   const stale = useRef<Reread>({ ...NOTHING });
-  const failedSinceReread = useRef(false);
+  /** The changes whose saves failed since the last re-read, in the order made (#3411). */
+  const failedSinceReread = useRef<FocusChange[]>([]);
   const staleSinceReread = useRef(false);
   /** Each block's version from this screen's own checked saves' answers (ADR-039, Amendment 7). */
   const savedVersions = useRef(new Map<string, number>());
@@ -199,21 +212,24 @@ export function useFocusBlocks(context: FocusScreenContext) {
     [],
   );
 
+  // Each workout's number and date, so its preview plans the blocks running that day (#3446).
   const weekKey = currentWeek(workouts, today)
-    .map((workout) => workout.workoutNum)
+    .map((workout) => `${workout.workoutNum}@${workout.date}`)
     .join(',');
 
   const loadWeek = useCallback(
     async (current: () => boolean = () => true) => {
       const request = ++weekRequest.current;
-      const nums = weekKey ? weekKey.split(',').map(Number) : [];
+      const week = weekKey ? weekKey.split(',').map((key) => key.split('@') as [string, string]) : [];
       const applies = () => mounted.current && request === weekRequest.current && current();
-      if (nums.length === 0) {
+      if (week.length === 0) {
         setWeek({ status: 'ready', plans: [] });
         return true;
       }
       try {
-        const plans = await Promise.all(nums.map((num) => client.fetchFocusPlan(program, num, today)));
+        const plans = await Promise.all(
+          week.map(([num, date]) => client.fetchFocusPlan(program, Number(num), today, undefined, { blocksOn: date })),
+        );
         if (applies()) setWeek({ status: 'ready', plans });
         return true;
       } catch {
@@ -232,10 +248,10 @@ export function useFocusBlocks(context: FocusScreenContext) {
           setBlocks(loaded);
           setLoadFailed(false);
         }
-        return true;
+        return loaded;
       } catch {
         if (mounted.current && current()) setLoadFailed(true);
-        return false;
+        return null;
       }
     },
     [client, today],
@@ -287,7 +303,7 @@ export function useFocusBlocks(context: FocusScreenContext) {
    * Runs a save after every earlier one. Once none are left, re-reads what the saves can have
    * changed (everything, after a failure), unless another save arrived meanwhile.
    */
-  function save(task: () => Promise<void>, rereads: Reread) {
+  function save(change: FocusChange, task: () => Promise<void>, rereads: Reread) {
     setAnnouncement(null);
     // An earlier save's confirmation would otherwise sit beside this one's failure (#2559).
     setPoolSaved(null);
@@ -302,7 +318,7 @@ export function useFocusBlocks(context: FocusScreenContext) {
       try {
         await task();
       } catch (error) {
-        failedSinceReread.current = true;
+        failedSinceReread.current.push(change);
         if (mounted.current) setPoolSaved(null);
         if (error instanceof ApiClientError && error.code === FOCUS_BLOCK_STALE_CODE) staleSinceReread.current = true;
         stale.current = { ...EVERYTHING };
@@ -314,7 +330,7 @@ export function useFocusBlocks(context: FocusScreenContext) {
       stale.current = { ...NOTHING };
       const current = sinceNow();
       const [blocksRead] = await Promise.all([
-        needs.blocks ? loadBlocks(current) : true,
+        needs.blocks ? loadBlocks(current) : undefined,
         needs.week ? loadWeek(current) : true,
         needs.guide ? loadGuide(current) : true,
       ]);
@@ -328,9 +344,13 @@ export function useFocusBlocks(context: FocusScreenContext) {
       }
       if (!mounted.current) return;
       setAnswered(new Set());
-      // Claimed only once the blocks on screen really are what the API stored.
-      if (failedSinceReread.current && blocksRead) setSaveFailed(staleSinceReread.current ? 'stale' : 'failed');
-      failedSinceReread.current = false;
+      // Claimed only once the blocks on screen really are what the API stored: a failure re-reads
+      // every block, so the message can say which of the changed blocks are gone.
+      if (failedSinceReread.current.length > 0 && blocksRead) {
+        const ids = new Set(blocksRead.map((block) => block.id));
+        setSaveFailed(focusSaveFailureMessage(failedSinceReread.current, staleSinceReread.current, ids, 'screen'));
+      }
+      failedSinceReread.current = [];
       staleSinceReread.current = false;
     });
   }
@@ -389,7 +409,7 @@ export function useFocusBlocks(context: FocusScreenContext) {
           return [block];
         }),
     );
-    save(async () => {
+    save(focusEditChange(before, patch), async () => {
       const version = editVersion(before.version, savedVersions.current.get(id));
       const saved = await client.updateFocusBlock(id, version === undefined ? full : { ...full, version }, today);
       if (version !== undefined && Number.isInteger(saved.version)) savedVersions.current.set(id, saved.version);
@@ -418,7 +438,7 @@ export function useFocusBlocks(context: FocusScreenContext) {
   /** Creates a block under one idempotency key per intended block (#2404); `outcome` hears how it went. */
   function createBlock(request: CreateFocusBlockRequest, outcome: CreateOutcome) {
     setCreating((count) => count + 1);
-    save(async () => {
+    save({ kind: 'add', area: request.area }, async () => {
       const keyed = [FOCUS_BLOCK_CREATE, request];
       try {
         const created = await client.createFocusBlock(request, today, idempotencyKeyFor(keyed));
@@ -460,7 +480,7 @@ export function useFocusBlocks(context: FocusScreenContext) {
 
   function removeBlock({ id, area }: FocusBlock) {
     setBlocks((current) => current && current.filter((block) => block.id !== id));
-    save(async () => {
+    save({ kind: 'remove', blockId: id, area }, async () => {
       await deleteBlock(id);
       say(`Removed the ${area} focus block.`);
     }, BLOCKS_AND_WEEK);
@@ -473,21 +493,22 @@ export function useFocusBlocks(context: FocusScreenContext) {
     const moved = withPriorities(blocks, ids);
     const rank = activeBlocks(moved, today).findIndex((block) => block.id === id) + 1;
     const area = moved.find((block) => block.id === id)?.area;
+    if (!area) return;
     setBlocks(moved);
     // The order is worked out again when the save runs, from the API's own blocks: a save ahead of
     // it in the queue changes which blocks the reorder has to list.
-    save(async () => {
+    save({ kind: 'priority', blockId: id, area }, async () => {
       const latest = reorderedIds(await client.fetchFocusBlocks(today), today, id, delta);
       if (!latest) return;
       await client.reorderFocusBlocks(latest, today);
-      if (area) say(`Moved ${area} to priority ${rank}.`);
+      say(`Moved ${area} to priority ${rank}.`);
     }, BLOCKS_AND_WEEK);
   }
 
   function setGuide(next: FocusBudget) {
     setBudget(next);
     // The guide only changes this week's totals; the screen already holds what it saved.
-    save(async () => {
+    save({ kind: 'guide' }, async () => {
       await client.updateFocusSettings(next);
       say('Saved the daily focus guide.');
     }, { ...NOTHING, week: true });

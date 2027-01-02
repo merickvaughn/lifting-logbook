@@ -320,6 +320,11 @@ export class FocusWorkoutController {
    * `date` is the workout's own date, which its sets are logged at. A 5/3/1 wave lift plans the
    * week of the wave that date falls in, the week its sets count in, rather than `today`'s
    * (#2581, ADR-039 Amendment 17). Without it, `today`.
+   *
+   * `blocksOn` plans the blocks running on that day instead of today's: the focus page's This week
+   * preview sends each workout's own date, so a block that ends mid-week leaves the later workouts
+   * and one queued to start mid-week joins them (#3446). A workout's own screen doesn't send it.
+   * Stored blocks and recorded sessions still follow `today`, so a preview never rolls a block over.
    */
   @Get('focus')
   async plan(
@@ -328,9 +333,11 @@ export class FocusWorkoutController {
     @Query('today') todayParam: string | undefined,
     @CurrentUser() user: AuthUser,
     @Query('date') dateParam?: string,
+    @Query('blocksOn') blocksOnParam?: string,
   ): Promise<FocusDayPlanResponse> {
     const today = parseToday(todayParam);
     const date = dateParam === undefined ? today : parseIsoDateParam('date', dateParam);
+    const blocksOn = blocksOnParam === undefined ? today : parseIsoDateParam('blocksOn', blocksOnParam);
     const workoutNum = parseWorkoutNum(workoutNumParam);
     const repos = await this.factory.forUser(user);
     const context = await loadFocusWorkoutContext(repos, program, workoutNum);
@@ -353,7 +360,7 @@ export class FocusWorkoutController {
       workoutsPerWeek: context.workoutsPerWeek,
       dayState,
       budget,
-      today,
+      today: blocksOn,
       resolveMuscles: buildMuscleTargetResolver(metadata),
       deloadWeek: context.deloadWeek,
     });

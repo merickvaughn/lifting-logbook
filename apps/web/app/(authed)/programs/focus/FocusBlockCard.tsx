@@ -40,6 +40,7 @@ import {
   DELOAD_HINTS,
   DELOAD_LABELS,
   FOCUS_PROGRESSION_LABELS,
+  focusOnEndHint,
   OVERLAP_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
@@ -238,7 +239,8 @@ export default function FocusBlockCard({
             onConfirm={onRemove}
           />
         : <span className={styles.priority}>
-          <span>P{rank}</span>
+          {/* In words: "P1" wasn't understood (#3517). */}
+          <span>Priority {rank}</span>
           <button
             type="button"
             className={`${styles.prioBtn} focus-ring`}
@@ -520,12 +522,8 @@ export default function FocusBlockCard({
 
             <Field
               label="When it ends"
-              hint={
-                forMacrocycle ?
-                  // A macrocycle block gets no renewal prompt (#2672).
-                  'Let it end: the next macrocycle’s setup is where you add what follows. Auto-roll: the next area runs a month from the day after. A summary of volume and PRs is shown either way.'
-                : 'A summary of volume and PRs is shown either way.'
-              }
+              // A macrocycle block gets no renewal prompt (#2672); "Auto-roll" is said either way (#3517).
+              hint={focusOnEndHint(forMacrocycle)}
             >
               <div className={styles.row}>
                 <Seg

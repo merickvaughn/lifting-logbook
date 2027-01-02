@@ -15,7 +15,7 @@ import type {
   UpdateFocusBlockRequest,
 } from '@lifting-logbook/types';
 import { FOCUS_AREAS, STRENGTH_QUALITIES, isStrengthQuality } from '@lifting-logbook/types/values';
-import type { FocusWeekWorkout } from './focusSetup';
+import { shortDate, type FocusWeekWorkout } from './focusSetup';
 import { sharedWork } from './focusWorkout';
 import { buildWorkoutDays, workoutDateResolver } from './workoutPlan';
 
@@ -185,4 +185,156 @@ export function detectedOverlap(plans: readonly FocusDayPlanResponse[], blockId:
       plans.flatMap((plan) => plan.groups.filter((group) => group.block.id === blockId).flatMap((group) => group.overlap?.lifts ?? [])),
     ),
   ];
+}
+
+/**
+ * A change the focus page or screen saved in the background, kept until the API answers, so a
+ * failed save can say what didn't save (#3411).
+ */
+export type FocusChange =
+  | { kind: 'edit'; blockId: string; area: FocusTarget; fields: readonly string[] }
+  | { kind: 'priority'; blockId: string; area: FocusTarget }
+  | { kind: 'remove'; blockId: string; area: FocusTarget }
+  | { kind: 'add'; area: FocusTarget }
+  | { kind: 'guide' };
+
+/** What each block field is called in a failed save's message. */
+const SETTING_NAMES: Readonly<Record<string, string>> = {
+  area: 'area',
+  period: 'period',
+  align: 'start',
+  start: 'start date',
+  selection: 'selection',
+  overlap: 'overlap rule',
+  deload: 'deload choice',
+  progression: 'progression',
+  timer: 'timer',
+  onEnd: 'end choice',
+  nextArea: 'next area',
+  pool: 'lifts',
+};
+
+/** The edit a patch makes to `block`, named by the fields the lifter changed. */
+export function focusEditChange(block: Pick<FocusBlock, 'id' | 'area'>, patch: UpdateFocusBlockRequest): FocusChange {
+  // A new area brings new lifts and settings with it, which its own control already says.
+  const fields = patch.area ? ['area'] : Object.keys(patch).filter((field) => field !== 'version');
+  return { kind: 'edit', blockId: block.id, area: block.area, fields };
+}
+
+/** "a", "a and b", "a, b and c". */
+function listed(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/**
+ * The message when saves failed (#3411): it names each block's area and the settings that didn't
+ * save, and says a block no longer exists when the re-read after the failure no longer lists it.
+ * `blockIds` is that re-read's blocks, or null when it isn't known. `where` is "page" on the web
+ * and "screen" on the phone. `stale` when a save was refused because its block changed meanwhile.
+ */
+export function focusSaveFailureMessage(
+  failed: readonly FocusChange[],
+  stale: boolean,
+  blockIds: ReadonlySet<string> | null,
+  where: 'page' | 'screen',
+): string {
+  const goneAreas = new Map<string, string>();
+  // A block's edits, by block, so two of them read as one change to its settings.
+  const edits = new Map<string, { area: string; fields: Set<string> }>();
+  /** What didn't save, in the order made; an edit is its block's id until its fields are all known. */
+  const named: ({ edit: string } | string)[] = [];
+  const add = (phrase: string) => !named.includes(phrase) && named.push(phrase);
+  for (const change of failed) {
+    if ('blockId' in change && blockIds !== null && !blockIds.has(change.blockId)) {
+      // A removal whose block is gone did what it was for.
+      if (change.kind !== 'remove') goneAreas.set(change.blockId, change.area);
+      continue;
+    }
+    switch (change.kind) {
+      case 'edit': {
+        let edit = edits.get(change.blockId);
+        if (!edit) {
+          edit = { area: change.area, fields: new Set<string>() };
+          edits.set(change.blockId, edit);
+          named.push({ edit: change.blockId });
+        }
+        for (const field of change.fields) edit.fields.add(SETTING_NAMES[field] ?? 'settings');
+        break;
+      }
+      case 'priority':
+        add(`your change to the ${change.area} block’s priority`);
+        break;
+      case 'remove':
+        add(`removing the ${change.area} block`);
+        break;
+      case 'add':
+        add(`adding a ${change.area} block`);
+        break;
+      case 'guide':
+        add('your change to the daily focus guide');
+        break;
+    }
+  }
+  const phrases = named.map((item) => {
+    if (typeof item === 'string') return item;
+    const edit = edits.get(item.edit);
+    return `your change to the ${edit?.area} block’s ${listed([...(edit?.fields ?? [])])}`;
+  });
+  const sentences = [...goneAreas.values()].map((area) => `The ${area} block no longer exists.`);
+  if (phrases.length > 0) {
+    const what = listed(phrases);
+    sentences.push(
+      stale ?
+        `A focus block changed after this ${where} loaded it, so ${what} didn’t save. The ${where} now shows the block as saved, so you can make the change again.`
+      : `${what.charAt(0).toUpperCase()}${what.slice(1)} didn’t save, so the ${where} now shows what was saved.`,
+    );
+  }
+  return sentences.length > 0 ? sentences.join(' ') : `A change didn’t save, so the ${where} now shows what was saved.`;
+}
+
+/** One workout of the This week list (#3516). */
+export interface FocusWeekRow {
+  workoutNum: number;
+  /** "Mon, Oct 26", or "Workout 4" when its date isn't known. */
+  day: string;
+  lifts: string[];
+  /** "4 sets · 8 min", with " · over the guide" when over it. */
+  totals: string;
+  over: boolean;
+  /** Why the day's sets are fewer than its lifts' own, or null when they aren't. */
+  why: string | null;
+}
+
+/**
+ * This week's focus work, a row per workout in date order (#3516): a workout moved to another day
+ * keeps its number, so the plans' order isn't the days'. A row says why when its sets are fewer
+ * than its lifts' own: an overlap's Reduce, a deload week, or lifts trimmed for the guide.
+ */
+export function focusWeekRows(plans: readonly FocusDayPlanResponse[], workouts: readonly FocusWeekWorkout[]): FocusWeekRow[] {
+  const dateOf = new Map(workouts.map((workout) => [workout.workoutNum, workout.date] as const));
+  const sorted = [...plans].sort((a, b) => {
+    const [da, db] = [dateOf.get(a.workoutNum), dateOf.get(b.workoutNum)];
+    if (da !== db) return da === undefined ? 1 : db === undefined ? -1 : da < db ? -1 : 1;
+    return a.workoutNum - b.workoutNum;
+  });
+  return sorted.map((plan) => {
+    const date = dateOf.get(plan.workoutNum);
+    const reasons: string[] = [];
+    for (const group of plan.groups) {
+      if (group.overlap && group.items.some((item) => item.reducedFrom !== undefined)) {
+        const who = isStrengthQuality(group.block.area) ? ['Planned work'] : group.overlap.lifts;
+        reasons.push(`Reduced: ${who.join(' & ')} ${who.length > 1 ? 'train' : 'trains'} ${sharedWork(group.block.area)}`);
+      }
+      if (group.items.some((item) => item.deloadFrom !== undefined)) reasons.push(`Deload week: ${group.block.area} sets halved`);
+      if (group.trimmed.length > 0) reasons.push(`Trimmed: ${listed(group.trimmed)}`);
+    }
+    return {
+      workoutNum: plan.workoutNum,
+      day: date ? shortDate(date) : `Workout ${plan.workoutNum}`,
+      lifts: plan.groups.flatMap((group) => group.items.map((item) => item.lift)),
+      totals: `${plan.sets} sets · ${Math.round(plan.seconds / 60)} min${plan.over ? ' · over the guide' : ''}`,
+      over: plan.over,
+      why: reasons.length > 0 ? [...new Set(reasons)].join('. ') : null,
+    };
+  });
 }

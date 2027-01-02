@@ -3,15 +3,18 @@ import {
   detectedOverlap,
   editVersion,
   focusAreaKey,
+  focusEditChange,
   focusPeriodName,
   focusProgramContext,
+  focusSaveFailureMessage,
   focusTargetGroups,
+  focusWeekRows,
   overlapHint,
   poolChange,
   settingsChangedLift,
   weekGuideLine,
 } from './focusPage';
-import { focusBlock, focusPlan, planGroup, poolEntry } from './focusPlanFixture.test-support';
+import { focusBlock, focusPlan, planGroup, planItem, poolEntry } from './focusPlanFixture.test-support';
 
 const spec = (overrides: Partial<LiftingProgramSpecResponse>): LiftingProgramSpecResponse => ({
   week: 1,
@@ -148,5 +151,92 @@ describe('this week', () => {
       'This week, Overhead Press, Push Press train shoulders. Per-lift rules below also apply.',
     );
     expect(overlapHint('Shoulders', [])).toBe('No lift planned this week has shoulders as a primary mover. Per-lift rules below also apply.');
+  });
+});
+
+// spec: requirement-366
+describe('what a failed save says (#3411)', () => {
+  const shoulders = focusBlock({ id: 'sh', area: 'Shoulders' });
+  const back = focusBlock({ id: 'bk', area: 'Back' });
+  const both = new Set(['sh', 'bk']);
+
+  it('names the block’s area and the setting that didn’t save', () => {
+    const change = focusEditChange(shoulders, { period: 'quarterly', version: 3 });
+    expect(change).toEqual({ kind: 'edit', blockId: 'sh', area: 'Shoulders', fields: ['period'] });
+    expect(focusSaveFailureMessage([change], false, both, 'page')).toBe(
+      'Your change to the Shoulders block’s period didn’t save, so the page now shows what was saved.',
+    );
+  });
+
+  it('puts one block’s failed edits together, and lists each block’s', () => {
+    const failed = [
+      focusEditChange(shoulders, { period: 'monthly' }),
+      focusEditChange(back, { pool: [] }),
+      focusEditChange(shoulders, { overlap: 'swap', selection: 'rotate' }),
+      { kind: 'guide' } as const,
+    ];
+    expect(focusSaveFailureMessage(failed, false, both, 'screen')).toBe(
+      'Your change to the Shoulders block’s period, overlap rule and selection, your change to the Back block’s lifts and your change to the daily focus guide didn’t save, so the screen now shows what was saved.',
+    );
+  });
+
+  it('names a new area as the one change, whatever lifts came with it', () => {
+    expect(focusEditChange(shoulders, { area: 'Back', pool: [], selection: 'pick' })).toMatchObject({ fields: ['area'] });
+  });
+
+  it('says a block no longer exists when the re-read doesn’t list it', () => {
+    const failed = [focusEditChange(shoulders, { period: 'quarterly' })];
+    expect(focusSaveFailureMessage(failed, false, new Set(['bk']), 'page')).toBe('The Shoulders block no longer exists.');
+    // A removal whose block is gone did what it was for; the rest is still said.
+    expect(
+      focusSaveFailureMessage([{ kind: 'remove', blockId: 'sh', area: 'Shoulders' }, { kind: 'priority', blockId: 'bk', area: 'Back' }], false, new Set(['bk']), 'page'),
+    ).toBe('Your change to the Back block’s priority didn’t save, so the page now shows what was saved.');
+  });
+
+  it('says a refused stale edit can be made again, and names a failed add and removal', () => {
+    expect(focusSaveFailureMessage([focusEditChange(back, { deload: 'skip' })], true, both, 'screen')).toBe(
+      'A focus block changed after this screen loaded it, so your change to the Back block’s deload choice didn’t save. The screen now shows the block as saved, so you can make the change again.',
+    );
+    expect(focusSaveFailureMessage([{ kind: 'add', area: 'Core' }, { kind: 'remove', blockId: 'bk', area: 'Back' }], false, both, 'page')).toBe(
+      'Adding a Core block and removing the Back block didn’t save, so the page now shows what was saved.',
+    );
+  });
+
+  it('falls back to the general message when it knows nothing to name', () => {
+    expect(focusSaveFailureMessage([], false, null, 'page')).toBe('A change didn’t save, so the page now shows what was saved.');
+  });
+});
+
+// spec: requirement-368
+describe("This week's rows (#3516)", () => {
+  const workouts = [
+    { workoutNum: 1, week: 1, date: '2026-11-21', done: false },
+    { workoutNum: 2, week: 1, date: '2026-11-18', done: false },
+    { workoutNum: 3, week: 1, date: '2026-11-20', done: false },
+  ];
+
+  it('lists the workouts in date order, not by number', () => {
+    const plans = [1, 2, 3].map((workoutNum) => focusPlan({ workoutNum }));
+    expect(focusWeekRows(plans, workouts).map((row) => row.day)).toEqual(['Wed, Nov 18', 'Fri, Nov 20', 'Sat, Nov 21']);
+    // A workout whose date isn't known goes last, by its number.
+    expect(focusWeekRows([focusPlan({ workoutNum: 9 }), ...plans], workouts).map((row) => row.day)[3]).toBe('Workout 9');
+  });
+
+  it('says why a day’s sets are fewer than its lifts’ own', () => {
+    const shoulders = focusBlock({ area: 'Shoulders' });
+    const reduced = planGroup({
+      block: shoulders,
+      items: [planItem('Arnold Press', 2, { reducedFrom: 3 }), planItem('Face Pull', 2, { reducedFrom: 3 })],
+      overlap: { lifts: ['Overhead Press'], mode: 'reduce' },
+    });
+    const [row] = focusWeekRows([focusPlan({ workoutNum: 2, groups: [reduced], sets: 4, seconds: 480 })], workouts);
+    expect(row).toMatchObject({ lifts: ['Arnold Press', 'Face Pull'], totals: '4 sets · 8 min', why: 'Reduced: Overhead Press trains shoulders' });
+
+    const deload = planGroup({ block: shoulders, items: [planItem('Face Pull', 2, { deloadFrom: 3 })], trimmed: ['Lateral Raise'] });
+    expect(focusWeekRows([focusPlan({ workoutNum: 2, groups: [deload], over: true })], workouts)[0]).toMatchObject({
+      why: 'Deload week: Shoulders sets halved. Trimmed: Lateral Raise',
+      totals: '6 sets · 10 min · over the guide',
+    });
+    expect(focusWeekRows([focusPlan({ workoutNum: 2 })], workouts)[0]?.why).toBeNull();
   });
 });
