@@ -2948,6 +2948,31 @@ link, its current training max, its training-max history newest first with each 
 its logged sets newest first, which the lifter can narrow by a lightest weight and by date. A lift
 that isn't in the logbook says so.
 
+### requirement-356
+
+**Status:** accepted · **Authority:** [#3542][i-3542] (2027-01-01)
+
+The mobile app's More → Calendar shows what the web's calendar does ([requirement-127](#requirement-127)),
+placed by the same rules: the current macrocycle's phases, the diet and training phases, a line
+through the weigh-ins and a lane per focus block series, over seven months from the month before
+today, with the months and a Today line. Tapping a bar shows its card: a program phase's dates and
+weeks; a phase's dates, with a way to Settings → Phases; and a focus block's dates and status, with a
+running block's settings, a way to edit it in Focus work and, when it is about to end, the offer to
+renew it or queue another area, a queued block's removal, and an ended block's summary. A row whose
+read fails says so, and the rest still show.
+
+### requirement-360
+
+**Status:** accepted · **Authority:** [#3523][i-3523] (2027-01-01)
+
+The mobile app edits a lift's settings as the web's lift editor does, opened from Manage Lifts'
+Edit: its primary and secondary muscles, with where they come from; its substitutions, found by any
+of a catalog lift's spellings; whether it is foundational; its progression; and the lifter's own
+how-to link. Save Changes sends the web's request, clearing the link stored under the lift's other
+names when the link changed, and goes back to Manage Lifts saying whose settings were saved; Reset
+sets the defaults. Each of the lift's modifications is edited and saved on its own, as on the web.
+A lift the workout doesn't plan, or a complex, has no editor.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3160,6 +3185,7 @@ rest of that proposal does.
 [i-3451]: https://github.com/merickvaughn/lifting-logbook/issues/3451
 [i-3422]: https://github.com/merickvaughn/lifting-logbook/issues/3422
 [i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
+[i-3523]: https://github.com/merickvaughn/lifting-logbook/issues/3523
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
@@ -3168,3 +3194,4 @@ rest of that proposal does.
 [i-3543]: https://github.com/merickvaughn/lifting-logbook/issues/3543
 [i-3437]: https://github.com/merickvaughn/lifting-logbook/issues/3437
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133
+[i-3542]: https://github.com/merickvaughn/lifting-logbook/issues/3542

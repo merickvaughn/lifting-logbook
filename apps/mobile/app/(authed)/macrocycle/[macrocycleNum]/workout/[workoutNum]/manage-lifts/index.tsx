@@ -10,11 +10,10 @@ import { LoadState } from '../../../../../../../components/LoadState';
 import { Screen } from '../../../../../../../components/Screen';
 import { macrocycleChanged } from '../../../../../../../lib/macrocycleChanged';
 import { loadWorkoutLifts, WORKOUT_CHANGED_MESSAGE, type WorkoutLifts } from '../../../../../../../lib/manageLifts';
-import { openWeb } from '../../../../../../../lib/openWeb';
 import { useLatestRequest } from '../../../../../../../lib/useLatestRequest';
 import { useTheme, type Theme } from '../../../../../../../theme';
 
-type Params = { macrocycleNum: string; workoutNum: string; added?: string; swapped?: string };
+type Params = { macrocycleNum: string; workoutNum: string; added?: string; swapped?: string; saved?: string };
 
 type Load =
   | { status: 'loading' }
@@ -25,15 +24,15 @@ type Load =
 /**
  * Manage Lifts on the phone (#3168), as on the web: the workout's lifts, each with Replace and
  * Remove, and Add Lift. Remove takes the lift out of this workout only. Replace and Add Lift open
- * the lift picker, which comes back here saying which lift it added or swapped in (#2555). A
- * lift's settings are edited on the web until the lift editor comes to the app (#3167).
+ * the lift picker, which comes back here saying which lift it added or swapped in (#2555). Edit
+ * opens the lift editor, which comes back saying whose settings it saved (#3523).
  */
 export default function ManageLiftsScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
   const router = useRouter();
-  const { workoutNum: workoutParam, added, swapped } = useLocalSearchParams<Params>();
+  const { workoutNum: workoutParam, added, swapped, saved } = useLocalSearchParams<Params>();
   const workoutNum = Number(workoutParam);
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [pending, setPending] = useState<string | null>(null);
@@ -66,10 +65,10 @@ export default function ManageLiftsScreen() {
   // A pick's notice is shown once: it moves out of the params, so a later Remove or a picker
   // closed without a pick doesn't bring it back.
   useEffect(() => {
-    if (!added && !swapped) return;
-    setSaid(added ? `Added ${added}.` : `Swapped in ${swapped}.`);
-    router.setParams({ added: undefined, swapped: undefined });
-  }, [added, swapped, router]);
+    if (!added && !swapped && !saved) return;
+    setSaid(added ? `Added ${added}.` : swapped ? `Swapped in ${swapped}.` : `Saved ${saved}’s settings.`);
+    router.setParams({ added: undefined, swapped: undefined, saved: undefined });
+  }, [added, swapped, saved, router]);
 
   const remove = (data: WorkoutLifts, row: ManageLiftRow) => {
     const { program, workout } = data;
@@ -150,11 +149,18 @@ export default function ManageLiftsScreen() {
           onRemove={(row) => remove(load.data, row)}
           onReplace={(row) => pick(load.data, row)}
           onAdd={() => pick(load.data)}
-          onEdit={(row) =>
-            openWeb(
-              `/macrocycle/${load.data.workout.macrocycleNum}/workout/${load.data.workout.workoutNum}/detail/manage-lifts/edit/${encodeURIComponent(row.lift)}`,
-            )
-          }
+          onEdit={(row) => {
+            setSaid(null);
+            setError(null);
+            router.push({
+              pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]/manage-lifts/edit/[lift]',
+              params: {
+                macrocycleNum: String(load.data.workout.macrocycleNum),
+                workoutNum: String(load.data.workout.workoutNum),
+                lift: row.lift,
+              },
+            });
+          }}
         />
       )}
     </Screen>
@@ -212,7 +218,6 @@ function Loaded({ data, styles, theme, pending, error, message, onRemove, onRepl
                     <SmallButton
                       label="Edit"
                       accessibilityLabel={`Edit ${row.name}`}
-                      opensBrowser
                       disabled={pending !== null}
                       onPress={() => onEdit(row)}
                       theme={theme}
@@ -253,17 +258,15 @@ type SmallButtonProps = {
   theme: Theme;
   danger?: boolean;
   busy?: boolean;
-  opensBrowser?: boolean;
 };
 
 /** One of a row's actions: an outlined button at least 48 dp tall, side by side with the others. */
-function SmallButton({ label, accessibilityLabel, onPress, disabled, theme, danger, busy, opensBrowser }: SmallButtonProps) {
+function SmallButton({ label, accessibilityLabel, onPress, disabled, theme, danger, busy }: SmallButtonProps) {
   const color = disabled ? theme.colorTextMuted : danger ? theme.colorErrorText : theme.colorText;
   return (
     <Pressable
-      accessibilityRole={opensBrowser ? 'link' : 'button'}
+      accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint={opensBrowser ? 'Opens in your browser' : undefined}
       accessibilityState={{ disabled, busy: busy === true }}
       disabled={disabled}
       onPress={onPress}
@@ -285,7 +288,6 @@ function SmallButton({ label, accessibilityLabel, onPress, disabled, theme, dang
       {busy ? <ActivityIndicator color={color} /> : null}
       <Text style={{ fontSize: 16, fontWeight: '600', color }}>
         {label}
-        {opensBrowser ? ' ↗' : ''}
       </Text>
     </Pressable>
   );
