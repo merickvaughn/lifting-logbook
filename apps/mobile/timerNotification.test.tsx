@@ -10,6 +10,7 @@ import * as Speech from 'expo-speech';
 
 import {
   KEEP_BEEP_LABEL,
+  MUSIC_HINT,
   MUSIC_LABEL,
   NOTIFICATION_LABEL,
   OPEN_ANDROID_SETTINGS,
@@ -530,6 +531,7 @@ describe('the Sounds settings on the phone (#3082)', () => {
   it('chooses how sounds meet music', async () => {
     await renderSettled(<Settings />);
     await screen.findByText(MUSIC_LABEL);
+    expect(screen.getByText(MUSIC_HINT)).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('radio', { name: 'Lower the music' }));
     expect(screen.getByRole('radio', { name: 'Lower the music' })).toBeChecked();
   });

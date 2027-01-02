@@ -97,6 +97,8 @@ export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds on the web';
 export const VOLUME_LABEL = 'Volume';
 export const VOLUME_HINT = 'Every timer sound and the voice. The phone’s media volume still applies.';
 export const MUSIC_LABEL = 'With music playing';
+/** Says what the three choices do, which a usability test found unclear from their names alone. */
+export const MUSIC_HINT = 'While a timer sound plays: mix plays over your music, lower turns it down, pause stops it.';
 export const MUSIC_OPTIONS: readonly { value: TimerAudioSession; label: string }[] = [
   { value: 'mix', label: 'Mix with music' },
   { value: 'duck', label: 'Lower the music' },
@@ -648,6 +650,7 @@ function SoundSettings({
         </View>
         <View style={styles.field}>
           <Text style={styles.label}>{MUSIC_LABEL}</Text>
+          <Text style={styles.hint}>{MUSIC_HINT}</Text>
           <View accessibilityRole="radiogroup" accessibilityLabel={MUSIC_LABEL} style={styles.chips}>
             {MUSIC_OPTIONS.map(({ value, label }) => (
               <Chip
