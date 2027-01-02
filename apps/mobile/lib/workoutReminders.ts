@@ -103,6 +103,30 @@ async function ensureChannel(): Promise<void> {
   channelMade = true;
 }
 
+async function setReminders(workout: UnfinishedWorkoutState | null, reminders: TimerReminders, now: Date): Promise<void> {
+  const due = workout && reminders.on ? workout : null;
+  const moments = due ? reminderMoments(now, reminders, due.nextScheduledDate) : {};
+  for (const which of Object.keys(REMINDER_IDS) as Which[]) {
+    const date = moments[which];
+    if (due && !isReminderTime(reminders[which])) console.warn('[reminders] time not HH:MM, skipped', which, reminders[which]);
+    if (!due || date === undefined) {
+      await cancelOne(which);
+      continue;
+    }
+    try {
+      await ensureChannel();
+      const { title, body } = reminderContent(due);
+      await Notifications.scheduleNotificationAsync({
+        identifier: REMINDER_IDS[which],
+        content: { title, body, data: { url: REMINDER_URL } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: REMINDER_CHANNEL },
+      });
+    } catch (err) {
+      console.warn('[reminders] schedule failed', REMINDER_IDS[which], err);
+    }
+  }
+}
+
 /**
  * Sets the reminders for `workout`: each one due is scheduled under its identifier, replacing the
  * one before, and one not due is cancelled. With no unfinished workout, or reminders off, both are
@@ -114,28 +138,25 @@ export function scheduleWorkoutReminders(
   reminders: TimerReminders,
   now: Date = new Date(),
 ): Promise<void> {
+  return inTurn(() => setReminders(workout, reminders, now));
+}
+
+/**
+ * Sets the reminders for `workout` as `scheduleWorkoutReminders` does, with the settings read in
+ * its turn, so a cancel queued before it (a finish, or reminders turned off) runs first and its
+ * answer is read. When `stillShown()` says the workout has changed since, a finish for one, they're
+ * left to what changed it. Never throws.
+ */
+export function updateWorkoutReminders(workout: UnfinishedWorkoutState | null, stillShown: () => boolean): Promise<void> {
   return inTurn(async () => {
-    const due = workout && reminders.on ? workout : null;
-    const moments = due ? reminderMoments(now, reminders, due.nextScheduledDate) : {};
-    for (const which of Object.keys(REMINDER_IDS) as Which[]) {
-      const date = moments[which];
-      if (due && !isReminderTime(reminders[which])) console.warn('[reminders] time not HH:MM, skipped', which, reminders[which]);
-      if (!due || date === undefined) {
-        await cancelOne(which);
-        continue;
-      }
-      try {
-        await ensureChannel();
-        const { title, body } = reminderContent(due);
-        await Notifications.scheduleNotificationAsync({
-          identifier: REMINDER_IDS[which],
-          content: { title, body, data: { url: REMINDER_URL } },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: REMINDER_CHANNEL },
-        });
-      } catch (err) {
-        console.warn('[reminders] schedule failed', REMINDER_IDS[which], err);
-      }
+    let reminders: TimerReminders;
+    try {
+      reminders = (await timerStorage.loadSettings()).reminders;
+    } catch (err) {
+      console.warn('[reminders] settings read failed', err);
+      return;
     }
+    if (stillShown()) await setReminders(workout, reminders, new Date());
   });
 }
 
@@ -147,9 +168,14 @@ export function isWorkoutReminder(identifier: string): boolean {
 /** Whether the phone lets the app show these reminders: Android 13's permission, or none to ask. */
 export type ReminderPermission = 'granted' | 'denied' | 'undetermined';
 
+/** expo's status as one of these: anything but an answer reads as not answered yet. */
+function permissionOf(status: string): ReminderPermission {
+  return status === 'granted' || status === 'denied' ? status : 'undetermined';
+}
+
 export async function reminderPermission(): Promise<ReminderPermission> {
   try {
-    return (await Notifications.getPermissionsAsync()).status as ReminderPermission;
+    return permissionOf((await Notifications.getPermissionsAsync()).status);
   } catch (err) {
     console.warn('[reminders] permission read failed', err);
     return 'undetermined';
@@ -161,7 +187,7 @@ export async function askReminderPermission(): Promise<ReminderPermission> {
   const now = await reminderPermission();
   if (now !== 'undetermined') return now;
   try {
-    return (await Notifications.requestPermissionsAsync()).status as ReminderPermission;
+    return permissionOf((await Notifications.requestPermissionsAsync()).status);
   } catch (err) {
     console.warn('[reminders] permission ask failed', err);
     return 'undetermined';
@@ -205,10 +231,7 @@ export function useWorkoutReminders(state: UnfinishedWorkoutState | null | undef
       if (next !== 'background') return;
       const shown = latest.current;
       if (shown === undefined || !fresh.current) return;
-      timerStorage.loadSettings().then(
-        (settings) => scheduleWorkoutReminders(shown, settings.reminders),
-        (err: unknown) => console.warn('[reminders] settings read failed', err),
-      );
+      void updateWorkoutReminders(shown, () => latest.current === shown);
     });
     return () => subscription.remove();
   }, []);

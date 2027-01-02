@@ -17,7 +17,8 @@ export const setNotificationChannelAsync = jest.fn(() => Promise.resolve(null));
 export const scheduleNotificationAsync = jest.fn((request: { identifier?: string }) => Promise.resolve(request.identifier ?? ''));
 export const cancelScheduledNotificationAsync = jest.fn((_id: string) => Promise.resolve());
 export const dismissNotificationAsync = jest.fn((_id: string) => Promise.resolve());
-export const getPermissionsAsync = jest.fn(() => Promise.resolve({ status: permission }));
+// A string, as a test can answer a status outside the three the app knows.
+export const getPermissionsAsync = jest.fn((): Promise<{ status: string }> => Promise.resolve({ status: permission }));
 export const requestPermissionsAsync = jest.fn(() => {
   if (permission === 'undetermined') permission = 'granted';
   return Promise.resolve({ status: permission });

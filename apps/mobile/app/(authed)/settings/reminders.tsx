@@ -63,22 +63,24 @@ export default function RemindersScreen() {
     };
   }, [client]);
 
+  // Resolves once the phone's copy is queued to be written, so a settings read after it finds it;
+  // the upload goes on after.
   async function save(next: TimerReminders, what: string) {
     saved.current = next;
     // Read again first, so a timer change made since this screen opened isn't undone.
     const current = await timerStorage.loadSettings();
-    await saveTimerSettings(client, { ...current, reminders: next });
-    setStatus(`${what}, saved`);
+    void saveTimerSettings(client, { ...current, reminders: next }).then(() => setStatus(`${what}, saved`));
   }
 
   function changeSwitch(on: boolean) {
     if (!shown || !saved.current) return;
     setShown({ ...shown, on });
+    const saving = save({ ...saved.current, on }, on ? 'Reminders on' : 'Reminders off');
     // Off: the reminders already scheduled go now (#3440). On: they're scheduled when the app next
-    // leaves the front, with the workout as it stands then.
+    // leaves the front, with the workout as it stands then. Android's prompt takes the app through
+    // the background, so it's asked once the phone's copy says on, and that trip schedules them.
     if (!on) void cancelWorkoutReminders();
-    else void askReminderPermission().then(setPermission);
-    void save({ ...saved.current, on }, on ? 'Reminders on' : 'Reminders off');
+    else void saving.then(askReminderPermission).then(setPermission);
   }
 
   function changeTime(field: 'morning' | 'evening', typed: string) {

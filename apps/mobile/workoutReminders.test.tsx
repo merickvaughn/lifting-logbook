@@ -16,9 +16,11 @@ import {
   REMINDER_CHANNEL,
   REMINDER_IDS,
   reminderMoments,
+  reminderPermission,
   scheduleWorkoutReminders,
   useReminderTaps,
 } from './lib/workoutReminders';
+import { timerStorage } from './lib/timerStorage';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), usePathname: () => '/workout' }));
@@ -69,8 +71,16 @@ describe('when the reminders go off (#3440)', () => {
       { workoutNum: 5, week: 2, date: '2027-01-08', status: 'upcoming' as const },
     ];
     // Today's workout 3 is not after today, and workout 4 is skipped.
-    expect(nextScheduledDay(workouts, true, '2027-01-06')).toBe('2027-01-08');
-    expect(nextScheduledDay(workouts, false, '2027-01-06')).toBeUndefined();
+    expect(nextScheduledDay(workouts, true, '2027-01-06', 3)).toBe('2027-01-08');
+    expect(nextScheduledDay(workouts, false, '2027-01-06', 3)).toBeUndefined();
+  });
+
+  it('never takes the workout being done, started ahead of its day and still upcoming', () => {
+    const workouts = [
+      { workoutNum: 3, week: 1, date: '2027-01-07', status: 'upcoming' as const },
+      { workoutNum: 4, week: 1, date: '2027-01-09', status: 'upcoming' as const },
+    ];
+    expect(nextScheduledDay(workouts, true, '2027-01-06', 3)).toBe('2027-01-09');
   });
 });
 
@@ -134,6 +144,11 @@ describe('scheduling and cancelling them (#3440)', () => {
     await Promise.all([scheduling, cancelling]);
     // The evening one the schedule cancelled, then both by the cancel that came after.
     expect(cancelled()).toEqual([REMINDER_IDS.evening, REMINDER_IDS.morning, REMINDER_IDS.evening]);
+  });
+
+  it('reads a permission status it doesn’t know as not answered yet', async () => {
+    mock.getPermissionsAsync.mockResolvedValueOnce({ status: 'provisional' });
+    await expect(reminderPermission()).resolves.toBe('undetermined');
   });
 });
 
@@ -228,9 +243,53 @@ describe('the Workout tab sets them when the app leaves the front (#3440)', () =
     // Back in front on another tab: this tab doesn't read, so what it shows may be out of date.
     act(() => tell('active'));
     act(() => tell('background'));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    // What the app leaving queued runs before this cancel, so it's done once this is.
+    await act(() => cancelWorkoutReminders());
     expect(scheduled()).toEqual([]);
-    expect(cancelled()).toEqual([]);
+    expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]);
+  });
+
+  it('leaves them as they are when the read on coming back fails', async () => {
+    await show();
+    await logFirstSet();
+    act(() => tell('background'));
+    await waitFor(() => expect(scheduled()).toHaveLength(1));
+    mock.resetNotifications();
+    // Back in front on this tab, with no connection: the workout shown is the earlier visit's.
+    global.fetch = () => Promise.reject(new Error('offline'));
+    act(() => tell('active'));
+    await screen.findByText(/Couldn’t check this workout for changes/);
+    act(() => tell('background'));
+    await act(() => cancelWorkoutReminders());
+    expect(scheduled()).toEqual([]);
+    expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]);
+  });
+
+  it('lets a finish that comes while the settings are read go last', async () => {
+    api.squatSets = [1, 2, 3].map((n) => ({ id: `s${n}`, setNum: n, weight: 300, reps: 5, amrap: false, notes: '' }));
+    await show();
+    // The started workout's settings read, for the permission, is done.
+    await waitFor(() => expect(Notifications.getPermissionsAsync).toHaveBeenCalled());
+    // The read after finishing never answers, so the finished workout stays on screen.
+    const stubbed = global.fetch;
+    let readAfterEnd = false;
+    global.fetch = (input, init) => {
+      if (api.ends.length === 0 || !String(input).endsWith('/users/me/settings')) return stubbed(input, init);
+      readAfterEnd = true;
+      return new Promise<Response>(() => undefined);
+    };
+    // The settings read when the app leaves is held until the finish is under way.
+    const settings = await timerStorage.loadSettings();
+    let release: () => void = () => undefined;
+    jest.spyOn(timerStorage, 'loadSettings').mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve(settings))));
+    act(() => tell('background'));
+    fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await waitFor(() => expect(readAfterEnd).toBe(true));
+    release();
+    await waitFor(() => expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]));
+    await act(() => cancelWorkoutReminders());
+    expect(scheduled()).toEqual([]);
+    expect(cancelled()).toHaveLength(4);
   });
 
   it('cancels them once the workout is finished, even before the next workout reads', async () => {
@@ -238,9 +297,8 @@ describe('the Workout tab sets them when the app leaves the front (#3440)', () =
     await show();
     // The read after finishing never answers, so the finished workout stays on screen.
     const stubbed = global.fetch;
-    global.fetch = jest.fn((...args: Parameters<typeof fetch>) =>
-      api.ends.length > 0 && String(args[0]).endsWith('/users/me/settings') ? new Promise<Response>(() => undefined) : stubbed(...args),
-    ) as typeof fetch;
+    global.fetch = (input, init) =>
+      api.ends.length > 0 && String(input).endsWith('/users/me/settings') ? new Promise<Response>(() => undefined) : stubbed(input, init);
     fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
     await waitFor(() => expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]));
     expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();

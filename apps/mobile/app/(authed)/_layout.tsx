@@ -5,7 +5,7 @@ import { View } from 'react-native';
 
 import { LoadState } from '../../components/LoadState';
 import { MORE_SECTIONS } from '../../lib/sections';
-import { useReminderTaps } from '../../lib/workoutReminders';
+import { cancelWorkoutReminders, useReminderTaps } from '../../lib/workoutReminders';
 import { useTheme } from '../../theme';
 
 // A screen opened straight from a link (`/settings`) still has the tabs under it to go back to.
@@ -59,6 +59,11 @@ export default function AuthedLayout() {
   const [waitedOut, setWaitedOut] = useState(false);
   // A tapped unfinished-workout reminder opens the Workout tab once signed in (#3440).
   useReminderTaps(isLoaded && isSignedIn === true);
+  // Signed out, the reminders about that account's workout go, so none goes off for, or opens the
+  // Workout tab of, whoever signs in next (#3440).
+  useEffect(() => {
+    if (isLoaded && isSignedIn === false) void cancelWorkoutReminders();
+  }, [isLoaded, isSignedIn]);
   useEffect(() => {
     if (isLoaded) return;
     setWaitedOut(false);

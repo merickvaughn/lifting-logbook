@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
+import * as Notifications from 'expo-notifications';
 
 import AuthedLayout from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -11,6 +12,7 @@ import SignInScreen from './app/sign-in';
 import { Linking } from 'react-native';
 
 import { makeGetAuthHeaders } from './auth';
+import { REMINDER_IDS } from './lib/workoutReminders';
 import { ThemeProvider } from './theme';
 
 // Jest applies __mocks__/@clerk/expo.tsx to every mobile test; `clerk` steers it.
@@ -70,6 +72,21 @@ describe('the signed-in routes', () => {
     const router = renderRouter(ROUTES, { initialUrl: '/' });
     expect(await screen.findByTestId('sign-in-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/sign-in');
+  });
+
+  // An unfinished workout's reminders (#3440) are the signed-out account's: they go.
+  it('cancel the unfinished-workout reminders once signed out, and keep them while signed in', async () => {
+    const cancelled = () => jest.mocked(Notifications.cancelScheduledNotificationAsync).mock.calls.map(([id]) => id);
+    global.fetch = jest.fn(() => respond(404, {}));
+    renderRouter(ROUTES, { initialUrl: '/physique' });
+    expect(await screen.findByTestId('physique-screen')).toBeTruthy();
+    expect(cancelled()).toEqual([]);
+    screen.unmount();
+
+    clerk.isSignedIn = false;
+    renderRouter(ROUTES, { initialUrl: '/' });
+    expect(await screen.findByTestId('sign-in-screen')).toBeTruthy();
+    await waitFor(() => expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]));
   });
 
   // spec: requirement-283

@@ -382,7 +382,7 @@ export async function loadCurrentWorkout(
   });
 
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
-  const nextScheduledDate = nextScheduledDay(workouts, dashboard.weeks.length > 0, today);
+  const nextScheduledDate = nextScheduledDay(workouts, dashboard.weeks.length > 0, today, current.workoutNum);
   const programName = await programNameRead;
   return {
     kind: 'workout',
@@ -410,11 +410,17 @@ export async function loadCurrentWorkout(
 /**
  * The day of the next workout still to come after `today` (#3440), which the evening reminder goes
  * off the day before; undefined when the macrocycle has no scheduled dates (`scheduled`, the
- * dashboard's `weeks` not empty) or none is.
+ * dashboard's `weeks` not empty) or none is. Never workout `current` itself: one started ahead of
+ * its day is still upcoming until it is finished.
  */
-export function nextScheduledDay(workouts: readonly WorkoutAtStatus[], scheduled: boolean, today: string): string | undefined {
+export function nextScheduledDay(
+  workouts: readonly WorkoutAtStatus[],
+  scheduled: boolean,
+  today: string,
+  current: number,
+): string | undefined {
   if (!scheduled) return undefined;
-  return workouts.find((w) => w.status === 'upcoming' && w.date > today)?.date;
+  return workouts.find((w) => w.status === 'upcoming' && w.date > today && w.workoutNum !== current)?.date;
 }
 
 /** How a set stands on screen: its stored record, from a write here or else the read (`useSetLogger`). */

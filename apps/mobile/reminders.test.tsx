@@ -1,5 +1,5 @@
 import { TIMER_STORAGE_KEY, defaultTimerSettings, type TimerSettings } from '@lifting-logbook/core';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import RemindersScreen, { BLOCKED, SWITCH_LABEL, TIME_ERROR, TIMES_OFF } from './app/(authed)/settings/reminders';
 import { timerStorage } from './lib/timerStorage';
@@ -174,6 +174,21 @@ describe('Settings → Reminders and Android’s permission (#3440)', () => {
     const toggle = await screen.findByRole('switch', { name: SWITCH_LABEL });
     expect(toggle).not.toBeChecked();
     await act(async () => fireEvent.press(toggle));
-    expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1));
+  });
+
+  // The prompt takes the app through the background, where the Workout tab's reminders are set
+  // with the settings read then (#3440): they must already say on, or a started workout gets none.
+  it('asks once the phone’s copy says on, so the prompt’s trip schedules the reminders', async () => {
+    files.set(FILE, JSON.stringify({ settings: withReminders({ on: false }) }));
+    notifications.setPermission('undetermined');
+    let onWhenAsked: boolean | undefined;
+    notifications.requestPermissionsAsync.mockImplementationOnce(async () => {
+      onWhenAsked = (await timerStorage.loadSettings()).reminders.on;
+      return { status: 'granted' as const };
+    });
+    renderScreen();
+    fireEvent.press(await screen.findByRole('switch', { name: SWITCH_LABEL }));
+    await waitFor(() => expect(onWhenAsked).toBe(true));
   });
 });
