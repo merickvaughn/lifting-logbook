@@ -58,6 +58,7 @@ import { useLatestRequest } from '../../../lib/useLatestRequest';
 import { macrocycleChanged } from '../../../lib/macrocycleChanged';
 import { refusal, useSetLogger, type SetEntryText, type SetOptions } from '../../../lib/useSetLogger';
 import { useSetOptions } from '../../../lib/useSetOptions';
+import { cancelWorkoutReminders, useWorkoutReminders, type UnfinishedWorkoutState } from '../../../lib/workoutReminders';
 import { useTheme, type Theme } from '../../../theme';
 import {
   liftDataOf,
@@ -265,6 +266,25 @@ export default function WorkoutScreen() {
   }, [load, added]);
   const shownLifts = shownWorkout?.lifts ?? NO_LIFTS;
   const day = useMemo(() => loggedState(shownLifts, logger.recordOf), [shownLifts, logger.recordOf]);
+  // The workout the reminders are about when the app leaves the front (#3440): this one, once a set
+  // or a complex round is logged, until it is finished and the next one shows. Unknown until read.
+  const reminderState = useMemo((): UnfinishedWorkoutState | null | undefined => {
+    // A read again that failed shows the workout as an earlier read left it: not read this visit.
+    if (load.status !== 'loaded' || load.stale) return undefined;
+    // Finished here: still shown until the next read lands, but it has no reminders.
+    if (!shownWorkout || finished?.num === shownWorkout.workoutNum) return null;
+    const count = loggedSetCount(day.lifts, day.state);
+    const hasComplex = shownWorkout.lifts.some((l) => l.kind === 'complex');
+    const roundsSaved = shownWorkout.lifts.some((l) => l.kind === 'complex' && l.slot.logged.length > 0);
+    if (count.logged === 0 && !roundsSaved) return null;
+    return {
+      workoutNum: shownWorkout.workoutNum,
+      setsLeft: count.planned - count.logged,
+      ...(hasComplex && { hasComplex }),
+      ...(shownWorkout.nextScheduledDate !== undefined && { nextScheduledDate: shownWorkout.nextScheduledDate }),
+    };
+  }, [load, shownWorkout, day, finished]);
+  useWorkoutReminders(reminderState, load);
   // Whether the timer's Log can log a set: a set of a lift this tab logs, not one sent to the web.
   // Kept across renders, so typing in a field doesn't make the timer work out where Start begins again.
   const canLogFromTimer = useCallback(
@@ -361,6 +381,8 @@ export default function WorkoutScreen() {
       // Idle now, not when the next workout shows: a read that fails leaves this one on screen.
       setFinish({ status: 'idle' });
       setFinished({ num: workout.workoutNum });
+      // Finished: its reminders go now, not when the app next leaves the front (#3440).
+      void cancelWorkoutReminders();
       read();
     } else {
       const e = outcome.error;

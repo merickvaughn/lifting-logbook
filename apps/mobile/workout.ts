@@ -23,6 +23,7 @@ import {
   liftResetBasis,
   liftSpecsForWorkout,
   liftsToPlan,
+  macrocycleWorkouts,
   needsProgressionSettings,
   NO_DAY_EDITS,
   planComplex,
@@ -41,6 +42,7 @@ import {
   type LoggerGroup,
   type WarmUpSetData,
   type WorkingSetData,
+  type WorkoutAtStatus,
   type WorkoutStatus,
 } from '@lifting-logbook/view-models/logger';
 import { isCustomProgramId, userPrograms } from '@lifting-logbook/view-models/userPrograms';
@@ -138,6 +140,8 @@ export interface CurrentWorkoutView {
   dayNumber?: number;
   /** The day its sets log under (`sessionDateOf`). */
   date: string;
+  /** The next workout's day after today, with scheduled dates (#3440): its evening-before reminder. */
+  nextScheduledDate?: string;
   status: WorkoutStatus;
   unit: WeightUnit;
   /** The day's body weight in lbs, which a bodyweight lift's sets log against; null with no weigh-in. */
@@ -265,7 +269,8 @@ export async function loadCurrentWorkout(
   const dashboard = await client.fetchMacrocycleDashboard(program);
   if (!dashboard) return { kind: 'none', reason: 'no-macrocycle' };
   const specs = await specsRead;
-  const { lastLogged, upNext } = currentWorkoutCandidates(dashboard, specs, today);
+  const workouts = macrocycleWorkouts(dashboard, specs, today);
+  const { lastLogged, upNext } = currentWorkoutCandidates(dashboard, specs, today, workouts);
 
   const [lastWorkout, nextWorkout, maxes, customLifts] = await Promise.all([
     lastLogged ? client.fetchWorkout(program, lastLogged.workoutNum) : null,
@@ -379,6 +384,7 @@ export async function loadCurrentWorkout(
   });
 
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
+  const nextScheduledDate = nextScheduledDay(workouts, dashboard.weeks.length > 0, today, current.workoutNum);
   const programName = await programNameRead;
   return {
     kind: 'workout',
@@ -391,6 +397,7 @@ export async function loadCurrentWorkout(
       week: workout.week,
       ...(dayNumber !== undefined && { dayNumber }),
       date,
+      ...(nextScheduledDate !== undefined && { nextScheduledDate }),
       status: current.status,
       unit,
       bodyWeight,
@@ -400,6 +407,22 @@ export async function loadCurrentWorkout(
       complexes,
     },
   };
+}
+
+/**
+ * The day of the next workout still to come after `today` (#3440), which the evening reminder goes
+ * off the day before; undefined when the macrocycle has no scheduled dates (`scheduled`, the
+ * dashboard's `weeks` not empty) or none is. Never workout `current` itself: one started ahead of
+ * its day is still upcoming until it is finished.
+ */
+export function nextScheduledDay(
+  workouts: readonly WorkoutAtStatus[],
+  scheduled: boolean,
+  today: string,
+  current: number,
+): string | undefined {
+  if (!scheduled) return undefined;
+  return workouts.find((w) => w.status === 'upcoming' && w.date > today && w.workoutNum !== current)?.date;
 }
 
 /** How a set stands on screen: its stored record, from a write here or else the read (`useSetLogger`). */
