@@ -1,6 +1,9 @@
 // The font-scale config plugin (#3320), run on the activity `expo prebuild` writes for Expo SDK 55.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the plugin is CommonJS, as Expo loads it
-const { applyFontScaleConfigChange } = require('./plugins/with-font-scale-config-change');
+const {
+  applyFontScaleConfigChange,
+  applyFontScaleRemeasure,
+} = require('./plugins/with-font-scale-config-change');
 import appJson from './app.json';
 
 const PREBUILD_CHANGES =
@@ -36,6 +39,39 @@ describe('font-scale config plugin', () => {
     expect(() =>
       applyFontScaleConfigChange({ manifest: { application: [{ activity: [] }] } }),
     ).toThrow('no .MainActivity');
+  });
+
+  describe('text re-measure in MainActivity (#3545)', () => {
+    const ACTIVITY = [
+      'package com.merickvaughn.liftinglogbook',
+      '',
+      'class MainActivity : ReactActivity() {',
+      '  override fun getMainComponentName(): String = "main"',
+      '}',
+      '',
+    ].join('\n');
+
+    it('lays text out again on the JavaScript thread, nudged and then at the real scale', () => {
+      const out: string = applyFontScaleRemeasure(ACTIVITY);
+      expect(out).toContain('override fun onConfigurationChanged');
+      expect(out).toContain('reactContext.runOnJSQueueThread');
+      const nudged = out.indexOf('density, fontScale + 0.01f)');
+      const real = out.indexOf('density, fontScale)');
+      expect(nudged).toBeGreaterThan(-1);
+      expect(real).toBeGreaterThan(nudged);
+      expect(out).toContain('override fun getMainComponentName');
+    });
+
+    it('adds it once when prebuild runs again', () => {
+      const once: string = applyFontScaleRemeasure(ACTIVITY);
+      expect(applyFontScaleRemeasure(once)).toBe(once);
+    });
+
+    it('fails the build when MainActivity is not the ReactActivity prebuild writes', () => {
+      expect(() => applyFontScaleRemeasure('class MainActivity : AppCompatActivity() {\n}')).toThrow(
+        'no `class MainActivity : ReactActivity()`',
+      );
+    });
   });
 
   it('is in app.json', () => {
