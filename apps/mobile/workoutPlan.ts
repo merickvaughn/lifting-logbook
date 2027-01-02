@@ -5,7 +5,7 @@ import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
   buildLiftDetails,
   isTimeable,
-  liftDisplayName,
+  duplicateLiftNames,
   liftSpecsForWorkout,
   loggedWorkouts,
   liftsToPlan,
@@ -16,7 +16,6 @@ import {
   progressionPlans,
   sessionDateOf,
   skipReasonText,
-  slotName,
   statusOf,
   toCustomLiftName,
   type LoggedWorkout,
@@ -229,11 +228,7 @@ export async function loadWorkoutPlan(client: ApiClient, workoutNum: number): Pr
     loggedSetNums: workout.lifts.map((wl) => (wl.planned ? [] : wl.sets.map((s) => s.setNum))),
     actualSets,
     phaseTag: stretches ? phaseTag(stretches, sessionDate) : null,
-    duplicateLifts: (workout.duplicateLifts ?? []).map((lift) => {
-      // `liftDetails` has a slot per workout lift, so a duplicate is found there, as on the web.
-      const slot = liftDetails.find((d) => d.lift === lift);
-      return { lift, name: slot ? slotName(slot, liftName) : liftDisplayName(lift, []) };
-    }),
+    duplicateLifts: duplicateLiftNames(workout.duplicateLifts ?? [], liftDetails, liftName),
     loggedWorkouts: logged,
     focus,
   };

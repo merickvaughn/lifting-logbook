@@ -134,9 +134,9 @@ export interface WorkoutApi {
   complexWrites: { id: string; body: Record<string, unknown> }[];
   /**
    * The day's focus plan (`…/workouts/:n/focus`, #3438): this plan, none active (`null`, an empty
-   * plan), or `'fails'` for a failed read.
+   * plan), `'fails'` for a failed read, or `'hangs'` for one that never answers.
    */
-  focusPlan: FocusDayPlanResponse | null | 'fails';
+  focusPlan: FocusDayPlanResponse | null | 'fails' | 'hangs';
   /** The logged workouts that could move into an empty one (#3438), or `'fails'` for a failed read. */
   attachable: AttachableWorkoutResponse[] | 'fails';
 }
@@ -289,6 +289,7 @@ export function install(): WorkoutApi {
     }
     if (url.includes(`/programs/${PROGRAM}/workouts/`) && url.includes('/focus?')) {
       if (api.focusPlan === 'fails') return json({ code: 'internal-error', message: 'x' }, 500);
+      if (api.focusPlan === 'hangs') return new Promise<Response>(() => {});
       return json(api.focusPlan ?? { ...EMPTY_FOCUS_PLAN, today });
     }
     if (url.endsWith(`/programs/${PROGRAM}/macrocycles/1/attachable-workouts`)) {

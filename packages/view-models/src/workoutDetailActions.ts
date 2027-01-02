@@ -1,6 +1,7 @@
 import type { AttachableWorkoutResponse } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type { DayFormat } from './macrocycleLength';
+import { liftDisplayName, slotName, type ComplexPlan } from './workoutPlan';
 
 // The texts and rules of the workout detail page's Reschedule, Use a logged workout and duplicate-lift
 // advisory, moved from apps/web so the phone's workout detail screen says the same (#3438).
@@ -107,4 +108,19 @@ export function duplicateLiftQuestion(name: string): string {
 /** A failed answer with no message of the API's own. */
 export function duplicateLiftFailed(name: string): string {
   return `Failed to save your answer for ${name}. Please try again.`;
+}
+
+/**
+ * Each lift the workout lists twice, with the name its plan shows: its slot's, since the plan has a
+ * slot per workout lift, or the lift as stored when no slot has it.
+ */
+export function duplicateLiftNames(
+  duplicates: readonly string[],
+  slots: readonly { lift: string; complex?: Pick<ComplexPlan, 'name'> }[],
+  liftName: (lift: string) => string,
+): { lift: string; name: string }[] {
+  return duplicates.map((lift) => {
+    const slot = slots.find((d) => d.lift === lift);
+    return { lift, name: slot ? slotName(slot, liftName) : liftDisplayName(lift, []) };
+  });
 }

@@ -6,7 +6,7 @@ import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { ErrorText } from '../ErrorText';
-import { useWorkoutWrite } from './useWorkoutWrite';
+import { useWorkoutWrite, type WorkoutWrites } from './useWorkoutWrite';
 
 type Props = {
   program: string;
@@ -16,8 +16,8 @@ type Props = {
   workoutNum: number;
   /** The lifts the workout lists twice: the stored `lift`, which the answer is saved under, and its name. */
   lifts: readonly { lift: string; name: string }[];
-  /** Reads the workout again after an answer, saying what it did, or after the API said its macrocycle changed. */
-  onChanged: (said?: string) => void;
+  /** The screen's writes: one at a time, and what each did said on the screen. */
+  writes: WorkoutWrites;
 };
 
 /**
@@ -25,10 +25,10 @@ type Props = {
  * lift the workout lists twice into one, or Leave it as it is. The answer is saved as a lift override,
  * so it sticks for the workout and the API stops listing the lift as a duplicate.
  */
-export function DuplicateLiftAdvisory({ program, macrocycleNum, macrocycleId, workoutNum, lifts, onChanged }: Props) {
+export function DuplicateLiftAdvisory({ program, macrocycleNum, macrocycleId, workoutNum, lifts, writes }: Props) {
   const client = useApiClient();
   const { theme } = useTheme();
-  const { busy, error, run } = useWorkoutWrite('upsertLiftOverride', onChanged);
+  const { busy, error, run } = useWorkoutWrite('upsertLiftOverride', writes);
 
   const answer = (lift: string, name: string, action: 'combine' | 'keep') =>
     run(

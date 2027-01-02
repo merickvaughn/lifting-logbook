@@ -17,7 +17,7 @@ import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { ErrorText } from '../ErrorText';
 import { RadioOption } from '../RadioOption';
-import { useWorkoutWrite } from './useWorkoutWrite';
+import { useWorkoutWrite, type WorkoutWrites } from './useWorkoutWrite';
 
 type Props = {
   program: string;
@@ -27,8 +27,8 @@ type Props = {
   workoutNum: number;
   /** Newest first, each saying which macrocycle it belongs to now. */
   workouts: readonly LoggedWorkout[];
-  /** Reads the workout again after the move, saying what it did, or after the API said its macrocycle changed. */
-  onChanged: (said?: string) => void;
+  /** The screen's writes: one at a time, and what each did said on the screen. */
+  writes: WorkoutWrites;
 };
 
 /**
@@ -38,13 +38,16 @@ type Props = {
  * afterwards rather than asking about each lift's training max as the web's logger does, which the
  * phone doesn't yet (#3300), and its hint says so.
  */
-export function UseLoggedWorkout({ program, macrocycleNum, macrocycleId, workoutNum, workouts, onChanged }: Props) {
+export function UseLoggedWorkout({ program, macrocycleNum, macrocycleId, workoutNum, workouts, writes }: Props) {
   const client = useApiClient();
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState(0);
+  // Kept by workout, not by place: a read after a write can reorder or shorten the list, and the
+  // first one is chosen when the one picked has gone.
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const chosen = workouts.find((w) => workoutKey(w) === picked) ?? workouts[0];
   const asking = useRef(false);
-  const { busy, error, setError, run } = useWorkoutWrite('attachWorkout', onChanged);
+  const { busy, error, setError, run } = useWorkoutWrite('attachWorkout', writes);
 
   const move = (source: LoggedWorkout) =>
     run(
@@ -64,7 +67,8 @@ export function UseLoggedWorkout({ program, macrocycleNum, macrocycleId, workout
     );
 
   const confirm = () => {
-    const source = workouts[chosen];
+    const source = chosen;
+    // The form opens only with a workout to offer, so a missing one is a list read empty meanwhile.
     if (!source || asking.current) return;
     asking.current = true;
     const answered = () => {
@@ -95,13 +99,13 @@ export function UseLoggedWorkout({ program, macrocycleNum, macrocycleId, workout
           {/* The label sits outside the group, which a screen reader names by it, as the skip reasons do. */}
           <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colorText }}>Logged workout</Text>
           <View accessibilityRole="radiogroup" accessibilityLabel="Logged workout" style={{ gap: 8 }}>
-            {workouts.map((w, i) => (
+            {workouts.map((w) => (
               <RadioOption
-                key={`${w.macrocycleId}:${w.workoutNum}`}
+                key={workoutKey(w)}
                 label={loggedWorkoutChoice(w, formatDay)}
-                checked={chosen === i}
+                checked={w === chosen}
                 disabled={busy}
-                onPress={() => setChosen(i)}
+                onPress={() => setPicked(workoutKey(w))}
               />
             ))}
           </View>
@@ -122,4 +126,8 @@ export function UseLoggedWorkout({ program, macrocycleNum, macrocycleId, workout
       )}
     </View>
   );
+}
+
+function workoutKey(w: LoggedWorkout): string {
+  return `${w.macrocycleId}:${w.workoutNum}`;
 }

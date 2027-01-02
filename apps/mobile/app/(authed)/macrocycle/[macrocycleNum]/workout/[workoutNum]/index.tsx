@@ -2,7 +2,7 @@ import { formatWeight } from '@lifting-logbook/core';
 import { FOCUS_WORK_FAILED } from '@lifting-logbook/view-models/focusWorkout';
 import { formatPlannedWeight, hasLoggedSets, isTimeable, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../../../../api';
@@ -15,12 +15,18 @@ import { DuplicateLiftAdvisory } from '../../../../../../components/workoutDetai
 import { FocusWorkList } from '../../../../../../components/workoutDetail/FocusWorkList';
 import { RescheduleForm } from '../../../../../../components/workoutDetail/RescheduleForm';
 import { UseLoggedWorkout } from '../../../../../../components/workoutDetail/UseLoggedWorkout';
-import { liftDetailHref, workoutDetailHref } from '../../../../../../lib/dashboard';
+import type { WorkoutWrites } from '../../../../../../components/workoutDetail/useWorkoutWrite';
+import { liftDetailHref } from '../../../../../../lib/dashboard';
 import { useLatestRequest } from '../../../../../../lib/useLatestRequest';
+import { useSingleFlight } from '../../../../../../lib/useSingleFlight';
 import { useTheme, type Theme } from '../../../../../../theme';
 import { loadWorkoutPlan, type WorkoutPlanView } from '../../../../../../workoutPlan';
 
-type Params = { macrocycleNum: string; workoutNum: string };
+// `notice` carries what the last write said to the workout in its new macrocycle (#1198).
+type Params = { macrocycleNum: string; workoutNum: string; notice?: string };
+
+/** Said after a write when the read meant to show it failed, so the screen still shows the old workout. */
+export const REFRESH_FAILED = 'This screen couldn’t show the change. Leave it and come back to see it.';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'loaded'; plan: WorkoutPlanView };
 
@@ -36,41 +42,68 @@ export default function WorkoutDetailScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
-  const { macrocycleNum: macrocycleParam, workoutNum: workoutParam } = useLocalSearchParams<Params>();
+  const { macrocycleNum: macrocycleParam, workoutNum: workoutParam, notice: noticeParam } = useLocalSearchParams<Params>();
   const workoutNum = Number(workoutParam);
   // A number no workout can have isn't read, as the web answers it with Not Found before any read.
   const valid = Number.isInteger(workoutNum) && workoutNum >= 1;
   const [load, setLoad] = useState<Load>(valid ? { status: 'loading' } : { status: 'missing' });
   // What the last write did, said under the actions: the read after it can take the form away.
-  const [notice, setNotice] = useState('');
+  // It goes when the next write starts or the lifter leaves the screen.
+  const [notice, setNotice] = useState(noticeParam ?? '');
   const requests = useLatestRequest();
 
   const read = useCallback(
-    (quiet = false) => {
+    (quiet = false, afterWrite = false) => {
       if (!valid) return;
       const id = requests.begin();
       if (!quiet) setLoad({ status: 'loading' });
       loadWorkoutPlan(client, workoutNum).then(
         (plan) => requests.isLatest(id) && setLoad(plan === null ? { status: 'missing' } : { status: 'loaded', plan }),
-        () => requests.isLatest(id) && setLoad((l) => (quiet && l.status === 'loaded' ? l : { status: 'error' })),
+        (err: unknown) => {
+          console.warn('[workout] read failed', err);
+          if (!requests.isLatest(id)) return;
+          // A quiet read keeps the workout shown, which after a write is the one before it.
+          if (afterWrite) setNotice((n) => `${n} ${REFRESH_FAILED}`);
+          setLoad((l) => (quiet && l.status === 'loaded' ? l : { status: 'error' }));
+        },
       );
     },
     [client, requests, valid, workoutNum],
   );
+
+  const writes: WorkoutWrites = {
+    flight: useSingleFlight(),
+    started: () => setNotice(''),
+    changed: (said) => {
+      setNotice(said);
+      read(true, true);
+    },
+  };
+  // Read by the redirect below, which shouldn't run again when the notice changes.
+  const noticeNow = useRef(notice);
+  noticeNow.current = notice;
 
   // The plan is the current macrocycle's, so a link to an older one follows it, as the web
   // redirects (#1198): the screen's links then carry the macrocycle it shows.
   const shownMacrocycle = load.status === 'loaded' ? load.plan.macrocycleNum : undefined;
   useEffect(() => {
     if (shownMacrocycle === undefined || String(shownMacrocycle) === macrocycleParam) return;
-    router.replace(workoutDetailHref(shownMacrocycle, workoutNum));
+    // What the last write said goes along, as the replaced screen starts afresh.
+    const said = noticeNow.current;
+    router.replace({
+      pathname: '/macrocycle/[macrocycleNum]/workout/[workoutNum]',
+      params: { macrocycleNum: String(shownMacrocycle), workoutNum: String(workoutNum), ...(said ? { notice: said } : {}) },
+    });
   }, [shownMacrocycle, macrocycleParam, workoutNum]);
 
   // Read on opening, and again on coming back from Manage Lifts, which may have changed the lifts.
   useFocusEffect(
     useCallback(() => {
       read(true);
-      return requests.invalidate;
+      return () => {
+        requests.invalidate();
+        setNotice('');
+      };
     }, [read, requests]),
   );
 
@@ -95,10 +128,7 @@ export default function WorkoutDetailScreen() {
           plan={load.plan}
           styles={styles}
           notice={notice}
-          onChanged={(said) => {
-            setNotice(said ?? '');
-            read(true);
-          }}
+          writes={writes}
         />
       )}
     </Screen>
@@ -109,14 +139,14 @@ function WorkoutDetail({
   plan,
   styles,
   notice,
-  onChanged,
+  writes,
 }: {
   plan: WorkoutPlanView;
   styles: Styles;
   /** What the last write did. */
   notice: string;
-  /** Reads the workout again after a write, saying what it did. */
-  onChanged: (said?: string) => void;
+  /** The forms' writes: one at a time, and what each did said here. */
+  writes: WorkoutWrites;
 }) {
   const { macrocycleNum, workoutNum, week, dayNumber, sessionDate, status, liftDetails, unit } = plan;
   const weekLabel = `Week ${week}${dayNumber !== undefined ? `, Day ${dayNumber}` : ''}`;
@@ -165,7 +195,7 @@ function WorkoutDetail({
       </View>
 
       {/* Shown whatever the status, as Manage Lifts is, which is where a duplicate comes from. */}
-      <DuplicateLiftAdvisory {...ids} lifts={plan.duplicateLifts} onChanged={onChanged} />
+      <DuplicateLiftAdvisory {...ids} lifts={plan.duplicateLifts} writes={writes} />
 
       <View style={styles.actions}>
         {canLog ? (
@@ -222,9 +252,9 @@ function WorkoutDetail({
       )}
 
       <View style={styles.actions}>
-        <RescheduleForm {...ids} currentDate={sessionDate} onChanged={onChanged} />
+        <RescheduleForm {...ids} currentDate={sessionDate} writes={writes} />
         {plan.loggedWorkouts.length > 0 && macrocycleId !== undefined ? (
-          <UseLoggedWorkout {...ids} macrocycleId={macrocycleId} workouts={plan.loggedWorkouts} onChanged={onChanged} />
+          <UseLoggedWorkout {...ids} macrocycleId={macrocycleId} workouts={plan.loggedWorkouts} writes={writes} />
         ) : null}
         {/* Always rendered, so a screen reader hears its text change. */}
         <Text testID="workout-notice" accessibilityLiveRegion="polite" style={styles.muted}>

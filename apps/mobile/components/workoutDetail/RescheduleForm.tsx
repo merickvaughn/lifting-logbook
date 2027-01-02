@@ -9,7 +9,7 @@ import { useTheme } from '../../theme';
 import { Button } from '../Button';
 import { ErrorText } from '../ErrorText';
 import { TextField } from '../TextField';
-import { useWorkoutWrite } from './useWorkoutWrite';
+import { useWorkoutWrite, type WorkoutWrites } from './useWorkoutWrite';
 
 type Props = {
   program: string;
@@ -18,20 +18,20 @@ type Props = {
   macrocycleId: string | undefined;
   workoutNum: number;
   currentDate: string;
-  /** Reads the workout again after the write, saying what it did, or after the API said its macrocycle changed. */
-  onChanged: (said?: string) => void;
+  /** The screen's writes: one at a time, and what each did said on the screen. */
+  writes: WorkoutWrites;
 };
 
 /**
  * The web's Reschedule on a workout's detail screen (`RescheduleForm`, #3438): a new day, typed as
  * `YYYY-MM-DD` as the phone's other date fields are, then Move. The lifts stay the same.
  */
-export function RescheduleForm({ program, macrocycleNum, macrocycleId, workoutNum, currentDate, onChanged }: Props) {
+export function RescheduleForm({ program, macrocycleNum, macrocycleId, workoutNum, currentDate, writes }: Props) {
   const client = useApiClient();
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [newDate, setNewDate] = useState('');
-  const { busy, error, setError, run } = useWorkoutWrite('rescheduleWorkout', onChanged);
+  const { busy, error, setError, run } = useWorkoutWrite('rescheduleWorkout', writes);
 
   const typed = newDate.trim();
   const invalid = dateError(typed);
