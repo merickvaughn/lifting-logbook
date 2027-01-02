@@ -1,6 +1,7 @@
 import { localToday } from '@lifting-logbook/core';
 import type { TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
 import { undoSummary } from '@lifting-logbook/view-models/importUndo';
+import { trainingMaxImportLabel, type CustomLiftName } from '@lifting-logbook/view-models/trainingMaxes';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 
@@ -10,21 +11,23 @@ import { Button } from '../Button';
 import { Card } from '../Card';
 import { SectionHeading } from './SectionHeading';
 
-/** When the import was committed, in UTC as the web shows it. */
-const committedAt = (createdAt: string) => `${createdAt.slice(0, 10)} ${createdAt.slice(11, 16)} UTC`;
-
 type Props = {
   /** `null`: the list couldn't be read, so no Undo is offered. */
   imports: TrainingMaxImportBatchSummary[] | null;
+  /** The program's name, which labels each import (#3302). */
+  programName: string;
+  /** Names a custom lift an import changed, which it stores by id. */
+  customLifts: readonly CustomLiftName[];
   /** After an undo, so the maxes it put back are read again. */
   onUndone: () => void;
 };
 
 /**
  * The program's training-maxes imports, newest first, each with **Undo import** (#1405), asked
- * first. One undo runs at a time; its outcome stays under the heading.
+ * first. Each names its program and lifts, with its time in the phone's local time (#3302, #3461).
+ * One undo runs at a time; its outcome stays under the heading.
  */
-export function MaxImportsCard({ imports, onUndone }: Props) {
+export function MaxImportsCard({ imports, programName, customLifts, onUndone }: Props) {
   const { theme } = useTheme();
   const client = useApiClient();
   const [busy, setBusy] = useState(false);
@@ -48,7 +51,8 @@ export function MaxImportsCard({ imports, onUndone }: Props) {
   }
 
   function confirm(batch: TrainingMaxImportBatchSummary) {
-    Alert.alert('Undo this import?', `The import of ${committedAt(batch.createdAt)}. A max edited since the import is left as it is.`, [
+    const { what, when } = trainingMaxImportLabel(batch, programName, customLifts);
+    Alert.alert('Undo this import?', `${what}, imported ${when}. A max edited since the import is left as it is.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Undo import', style: 'destructive', onPress: () => void undo(batch) },
     ]);
@@ -63,22 +67,25 @@ export function MaxImportsCard({ imports, onUndone }: Props) {
         </Text>
       ) : (
         <Text style={{ fontSize: 14, color: theme.colorText }}>
-          Undo an import to put back the maxes it changed. A max edited since the import is left as it is.
+          Newest first. Undo an import to put back the maxes it changed. A max edited since the import is left as it is.
         </Text>
       )}
       <View accessibilityLiveRegion="polite">
         {result !== null ? <Text style={{ fontSize: 14, color: theme.colorText }}>{result}</Text> : null}
       </View>
       {(imports ?? []).map((batch) => {
-        const when = committedAt(batch.createdAt);
+        const label = trainingMaxImportLabel(batch, programName, customLifts);
         return (
           <View key={batch.id} style={{ gap: 8 }}>
-            <Text style={{ fontSize: 16, color: theme.colorText }}>Import of {when}</Text>
+            <View>
+              <Text style={{ fontSize: 16, color: theme.colorText }}>{label.what}</Text>
+              <Text style={{ fontSize: 14, color: theme.colorTextMuted }}>{label.when}</Text>
+            </View>
             <Button
               label={busy ? 'Undoing…' : 'Undo import'}
               variant="secondary"
               disabled={busy}
-              accessibilityLabel={`Undo the import of ${when}`}
+              accessibilityLabel={label.undoLabel}
               onPress={() => confirm(batch)}
             />
             {error?.id === batch.id ? (

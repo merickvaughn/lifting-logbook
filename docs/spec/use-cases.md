@@ -361,7 +361,7 @@ maxes have been recalculated.
   was.
 - 4b. The entry doesn't exist (another device removed it): the app refuses the change.
 
-**Exercises:** [requirement-63](requirements.md#requirement-63), [rule-91](rules.md#rule-91),
+**Exercises:** [requirement-365](requirements.md#requirement-365), [rule-91](rules.md#rule-91),
 [rule-92](rules.md#rule-92), [rule-93](rules.md#rule-93)
 
 ## Macrocycles

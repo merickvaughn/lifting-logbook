@@ -4,9 +4,11 @@ import type {
   TrainingMaxImportBatchSummary,
   TrainingMaxResponse,
 } from '@lifting-logbook/types';
+import { programDisplayName } from '@lifting-logbook/view-models';
+import { localDateTime } from '@lifting-logbook/view-models/trainingMaxes';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, type AlertButton, Linking } from 'react-native';
+import { Alert, type AlertButton, Linking, ScrollView, View } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -15,6 +17,19 @@ import TrainingMaxesScreen from './app/(authed)/settings/training-maxes';
 import RootLayout from './app/_layout';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+// A time only the view-model could give, so a test can tell the card shows the label's local time
+// and not one it formats itself: a UTC runner prints the same text for both (#3302 review).
+let mockWhen: string | null = null;
+jest.mock('@lifting-logbook/view-models/trainingMaxes', () => {
+  const actual = jest.requireActual('@lifting-logbook/view-models/trainingMaxes');
+  return {
+    ...actual,
+    trainingMaxImportLabel: (...args: Parameters<typeof actual.trainingMaxImportLabel>) => {
+      const label = actual.trainingMaxImportLabel(...args);
+      return mockWhen === null ? label : { ...label, when: mockWhen, undoLabel: `${label.undoLabelUntimed}, ${mockWhen}` };
+    },
+  };
+});
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -29,6 +44,12 @@ let imports: TrainingMaxImportBatchSummary[];
 let missing: MissingTrainingMaxResponse[];
 let failWrites: boolean;
 let importsFail: boolean;
+let customPrograms: { id: string; name: string }[] | null;
+let activeProgram: string;
+const B1_AT = '2026-12-20T14:05:00.000Z';
+/** The program the fixtures use, by its catalog name. */
+const PROGRAM_NAME = programDisplayName('5-3-1', []);
+const UNDO_B1 = `Undo the import of Back Squat and Bench Press into ${PROGRAM_NAME}, ${localDateTime(B1_AT)}`;
 const realFetch = global.fetch;
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -55,7 +76,9 @@ beforeEach(() => {
     historyEntry('h2', 'Bench Press', '2026-11-15', { source: 'test', goalMet: true }),
     historyEntry('h3', 'back-squat', '2026-11-01'),
   ];
-  imports = [{ id: 'b1', program: '5-3-1', createdAt: '2026-12-20T14:05:00.000Z' } as TrainingMaxImportBatchSummary];
+  imports = [{ id: 'b1', program: '5-3-1', createdAt: B1_AT, lifts: ['back-squat', 'Bench Press'] }];
+  customPrograms = [];
+  activeProgram = '5-3-1';
   missing = [
     { lift: 'Front Squat', name: 'Front Squat', liftId: 'front-squat', dismissed: false, setCount: 3, lastLoggedDate: '2026-12-10', estimate: { weight: 225, unit: 'lbs', from: { weight: 200, reps: 5, date: '2026-12-10' } } },
     { lift: 'Good Morning', name: 'Good Morning', liftId: 'good-morning', dismissed: true, estimate: null },
@@ -66,7 +89,10 @@ beforeEach(() => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (method !== 'GET' && failWrites) return json({ code: 'internal-error', message: 'x' }, 500);
-    if (url.endsWith('/users/me/settings')) return json({ activeProgram: '5-3-1', unit: 'lbs', defaultWeightIncrement: 5 });
+    if (url.endsWith('/users/me/settings')) return json({ activeProgram, unit: 'lbs', defaultWeightIncrement: 5 });
+    if (url.endsWith('/programs/custom') && method === 'GET') {
+      return customPrograms === null ? json({ code: 'internal-error', message: 'x' }, 500) : json(customPrograms);
+    }
     if (url.endsWith('/training-maxes') && method === 'PATCH') {
       const body = JSON.parse(String(init?.body)) as { maxes: TrainingMaxResponse[] };
       const saved = body.maxes.map((m) => ({ ...m, dateUpdated: '2026-12-27' }));
@@ -214,11 +240,91 @@ describe('Settings → Training Maxes (#3163)', () => {
   it('asks before undoing an import, then shows the outcome and the restored maxes', async () => {
     await show();
     const card = within(screen.getByTestId('max-imports-card'));
-    fireEvent.press(card.getByRole('button', { name: 'Undo the import of 2026-12-20 14:05 UTC' }));
+    fireEvent.press(card.getByRole('button', { name: UNDO_B1 }));
     expect(writes()).toEqual([]);
     confirm('Undo import');
     expect(await screen.findByText('Undo complete: 1 restored.')).toBeTruthy();
     await waitFor(() => expect(within(screen.getByTestId('maxes-card')).getByDisplayValue('300')).toBeTruthy());
+  });
+
+  // spec: requirement-365
+  it('names each import by its program and lifts, with an evening import at its local time and no UTC (#3302, #3461)', async () => {
+    // 01:27 UTC on 30 December is the evening of 29 December west of UTC. localDateTime's own
+    // child-process test pins the zones (packages/view-models/src/localDateTime.timezone.test.ts);
+    // this checks the card shows that local time, not the UTC one it used to.
+    const evening = '2026-12-30T01:27:00.000Z';
+    imports = [
+      { id: 'b1', program: '5-3-1', createdAt: evening, lifts: ['back-squat', 'Bench Press', 'Deadlift', 'Overhead Press'] },
+    ];
+    await show();
+    const card = within(screen.getByTestId('max-imports-card'));
+    expect(card.getByText(`Back Squat, Bench Press, Deadlift and 1 more into ${PROGRAM_NAME}`)).toBeTruthy();
+    expect(card.getByText(localDateTime(evening))).toBeTruthy();
+    expect(card.queryByText(/UTC|^Import of/)).toBeNull();
+    fireEvent.press(card.getByRole('button', { name: /^Undo the import of Back Squat/ }));
+    expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[1]).toBe(
+      `Back Squat, Bench Press, Deadlift and 1 more into ${PROGRAM_NAME}, imported ${localDateTime(evening)}. A max edited since the import is left as it is.`,
+    );
+  });
+
+  // spec: requirement-365
+  it("shows the label's local time, not a time of its own, on the card, its Undo and the question (#3302)", async () => {
+    mockWhen = 'the lifter’s local time';
+    try {
+      imports = [{ id: 'b1', program: '5-3-1', createdAt: '2026-12-30T01:27:00.000Z', lifts: ['Deadlift'] }];
+      await show();
+      const card = within(screen.getByTestId('max-imports-card'));
+      expect(card.getByText('the lifter’s local time')).toBeTruthy();
+      fireEvent.press(card.getByRole('button', { name: `Undo the import of Deadlift into ${PROGRAM_NAME}, the lifter’s local time` }));
+      expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[1]).toBe(
+        `Deadlift into ${PROGRAM_NAME}, imported the lifter’s local time. A max edited since the import is left as it is.`,
+      );
+    } finally {
+      mockWhen = null;
+    }
+  });
+
+  it('names a custom program by the lifter’s name (#3302)', async () => {
+    const CUSTOM_ID = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
+    activeProgram = CUSTOM_ID;
+    imports = [{ id: 'b1', program: CUSTOM_ID, createdAt: B1_AT, lifts: ['Bench Press'] }];
+    customPrograms = [{ id: CUSTOM_ID, name: 'Winter Strength' }];
+    await show();
+    expect(within(screen.getByTestId('max-imports-card')).getByText('Bench Press into Winter Strength')).toBeTruthy();
+  });
+
+  it('says Custom program when the custom programs can’t be read (#3302)', async () => {
+    const CUSTOM_ID = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
+    activeProgram = CUSTOM_ID;
+    imports = [{ id: 'b1', program: CUSTOM_ID, createdAt: B1_AT, lifts: ['Bench Press'] }];
+    customPrograms = null;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await show();
+    expect(within(screen.getByTestId('max-imports-card')).getByText('Bench Press into Custom program')).toBeTruthy();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[training-maxes\] custom programs fetch failed/), expect.anything());
+  });
+
+  it('goes from the top of the screen to the imports, which sit below every max (#3302)', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const measured: (string | undefined)[] = [];
+    // Its place in the scrolled content, wherever it is nested.
+    jest.spyOn(View.prototype, 'measureLayout').mockImplementation(function (this: { props: { testID?: string } }, _relative, onSuccess) {
+      measured.push(this.props.testID);
+      onSuccess(0, 1240, 360, 200);
+    });
+    await show();
+    // Jest's ScrollView doesn't render the content view the real one hands its `innerViewRef`.
+    within(screen.getByTestId('training-maxes-screen')).UNSAFE_getByType(ScrollView).props.innerViewRef.current = {};
+    fireEvent.press(screen.getByRole('button', { name: 'Undo your training-max import' }));
+    expect(measured).toContain('max-imports-anchor');
+    // 1240 - 16: the card's heading 16 dp below the top edge.
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 1224, animated: true });
+  });
+
+  it('has no button to the imports when there is none', async () => {
+    imports = [];
+    await show();
+    expect(screen.queryByRole('button', { name: /training-max import/ })).toBeNull();
   });
 
   it('says Undo isn’t available when the imports can’t be read', async () => {
@@ -299,7 +405,7 @@ describe('Settings → Training Maxes (#3163)', () => {
     let readsFail = false;
     failReads((url) => readsFail && url.endsWith('/users/me/settings'));
     readsFail = true;
-    fireEvent.press(within(screen.getByTestId('max-imports-card')).getByRole('button', { name: 'Undo the import of 2026-12-20 14:05 UTC' }));
+    fireEvent.press(within(screen.getByTestId('max-imports-card')).getByRole('button', { name: UNDO_B1 }));
     confirm('Undo import');
     expect(await screen.findByText(/Couldn’t refresh your training maxes/)).toBeTruthy();
     const save = within(screen.getByTestId('maxes-card')).getByRole('button', { name: 'Save' });
@@ -330,7 +436,7 @@ describe('Settings → Training Maxes (#3163)', () => {
       return ok(input as RequestInfo, init);
     }) as typeof fetch;
     holding = true;
-    fireEvent.press(within(screen.getByTestId('max-imports-card')).getByRole('button', { name: 'Undo the import of 2026-12-20 14:05 UTC' }));
+    fireEvent.press(within(screen.getByTestId('max-imports-card')).getByRole('button', { name: UNDO_B1 }));
     confirm('Undo import');
     expect(await screen.findByText('Undo complete: 1 restored.')).toBeTruthy();
     fireEvent.press(within(screen.getByTestId('missing-maxes-card')).getByRole('button', { name: 'Set up Front Squat' }));

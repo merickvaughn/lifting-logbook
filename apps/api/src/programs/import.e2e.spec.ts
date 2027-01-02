@@ -2034,6 +2034,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
           id: string;
           program: string;
           createdAt: string;
+          lifts: string[];
         }>;
       const readMaxes = async () =>
         Object.fromEntries(
@@ -2061,6 +2062,9 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const listedUpdate = listed.find((b) => b.id === update.batchId);
       expect(listedUpdate).toMatchObject({ program, createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) });
       const earlier = listed.find((b) => b.id !== update.batchId);
+      // Each names the lifts whose maxes it wrote, sorted, as the maxes store them (#3302).
+      expect(earlier?.lifts).toEqual(['bench-press']);
+      expect(listedUpdate?.lifts).toEqual([...Object.keys(await readMaxes())].sort());
       // A training-maxes import touches no macrocycle, so the lift-records list doesn't show it.
       expect((await inject('GET', `/programs/${program}/import/batches`)).json()).toEqual([]);
 

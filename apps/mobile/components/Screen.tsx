@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import { offsetToShow, SHOW_MARGIN } from '../lib/showInScroll';
+import { offsetToShow, SHOW_MARGIN, TOP_MARGIN } from '../lib/showInScroll';
 import { RevealFocusedProvider, useKeyboardRoom } from '../lib/useKeyboardRoom';
 import { useTheme } from '../theme';
 
@@ -39,6 +39,15 @@ const ShowViewContext = createContext<(view: View) => void>(() => {});
  */
 export const useShowView = () => useContext(ShowViewContext);
 
+/** Scrolls the screen to put a view at its top; does nothing outside a `Screen`. */
+const ScrollToViewContext = createContext<(view: View) => void>(() => {});
+
+/**
+ * Asks the screen a view is drawn in to scroll it to the top, a little below the edge (#3302).
+ * It is measured against the content, so it lands the same however deep the view is nested.
+ */
+export const useScrollToView = () => useContext(ScrollToViewContext);
+
 /**
  * The frame every screen draws in: the theme's background, 24 dp padding, and content centred on
  * the screen or, with `align="start"`, under its header. When the keyboard opens, the frame pads
@@ -59,7 +68,8 @@ export const useShowView = () => useContext(ShowViewContext);
  * nothing scrolls to it unless a field needs it. Only the screen in front does this: the screens
  * under it (other tabs, the stack below) stay mounted and would otherwise scroll too.
  *
- * A view inside can ask, through {@link useShowView}, to be scrolled into sight (#2528).
+ * A view inside can ask, through {@link useShowView}, to be scrolled into sight (#2528), or through
+ * {@link useScrollToView} to be scrolled to the top (#3302).
  */
 export function Screen({ children, testID, top, align = 'center', scrollRef }: Props) {
   const { theme } = useTheme();
@@ -80,29 +90,45 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
     [scrollRef],
   );
 
-  const show = useCallback(
-    (view: View) => {
-      // Nothing to measure against before the content mounts and the frame is laid out.
-      if (content.current === null || viewport.current <= 0) return;
-      // Its place in the content, which doesn't change as the content scrolls.
+  // Measures a view's place in the content, which doesn't change as the content scrolls, and
+  // scrolls to the offset `target` picks from it (null: leave the scroll where it is).
+  const scrollFor = useCallback(
+    (view: View, name: string, target: (top: number, height: number) => number | null) => {
+      if (content.current === null) return;
       view.measureLayout(
         content.current,
         (_x, y, _width, height) => {
-          const to = offsetToShow({
-            top: y,
-            height,
-            offset: offset.current,
-            viewport: viewport.current,
-            gap: bottomInset + SHOW_MARGIN,
-          });
+          const to = target(y, height);
           if (to === null) return;
           offset.current = to;
           scroll.current?.scrollTo({ y: to, animated: true });
         },
-        () => console.warn('[screen] showView: the view could not be measured'),
+        () => console.warn(`[screen] ${name}: the view could not be measured`),
       );
     },
-    [bottomInset],
+    [],
+  );
+
+  const show = useCallback(
+    (view: View) => {
+      // Nothing to measure against before the frame is laid out.
+      if (viewport.current <= 0) return;
+      scrollFor(view, 'showView', (top, height) =>
+        offsetToShow({
+          top,
+          height,
+          offset: offset.current,
+          viewport: viewport.current,
+          gap: bottomInset + SHOW_MARGIN,
+        }),
+      );
+    },
+    [bottomInset, scrollFor],
+  );
+
+  const scrollToView = useCallback(
+    (view: View) => scrollFor(view, 'scrollToView', (top) => Math.max(0, top - TOP_MARGIN)),
+    [scrollFor],
   );
 
   // How far the content is scrolled; kept in a ref, read only when a view asks to be shown or the
@@ -150,7 +176,9 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
         onMomentumScrollEnd={atRest}
       >
         <ShowViewContext.Provider value={show}>
-          <RevealFocusedProvider value={revealFocused}>{children}</RevealFocusedProvider>
+          <ScrollToViewContext.Provider value={scrollToView}>
+            <RevealFocusedProvider value={revealFocused}>{children}</RevealFocusedProvider>
+          </ScrollToViewContext.Provider>
         </ShowViewContext.Provider>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -25,7 +25,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) 0;
+  /* A rule between imports ties each Undo to its own row (usability run, #3302). */
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.item:last-child {
+  border-bottom: none;
 }
 
 .button {
@@ -63,4 +69,37 @@
 .result {
   margin: 0 0 var(--space-3);
   color: var(--color-text);
+}
+
+/* What an import holds, with its local time under it (#3302). */
+.label {
+  display: flex;
+  flex-direction: column;
+  /* Takes the row's spare width, so every Undo lines up at the end of its row. */
+  flex: 1 1 12rem;
+}
+
+.question {
+  flex-basis: 100%;
+}
+
+.when {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* The link near the top of the page to the imports below every max (#3302). */
+.jump {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+/* Links inherit the text color globally, so this one is marked as a link. */
+.jump a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  /* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }

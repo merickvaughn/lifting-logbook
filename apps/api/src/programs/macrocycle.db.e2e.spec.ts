@@ -64,6 +64,7 @@ const USER_SPLIT_UNDO = 'macrocycle-db-split-undo';
 const USER_UNDO_NEGATIVE = 'macrocycle-db-undo-negative';
 const USER_RENUMBER_NEGATIVE = 'macrocycle-db-renumber-negative';
 const USER_KEYS_ON_NEGATIVE = 'macrocycle-db-keys-on-negative';
+const USER_TM_IMPORT_LIFTS = 'macrocycle-db-tm-import-lifts';
 const USER_HISTORY_ORDER = 'macrocycle-db-history-order';
 const USER_HISTORY_REVERSE = 'macrocycle-db-history-reverse';
 const USER_HISTORY_LATER_IMPORT = 'macrocycle-db-history-later-import';
@@ -80,6 +81,7 @@ const USERS = [
   USER_UNDO_NEGATIVE,
   USER_RENUMBER_NEGATIVE,
   USER_KEYS_ON_NEGATIVE,
+  USER_TM_IMPORT_LIFTS,
   USER_HISTORY_NO_WAIT,
   USER_HISTORY_NEGATIVE,
   USER_HISTORY_UNSTARTED,
@@ -402,6 +404,34 @@ describeOrSkip('macrocycle table (e2e, lifting_app role)', () => {
       on: [onNegative.id],
       except: [onNegative.id],
       createdNums: { [onNegative.id]: [-2], [onPositive.id]: [3] },
+    });
+  }, DB_E2E_HOOK_TIMEOUT_MS);
+
+  // #3302: the training-maxes list names each import's lifts, read from its pre-image's keys.
+  it('lists a training-maxes batch with its lifts, sorted, and a lift-records batch with none', async () => {
+    const user = USER_TM_IMPORT_LIFTS;
+    const tm = await owner.importBatch.create({
+      data: {
+        userId: user,
+        program: PROGRAM,
+        destination: 'training-maxes',
+        preImage: { squat: { kind: 'created' }, 'Bench Press': { kind: 'updated' }, 'custom-abc': { kind: 'created' } },
+      },
+    });
+    const records = await owner.importBatch.create({
+      data: { userId: user, program: PROGRAM, destination: 'lift-records', preImage: { '1:1:20260302:Bench Press:1': { kind: 'created' } } },
+    });
+
+    const lifts = await asUser(appDb, user, async (tx) => {
+      const repo = new PrismaImportBatchRepository(tx, user);
+      return {
+        tm: (await repo.listSummaries(PROGRAM, 'training-maxes')).map((s) => [s.id, s.lifts]),
+        records: (await repo.listSummaries(PROGRAM, 'lift-records')).map((s) => [s.id, s.lifts]),
+      };
+    });
+    expect(lifts).toEqual({
+      tm: [[tm.id, ['Bench Press', 'custom-abc', 'squat']]],
+      records: [[records.id, []]],
     });
   }, DB_E2E_HOOK_TIMEOUT_MS);
 });

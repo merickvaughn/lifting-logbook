@@ -1,10 +1,13 @@
+import { trainingMaxImportsJumpLabel } from '@lifting-logbook/view-models/trainingMaxes';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useRef } from 'react';
 import { View } from 'react-native';
 
+import { Button } from '../../../components/Button';
 import { ErrorRetry, LoadState } from '../../../components/LoadState';
 import { RepMaxCard } from '../../../components/RepMaxCard';
-import { Screen } from '../../../components/Screen';
+import { Screen, useScrollToView } from '../../../components/Screen';
 import { MaxesCard } from '../../../components/trainingMaxes/MaxesCard';
 import { MaxHistoryCard } from '../../../components/trainingMaxes/MaxHistoryCard';
 import { MaxImportsCard } from '../../../components/trainingMaxes/MaxImportsCard';
@@ -45,7 +48,10 @@ function TrainingMaxesContent({
   reload,
   reloadMaxes,
 }: Extract<ReturnType<typeof useTrainingMaxes>, { status: 'loaded' }>) {
-  const { program, unit, maxes, history, imports, missing, customLifts } = data;
+  const { program, unit, maxes, history, imports, missing, customLifts, programName } = data;
+  const scrollToView = useScrollToView();
+  const importsCard = useRef<View>(null);
+  const importCount = imports?.length ?? 0;
   // The cards copy what they show into their own state. An undo removes its import from the list,
   // so keying them on the list starts them over with the restored maxes; otherwise the table's next
   // Save would write the undone values back (#1405). A read that only adds a max keeps the table's
@@ -53,6 +59,16 @@ function TrainingMaxesContent({
   const importsKey = (imports ?? []).map((b) => b.id).join(',');
   return (
     <View style={{ gap: 16 }}>
+      {importCount > 0 ? (
+        // The imports sit below every max, so the top says they are there and goes to them (#3302).
+        <Button
+          label={trainingMaxImportsJumpLabel(importCount)}
+          variant="secondary"
+          onPress={() => {
+            if (importsCard.current) scrollToView(importsCard.current);
+          }}
+        />
+      ) : null}
       {stale ? (
         <ErrorRetry
           message="Couldn’t refresh your training maxes, so what’s shown may be out of date. Saving is off until they refresh."
@@ -63,7 +79,9 @@ function TrainingMaxesContent({
         <MissingMaxesCard key={`missing:${importsKey}`} program={program} missing={missing} preferredUnit={unit} onSetUp={reloadMaxes} />
       ) : null}
       <MaxesCard key={`maxes:${importsKey}`} program={program} maxes={maxes} customLifts={customLifts} unit={unit} stale={stale} />
-      <MaxImportsCard imports={imports} onUndone={reload} />
+      <View testID="max-imports-anchor" ref={importsCard}>
+        <MaxImportsCard imports={imports} programName={programName} customLifts={customLifts} onUndone={reload} />
+      </View>
       <MaxHistoryCard key={`history:${importsKey}`} program={program} entries={history} unit={unit} />
       <RepMaxCard unit={unit} />
     </View>

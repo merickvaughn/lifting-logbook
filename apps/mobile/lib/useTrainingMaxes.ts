@@ -6,7 +6,9 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
+import { programDisplayName } from '@lifting-logbook/view-models';
 import { toCustomLiftName, type CustomLiftName } from '@lifting-logbook/view-models/trainingMaxes';
+import { isCustomProgramId } from '@lifting-logbook/view-models/userPrograms';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useApiClient } from '../api';
@@ -23,6 +25,8 @@ export type TrainingMaxesData = {
   /** `null`: the list couldn't be read, so the section is left out. */
   missing: MissingTrainingMaxResponse[] | null;
   customLifts: CustomLiftName[];
+  /** The program's name, which labels each import (#3302). */
+  programName: string;
 };
 
 export type TrainingMaxesState =
@@ -78,7 +82,16 @@ export function useTrainingMaxes(): TrainingMaxesState & { reload: () => void; r
         // fallback-covered-by: trainingMaxes.test.tsx "leaves out the lifts without a max…": the
         // section is an offer, so the rest of the page shows without it.
         client.fetchMissingTrainingMaxes(program).catch(() => null),
-      ]).then(([maxes, history, imports, customLifts, missing]) => {
+        // Only a custom program's name needs a read (#3302). fallback-covered-by:
+        // trainingMaxes.test.tsx "says Custom program when the custom programs can't be read":
+        // without it, imports say Custom program.
+        isCustomProgramId(program)
+          ? client.fetchCustomPrograms().catch((err: unknown) => {
+              console.warn('[training-maxes] custom programs fetch failed, imports say Custom program', err);
+              return null;
+            })
+          : Promise.resolve([]),
+      ]).then(([maxes, history, imports, customLifts, missing, customPrograms]) => {
         if (fullRead.current === id) fullRead.current = null;
         if (!requests.isLatest(id)) return;
         setState({
@@ -92,6 +105,7 @@ export function useTrainingMaxes(): TrainingMaxesState & { reload: () => void; r
             imports,
             missing,
             customLifts,
+            programName: programDisplayName(program, customPrograms),
           },
         });
       }, failed(id));

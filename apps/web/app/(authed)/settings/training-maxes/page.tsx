@@ -1,5 +1,6 @@
 import {
   fetchCustomLifts,
+  fetchCustomPrograms,
   fetchProgramSpec,
   fetchTrainingMaxes,
   fetchTrainingMaxHistory,
@@ -15,16 +16,32 @@ import TrainingMaxesForm from './TrainingMaxesForm';
 import MissingTrainingMaxes from './MissingTrainingMaxes';
 import { resolveStepIncrements } from '@lifting-logbook/view-models/trainingMaxes';
 import MaxHistory from './MaxHistory';
-import TrainingMaxImports from './TrainingMaxImports';
+import TrainingMaxImports, { TrainingMaxImportsLink } from './TrainingMaxImports';
+import { programDisplayName } from '@lifting-logbook/view-models';
+import { isCustomProgramId } from '@/lib/user-programs';
 import type { Metadata } from 'next';
 import { sectionTitle } from '../sections';
 
 export const metadata: Metadata = { title: sectionTitle('/settings/training-maxes') };
 
+/**
+ * The program's name, which labels each import (#3302): the catalog's for a built-in, the lifter's
+ * for a custom program, read only then. When it can't be read, the label says "Custom program".
+ */
+async function loadProgramName(program: string): Promise<string> {
+  if (!isCustomProgramId(program)) return programDisplayName(program, []);
+  // fallback-covered-by: apps/web/app/(authed)/settings/training-maxes/page.test.tsx
+  const custom = await fetchCustomPrograms().catch((err: unknown) => {
+    console.error('[TrainingMaxesPage] custom programs fetch failed, imports say Custom program', err);
+    return null;
+  });
+  return programDisplayName(program, custom);
+}
+
 export default async function TrainingMaxesPage() {
   const program = await getActiveProgram();
   let importsFailed = false;
-  const [maxes, history, specs, settings, unit, imports, customLifts] = await Promise.all([
+  const [maxes, history, specs, settings, unit, imports, customLifts, programName] = await Promise.all([
     fetchTrainingMaxes(program),
     fetchTrainingMaxHistory(program),
     fetchProgramSpec(program),
@@ -47,6 +64,7 @@ export default async function TrainingMaxesPage() {
         console.error('[TrainingMaxesPage] custom lifts fetch failed, showing custom lifts by id', err);
         return [];
       }),
+    loadProgramName(program),
   ]);
   const lifts = maxes.map((m) => m.lift);
   const defaultIncrement =
@@ -61,6 +79,7 @@ export default async function TrainingMaxesPage() {
 
   return (
     <>
+      <TrainingMaxImportsLink count={imports.length} />
       <MissingTrainingMaxes key={`missing:${importsKey}`} program={program} preferredUnit={unit} step={defaultIncrement} />
       <TrainingMaxesForm
         key={`form:${importsKey}`}
@@ -71,7 +90,7 @@ export default async function TrainingMaxesPage() {
         increments={increments}
         unit={unit}
       />
-      <TrainingMaxImports imports={imports} failed={importsFailed} />
+      <TrainingMaxImports imports={imports} programName={programName} customLifts={customLifts} failed={importsFailed} />
       <MaxHistory key={`history:${importsKey}`} initialEntries={history.entries} program={program} unit={unit} />
       <RepMaxCalculator unit={unit} />
     </>

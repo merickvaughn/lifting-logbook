@@ -62,6 +62,7 @@ export class InMemoryImportBatchRepository implements IImportBatchRepository, Tr
           source: head ? { id: head.id, program: head.program, createdAt: head.createdAt } : null,
           macrocycles: b.macrocycles,
           createdNums: [...new Set(createdNumberedKeys(b.preImage).flatMap((k) => preImageKeyNumber(k) ?? []))],
+          lifts: b.destination === 'training-maxes' ? Object.keys(b.preImage).sort() : [],
         };
       });
   }

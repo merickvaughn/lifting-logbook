@@ -2686,6 +2686,12 @@ export interface TrainingMaxImportBatchSummary {
   program: string;
   /** When the import was committed, as an ISO 8601 timestamp. */
   createdAt: string;
+  /**
+   * The lifts whose maxes the import created or changed, sorted, by stored name or custom-lift id
+   * (#3302). This API always sends it; it is optional because an API from before #3302, which a
+   * phone on a newer build can still reach, sends none.
+   */
+  lifts?: string[];
 }
 
 /** Request body for `POST /programs/:program/import/google-sheet` (#1111). */

@@ -23,6 +23,7 @@ interface SummaryRow {
   sourceProgram: string | null;
   sourceCreatedAt: Date | null;
   createdNums: string[];
+  lifts: string[];
 }
 
 export class PrismaImportBatchRepository implements IImportBatchRepository {
@@ -75,7 +76,11 @@ export class PrismaImportBatchRepository implements IImportBatchRepository {
               FROM jsonb_each(b."preImage") AS e(k, v),
                 LATERAL (SELECT substring(e.k from ${PRE_IMAGE_KEY_NUMBER})::numeric AS num) AS key
               WHERE key.num IS NOT NULL AND e.v->>'kind' = 'created'
-            ), '{}') AS "createdNums"
+            ), '{}') AS "createdNums",
+            -- A training-maxes batch's keys are its lifts (#3302); a lift-records batch's are sets.
+            CASE WHEN b."destination" = 'training-maxes'
+              THEN ARRAY(SELECT jsonb_object_keys(b."preImage"))
+              ELSE '{}'::text[] END AS "lifts"
           FROM "import_batch" b
             LEFT JOIN "import_batch" s ON s."id" = b."groupId" AND s."userId" = ${this.userId}
           WHERE b."userId" = ${this.userId} AND b."program" = ${program} AND b."destination" = ${destination}
@@ -91,6 +96,8 @@ export class PrismaImportBatchRepository implements IImportBatchRepository {
               : null,
           macrocycles: parseBatchMacrocycles(row.macrocycles),
           createdNums: row.createdNums.map(Number),
+          // Sorted here, not in SQL, so the order doesn't depend on the database's collation.
+          lifts: [...row.lifts].sort(),
         }));
       } catch (err) {
         span.recordException(err instanceof Error ? err : String(err));

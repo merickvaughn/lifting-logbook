@@ -150,7 +150,7 @@ export function createdNumberedKeys(preImage: ImportPreImage): string[] {
 /**
  * A lift-records batch as the import list reads it (#1257): the numbers its created keys hold
  * rather than its pre-image, which can run to thousands of keys. The training-maxes list (#1405)
- * reads only `id`, `program` and `createdAt`: such a batch is never grouped, touches no
+ * reads `id`, `program`, `createdAt` and `lifts`: such a batch is never grouped, touches no
  * macrocycle and holds no numbered key.
  */
 export interface ImportBatchSummaryRecord {
@@ -163,6 +163,11 @@ export interface ImportBatchSummaryRecord {
   macrocycles: BatchMacrocycles | null | undefined;
   /** The distinct numbers ({@link preImageKeyNumber}) of {@link createdNumberedKeys}. */
   createdNums: number[];
+  /**
+   * A training-maxes batch's pre-image keys, sorted: the lifts it wrote (#3302). Empty for a
+   * lift-records batch, whose keys are sets, so the list never reads them.
+   */
+  lifts: string[];
 }
 
 export interface IImportBatchRepository {
