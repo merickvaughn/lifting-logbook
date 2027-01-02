@@ -99,7 +99,8 @@ test('import wizard: each new step opens at its heading, focused, at 375 px (#35
     // The step count above it shows too, clear of the app's sticky header.
     const header = await page.getByRole('banner').first().boundingBox();
     const count = await page.getByText(/^Step \d/).boundingBox();
-    expect(count?.y).toBeGreaterThanOrEqual((header?.y ?? 0) + (header?.height ?? 0));
+    if (!header || !count) throw new Error('the app header or the step count has no box');
+    expect(count.y).toBeGreaterThanOrEqual(header.y + header.height);
     if (heading === 'Preview changes') break;
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.getByRole('button', { name: 'Next', exact: true }).click();
@@ -133,7 +134,11 @@ test('import wizard: Commit import shows a 2 px focus ring from the keyboard (#3
   });
   expect(ring.style).toBe('solid');
   expect(ring.width).toBeGreaterThanOrEqual(2);
-  await commit.screenshot({ path: testInfo.outputPath('commit-focus-ring.png') });
+  // Clipped wider than the button, since the ring is outside its box.
+  const box = await commit.boundingBox();
+  if (!box) throw new Error('Commit import has no box');
+  const clip = { x: box.x - 12, y: box.y - 12, width: box.width + 24, height: box.height + 24 };
+  await page.screenshot({ path: testInfo.outputPath('commit-focus-ring.png'), clip });
 });
 
 test('import wizard REVIEW: rows spelling one lift differently can be kept apart (#1135)', async ({ page, request }) => {

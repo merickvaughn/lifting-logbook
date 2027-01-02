@@ -44,24 +44,21 @@ export function ImportWizard({
 
   // Each new step, and each new tab, opens at the wizard's top, so the step count and tab name show
   // too, and its heading takes focus so a screen reader reads it out (#3506). Not on the first
-  // render: the page opening mustn't move focus. Analyzing has no heading and is passed by, and
-  // Assign places focus itself: its heading, its suggestions question, or Back after a refused
-  // grouping (#1174, #1256).
+  // render: the page opening mustn't move focus. Analyzing has no heading, but counts as a step, so
+  // a failed analysis that goes back gives focus to the heading it returns to. A step that has
+  // already placed focus keeps it, as Assign does on its suggestions question (#1174).
   const bodyRef = useRef<HTMLDivElement>(null);
   const shownStep = useRef(`${step}:${state.tabIndex}`);
   useEffect(() => {
     const key = `${step}:${state.tabIndex}`;
     if (shownStep.current === key) return;
-    if (step === ImportStep.ASSIGN) {
-      shownStep.current = key;
-      return;
-    }
-    const heading = bodyRef.current?.querySelector<HTMLElement>('h2');
-    if (!heading) return;
     shownStep.current = key;
-    heading.tabIndex = -1;
+    const body = bodyRef.current;
     // jsdom has no scrollIntoView.
-    heading.closest('main')?.scrollIntoView?.({ block: 'start' });
+    body?.closest('main')?.scrollIntoView?.({ block: 'start' });
+    const heading = body?.querySelector<HTMLElement>('h2');
+    if (!heading || body?.contains(document.activeElement)) return;
+    heading.tabIndex = -1;
     heading.focus();
   }, [step, state.tabIndex]);
 

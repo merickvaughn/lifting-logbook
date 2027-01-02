@@ -17,6 +17,7 @@ import {
   type TmTimelineGroup,
 } from '@lifting-logbook/view-models/history';
 import { phaseTag, type PhaseTagText } from '@lifting-logbook/view-models/phases';
+import { activeProgramLabel } from '@lifting-logbook/view-models/userPrograms';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useDeferredValue, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -354,7 +355,7 @@ function HistoryList({
           label="Program"
           options={data.programs.map((p) => ({
             value: p.id,
-            label: p.id === data.activeProgram ? `${p.name} (active)` : p.name,
+            label: p.id === data.activeProgram ? activeProgramLabel(p.name) : p.name,
           }))}
           value={data.program}
           onChange={onChoose}

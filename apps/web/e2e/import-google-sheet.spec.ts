@@ -58,12 +58,14 @@ test('Google Sheets import: fetch workbook → preview tabs → commit each tab 
   // The first tab's result stays listed, with its own undo.
   await expect(page.getByRole('button', { name: 'Undo LIFT_RECORDS' })).toBeVisible();
   // It asks first, naming the tab (#3505).
+  let asked = '';
   page.once('dialog', (dialog) => {
-    expect(dialog.message()).toMatch(/^Undo LIFT_RECORDS\? Everything it added goes/);
+    asked = dialog.message();
     void dialog.accept();
   });
   await page.getByRole('button', { name: 'Undo LIFT_RECORDS' }).click();
   await expect(page.getByText('Undone (2 removed).')).toBeVisible();
+  expect(asked).toMatch(/^Undo LIFT_RECORDS\? Everything it added goes/);
 });
 
 // The six-column overview was about 473 px wide, so at 375 px the preview was off screen and the

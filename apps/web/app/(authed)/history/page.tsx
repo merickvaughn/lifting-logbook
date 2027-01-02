@@ -23,6 +23,7 @@ import type {
 } from '@lifting-logbook/types';
 import { enrichLiftRecords } from '@lifting-logbook/view-models/history';
 import { complianceDetail } from '@lifting-logbook/view-models';
+import { activeProgramLabel } from '@lifting-logbook/view-models/userPrograms';
 import { getUserToday } from '@/lib/userToday';
 import ComplianceSection from './ComplianceSection';
 import FinishedNotice from '@/components/FinishedNotice';
@@ -158,7 +159,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           <select id="history-program" name="program" defaultValue={program}>
             {programs.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.id === activeProgram ? `${p.name} (active)` : p.name}
+                {p.id === activeProgram ? activeProgramLabel(p.name) : p.name}
               </option>
             ))}
           </select>

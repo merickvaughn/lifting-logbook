@@ -12,6 +12,11 @@ export type UserProgram = {
   isActive?: boolean;
 };
 
+/** The active program's name in a program picker, the same in History and the import wizard (#3373). */
+export function activeProgramLabel(name: string): string {
+  return `${name} (active)`;
+}
+
 // Custom programs are addressed by UUID and built-in templates by slug, as on the API.
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

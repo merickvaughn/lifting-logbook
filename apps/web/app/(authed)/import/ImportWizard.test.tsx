@@ -5408,8 +5408,12 @@ describe('ImportWizard Assign step (#1256)', () => {
     await user.click(screen.getByRole('button', { name: 'Analyze' }));
     expect(await screen.findByRole('heading', { name: 'What we found' })).toHaveFocus();
     expect(screen.getByText('Step 3 · Classify')).toBeInTheDocument();
+    // The dots show only the steps reached, since their number is a total too.
+    const dots = () => within(screen.getByRole('navigation', { name: 'Import progress' })).getAllByRole('listitem');
+    expect(dots()).toHaveLength(3);
 
     await user.click(nextButton()); // Classify → Map
+    expect(dots()).toHaveLength(8);
     expect(await screen.findByRole('heading', { name: 'Map columns' })).toHaveFocus();
     expect(screen.getByText('Step 4 of 8 · Map columns')).toBeInTheDocument();
 
@@ -5418,7 +5422,7 @@ describe('ImportWizard Assign step (#1256)', () => {
     expect(screen.getByText('Step 5 of 8 · Review')).toBeInTheDocument();
 
     await user.click(nextButton()); // Review → Assign
-    await screen.findByRole('heading', { name: 'Assign your history to macrocycles' });
+    expect(await screen.findByRole('heading', { name: 'Assign your history to macrocycles' })).toHaveFocus();
     expect(screen.getByText('Step 6 of 8 · Assign')).toBeInTheDocument();
 
     await user.click(nextButton()); // Assign → Preview
@@ -5429,6 +5433,19 @@ describe('ImportWizard Assign step (#1256)', () => {
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     expect(await screen.findByRole('heading', { name: 'Import complete' })).toHaveFocus();
     expect(screen.getByText('Step 8 of 8 · Done')).toBeInTheDocument();
+  });
+
+  // Analyzing has no heading, so going back from it looked like no step change at all (#3506).
+  // spec: requirement-373
+  it('returns focus to the heading when the analysis fails', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockPreview.mockRejectedValueOnce(new Error('Analysis is unavailable'));
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(screen.getByLabelText('CSV file'), ASSIGN_FILE());
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(await screen.findByText('Analysis is unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Choose a file and program' })).toHaveFocus();
   });
 
   // Review said "(20250303)" where Assign said "Mar 3, 2025" (#3373). The label is core's own.
@@ -5526,13 +5543,14 @@ describe('ImportWizard Assign step (#1256)', () => {
     await waitFor(() => expect(heading()).toHaveFocus());
     expect(mockAssign).toHaveBeenCalledTimes(5);
     expect(nextButton()).toBeEnabled();
-    // Going back from Preview leaves the notice behind: it isn't read again, and focus stays on Back.
+    // Going back from Preview leaves the notice behind: it isn't read again, and focus goes to the
+    // heading, as on every step (#3506).
     await user.click(nextButton());
     await screen.findByRole('heading', { name: 'Preview changes' });
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByTestId('assign-summary')).toBeInTheDocument();
     expect(screen.getByTestId('assign-notice')).toBeEmptyDOMElement();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus());
+    await waitFor(() => expect(heading()).toHaveFocus());
   });
 
   it('keeps keyboard focus on what an edit changed, and opens a settled stretch from its own row', async () => {

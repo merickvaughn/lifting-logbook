@@ -27,7 +27,10 @@ export function Wizard({
   progressLabel: string;
   /** Lines shown under the step count, such as which tab of a workbook is being imported. */
   headerExtra?: ReactNode;
-  /** Whether "Step N" says "of M". A flow whose steps aren't settled yet leaves the total out. */
+  /**
+   * Whether "Step N" says "of M" and the dots show the steps to come. A flow whose steps aren't
+   * settled yet leaves both out, since the dots give the total too.
+   */
   showTotal?: boolean;
   /** A wider column, for a step with tables. */
   wide?: boolean;
@@ -50,7 +53,7 @@ export function Wizard({
               <span> has no role, so its label and aria-current were dropped (#1955). */}
           <nav aria-label={progressLabel}>
             <ol className={styles.progressDots}>
-              {steps.map((label, i) => (
+              {(showTotal ? steps : steps.slice(0, current + 1)).map((label, i) => (
                 <li
                   key={label}
                   className={[styles.dot, i === current ? styles.dotActive : '', i < current ? styles.dotDone : '']

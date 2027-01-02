@@ -1,4 +1,5 @@
 import type { ImportKind } from '@lifting-logbook/types';
+import { activeProgramLabel } from './userPrograms';
 
 export const IMPORT_KIND_LABEL: Record<ImportKind, string> = {
   'lift-records': 'Lift History',
@@ -39,7 +40,7 @@ export type ImportTarget = {
  * it's a template (#3373); any other template as a template.
  */
 export function importTargetLabel(target: ImportTarget): string {
-  if (target.isActive) return `${target.name} (active)`;
+  if (target.isActive) return activeProgramLabel(target.name);
   return target.isTemplate ? `${target.name} (template)` : target.name;
 }
 
