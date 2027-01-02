@@ -1,11 +1,25 @@
 import {
   LIFT_CHANGE_NAME,
+  MAX_TIMER_COUNTDOWN_SECONDS,
   MAX_TIMER_DURATION_SECONDS,
   TIMER_FIELD_COPY,
+  TIMER_PHASE_KINDS,
+  TIMER_SOUNDS,
+  TIMER_SOUND_LABELS,
   formatDuration,
   parseDuration,
 } from '@lifting-logbook/core';
-import type { TimerAlertMode, TimerDurationField, TimerSettings, TimerSpeech, TimerVoiceOption } from '@lifting-logbook/core';
+import type {
+  TimerAlertMode,
+  TimerAudioSession,
+  TimerDurationField,
+  TimerPhaseKind,
+  TimerPhaseSound,
+  TimerSettings,
+  TimerSound,
+  TimerSpeech,
+  TimerVoiceOption,
+} from '@lifting-logbook/core';
 import {
   TIMER_SPEAK_LABEL,
   TIMER_VOICE_SAMPLE,
@@ -14,6 +28,7 @@ import {
   timerSpeechAudible,
 } from '@lifting-logbook/core';
 import {
+  PHASE_SOUND_COPY,
   REST_END_COUNT,
   REST_END_LABEL,
   REST_END_NEXT,
@@ -22,6 +37,8 @@ import {
   TIMER_CONTEXT_FIELDS,
   TIMER_SETTINGS_COPY as COPY,
   changedSetting,
+  cloneTimerSettings,
+  countdownText,
   groupedOverrideNote,
   restEndHint,
   savedSettingMessage,
@@ -50,6 +67,7 @@ import {
 } from 'react-native';
 
 import { loadTimerVoices, readTimerVoices, speak, timerVoice } from '../../lib/timerSpeech';
+import { canPlayTimerSounds, playTimerCue } from '../../lib/timerSounds';
 import { RevealFocusedProvider, useKeyboardRoom, useRevealFocused } from '../../lib/useKeyboardRoom';
 import type { TimerNotificationPermission } from '../../lib/useTimerNotification';
 import type { WorkoutTimer } from '../../lib/useWorkoutTimer';
@@ -68,12 +86,32 @@ const alwaysInFront = () => true;
 /** The settings' room under their last card. */
 const VIEW_PADDING_BOTTOM = 32;
 
-/** What Alert says on the phone, which vibrates but has no sounds yet (#3068). */
-export const PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate, and says the phase for Both and Beep if Voice is on; its sounds come with a later update.`;
+/** What Alert says on a phone that can't play the timer's sounds (iOS, an older development build). */
+export const SILENT_PHONE_ALERT_HINT = `${COPY.alertHint}. This phone vibrates for Both and Vibrate, and says the phase for Both and Beep if Voice is on, but can’t play the timer’s sounds.`;
 
-/** Where the settings the phone doesn't have yet are. */
-export const SOUNDS_ON_THE_WEB = 'Sounds are set on the web for now.';
+/** Where the sounds are set on a phone that can't play them. */
+export const SOUNDS_ON_THE_WEB = 'This phone can’t play the timer’s sounds, so they are set on the web.';
 export const SOUNDS_ON_THE_WEB_BUTTON = 'Sounds on the web';
+
+/** The Sounds section's words (#3082): the web's, with Android's media volume and music. */
+export const VOLUME_LABEL = 'Volume';
+export const VOLUME_HINT = 'Every timer sound and the voice. The phone’s media volume still applies.';
+export const MUSIC_LABEL = 'With music playing';
+/** Says what the three choices do, which a usability test found unclear from their names alone. */
+export const MUSIC_HINT = 'While a timer sound plays: mix plays over your music, lower turns it down, pause stops it.';
+export const MUSIC_OPTIONS: readonly { value: TimerAudioSession; label: string }[] = [
+  { value: 'mix', label: 'Mix with music' },
+  { value: 'duck', label: 'Lower the music' },
+  { value: 'through', label: 'Pause the music' },
+];
+export const SOUNDS_FOOTNOTE =
+  'The Alert setting above still decides whether sounds play at all. Sounds are saved to your account, so every device you sign in on uses them.';
+/** How much each − or + moves the volume. */
+const VOLUME_STEP = 10;
+
+/** The web's Keep the beep (#2712), where the phone plays the end sound the voice may replace. */
+export const KEEP_BEEP_LABEL = 'Keep the beep';
+const KEEP_BEEP_HINT = 'On, each phase’s end sound plays before the voice. Off, the voice replaces it; countdown ticks still play';
 
 /** The spoken phase (#3396), in the web's words. */
 export const SPEAK_LABEL = TIMER_SPEAK_LABEL;
@@ -146,8 +184,9 @@ type Props = Pick<WorkoutTimer, 'settings' | 'effectiveLifts' | 'updateSettings'
 
 /**
  * The timer's settings on the phone (#3374): the web's Timer settings tab, with its sections, words
- * and rules (view-models' `timerSettingsForm`), less the sounds and voice, which need native audio
- * first. The Notification switch shows only on Android (#3082). Each change saves at once and says so; a change to
+ * and rules (view-models' `timerSettingsForm`). The sounds show where the phone can play them
+ * (Android, #3082), with Keep the beep beside the voice (#3396). The Notification switch shows only
+ * on Android (#3082). Each change saves at once and says so; a change to
  * the phase running now applies to it, and says what is left of it. Nothing can be changed until
  * the saved settings and the account's copy are read, since a change would be built from older ones.
  */
@@ -241,6 +280,7 @@ export const TimerSettingsView = memo(function TimerSettingsView({
   }
 
   const preset = settings.presets[settings.preset];
+  const canSound = canPlayTimerSounds();
   const overrideRows = timerOverrideRows(settings, effectiveLifts);
 
   function presetRow(field: TimerDurationField) {
@@ -285,7 +325,7 @@ export const TimerSettingsView = memo(function TimerSettingsView({
     );
   }
 
-  function behaviorSwitch(key: 'liftChangeWaits' | 'awake' | 'skipWarmups', label: string, hint: string) {
+  function behaviorSwitch(key: 'liftChangeWaits' | 'awake' | 'skipWarmups' | 'keepBeep', label: string, hint: string) {
     return (
       <SwitchRow
         label={label}
@@ -478,7 +518,7 @@ export const TimerSettingsView = memo(function TimerSettingsView({
         <Card>
           <View style={styles.field}>
             <Text style={styles.label}>Alert</Text>
-            <Text style={styles.hint}>{PHONE_ALERT_HINT}</Text>
+            <Text style={styles.hint}>{canSound ? COPY.alertHint : SILENT_PHONE_ALERT_HINT}</Text>
             <SegmentedControl<TimerAlertMode>
               label="Alert"
               options={ALERT_SEGMENTS}
@@ -523,16 +563,180 @@ export const TimerSettingsView = memo(function TimerSettingsView({
             onChange={(speak) => save(withBehavior(settings, { speak }), changedSetting(SPEAK_LABEL, speak ? 'on' : 'off'))}
           />
           {settings.behavior.speak ? voiceFields() : null}
+          {settings.behavior.speak && canSound ? behaviorSwitch('keepBeep', KEEP_BEEP_LABEL, KEEP_BEEP_HINT) : null}
         </Card>
       </Section>
 
-      <Section title="Sounds">
-        <Text style={styles.hint}>{SOUNDS_ON_THE_WEB}</Text>
-        <Button label={SOUNDS_ON_THE_WEB_BUTTON} variant="secondary" opensBrowser onPress={onOpenWebSettings} />
-      </Section>
+      {canSound ? (
+        <SoundSettings settings={settings} save={save} />
+      ) : (
+        <Section title="Sounds">
+          <Text style={styles.hint}>{SOUNDS_ON_THE_WEB}</Text>
+          <Button label={SOUNDS_ON_THE_WEB_BUTTON} variant="secondary" opensBrowser onPress={onOpenWebSettings} />
+        </Section>
+      )}
     </>,
   );
 });
+
+const SOUND_CHOICES = TIMER_SOUNDS.map((sound) => ({ value: sound, label: TIMER_SOUND_LABELS[sound] }));
+
+/**
+ * The web's Sounds settings (#1584) on the phone (#3082): the volume, how sounds meet music, and
+ * each phase's countdown, tick and end sound, with the workout's last. Choosing a sound plays it, at
+ * the volume, whatever the Alert setting says, as the web's Preview does. Each phase folds away, as a
+ * per-lift override does, so the section isn't five screens long.
+ */
+function SoundSettings({
+  settings,
+  save,
+}: {
+  settings: TimerSettings;
+  save: (next: TimerSettings, what: string) => void;
+}) {
+  const styles = useStyles();
+  const [openKind, setOpenKind] = useState<TimerPhaseKind | null>(null);
+  const behavior = settings.behavior;
+  const preview = (sound: TimerSound, volume = behavior.volume) => playTimerCue(sound, { ...behavior, volume, alert: 'Beep' });
+
+  function setPhaseSound(kind: TimerPhaseKind, patch: Partial<TimerPhaseSound>, what: string) {
+    const next = cloneTimerSettings(settings);
+    next.behavior.sounds[kind] = { ...next.behavior.sounds[kind], ...patch };
+    save(next, what);
+  }
+
+  function setVolume(volume: number) {
+    const clamped = Math.min(100, Math.max(0, volume));
+    if (clamped === behavior.volume) return;
+    save(withBehavior(settings, { volume: clamped }), changedSetting(VOLUME_LABEL, `${clamped}%`));
+  }
+
+  function soundChoice(label: string, value: TimerSound, onChoose: (sound: TimerSound) => void, hint?: string) {
+    return (
+      <View style={styles.field}>
+        <Text style={styles.label}>{label}</Text>
+        {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+        <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.chips}>
+          {SOUND_CHOICES.map((choice) => (
+            <Chip
+              key={choice.value}
+              role="radio"
+              label={choice.label}
+              accessibilityLabel={`${label}: ${choice.label}`}
+              on={value === choice.value}
+              onPress={() => {
+                preview(choice.value);
+                if (choice.value !== value) onChoose(choice.value);
+              }}
+            />
+          ))}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <Section title="Sounds" note={SOUNDS_FOOTNOTE}>
+      <Card>
+        <View style={styles.field}>
+          <Text style={styles.label}>{VOLUME_LABEL}</Text>
+          <Text style={styles.hint}>{VOLUME_HINT}</Text>
+          <View style={styles.stepper}>
+            <StepButton label="−" accessibilityLabel="Decrease volume" onPress={() => setVolume(behavior.volume - VOLUME_STEP)} />
+            <Text style={styles.volume} accessibilityLabel={`Volume ${behavior.volume}%`}>{`${behavior.volume}%`}</Text>
+            <StepButton label="+" accessibilityLabel="Increase volume" onPress={() => setVolume(behavior.volume + VOLUME_STEP)} />
+          </View>
+          <Button label="Preview volume" variant="secondary" onPress={() => preview(behavior.sounds.rest.end)} />
+        </View>
+        <View style={styles.field}>
+          <Text style={styles.label}>{MUSIC_LABEL}</Text>
+          <Text style={styles.hint}>{MUSIC_HINT}</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={MUSIC_LABEL} style={styles.chips}>
+            {MUSIC_OPTIONS.map(({ value, label }) => (
+              <Chip
+                key={value}
+                role="radio"
+                label={label}
+                on={behavior.audioSession === value}
+                onPress={() => save(withBehavior(settings, { audioSession: value }), changedSetting(MUSIC_LABEL, label))}
+              />
+            ))}
+          </View>
+        </View>
+      </Card>
+
+      {TIMER_PHASE_KINDS.map((kind) => {
+        const copy = PHASE_SOUND_COPY[kind];
+        const sound = behavior.sounds[kind];
+        const open = openKind === kind;
+        const state = `Countdown ${countdownText(sound.countdown)}, tick ${TIMER_SOUND_LABELS[sound.tick]}, ends ${TIMER_SOUND_LABELS[sound.end]}`;
+        return (
+          <Card key={kind}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${copy.title} sounds, ${state}`}
+              accessibilityState={{ expanded: open }}
+              onPress={() => setOpenKind(open ? null : kind)}
+              style={styles.overrideHead}
+            >
+              <Text style={styles.chevron} importantForAccessibility="no">
+                {open ? '⌄' : '›'}
+              </Text>
+              <View style={styles.overrideText}>
+                <Text style={styles.label}>{copy.title}</Text>
+                <Text style={styles.hint}>{`${copy.hint}. ${state}`}</Text>
+              </View>
+            </Pressable>
+            {open ? (
+              <>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Countdown</Text>
+                  <Text style={styles.hint}>Ticks in the last seconds</Text>
+                  <View style={styles.stepper}>
+                    <StepButton
+                      label="−"
+                      accessibilityLabel={`Decrease ${copy.title} countdown`}
+                      onPress={() => {
+                        const countdown = Math.max(0, sound.countdown - 1);
+                        if (countdown !== sound.countdown) setPhaseSound(kind, { countdown }, changedSetting(`${copy.title} countdown`, countdownText(countdown)));
+                      }}
+                    />
+                    <Text style={styles.volume} accessibilityLabel={`${copy.title} countdown ${countdownText(sound.countdown)}`}>
+                      {countdownText(sound.countdown)}
+                    </Text>
+                    <StepButton
+                      label="+"
+                      accessibilityLabel={`Increase ${copy.title} countdown`}
+                      onPress={() => {
+                        const countdown = Math.min(MAX_TIMER_COUNTDOWN_SECONDS, sound.countdown + 1);
+                        if (countdown !== sound.countdown) setPhaseSound(kind, { countdown }, changedSetting(`${copy.title} countdown`, countdownText(countdown)));
+                      }}
+                    />
+                  </View>
+                </View>
+                {soundChoice(`${copy.title} tick sound`, sound.tick, (tick) =>
+                  setPhaseSound(kind, { tick }, changedSetting(`${copy.title} tick sound`, TIMER_SOUND_LABELS[tick])),
+                )}
+                {soundChoice(`${copy.title} end sound`, sound.end, (end) =>
+                  setPhaseSound(kind, { end }, changedSetting(`${copy.title} end sound`, TIMER_SOUND_LABELS[end])),
+                )}
+              </>
+            ) : null}
+          </Card>
+        );
+      })}
+
+      <Card>
+        {soundChoice(
+          'Workout done sound',
+          behavior.done,
+          (done) => save(withBehavior(settings, { done }), changedSetting('Workout done sound', TIMER_SOUND_LABELS[done])),
+          'When the last set ends, in place of its own sound',
+        )}
+      </Card>
+    </Section>
+  );
+}
 
 // One stylesheet per theme, shared by every field and section rather than built in each.
 const stylesByTheme = new WeakMap<Theme, ReturnType<typeof makeStyles>>();
@@ -711,6 +915,7 @@ function makeStyles(theme: Theme) {
       textAlign: 'center',
       fontVariant: ['tabular-nums'],
     },
+    volume: { minWidth: 96, fontSize: 18, textAlign: 'center', color: theme.colorText, fontVariant: ['tabular-nums'] },
     switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
     overrideHead: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
     overrideText: { flex: 1, gap: 2 },
