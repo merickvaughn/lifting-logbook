@@ -102,10 +102,12 @@ class WorkoutTimerModule : Module() {
     // A heads-up that a phase ended while the app was in the background (#3391).
     // JS reads AppState, which can lag. The check and the post run on the main thread, where the
     // foreground callback above clears the heads-up, so a call that lands after the app is back
-    // in front posts nothing rather than leave the heads-up in the shade.
+    // in front posts nothing rather than leave the heads-up in the shade. The context is read
+    // without `context`'s throw: nothing catches a throw on the main thread, so it would crash the app.
     Function("alert") { title: String, body: String ->
       Handler(Looper.getMainLooper()).post {
-        if (WorkoutTimerBus.background) TimerNotification.alert(context, title, body)
+        val ctx = appContext.reactContext ?: return@post
+        if (WorkoutTimerBus.background) TimerNotification.alert(ctx, title, body)
       }
     }
 
