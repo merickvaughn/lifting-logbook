@@ -63,9 +63,15 @@ import {
 import {
   detectedOverlap,
   editVersion,
+  focusEditChange,
+  focusWeekDays,
+  focusWeekKey,
+  focusWeekRows,
+  FocusSaveFailures,
   poolChange,
   settingsChangedLift,
   weekGuideLine,
+  type FocusChange,
   type WaveIncrements,
 } from '@lifting-logbook/view-models/focus';
 import { localToday } from '@/lib/calendarDay';
@@ -108,9 +114,6 @@ interface Reread {
 const NOTHING: Reread = { blocks: false, week: false, guide: false };
 const EVERYTHING: Reread = { blocks: true, week: true, guide: true };
 const BLOCKS_AND_WEEK: Reread = { blocks: true, week: true, guide: false };
-
-/** Why the last saves failed: `stale` when one was refused because its block changed after the page read it. */
-type SaveFailure = 'failed' | 'stale';
 
 interface Props {
   program: string;
@@ -166,7 +169,8 @@ export default function FocusSetup({
   const [dismissFailed, setDismissFailed] = useState<string | null>(null);
   const [budget, setBudget] = useState<FocusBudget | null>(null);
   const [guideFailed, setGuideFailed] = useState(false);
-  const [saveFailed, setSaveFailed] = useState<SaveFailure | null>(null);
+  /** What the last saves that failed didn't save, said once the re-read shows what did (#3411). */
+  const [saveFailed, setSaveFailed] = useState<string | null>(null);
   const [week, setWeek] = useState<WeekPlans>({ status: 'loading' });
   const [openId, setOpenId] = useState<string | null>(null);
   const [newArea, setNewArea] = useState<FocusTarget | null>(null);
@@ -189,8 +193,8 @@ export default function FocusSetup({
   const weekRequest = useRef(0);
   /** What the saves since the last re-read can have changed. */
   const stale = useRef<Reread>({ ...NOTHING });
-  const failedSinceReread = useRef(false);
-  const staleSinceReread = useRef(false);
+  /** The saves that failed since the last re-read, and the blocks removed meanwhile (#3411). */
+  const failures = useRef(new FocusSaveFailures());
   /**
    * Each block's version from this page's own checked saves' answers. An edit sends the
    * version it was made against (`editVersion`), so the API refuses one made to a block that
@@ -238,21 +242,24 @@ export default function FocusSetup({
   }, [added, blocks]);
 
   const weekWorkouts = today ? currentWeek(workouts, today) : [];
-  const weekKey = weekWorkouts.map((workout) => workout.workoutNum).join(',');
-  const weekNums = useCallback(() => (weekKey ? weekKey.split(',').map(Number) : []), [weekKey]);
+  // Each workout's number and date, so its preview plans the blocks running that day (#3446).
+  const weekKey = focusWeekKey(weekWorkouts);
 
   /** Reads this week's plans. Only the latest request's answer is shown. */
   const loadWeek = useCallback(
     async (day: string, current: () => boolean = () => true) => {
       const request = ++weekRequest.current;
-      const nums = weekNums();
+      const days = focusWeekDays(weekKey);
+      const nums = days.map(({ workoutNum }) => workoutNum);
       const applies = () => request === weekRequest.current && current();
-      if (nums.length === 0) {
+      if (days.length === 0) {
         setWeek({ status: 'ready', plans: [] });
         return true;
       }
       try {
-        const plans = await Promise.all(nums.map((num) => fetchFocusPlan(program, num, day)));
+        const plans = await Promise.all(
+          days.map(({ workoutNum, date }) => fetchFocusPlan(program, workoutNum, day, { blocksOn: date })),
+        );
         if (applies()) setWeek({ status: 'ready', plans });
         return true;
       } catch (error) {
@@ -261,10 +268,10 @@ export default function FocusSetup({
         return false;
       }
     },
-    [program, weekNums],
+    [program, weekKey],
   );
 
-  /** Reads the focus blocks; true when they loaded. Applied only while `current()` holds. */
+  /** Reads the focus blocks; what was read, or null when they didn't load. Applied only while `current()` holds. */
   const loadBlocks = useCallback(async (day: string, current: () => boolean = () => true) => {
     try {
       const loaded = await fetchFocusBlocks(day);
@@ -272,11 +279,11 @@ export default function FocusSetup({
         setBlocks(loaded);
         setLoadFailed(false);
       }
-      return true;
+      return loaded;
     } catch (error) {
       logClientError('fetchFocusBlocks', error);
       if (current()) setLoadFailed(true);
-      return false;
+      return null;
     }
   }, []);
 
@@ -353,7 +360,13 @@ export default function FocusSetup({
    * have changed (everything, after a failure), unless another save arrived meanwhile:
    * that one re-reads when it finishes, and an older answer would undo its edit.
    */
-  function save(operation: string, task: (day: string) => Promise<void>, rereads: Reread, context?: Record<string, unknown>) {
+  function save(
+    operation: string,
+    change: FocusChange,
+    task: (day: string) => Promise<void>,
+    rereads: Reread,
+    context?: Record<string, unknown>,
+  ) {
     if (!today) return;
     const day = today;
     // Cleared first, so doing the same thing twice is announced twice.
@@ -373,8 +386,7 @@ export default function FocusSetup({
         logClientError(operation, error, context);
         // An earlier save's confirmation would sit beside the alert that this one failed (#2559).
         setPoolSaved(null);
-        failedSinceReread.current = true;
-        if (error instanceof ApiClientError && error.code === FOCUS_BLOCK_STALE_CODE) staleSinceReread.current = true;
+        failures.current.record(change, error instanceof ApiClientError && error.code === FOCUS_BLOCK_STALE_CODE);
         stale.current = { ...EVERYTHING };
       }
       pending.current -= 1;
@@ -385,7 +397,7 @@ export default function FocusSetup({
       const startedAt = generation.current;
       const current = () => generation.current === startedAt;
       const [blocksRead] = await Promise.all([
-        needs.blocks ? loadBlocks(day, current) : true,
+        needs.blocks ? loadBlocks(day, current) : undefined,
         needs.week ? loadWeek(day, current) : true,
         needs.guide ? loadGuide(current) : true,
       ]);
@@ -401,10 +413,12 @@ export default function FocusSetup({
       setAnswered(new Set());
       // Claimed only once the blocks on screen really are what the API stored. A failed
       // blocks re-read shows its own alert; a failed week or guide re-read shows in its
-      // own section.
-      if (failedSinceReread.current && blocksRead) setSaveFailed(staleSinceReread.current ? 'stale' : 'failed');
-      failedSinceReread.current = false;
-      staleSinceReread.current = false;
+      // own section. A failure re-reads every block, so the message can say which are gone.
+      if (blocksRead) {
+        const message = failures.current.message(new Set(blocksRead.map((block) => block.id)), 'page');
+        if (message) setSaveFailed(message);
+      }
+      failures.current.clear();
     });
   }
 
@@ -476,6 +490,7 @@ export default function FocusSetup({
     );
     save(
       'updateFocusBlock',
+      focusEditChange(before, patch),
       async (day) => {
         // The version shown is taken with the edit; this page's own saves ahead of it are
         // read when the save runs.
@@ -507,6 +522,7 @@ export default function FocusSetup({
     setCreating((count) => count + 1);
     save(
       'createFocusBlock',
+      { kind: 'add', area: request.area },
       async (day) => {
         try {
           const created = await createFocusBlock(request, day);
@@ -573,8 +589,10 @@ export default function FocusSetup({
     setBlocks((current) => current && current.filter((block) => block.id !== id));
     save(
       'deleteFocusBlock',
+      { kind: 'remove', blockId: id, area },
       async () => {
         await deleteFocusBlock(id);
+        failures.current.removedBlock(id);
         announce(`Removed the ${area} focus block.`);
       },
       BLOCKS_AND_WEEK,
@@ -589,17 +607,19 @@ export default function FocusSetup({
     const moved = withPriorities(blocks, ids);
     const rank = activeBlocks(moved, today).findIndex((block) => block.id === id) + 1;
     const area = moved.find((block) => block.id === id)?.area;
+    if (!area) return;
     setBlocks(moved);
     // The order is worked out again when the save runs, from the API's own blocks: a save
     // ahead of it in the queue (a create, or an auto-roll the API adds on read) changes
     // which blocks the reorder has to list.
     save(
       'reorderFocusBlocks',
+      { kind: 'priority', blockId: id, area },
       async (day) => {
         const latest = reorderedIds(await fetchFocusBlocks(day), day, id, delta);
         if (!latest) return;
         await reorderFocusBlocks(latest, day);
-        if (area) announce(`Moved ${area} to priority ${rank}.`);
+        announce(`Moved ${area} to priority ${rank}.`);
       },
       BLOCKS_AND_WEEK,
       { blockId: id },
@@ -609,7 +629,10 @@ export default function FocusSetup({
   function setGuide(next: FocusBudget) {
     setBudget(next);
     // The guide only changes this week's totals; the page already holds what it saved.
-    save('updateFocusSettings', () => updateFocusSettings(next).then(() => undefined), { ...NOTHING, week: true });
+    save('updateFocusSettings', { kind: 'guide' }, () => updateFocusSettings(next).then(() => undefined), {
+      ...NOTHING,
+      week: true,
+    });
   }
 
   function answer(block: FocusBlock, area: FocusTarget) {
@@ -749,9 +772,7 @@ export default function FocusSetup({
         </p>
       : saveFailed && (
           <p className={styles.alert} role="alert">
-            {saveFailed === 'stale' ?
-              'A focus block changed after this page loaded it, so your change to it didn’t save. The page now shows the block as saved, so you can make the change again.'
-            : 'A change didn’t save, so the page now shows what was saved.'}{' '}
+            {saveFailed}{' '}
             <button type="button" className={styles.linkBtn} onClick={() => setSaveFailed(null)}>
               Dismiss
             </button>
@@ -1042,19 +1063,17 @@ function ThisWeek({ workouts, week }: { workouts: FocusWeekWorkout[]; week: Week
   return (
     <div className={styles.card}>
       <p className={styles.weekHead}>{weekGuideLine(week.plans)}</p>
-      {week.plans.map((plan) => {
-        const workout = workouts.find((w) => w.workoutNum === plan.workoutNum);
-        const lifts = plan.groups.flatMap((group) => group.items.map((item) => item.lift));
-        return (
-          <div key={plan.workoutNum} className={styles.weekRow}>
-            <span>{workout ? shortDate(workout.date) : `Workout ${plan.workoutNum}`}</span>
-            <span className={styles.weekLifts}>{lifts.length > 0 ? lifts.join(', ') : '—'}</span>
-            <span className={`${styles.weekNum} ${plan.over ? styles.warnText : ''}`}>
-              {plan.sets} sets · {Math.round(plan.seconds / 60)} min
-            </span>
-          </div>
-        );
-      })}
+      {/* In date order, each saying why its sets are fewer than its lifts' own (#3516). */}
+      {focusWeekRows(week.plans, workouts).map((row) => (
+        <div key={row.workoutNum} className={styles.weekRow} data-testid={`focus-week-${row.workoutNum}`}>
+          <span>{row.day}</span>
+          <span className={styles.weekLifts}>
+            {row.lifts.length > 0 ? row.lifts.join(', ') : 'No focus work'}
+            {row.why ? <span className={styles.weekWhy}>{row.why}</span> : null}
+          </span>
+          <span className={`${styles.weekNum} ${row.over ? styles.warnText : ''}`}>{row.totals}</span>
+        </div>
+      ))}
     </div>
   );
 }

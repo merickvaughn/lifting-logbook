@@ -75,6 +75,9 @@ export function FocusPoolRow({
 }: Props) {
   const { theme } = useTheme();
   const [stylesOpen, setStylesOpen] = useState(false);
+  // Closed to its name and a summary, so a pool's Add a lift and its block's Done stay in reach
+  // (#3517); a lift added on this visit opens, to show its starting values.
+  const [open, setOpen] = useState(isNew);
   const { lift } = entry;
   const progression = block.progression;
   const set = <K extends keyof FocusPoolEntry>(key: K, value: FocusPoolEntry[K]) => onChange({ ...entry, [key]: value });
@@ -136,7 +139,21 @@ export function FocusPoolRow({
       {liftOffTarget(lift, block.area, resolveMuscles) ? note(`${offTargetText(lift, block.area)}.`) : null}
       {standInNote ? note(standInNote) : null}
       {isNew ? note(focusStartingValuesNote(lift)) : null}
-
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Settings for ${lift}`}
+        accessibilityHint={open ? 'Closes its settings' : 'Opens its settings'}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((was) => !was)}
+        style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+      >
+        <Text importantForAccessibility="no" style={{ fontSize: 18, color: theme.colorTextMuted }}>
+          {open ? '⌄' : '›'}
+        </Text>
+        <Text style={{ ...text, flex: 1 }}>{poolRowSummary(entry, progression, weight)}</Text>
+      </Pressable>
+      {open ?
+      <View style={{ gap: 10 }}>
       <ChoiceSheet
         label="Include"
         value={entry.include === 'rule' ? 'auto' : entry.include}
@@ -309,8 +326,25 @@ export function FocusPoolRow({
           : null}
         </>
       }
+      </View>
+      : null}
     </View>
   );
+}
+
+/**
+ * A closed pool row's one line (#3517): when the lift is used, then what it does, "Always · 3 sets
+ * of 10–12 reps at 25 lbs", or its style.
+ */
+function poolRowSummary(entry: FocusPoolEntry, progression: FocusBlock['progression'], weight: (value: number) => string): string {
+  const include = entry.include === 'rule' ? INCLUDE_LABELS.auto : INCLUDE_LABELS[entry.include];
+  const work =
+    entry.style ? FOCUS_STYLE_LABELS[entry.style]
+    : progression === 'double' ? `${entry.sets} sets of ${entry.repsLow}–${entry.repsHigh} reps at ${weight(entry.weight)}`
+    : progression === 'manual' ? `${entry.sets} sets of ${entry.repsHigh} reps at ${weight(entry.weight)}`
+    : progression === 'percent_wave' ? `${entry.sets} sets of ${entry.repsHigh} reps at ${entry.percent}% of training max`
+    : `${entry.sets} sets of ${entry.repsHigh} reps at RPE ${entry.rpe}`;
+  return `${include} · ${work}`;
 }
 
 /** A labelled switch, a row at least 48 dp tall, the web's checkbox on a phone. */

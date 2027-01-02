@@ -144,11 +144,14 @@ export function dropUnusedStandIns(pool: readonly FocusPoolEntry[], previous: re
 // The pool editor's rules, shared by the web's pool row and the phone's (#3376), so the two can't
 // save different pools for the same choice.
 
-/** "Side Delts, Traps (2°)": the catalog's muscles for a lift, secondary ones marked; '' for a lift not in it. */
+/**
+ * "Side Delts, Traps (secondary)": the catalog's muscles for a lift, secondary ones marked in words
+ * (a "2°" mark wasn't understood, #3517); '' for a lift not in it.
+ */
 export function focusLiftMuscleTags(lift: string): string {
   const entry = builtInLiftFor(lift);
   if (!entry) return '';
-  return [...entry.muscles.primary, ...entry.muscles.secondary.map((muscle) => `${muscle} (2°)`)].join(', ');
+  return [...entry.muscles.primary, ...entry.muscles.secondary.map((muscle) => `${muscle} (secondary)`)].join(', ');
 }
 
 /**
@@ -210,7 +213,7 @@ export function withSubstitute(entry: FocusPoolEntry, instead: string): FocusPoo
 
 /** Said under a wave's weeks when the program's rows round to different increments. */
 export const WAVE_PLATE_NOTE =
-  'Your program rounds its lifts to different increments, and a workout rounds these to its first lift’s, so a day’s weights can differ a little.';
+  'Your program’s lifts don’t all round to the same weight step. A workout rounds these weights to the step of its first lift, so a day’s weights can differ a little from these.';
 
 /**
  * What a pool row says about the lifts it stands in for (#2725): a stand-in names them, or says it

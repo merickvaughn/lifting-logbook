@@ -1256,6 +1256,43 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
   });
 
   // #2236: priority order across blocks.
+  // spec: requirement-367
+  describe("the focus page's week preview, by each workout's date (#3446)", () => {
+    const user = as('focus-e2e-blocks-on');
+    const planOn = async (blocksOn: string, today = '2026-10-29') => {
+      const res = await user.inject('GET', `/programs/${PROGRAM}/workouts/2/focus?today=${today}&blocksOn=${blocksOn}`);
+      expect(res.statusCode).toBe(200);
+      return res.json() as FocusDayPlanResponse;
+    };
+
+    beforeAll(async () => {
+      // October's calves, ending on a Saturday, and November's back, queued to start the day after.
+      expect((await user.create(blockBody({ period: 'monthly' }), '2026-10-29')).statusCode).toBe(201);
+      const back = blockBody({ area: 'Back', period: 'monthly', align: 'custom', start: '2026-11-01', pool: [entry('Face Pull')] });
+      expect((await user.create(back, '2026-10-29')).statusCode).toBe(201);
+    });
+
+    it("plans the blocks running on the workout's date: an ended block leaves it, a queued one joins it", async () => {
+      expect((await planOn('2026-10-30')).groups.map((group) => group.block.area)).toEqual(['Calves']);
+      const later = await planOn('2026-11-02');
+      expect(later.groups.map((group) => group.block.area)).toEqual(['Back']);
+      expect(later.groups.flatMap((group) => group.items.map((item) => item.lift))).toEqual(['Face Pull']);
+      // Still the lifter's day, and nothing was rolled over or stored for the later date.
+      expect(later.today).toBe('2026-10-29');
+      expect((await user.list('2026-10-29')).map((block) => block.area).sort()).toEqual(['Back', 'Calves']);
+    });
+
+    it('plans today’s blocks without it, as a workout’s own screen asks', async () => {
+      const res = await user.inject('GET', `/programs/${PROGRAM}/workouts/2/focus?today=2026-10-29`);
+      expect((res.json() as FocusDayPlanResponse).groups.map((group) => group.block.area)).toEqual(['Calves']);
+    });
+
+    it('refuses a blocksOn that isn’t a date', async () => {
+      const bad = await user.inject('GET', `/programs/${PROGRAM}/workouts/2/focus?today=2026-10-29&blocksOn=2026-02-30`);
+      expect(bad.statusCode).toBe(400);
+    });
+  });
+
   describe('two active blocks over the guide', () => {
     const user = as('focus-e2e-two-blocks');
     let calvesId = '';

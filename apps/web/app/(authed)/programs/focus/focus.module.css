@@ -555,6 +555,11 @@
   color: var(--color-text-muted);
 }
 
+/* Why the day's sets are fewer than its lifts' own (#3516), on its own line under them. */
+.weekWhy {
+  display: block;
+}
+
 .weekNum {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

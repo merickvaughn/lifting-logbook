@@ -3021,6 +3021,44 @@ names when the link changed, and goes back to Manage Lifts saying whose settings
 sets the defaults. Each of the lift's modifications is edited and saved on its own, as on the web.
 A lift the workout doesn't plan, or a complex, has no editor.
 
+### requirement-366
+
+**Status:** accepted · **Authority:** [#3411][i-3411] (2027-01-01)
+
+When a save on Focus work fails, on the web and on the phone, the message names what didn't save:
+each block's area and the settings changed, its priority, its removal, a new block, or the daily
+focus guide. When the re-read after the failure no longer lists a block, the message says that
+block no longer exists instead. One shared function in `packages/view-models` builds the wording.
+
+### requirement-367
+
+**Status:** accepted · **Authority:** [#3446][i-3446] (2027-01-01)
+
+Focus work's This week list plans each workout with the focus blocks running on that workout's own
+date: a block that ends mid-week leaves the later workouts, and a block queued to start mid-week
+joins only the workouts on or after its start. A workout's own screen still plans today's blocks,
+and the preview never stores a rolled-over block.
+
+### requirement-368
+
+**Status:** accepted · **Authority:** [#3516][i-3516] (2027-01-01)
+
+Focus work's This week list shows its workouts in date order on the web and the phone, and a day
+whose focus sets are fewer than its lifts' own says why: an overlap's Reduce and the planned lifts
+that caused it, a deload week, or lifts trimmed for the daily guide.
+
+### requirement-369
+
+**Status:** accepted · **Authority:** [#3517][i-3517] (2027-01-01)
+
+The phone reaches Focus work from More. Each lift in a block's pool is closed to its name and a
+one-line summary until opened, so the pool's Add a lift and the block's Done are in reach, and a lift
+added on this visit opens. A pool change's confirmation shows under the pool's heading. Its terms
+are in words: a block's priority as "Priority 1", secondary muscles as "(secondary)", the progression
+"% of training max", what the chosen progression (RPE included) does, what Prompt me and Auto-roll
+do, the wave's rounding note, and the program by its name, as Workout shows it. The web shares the
+words both show.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3246,4 +3284,8 @@ rest of that proposal does.
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133
 [i-3542]: https://github.com/merickvaughn/lifting-logbook/issues/3542
 [i-3302]: https://github.com/merickvaughn/lifting-logbook/issues/3302
+[i-3411]: https://github.com/merickvaughn/lifting-logbook/issues/3411
+[i-3446]: https://github.com/merickvaughn/lifting-logbook/issues/3446
 [i-3461]: https://github.com/merickvaughn/lifting-logbook/issues/3461
+[i-3516]: https://github.com/merickvaughn/lifting-logbook/issues/3516
+[i-3517]: https://github.com/merickvaughn/lifting-logbook/issues/3517

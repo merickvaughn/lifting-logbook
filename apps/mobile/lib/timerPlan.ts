@@ -47,7 +47,7 @@ export function timerWorkoutKey(ref: Pick<TimerWorkoutRef, 'program' | 'macrocyc
  */
 async function readFocus(client: ApiClient, ref: TimerWorkoutRef, today: string, date: string): Promise<FocusDayPlanResponse | null> {
   try {
-    const plan = await client.fetchFocusPlan(ref.program, ref.workoutNum, today, date);
+    const plan = await client.fetchFocusPlan(ref.program, ref.workoutNum, today, { date });
     return plan.groups.length > 0 && isKnownFocusShape(plan) ? plan : null;
   } catch (err) {
     console.warn('[timer] focus plan read failed, timing the planned lifts only', err);

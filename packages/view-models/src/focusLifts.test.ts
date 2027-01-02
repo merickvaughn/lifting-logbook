@@ -171,8 +171,10 @@ describe('the pool editor’s rules, shared by web and phone (#3376)', () => {
   const lift = (name: string, rest: Partial<FocusPoolEntry> = {}): FocusPoolEntry => ({ ...defaultPoolEntry(name), ...rest });
   const block = (pool: FocusPoolEntry[], overlap: 'swap' | 'reduce' = 'reduce') => ({ area: 'Shoulders' as const, overlap, pool });
 
-  it('tags a catalog lift’s muscles, secondary ones marked, and nothing for the lifter’s own', () => {
-    expect(focusLiftMuscleTags('Face Pull')).toMatch(/\(2°\)/);
+  // spec: requirement-369
+  it('tags a catalog lift’s muscles, secondary ones marked in words, and nothing for the lifter’s own (#3517)', () => {
+    expect(focusLiftMuscleTags('Face Pull')).toMatch(/\(secondary\)/);
+    expect(focusLiftMuscleTags('Face Pull')).not.toMatch(/°/);
     expect(focusLiftMuscleTags('My Own Lift')).toBe('');
   });
 
