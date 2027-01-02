@@ -2,6 +2,8 @@ package expo.modules.workouttimer
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
@@ -98,10 +100,13 @@ class WorkoutTimerModule : Module() {
     }
 
     // A heads-up that a phase ended while the app was in the background (#3391).
-    // JS reads AppState, which can lag: back in front, the clear above has already run, so a late
-    // call posts nothing rather than leave the heads-up in the shade.
+    // JS reads AppState, which can lag. The check and the post run on the main thread, where the
+    // foreground callback above clears the heads-up, so a call that lands after the app is back
+    // in front posts nothing rather than leave the heads-up in the shade.
     Function("alert") { title: String, body: String ->
-      if (WorkoutTimerBus.background) TimerNotification.alert(context, title, body)
+      Handler(Looper.getMainLooper()).post {
+        if (WorkoutTimerBus.background) TimerNotification.alert(context, title, body)
+      }
     }
 
     // A cue's tones, rendered and played here (TimerTones), with the service running or not.
