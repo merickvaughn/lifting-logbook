@@ -54,7 +54,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { type Read } from '../../lib/useRead';
-import { forgetIdempotencyKey, idempotencyKeyFor } from '../../lib/idempotencyKeys';
+import { FOCUS_BLOCK_CREATE, forgetIdempotencyKey, idempotencyKeyFor } from '../../lib/idempotencyKeys';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../Button';
 import { ChoiceSheet } from '../ChoiceSheet';
@@ -300,7 +300,7 @@ export function FocusStep({
 
   async function save(blocks: FocusBlockResponse[], items: readonly EquipmentItem[] | undefined, chosen: FocusTarget, start: string, length: FocusLength) {
     const request = focusBlockRequest(prefilledFocusBlock(chosen, start, today, items), length, startDate);
-    const key = ['focus-block-create', request];
+    const key = [FOCUS_BLOCK_CREATE, request];
     setSaving(true);
     setNotSaved(false);
     setStatus('');

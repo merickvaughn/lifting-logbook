@@ -11,6 +11,12 @@ import { randomUUID } from 'expo-crypto';
  * browser tab forgets web's.
  */
 
+/**
+ * The first element of every focus block create's request (Focus work, the Calendar, Settings →
+ * Phases and the next-macrocycle wizard), so a delete drops every failed create's key (#3377).
+ */
+export const FOCUS_BLOCK_CREATE = 'focus-block-create';
+
 /** How long a failed save's key is reused for its retry: web's `KEY_TTL_MS`. */
 export const KEY_TTL_MS = 10 * 60 * 1000;
 

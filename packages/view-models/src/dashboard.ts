@@ -164,6 +164,7 @@ export function buildDashboardWeeks(input: DashboardWeeksInput): DashboardWeeks 
             return {
               name: liftName(lift),
               ...(isBodyweightLift(lift, customLifts) && { bodyweight: true }),
+              ...(weightFor(lift) === undefined && { noMax: true }),
               sets: computePlannedSets(spec, weightFor(lift) ?? 0, undefined, unit),
             };
           }),

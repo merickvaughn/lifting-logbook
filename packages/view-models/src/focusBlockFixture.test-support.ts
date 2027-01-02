@@ -1,3 +1,5 @@
+// The calendar's tests build focus blocks with it, in this package, on the web and on the phone;
+// the web's tests import it as `@lifting-logbook/view-models/test-support/focusBlockFixture` (#3542).
 import type { FocusBlockResponse } from '@lifting-logbook/types';
 
 /** An active Shoulders focus block for October 2026; override what a test needs. */

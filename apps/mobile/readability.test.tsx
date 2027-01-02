@@ -10,7 +10,7 @@ import MoreScreen from './app/(authed)/(tabs)/more';
 import PhysiqueScreen from './app/(authed)/(tabs)/physique';
 import { clerkTheme } from './clerk-theme';
 import { Button } from './components/Button';
-import { PHONE_ALERT_HINT, SOUNDS_ON_THE_WEB } from './components/timer/TimerSettingsView';
+import { SILENT_PHONE_ALERT_HINT, SOUNDS_ON_THE_WEB } from './components/timer/TimerSettingsView';
 import { WorkoutTimerSheet } from './components/timer/WorkoutTimerSheet';
 import type { WorkoutTimer } from './lib/useWorkoutTimer';
 import { installPhysiqueApi, physique } from './physique.stub';
@@ -223,7 +223,7 @@ describe.each([
     for (const text of ['Timer settings', 'Per-lift overrides', SOUNDS_ON_THE_WEB]) {
       expect([text, contrast(color(text), theme.colorBg) >= 4.5]).toEqual([text, true]);
     }
-    expect(contrast(color(PHONE_ALERT_HINT), theme.colorSurface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color(SILENT_PHONE_ALERT_HINT), theme.colorSurface)).toBeGreaterThanOrEqual(4.5);
     fireEvent.press(screen.getByRole('button', { name: 'Back to the timer' }));
 
     view.rerender(

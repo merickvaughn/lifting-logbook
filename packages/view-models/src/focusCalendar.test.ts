@@ -1,14 +1,27 @@
 import {
   autoRollSource,
   barPlacement,
+  blockSpan,
   blockWeek,
+  calendarRenewal,
   calendarWindow,
   datedProgramPhases,
+  FOCUS_STATUS_LABELS,
   focusLanes,
   monthTicks,
+  offersRenew,
+  phaseSpan,
+  prLine,
+  queuedNote,
+  stretchSpan,
   todayOffset,
-} from '../focusCalendar';
-import { makeBlock } from './focusBlockFixture';
+  weightLine,
+  whenItEnds,
+  withoutQueued,
+} from './focusCalendar';
+import { defaultFocusPool } from '@lifting-logbook/core';
+import { runLabel } from './focusSetup';
+import { makeBlock } from './focusBlockFixture.test-support';
 
 // Sep 1 2026 – Mar 31 2027: 212 days, as in the prototype's FW_RANGE.
 const WINDOW = { start: '2026-09-01', end: '2027-03-31' };
@@ -212,5 +225,133 @@ describe('datedProgramPhases', () => {
   it('dates workouts as the dashboard does, so a rescheduled one moves its phase', () => {
     const moved = (d: { workoutNum: number; date: string }) => (d.workoutNum === 2 ? '2026-09-17' : d.date);
     expect(datedProgramPhases(phases, days, moved)[0]?.end).toBe('2026-09-17');
+  });
+});
+
+// The rows' and cards' words, moved from the web's FocusCalendar for the phone (#3542).
+describe('card lines', () => {
+  it('gives a program phase its dates and weeks', () => {
+    expect(phaseSpan({ start: '2026-09-07', end: '2026-10-04', weeks: 4 })).toBe('Sep 7 – Oct 4, 2026 · 4 weeks');
+    expect(phaseSpan({ start: '2026-09-07', end: '2026-09-13', weeks: 1 })).toBe('Sep 7 – Sep 13, 2026 · 1 week');
+  });
+
+  it('gives a phase stretch its dates, or its start and onward when it has no end', () => {
+    expect(stretchSpan({ startDate: '2026-12-01', endDate: '2027-01-31' })).toBe(runLabel('2026-12-01', '2027-01-31'));
+    expect(stretchSpan({ startDate: '2027-02-01', endDate: null })).toMatch(/^Feb 1, 2027 onward$/);
+  });
+
+  it('says how a focus block runs', () => {
+    expect(blockSpan(makeBlock())).toBe('Oct 1 – Oct 31, 2026 · monthly, calendar-aligned');
+    expect(blockSpan(makeBlock({ align: 'custom' }))).toBe('Oct 1 – Oct 31, 2026 · monthly, custom start');
+    expect(blockSpan(makeBlock({ period: 'macrocycle' }))).toBe('Oct 1 – Oct 31, 2026 · for the macrocycle');
+  });
+
+  it('says what a queued block does, by whether it auto-rolls', () => {
+    const queued = makeBlock({ status: 'queued', rangeStart: '2026-11-01' });
+    expect(queuedNote(queued, undefined)).toBe('Queued. Starts Sun, Nov 1.');
+    expect(queuedNote(queued, makeBlock({ area: 'Back' }))).toBe('Auto-rolls from Back when it ends. Removing it turns that off.');
+  });
+
+  it('says when it ends: auto-roll only with a next area, a macrocycle block lets it end', () => {
+    expect(whenItEnds(makeBlock({ onEnd: 'autoroll', nextArea: 'Back' }))).toBe('Auto-roll to Back');
+    expect(whenItEnds(makeBlock({ onEnd: 'autoroll', nextArea: null }))).toBe('Prompt me');
+    expect(whenItEnds(makeBlock({ period: 'macrocycle' }))).toBe('Let it end');
+    expect(whenItEnds(makeBlock())).toBe('Prompt me');
+  });
+
+  it('gives each status its name', () => {
+    expect(FOCUS_STATUS_LABELS).toEqual({ active: 'Active', ended: 'Ended', queued: 'Queued' });
+  });
+});
+
+describe('offersRenew', () => {
+  const block = makeBlock();
+
+  it('offers within the renew window, and not before', () => {
+    expect(offersRenew(block, [block], '2026-10-25')).toBe(true);
+    expect(offersRenew(block, [block], '2026-10-05')).toBe(false);
+  });
+
+  it('does not offer for a block that auto-rolls, a macrocycle block, or a series with one queued', () => {
+    const rolling = makeBlock({ onEnd: 'autoroll', nextArea: 'Back' });
+    expect(offersRenew(rolling, [rolling], '2026-10-25')).toBe(false);
+    const macro = makeBlock({ period: 'macrocycle' });
+    expect(offersRenew(macro, [macro], '2026-10-25')).toBe(false);
+    const next = makeBlock({ id: 'b2', status: 'queued' });
+    expect(offersRenew(block, [block, next], '2026-10-25')).toBe(false);
+  });
+});
+
+describe('withoutQueued', () => {
+  it('drops the block and sets the one it rolled from to prompt', () => {
+    const rolling = makeBlock({ id: 'sh', onEnd: 'autoroll', nextArea: 'Back', period: 'quarterly', rangeEnd: '2026-12-31' });
+    const successor = makeBlock({ id: 'back', area: 'Back', status: 'queued', start: '2027-01-01', rangeStart: '2027-01-01', rangeEnd: '2027-03-31' });
+    expect(withoutQueued([rolling, successor], successor)).toEqual([{ ...rolling, onEnd: 'prompt' }]);
+  });
+
+  it('leaves the others alone for a block the lifter queued', () => {
+    const other = makeBlock({ id: 'x', series: 's9' });
+    const queued = makeBlock({ id: 'q', status: 'queued', start: '2026-11-01', rangeStart: '2026-11-01', rangeEnd: '2026-11-30' });
+    expect(withoutQueued([other, queued], queued)).toEqual([other]);
+  });
+});
+
+describe('calendarRenewal', () => {
+  const block = makeBlock({ priority: 2, onEnd: 'prompt', pool: defaultFocusPool('Shoulders') });
+
+  it('renews the same area in the series from the day after it ends, keeping its priority and lifts', () => {
+    expect(calendarRenewal(block, 'Shoulders')).toMatchObject({
+      series: 's1',
+      priority: 2,
+      area: 'Shoulders',
+      period: 'monthly',
+      align: 'calendar',
+      start: '2026-11-01',
+      onEnd: 'prompt',
+      selection: block.selection,
+      progression: block.progression,
+      pool: block.pool,
+    });
+  });
+
+  it('picks a new area its own lifts', () => {
+    const next = calendarRenewal(block, 'Back');
+    expect(next.area).toBe('Back');
+    expect(next.pool).not.toEqual(block.pool);
+  });
+});
+
+describe('weightLine', () => {
+  const weighIn = (date: string, weight: number) => ({ date, weight, unit: 'lbs' as const });
+
+  it('places weigh-ins in the window by day, heaviest at the top, and names the line', () => {
+    const line = weightLine([weighIn('2026-10-23', 180), weighIn('2026-10-01', 184), weighIn('2026-06-01', 200)], WINDOW, 'lbs');
+    expect(line.points).toHaveLength(2);
+    expect(line.points[0]).toEqual({ x: todayOffset('2026-10-01', WINDOW), y: 0, title: 'Thu, Oct 1: 184 lbs' });
+    expect(line.points[1]?.y).toBe(100);
+    expect(line.label).toBe('Body weight, 2 weigh-ins, Oct 1 – Oct 23, 2026, between 180 lbs and 184 lbs');
+    expect(line.summary).toBe('2 weigh-ins, Oct 1 – Oct 23, 2026, between 180 lbs and 184 lbs');
+  });
+
+  it('centres a single weigh-in, and is empty with none in view', () => {
+    const one = weightLine([weighIn('2026-10-01', 184)], WINDOW, 'lbs');
+    expect(one.points[0]?.y).toBe(50);
+    expect(one.label).toBe('Body weight, 1 weigh-in on Thu, Oct 1, 184 lbs');
+    expect(weightLine([], WINDOW, 'lbs')).toEqual({ points: [], label: '', summary: '' });
+  });
+
+  it('shows each weight in the preferred unit', () => {
+    expect(weightLine([weighIn('2026-10-01', 220)], WINDOW, 'kg').points[0]?.title).toBe('Thu, Oct 1: 99.79 kg');
+  });
+});
+
+describe('prLine', () => {
+  const pr = { lift: 'Lateral Raise', weight: 30, reps: 12, previousWeight: 25, previousReps: 12 };
+
+  it('says a heavier PR by its weight, and a same-weight one by its reps', () => {
+    expect(prLine(pr, 'lbs')).toBe('Lateral Raise: 30 lbs × 12 (+5 lbs)');
+    expect(prLine({ ...pr, previousWeight: 30, previousReps: 11 }, 'lbs')).toBe('Lateral Raise: 30 lbs × 12 (+1 rep)');
+    expect(prLine({ ...pr, previousWeight: 30, previousReps: 10 }, 'lbs')).toBe('Lateral Raise: 30 lbs × 12 (+2 reps)');
+    expect(prLine({ ...pr, weight: 32.5, previousWeight: 30.1 }, 'kg')).toBe('Lateral Raise: 32.5 kg × 12 (+2.4 kg)');
   });
 });

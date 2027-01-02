@@ -1,7 +1,9 @@
 // The workout timer's native side on Android (#3082): a foreground service that shows the run's
 // ongoing notification, sends its button taps, and sends a heartbeat once a second so the timer
-// keeps ticking in the background. Null where the module isn't built in: iOS, the web, Jest, and a
-// development build older than this module.
+// keeps ticking in the background; and the timer's sounds. Null where the module isn't built in:
+// iOS, the web, Jest, and a development build older than this module.
+import type { TimerAudioSession } from '@lifting-logbook/core';
+import type { TimerTone } from '@lifting-logbook/view-models/timer';
 import { NativeModule, requireOptionalNativeModule } from 'expo';
 
 export interface WorkoutTimerContent {
@@ -22,6 +24,11 @@ declare class WorkoutTimerNative extends NativeModule<Events> {
   show(content: WorkoutTimerContent): void;
   /** Ends the service and removes its notification. */
   stop(): void;
+  /**
+   * Plays a cue's tones (view-models' `TIMER_SOUND_RECIPES`) at `scale`, the volume from 0 to 1,
+   * silencing the cue before it. Returns at once; the sound is rendered and played off the JS thread.
+   */
+  play(tones: readonly TimerTone[], scale: number, session: TimerAudioSession): void;
   /** False when Android's settings turn off the app's notifications or the timer's channel. */
   notificationsEnabled(): boolean;
   /**

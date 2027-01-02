@@ -27,7 +27,11 @@ import { dayBodyWeight, readComplexes } from './workout';
 
 /** One workout as the web's workout detail page shows it (#3420). */
 export interface WorkoutPlanView {
+  /** The program the workout is in, which a skip writes to (#3575). */
+  program: string;
   macrocycleNum: number;
+  /** The macrocycle's stable id, sent with a write so the API can refuse a stale one (#1198). */
+  macrocycleId?: string;
   workoutNum: number;
   week: number;
   /** The day of the program (`programDayNumber`); absent for a workout with no program day. */
@@ -124,7 +128,9 @@ export async function loadWorkoutPlan(client: ApiClient, workoutNum: number): Pr
   const skipReason = skipReasonText(workout.skipReasonCode, workout.skipReason);
 
   return {
+    program,
     macrocycleNum: workout.macrocycleNum,
+    ...(workout.macrocycleId !== undefined && { macrocycleId: workout.macrocycleId }),
     workoutNum,
     week: workout.week,
     ...(dayNumber !== undefined && { dayNumber }),

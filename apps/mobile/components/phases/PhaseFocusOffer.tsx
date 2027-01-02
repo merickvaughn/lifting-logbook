@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
-import { forgetIdempotencyKey, idempotencyKeyFor } from '../../lib/idempotencyKeys';
+import { FOCUS_BLOCK_CREATE, forgetIdempotencyKey, idempotencyKeyFor } from '../../lib/idempotencyKeys';
 import { useTheme } from '../../theme';
 import { Button } from '../Button';
 
@@ -33,7 +33,7 @@ export function PhaseFocusOffer({ stretch, block, disabled, onBusy, onAdded, onD
   const [failed, setFailed] = useState(false);
 
   async function start() {
-    const request = ['focus-block-create', block];
+    const request = [FOCUS_BLOCK_CREATE, block];
     setSaving(true);
     onBusy(true);
     setFailed(false);

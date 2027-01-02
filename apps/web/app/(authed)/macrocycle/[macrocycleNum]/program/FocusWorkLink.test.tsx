@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { makeBlock } from '@/lib/__tests__/focusBlockFixture';
+import { makeBlock } from '@lifting-logbook/view-models/test-support/focusBlockFixture';
 
 jest.mock('@/lib/client-api', () => ({ fetchFocusBlocks: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
