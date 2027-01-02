@@ -24,6 +24,7 @@ import {
   DELOAD_HINTS,
   DELOAD_LABELS,
   FOCUS_PROGRESSION_LABELS,
+  FOCUS_PROGRESSION_SHAPES,
   OVERLAP_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
@@ -31,6 +32,7 @@ import {
   joinsPool,
   focusLiftGroups,
   focusLiftOptions,
+  focusOnEndHint,
   focusPeriodName,
   focusRuleLines,
   isUsableStart,
@@ -173,8 +175,9 @@ export function FocusBlockCard({
         </Pressable>
         {priority ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {/* In words: "P1" wasn't understood (#3517). */}
             <Text accessibilityLabel={`Priority ${priority.rank}`} style={{ ...text, fontWeight: '700' }}>
-              P{priority.rank}
+              Priority {priority.rank}
             </Text>
             <PriorityButton label={`Raise priority of ${area}`} symbol="↑" disabled={priority.first} onPress={() => priority.onMove(-1)} />
             <PriorityButton label={`Lower priority of ${area}`} symbol="↓" disabled={priority.last} onPress={() => priority.onMove(1)} />
@@ -287,10 +290,11 @@ export function FocusBlockCard({
           </Field>
           <Field
             label="Progression"
+            // What the chosen progression does, since "% of TM" and "RPE" weren't understood (#3517).
             hint={
               block.progression === 'manual' ?
                 'The same sets, reps and weight until you change them. For a hold or a carry, 1 rep is one timed effort, and 0 weight means none added.'
-              : undefined
+              : `${FOCUS_PROGRESSION_SHAPES[block.progression]}.`
             }
           >
             <SegmentedControl
@@ -302,9 +306,14 @@ export function FocusBlockCard({
           </Field>
 
           <View style={{ gap: 8 }}>
-            <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700', color: theme.colorTextHeading }}>
-              Lift pool
-            </Text>
+            <View testID={`focus-pool-head-${block.id}`} style={{ gap: 8 }}>
+              <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700', color: theme.colorTextHeading }}>
+                Lift pool
+              </Text>
+              {/* The status line is at the top of the screen, so the last save of this pool is said here
+                  too (#2559), under its heading, in view of the Remove just tapped (#3517). */}
+              {poolSaved ? <Text style={{ ...text, fontWeight: '600' }}>{poolSaved}</Text> : null}
+            </View>
             {block.pool.map((entry, index) => (
               <FocusPoolRow
                 key={entry.lift}
@@ -349,8 +358,6 @@ export function FocusBlockCard({
                 }}
               />
             }
-            {/* The status line is at the top of the screen, so the last save of this pool is said here too (#2559). */}
-            {poolSaved ? <Text style={{ ...text, fontWeight: '600' }}>{poolSaved}</Text> : null}
           </View>
 
           <View style={{ gap: 8 }}>
@@ -370,11 +377,7 @@ export function FocusBlockCard({
 
           <Field
             label="When it ends"
-            hint={
-              forMacrocycle ?
-                'Let it end: the next macrocycle’s setup is where you add what follows. Auto-roll: the next area runs a month from the day after. A summary of volume and PRs is shown either way.'
-              : 'A summary of volume and PRs is shown either way.'
-            }
+            hint={focusOnEndHint(forMacrocycle)}
           >
             <SegmentedControl
               label="When it ends"

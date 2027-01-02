@@ -144,7 +144,7 @@ test.describe('the renewal prompt', () => {
       prompt(page).getByRole('button', { name: 'Renew for December' }).click(),
     );
     expect(refused).toMatchObject({ status: 409, code: 'focus-block-exists' });
-    await expect(page.getByRole('alert').filter({ hasText: 'A change didn’t save' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Adding a Biceps block didn’t save' })).toBeVisible();
     await expect(queuedRow(page, 'Biceps')).toHaveCount(1);
 
     // The card still takes edits.

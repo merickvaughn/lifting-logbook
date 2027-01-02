@@ -4,6 +4,7 @@ import {
   activeBlocks,
   currentWeek,
   detectedOverlap,
+  focusWeekRows,
   nextMacrocycleStart,
   phaseFocusSuggestions,
   renewalPrompts,
@@ -31,7 +32,7 @@ type Params = { block?: string; area?: string };
 
 /**
  * Focus work (#1057), the web's `/programs/focus` on the phone (#3377): extra work added to every
- * workout for a month, a quarter or a whole macrocycle. Opened from Programs, from a Physique
+ * workout for a month, a quarter or a whole macrocycle. Opened from More (#3517), Programs, a Physique
  * finding (`?area=` fills in a new block for that area, saved only on Save; `?block=` opens that
  * block) and from Settings → Phases' linked block.
  */
@@ -81,7 +82,10 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
       <Text style={{ fontSize: 16, color: theme.colorText }}>
         Extra work added to every workout for a month, a quarter or a whole macrocycle, on a calendar separate from the program.
       </Text>
-      <Text style={{ fontSize: 14, color: theme.colorTextMuted }}>Program: {context.program}</Text>
+      {/* Its name, as Workout shows it, not its id (#3517). */}
+      {context.programName !== undefined ?
+        <Text style={{ fontSize: 14, color: theme.colorTextMuted }}>Program: {context.programName}</Text>
+      : null}
     </>
   );
 
@@ -134,11 +138,7 @@ function FocusWork({ context }: { context: FocusScreenContext }) {
         <ErrorRetry message="Couldn’t reload your focus blocks, so changes shown here may not have saved." onRetry={focus.retryReload} />
       : focus.saveFailed ?
         <View style={{ gap: 8 }}>
-          <ErrorText>
-            {focus.saveFailed === 'stale' ?
-              'A focus block changed after this screen loaded it, so your change to it didn’t save. The screen now shows the block as saved, so you can make the change again.'
-            : 'A change didn’t save, so the screen now shows what was saved.'}
-          </ErrorText>
+          <ErrorText>{focus.saveFailed}</ErrorText>
           <Button label="Dismiss" variant="secondary" onPress={focus.dismissSaveFailed} />
         </View>
       : null}
@@ -312,19 +312,19 @@ function ThisWeek({ context, today, week }: { context: FocusScreenContext; today
   return (
     <Card testID="focus-this-week">
       <Text style={{ ...text, fontWeight: '700' }}>{weekGuideLine(week.plans)}</Text>
-      {week.plans.map((plan) => {
-        const workout = context.workouts.find((w) => w.workoutNum === plan.workoutNum);
-        const lifts = plan.groups.flatMap((group) => group.items.map((item) => item.lift));
-        return (
-          <View key={plan.workoutNum} style={{ gap: 2, paddingTop: 8, borderTopWidth: 1, borderColor: theme.colorBorder }}>
-            <Text style={{ ...text, fontWeight: '600' }}>{workout ? shortDate(workout.date) : `Workout ${plan.workoutNum}`}</Text>
-            <Text style={text}>{lifts.length > 0 ? lifts.join(', ') : '—'}</Text>
-            <Text style={{ fontSize: 14, color: plan.over ? theme.colorWarnText : theme.colorTextMuted }}>
-              {plan.sets} sets · {Math.round(plan.seconds / 60)} min{plan.over ? ' · over the guide' : ''}
-            </Text>
-          </View>
-        );
-      })}
+      {/* In date order, each saying why its sets are fewer than its lifts' own (#3516). */}
+      {focusWeekRows(week.plans, context.workouts).map((row) => (
+        <View
+          key={row.workoutNum}
+          testID={`focus-week-${row.workoutNum}`}
+          style={{ gap: 2, paddingTop: 8, borderTopWidth: 1, borderColor: theme.colorBorder }}
+        >
+          <Text style={{ ...text, fontWeight: '600' }}>{row.day}</Text>
+          <Text style={text}>{row.lifts.length > 0 ? row.lifts.join(', ') : 'No focus work'}</Text>
+          <Text style={{ fontSize: 14, color: row.over ? theme.colorWarnText : theme.colorTextMuted }}>{row.totals}</Text>
+          {row.why ? <Text style={{ fontSize: 14, color: theme.colorTextMuted }}>{row.why}</Text> : null}
+        </View>
+      ))}
     </Card>
   );
 }

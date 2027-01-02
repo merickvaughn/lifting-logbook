@@ -121,20 +121,32 @@ export function suggestDeload(block: Pick<FocusBlock, 'pool'>): DeloadSuggestion
 export const FOCUS_PROGRESSION_LABELS: Readonly<Record<FocusProgression, string>> = {
   double: 'Double progression',
   manual: 'Fixed',
-  percent_wave: '% of TM',
+  // Spelled out: "% of TM" wasn't understood (#3517).
+  percent_wave: '% of training max',
   rpe: 'RPE',
 };
 
 /**
  * What a block's progression does to a pool lift that runs no style, as core's `prescribe` plans
- * it: said in "What the styles do", since a usability tester of #2582 couldn't tell.
+ * it: said in "What the styles do", since a usability tester of #2582 couldn't tell, and under the
+ * phone's Progression choice (#3517).
  */
 export const FOCUS_PROGRESSION_SHAPES: Readonly<Record<FocusProgression, string>> = {
   double: 'The sets, rep range and weight set for this lift; the weight goes up by your increment once every set reaches the top of the range',
   manual: 'The sets, reps and weight set for this lift, the same every time',
   percent_wave: 'The sets and reps set for this lift, at a percentage of its training max, which rises when the block rolls over',
-  rpe: 'The sets and reps set for this lift, at a weight chosen by how hard the sets should feel',
+  rpe: 'The sets and reps set for this lift, at a weight chosen by how hard the sets should feel: RPE, rate of perceived exertion, out of 10, where 10 leaves no rep in reserve',
 };
+
+/**
+ * Said under a block's "When it ends" choice (#3517): what each answer does, since "Auto-roll"
+ * wasn't understood. A macrocycle block's first answer is "Let it end" (#2672).
+ */
+export function focusOnEndHint(forMacrocycle: boolean): string {
+  return forMacrocycle ?
+      'Let it end: the next macrocycle’s setup is where you add what follows. Auto-roll: the next area runs a month from the day after. A summary of volume and PRs is shown either way.'
+    : 'Prompt me: as it ends, you choose what follows. Auto-roll: the next area you pick starts the day after, for the same length. A summary of volume and PRs is shown either way.';
+}
 
 /** A program's progression style a pool lift can run (#2540), named with the programs it comes from. */
 export const FOCUS_STYLE_LABELS: Readonly<Record<FocusStyle, string>> = {

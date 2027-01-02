@@ -1718,7 +1718,8 @@ describe('createApiClient', () => {
       ['fetchFocusBlockSummary', (c: ReturnType<typeof makeClient>) => c.fetchFocusBlockSummary('a b'), 'GET', '/focus/blocks/a%20b/summary'],
       ['fetchFocusSettings', (c: ReturnType<typeof makeClient>) => c.fetchFocusSettings(), 'GET', '/focus/settings'],
       ['fetchFocusPlan', (c: ReturnType<typeof makeClient>) => c.fetchFocusPlan('5-3-1', 4, '2026-10-25'), 'GET', '/programs/5-3-1/workouts/4/focus?today=2026-10-25'],
-      ['fetchFocusPlan with the workout’s date', (c: ReturnType<typeof makeClient>) => c.fetchFocusPlan('5-3-1', 4, '2026-10-25', '2026-10-24'), 'GET', '/programs/5-3-1/workouts/4/focus?today=2026-10-25&date=2026-10-24'],
+      ['fetchFocusPlan with the workout’s date', (c: ReturnType<typeof makeClient>) => c.fetchFocusPlan('5-3-1', 4, '2026-10-25', { date: '2026-10-24' }), 'GET', '/programs/5-3-1/workouts/4/focus?today=2026-10-25&date=2026-10-24'],
+      ['fetchFocusPlan with the day whose blocks it plans', (c: ReturnType<typeof makeClient>) => c.fetchFocusPlan('5-3-1', 4, '2026-10-25', { blocksOn: '2026-10-28' }), 'GET', '/programs/5-3-1/workouts/4/focus?today=2026-10-25&blocksOn=2026-10-28'],
       ['fetchFocusDayState', (c: ReturnType<typeof makeClient>) => c.fetchFocusDayState('5-3-1', 4), 'GET', '/programs/5-3-1/workouts/4/focus-state'],
     ])('%s requests the right URL', async (_name, call, method, path) => {
       mockFetch.mockResolvedValue(ok());
