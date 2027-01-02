@@ -2,18 +2,24 @@ import { isReminderTime, type TimerReminders } from '@lifting-logbook/core';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { AppState, Pressable, Switch, Text, View } from 'react-native';
 
 import { useApiClient } from '../../../api';
 import { Card } from '../../../components/Card';
 import { Screen } from '../../../components/Screen';
 import { TextField } from '../../../components/TextField';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from '../../../lib/timerStorage';
-import { cancelWorkoutReminders } from '../../../lib/workoutReminders';
+import {
+  askReminderPermission,
+  cancelWorkoutReminders,
+  reminderPermission,
+  type ReminderPermission,
+} from '../../../lib/workoutReminders';
 import { useTheme } from '../../../theme';
 
 export const SWITCH_LABEL = 'Remind me about an unfinished workout';
 export const TIME_ERROR = 'Enter a time as hours and minutes, such as 07:30.';
+export const BLOCKED = 'Notifications are blocked for this app, so the phone can’t remind you. Allow them in Android’s settings for the app.';
 export const TIMES_OFF = 'Reminders are off. Turn them on to change these times.';
 
 /**
@@ -30,6 +36,15 @@ export default function RemindersScreen() {
   // The last whole settings, what every save builds on: a half-typed time is never saved.
   const saved = useRef<TimerReminders | null>(null);
   const [status, setStatus] = useState('');
+  // Whether Android lets the app show them (#3440), read again on coming back from its settings.
+  const [permission, setPermission] = useState<ReminderPermission>('undetermined');
+  useEffect(() => {
+    void reminderPermission().then(setPermission);
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void reminderPermission().then(setPermission);
+    });
+    return () => subscription.remove();
+  }, []);
 
   // As the timer does (#3374): the server's copy, from any device, wins over the phone's, and
   // nothing can be changed until it has settled, so an edit never builds on an older copy.
@@ -62,6 +77,7 @@ export default function RemindersScreen() {
     // Off: the reminders already scheduled go now (#3440). On: they're scheduled when the app next
     // leaves the front, with the workout as it stands then.
     if (!on) void cancelWorkoutReminders();
+    else void askReminderPermission().then(setPermission);
     void save({ ...saved.current, on }, on ? 'Reminders on' : 'Reminders off');
   }
 
@@ -87,8 +103,9 @@ export default function RemindersScreen() {
         <Text style={text}>
           You’re reminded about a workout that has logged sets but that you haven’t finished. On the web,
           by a banner on your next visit, and by a notification when the timer runs out while you’re away
-          from the page. In this app, by notifications at the times below, in a later update.
+          from the page. In this app, by notifications at the times below.
         </Text>
+        {shown?.on && permission === 'denied' ? <Text style={hint}>{BLOCKED}</Text> : null}
         {shown === null ? (
           <Text style={text}>Loading…</Text>
         ) : (

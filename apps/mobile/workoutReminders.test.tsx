@@ -1,15 +1,15 @@
 // Reminders about a workout left unfinished, on a phone (#3440): what is scheduled, when, and
-// what cancels them. expo-notifications is mocked; the Workout tab runs against the stub API.
+// what cancels them. expo-notifications is the shared stand-in (`__mocks__/expo-notifications.ts`);
+// the Workout tab runs against the stub API.
 // spec: requirement-334
-import { localToday } from '@lifting-logbook/core';
-import { macrocycleWorkouts } from '@lifting-logbook/view-models/logger';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
 import { ThemeProvider } from './theme';
-import { install, SPECS, type WorkoutApi } from './workoutApi.stub';
+import { install, type WorkoutApi } from './workoutApi.stub';
 import { nextScheduledDay } from './workout';
 import {
   cancelWorkoutReminders,
@@ -17,32 +17,23 @@ import {
   REMINDER_IDS,
   reminderMoments,
   scheduleWorkoutReminders,
+  useReminderTaps,
 } from './lib/workoutReminders';
 
-jest.mock('expo-notifications', () => ({
-  AndroidImportance: { DEFAULT: 3 },
-  SchedulableTriggerInputTypes: { DATE: 'date' },
-  setNotificationChannelAsync: jest.fn(() => Promise.resolve(null)),
-  scheduleNotificationAsync: jest.fn((request: { identifier: string }) => Promise.resolve(request.identifier)),
-  cancelScheduledNotificationAsync: jest.fn(() => Promise.resolve()),
-  dismissNotificationAsync: jest.fn(() => Promise.resolve()),
-  useLastNotificationResponse: jest.fn(() => undefined),
-  clearLastNotificationResponse: jest.fn(),
-}));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), usePathname: () => '/workout' }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
 jest.mock('./components/timer/WorkoutTimerEntry', () => ({ WorkoutTimerEntry: () => null }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handles, typed
+const mock = require('expo-notifications') as typeof import('./__mocks__/expo-notifications');
 
 const ON = { on: true, morning: '08:00', evening: '19:00' };
 const scheduled = () => jest.mocked(Notifications.scheduleNotificationAsync).mock.calls.map(([request]) => request);
 const cancelled = () => jest.mocked(Notifications.cancelScheduledNotificationAsync).mock.calls.map(([id]) => id);
+const WORDS = { title: "Workout 4 isn't finished.", body: '3 sets are left to log. Tap to go back to it.', data: { url: '/workout' } };
 
-beforeEach(() => {
-  jest.mocked(Notifications.scheduleNotificationAsync).mockClear();
-  jest.mocked(Notifications.cancelScheduledNotificationAsync).mockClear();
-  jest.mocked(Notifications.dismissNotificationAsync).mockClear();
-});
+beforeEach(() => mock.resetNotifications());
+afterEach(() => jest.restoreAllMocks());
 
 describe('when the reminders go off (#3440)', () => {
   const now = new Date(2027, 0, 5, 18, 30); // Tuesday 5 January, 18:30.
@@ -65,22 +56,21 @@ describe('when the reminders go off (#3440)', () => {
     expect(reminderMoments(now, ON).evening).toBeUndefined();
   });
 
-  it('takes the next workout still to come, and none without scheduled dates', () => {
-    const today = localToday();
-    const dashboard = {
-      program: 'custom:p1',
-      macrocycleStartDate: today,
-      weeks: [],
-      dateOverrides: {},
-      loggedDates: {},
-      skippedWorkoutNums: [],
-      completedWorkoutNums: [1],
-    };
-    expect(nextScheduledDay(dashboard, SPECS, today)).toBeUndefined();
-    const scheduledDashboard = { ...dashboard, weeks: [{ week: 1, workouts: [] }] as never[] };
-    const expected = macrocycleWorkouts(scheduledDashboard, SPECS, today).find((w) => w.date > today)?.date;
-    expect(expected).toBeDefined();
-    expect(nextScheduledDay(scheduledDashboard, SPECS, today)).toBe(expected);
+  it('has no reminder for a time that is not HH:MM', () => {
+    expect(reminderMoments(now, { morning: '8', evening: '19:00' }, '2027-01-08')).toEqual({ evening: new Date(2027, 0, 7, 19, 0) });
+  });
+
+  it('takes the next workout still to come after today, and none without scheduled dates', () => {
+    const workouts = [
+      { workoutNum: 1, week: 1, date: '2027-01-04', status: 'completed' as const },
+      { workoutNum: 2, week: 1, date: '2027-01-05', status: 'missed' as const },
+      { workoutNum: 3, week: 1, date: '2027-01-06', status: 'upcoming' as const },
+      { workoutNum: 4, week: 1, date: '2027-01-07', status: 'skipped' as const },
+      { workoutNum: 5, week: 2, date: '2027-01-08', status: 'upcoming' as const },
+    ];
+    // Today's workout 3 is not after today, and workout 4 is skipped.
+    expect(nextScheduledDay(workouts, true, '2027-01-06')).toBe('2027-01-08');
+    expect(nextScheduledDay(workouts, false, '2027-01-06')).toBeUndefined();
   });
 });
 
@@ -92,25 +82,23 @@ describe('scheduling and cancelling them (#3440)', () => {
     await scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 3, nextScheduledDate: '2027-01-08' }, ON, now);
     expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith(REMINDER_CHANNEL, expect.anything());
     expect(scheduled()).toEqual([
-      {
-        identifier: REMINDER_IDS.morning,
-        content: { title: "Workout 4 isn't finished.", body: '3 sets are left to log. Tap to go back to it.', data: { url: '/workout' } },
-        trigger: { type: 'date', date: new Date(2027, 0, 6, 8, 0), channelId: REMINDER_CHANNEL },
-      },
-      {
-        identifier: REMINDER_IDS.evening,
-        content: { title: "Workout 4 isn't finished.", body: '3 sets are left to log. Tap to go back to it.', data: { url: '/workout' } },
-        trigger: { type: 'date', date: new Date(2027, 0, 7, 19, 0), channelId: REMINDER_CHANNEL },
-      },
+      { identifier: REMINDER_IDS.morning, content: WORDS, trigger: { type: 'date', date: new Date(2027, 0, 6, 8, 0), channelId: REMINDER_CHANNEL } },
+      { identifier: REMINDER_IDS.evening, content: WORDS, trigger: { type: 'date', date: new Date(2027, 0, 7, 19, 0), channelId: REMINDER_CHANNEL } },
     ]);
-    // What was scheduled before goes first, so there is one of each.
-    expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]);
+    expect(cancelled()).toEqual([]);
   });
 
-  it('says Finish workout is left when every set is logged', async () => {
+  it('cancels the evening one when no workout is scheduled, keeping the morning one', async () => {
+    await scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 3 }, ON, now);
+    expect(scheduled().map((r) => r.identifier)).toEqual([REMINDER_IDS.morning]);
+    expect(cancelled()).toEqual([REMINDER_IDS.evening]);
+  });
+
+  it('says Finish workout is left when every set is logged, and makes no claim past a complex', async () => {
     await scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 0 }, ON, now);
-    expect(scheduled()).toHaveLength(1);
     expect(scheduled()[0]?.content.body).toBe('Every set is logged. Tap to go back and finish it.');
+    await scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 0, hasComplex: true }, ON, now);
+    expect(scheduled()[1]?.content.body).toBe('Tap to go back and finish it.');
   });
 
   it('schedules none with reminders off, and cancels what was scheduled', async () => {
@@ -125,16 +113,55 @@ describe('scheduling and cancelling them (#3440)', () => {
     expect(Notifications.dismissNotificationAsync).toHaveBeenCalledTimes(2);
   });
 
-  it('never throws when scheduling fails', async () => {
+  it('keeps the other reminder when one fails, and never throws', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     jest.mocked(Notifications.scheduleNotificationAsync).mockRejectedValueOnce(new Error('no'));
-    await expect(scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 3 }, ON, now)).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledWith('[reminders] schedule failed', expect.any(Error));
-    warn.mockRestore();
+    await expect(scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 3, nextScheduledDate: '2027-01-08' }, ON, now)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith('[reminders] schedule failed', REMINDER_IDS.morning, expect.any(Error));
+    expect(scheduled().map((r) => r.identifier)).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]);
+  });
+
+  it('runs a cancel after a schedule started before it, never under it', async () => {
+    let release: () => void = () => undefined;
+    jest.mocked(Notifications.scheduleNotificationAsync).mockImplementationOnce(
+      () => new Promise<string>((resolve) => (release = () => resolve(REMINDER_IDS.morning))),
+    );
+    const scheduling = scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 3 }, ON, now);
+    const cancelling = cancelWorkoutReminders();
+    await waitFor(() => expect(Notifications.scheduleNotificationAsync).toHaveBeenCalled());
+    expect(cancelled()).toEqual([]);
+    release();
+    await Promise.all([scheduling, cancelling]);
+    // The evening one the schedule cancelled, then both by the cancel that came after.
+    expect(cancelled()).toEqual([REMINDER_IDS.evening, REMINDER_IDS.morning, REMINDER_IDS.evening]);
   });
 });
 
-describe('the Workout tab schedules them when the app leaves the front (#3440)', () => {
+describe('a tapped reminder (#3440)', () => {
+  function Taps({ ready }: { ready: boolean }) {
+    useReminderTaps(ready);
+    return null;
+  }
+
+  it('opens the Workout tab once signed in, and forgets the tap', () => {
+    const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => undefined);
+    mock.setLastResponse(REMINDER_IDS.evening);
+    const { rerender } = render(<Taps ready={false} />);
+    expect(navigate).not.toHaveBeenCalled();
+    rerender(<Taps ready />);
+    expect(navigate).toHaveBeenCalledWith('/workout');
+    expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
+  });
+
+  it('leaves another notification’s tap alone', () => {
+    const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => undefined);
+    mock.setLastResponse('timer');
+    render(<Taps ready />);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Workout tab sets them when the app leaves the front (#3440)', () => {
   const realFetch = global.fetch;
   let api: WorkoutApi;
   const listeners = new Set<(state: string) => void>();
@@ -153,7 +180,6 @@ describe('the Workout tab schedules them when the app leaves the front (#3440)',
   });
   afterEach(() => {
     global.fetch = realFetch;
-    jest.restoreAllMocks();
   });
 
   async function show() {
@@ -165,17 +191,28 @@ describe('the Workout tab schedules them when the app leaves the front (#3440)',
     await screen.findByRole('header', { name: 'Workout 1 · Week 1' });
   }
   const squatSet = (n: number) => within(screen.getByTestId(`set-row-Squat-Set ${n}`));
-
-  it('schedules a reminder for a started workout, with its sets left', async () => {
-    await show();
+  async function logFirstSet() {
     fireEvent.changeText(squatSet(1).getByLabelText('Squat set 1 reps'), '5');
     fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
     await squatSet(1).findByText(/Logged/);
+  }
+
+  it('schedules a reminder for a started workout, with its sets left', async () => {
+    await show();
+    await logFirstSet();
     act(() => tell('background'));
     await waitFor(() => expect(scheduled()).toHaveLength(1));
     expect(scheduled()[0]?.identifier).toBe(REMINDER_IDS.morning);
     expect(scheduled()[0]?.content.title).toBe("Workout 1 isn't finished.");
     expect(scheduled()[0]?.content.body).toMatch(/sets? (is|are) left to log/);
+  });
+
+  it('asks Android’s permission when the workout starts, if it was never answered', async () => {
+    mock.setPermission('undetermined');
+    await show();
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    await logFirstSet();
+    await waitFor(() => expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1));
   });
 
   it('schedules none for a workout not started, and cancels any left', async () => {
@@ -185,12 +222,30 @@ describe('the Workout tab schedules them when the app leaves the front (#3440)',
     expect(scheduled()).toEqual([]);
   });
 
-  it('cancels them once the workout is finished', async () => {
+  it('leaves them as they are from a visit whose workout wasn’t read again', async () => {
+    await show();
+    await logFirstSet();
+    // Back in front on another tab: this tab doesn't read, so what it shows may be out of date.
+    act(() => tell('active'));
+    act(() => tell('background'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(scheduled()).toEqual([]);
+    expect(cancelled()).toEqual([]);
+  });
+
+  it('cancels them once the workout is finished, even before the next workout reads', async () => {
     api.squatSets = [1, 2, 3].map((n) => ({ id: `s${n}`, setNum: n, weight: 300, reps: 5, amrap: false, notes: '' }));
     await show();
+    // The read after finishing never answers, so the finished workout stays on screen.
+    const stubbed = global.fetch;
+    global.fetch = jest.fn((...args: Parameters<typeof fetch>) =>
+      api.ends.length > 0 && String(args[0]).endsWith('/users/me/settings') ? new Promise<Response>(() => undefined) : stubbed(...args),
+    ) as typeof fetch;
     fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
-    await screen.findByRole('header', { name: 'Workout 2 · Week 1' });
-    expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]);
+    await waitFor(() => expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]));
+    expect(screen.getByRole('header', { name: 'Workout 1 · Week 1' })).toBeTruthy();
+    act(() => tell('background'));
+    await waitFor(() => expect(cancelled()).toHaveLength(4));
     expect(scheduled()).toEqual([]);
   });
 });

@@ -270,16 +270,19 @@ export default function WorkoutScreen() {
   // or a complex round is logged, until it is finished and the next one shows. Unknown until read.
   const reminderState = useMemo((): UnfinishedWorkoutState | null | undefined => {
     if (load.status !== 'loaded') return undefined;
-    if (!shownWorkout) return null;
+    // Finished here: still shown until the next read lands, but it has no reminders.
+    if (!shownWorkout || finished?.num === shownWorkout.workoutNum) return null;
     const count = loggedSetCount(day.lifts, day.state);
+    const hasComplex = shownWorkout.lifts.some((l) => l.kind === 'complex');
     const roundsSaved = shownWorkout.lifts.some((l) => l.kind === 'complex' && l.slot.logged.length > 0);
     if (count.logged === 0 && !roundsSaved) return null;
     return {
       workoutNum: shownWorkout.workoutNum,
       setsLeft: count.planned - count.logged,
+      ...(hasComplex && { hasComplex }),
       ...(shownWorkout.nextScheduledDate !== undefined && { nextScheduledDate: shownWorkout.nextScheduledDate }),
     };
-  }, [load.status, shownWorkout, day]);
+  }, [load.status, shownWorkout, day, finished]);
   useWorkoutReminders(reminderState);
   // Whether the timer's Log can log a set: a set of a lift this tab logs, not one sent to the web.
   // Kept across renders, so typing in a field doesn't make the timer work out where Start begins again.

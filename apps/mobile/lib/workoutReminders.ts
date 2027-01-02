@@ -2,9 +2,9 @@
 // notifications scheduled with expo-notifications for the next morning and for the evening before
 // the next scheduled workout, at the times Settings → Reminders keeps in the timer settings. They
 // are scheduled hours ahead, when the app may be closed, so the running timer's heads-up (#3391)
-// can't serve them. Each has a fixed identifier, so scheduling again replaces them and a finish,
-// or turning reminders off, cancels them. What they say is the web notification's words.
-import type { TimerReminders } from '@lifting-logbook/core';
+// can't serve them. Each has a fixed identifier, so scheduling again replaces it and a finish, or
+// turning reminders off, cancels it. What they say is the web notification's words.
+import { isReminderTime, type TimerReminders } from '@lifting-logbook/core';
 import { unfinishedNotificationContent } from '@lifting-logbook/view-models';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
@@ -15,6 +15,7 @@ import { timerStorage } from './timerStorage';
 
 /** The two reminders' identifiers: one of each at a time. */
 export const REMINDER_IDS = { morning: 'workout-reminder-morning', evening: 'workout-reminder-evening' } as const;
+type Which = keyof typeof REMINDER_IDS;
 
 /** Android's channel for them, which the lifter can turn off on its own in Android's settings. */
 export const REMINDER_CHANNEL = 'workout-reminders';
@@ -25,14 +26,17 @@ export const REMINDER_URL = '/workout' as const;
 /** The workout to remind about, as the Workout tab last showed it. */
 export interface UnfinishedWorkoutState {
   workoutNum: number;
-  /** Sets still to log; 0 leaves only Finish workout. */
+  /** Sets still to log; 0 leaves only Finish workout, or a complex's rounds. */
   setsLeft: number;
+  /** It has a complex, whose rounds the set count doesn't cover. */
+  hasComplex?: boolean;
   /** The next workout's day (`YYYY-MM-DD`) when the macrocycle has scheduled dates, else undefined. */
   nextScheduledDate?: string;
 }
 
 /** `HH:MM` on the local day `year`, `month` (1-based), `day`; a day past the month's end rolls over. */
-function localAt(year: number, month: number, day: number, time: string): Date {
+function localAt(year: number, month: number, day: number, time: string): Date | undefined {
+  if (!isReminderTime(time)) return undefined;
   const [hours, minutes] = time.split(':').map(Number);
   return new Date(year, month - 1, day, hours, minutes);
 }
@@ -40,62 +44,99 @@ function localAt(year: number, month: number, day: number, time: string): Date {
 /**
  * When the reminders go off, as of `now`: the morning one on the day after `now` at
  * `reminders.morning`; the evening one the day before `nextScheduledDate` at `reminders.evening`,
- * only with a scheduled date and while that moment is still ahead.
+ * only with a scheduled date and while that moment is still ahead. A time that isn't `HH:MM` has none.
  */
 export function reminderMoments(
   now: Date,
   reminders: Pick<TimerReminders, 'morning' | 'evening'>,
   nextScheduledDate?: string,
-): { morning: Date; evening?: Date } {
+): Partial<Record<Which, Date>> {
+  const moments: Partial<Record<Which, Date>> = {};
   const morning = localAt(now.getFullYear(), now.getMonth() + 1, now.getDate() + 1, reminders.morning);
-  if (nextScheduledDate === undefined) return { morning };
-  const [year, month, day] = nextScheduledDate.split('-').map(Number);
-  const evening = localAt(year, month, day - 1, reminders.evening);
-  return evening.getTime() > now.getTime() ? { morning, evening } : { morning };
+  if (morning) moments.morning = morning;
+  if (nextScheduledDate !== undefined) {
+    const [year, month, day] = nextScheduledDate.split('-').map(Number);
+    const evening = localAt(year, month, day - 1, reminders.evening);
+    if (evening && evening.getTime() > now.getTime()) moments.evening = evening;
+  }
+  return moments;
 }
 
-/** Cancels both reminders, scheduled or already shown. Never throws. */
-export async function cancelWorkoutReminders(): Promise<void> {
-  for (const id of Object.values(REMINDER_IDS)) {
-    try {
-      await Notifications.cancelScheduledNotificationAsync(id);
-      await Notifications.dismissNotificationAsync(id);
-    } catch (err) {
-      console.warn('[reminders] cancel failed', id, err);
-    }
+/** What the reminders say: the web notification's words, without a count a complex's rounds escape. */
+export function reminderContent(workout: UnfinishedWorkoutState): { title: string; body: string } {
+  const content = unfinishedNotificationContent(workout.workoutNum, workout.setsLeft);
+  return workout.setsLeft === 0 && workout.hasComplex ? { ...content, body: 'Tap to go back and finish it.' } : content;
+}
+
+// Every reminder change runs in turn, so a schedule started earlier can't land after a cancel.
+let queue: Promise<void> = Promise.resolve();
+function inTurn(operation: () => Promise<void>): Promise<void> {
+  queue = queue.then(operation, operation);
+  return queue;
+}
+
+async function cancelOne(which: Which): Promise<void> {
+  const id = REMINDER_IDS[which];
+  try {
+    await Notifications.cancelScheduledNotificationAsync(id);
+    await Notifications.dismissNotificationAsync(id);
+  } catch (err) {
+    console.warn('[reminders] cancel failed', id, err);
   }
 }
 
+/** Cancels both reminders, scheduled or already shown. Never throws. */
+export function cancelWorkoutReminders(): Promise<void> {
+  return inTurn(async () => {
+    await cancelOne('morning');
+    await cancelOne('evening');
+  });
+}
+
+let channelMade = false;
+async function ensureChannel(): Promise<void> {
+  if (Platform.OS !== 'android' || channelMade) return;
+  await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL, {
+    name: 'Unfinished workout reminders',
+    importance: Notifications.AndroidImportance.DEFAULT,
+  });
+  channelMade = true;
+}
+
 /**
- * Replaces the reminders with ones for `workout`, or only cancels them: with no unfinished
- * workout, or with reminders off. Never throws, so it can't stop the app leaving the front.
+ * Sets the reminders for `workout`: each one due is scheduled under its identifier, replacing the
+ * one before, and one not due is cancelled. With no unfinished workout, or reminders off, both are
+ * cancelled. Each reminder fails on its own, logged; this never throws, so it can't stop the app
+ * leaving the front.
  */
-export async function scheduleWorkoutReminders(
+export function scheduleWorkoutReminders(
   workout: UnfinishedWorkoutState | null,
   reminders: TimerReminders,
   now: Date = new Date(),
 ): Promise<void> {
-  await cancelWorkoutReminders();
-  if (!workout || !reminders.on) return;
-  try {
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL, {
-        name: 'Unfinished workout reminders',
-        importance: Notifications.AndroidImportance.DEFAULT,
-      });
+  return inTurn(async () => {
+    const due = workout && reminders.on ? workout : null;
+    const moments = due ? reminderMoments(now, reminders, due.nextScheduledDate) : {};
+    for (const which of Object.keys(REMINDER_IDS) as Which[]) {
+      const date = moments[which];
+      if (due && !isReminderTime(reminders[which])) console.warn('[reminders] time not HH:MM, skipped', which, reminders[which]);
+      if (!due || date === undefined) {
+        await cancelOne(which);
+        continue;
+      }
+      try {
+        await ensureChannel();
+        const { title, body } = reminderContent(due);
+        await Notifications.scheduleNotificationAsync({
+          identifier: REMINDER_IDS[which],
+          content: { title, body, data: { url: REMINDER_URL } },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: REMINDER_CHANNEL },
+        });
+      } catch (err) {
+        console.warn('[reminders] schedule failed', REMINDER_IDS[which], err);
+      }
     }
-    const { title, body } = unfinishedNotificationContent(workout.workoutNum, workout.setsLeft);
-    const moments = reminderMoments(now, reminders, workout.nextScheduledDate);
-    for (const [which, date] of Object.entries(moments) as [keyof typeof REMINDER_IDS, Date][]) {
-      await Notifications.scheduleNotificationAsync({
-        identifier: REMINDER_IDS[which],
-        content: { title, body, data: { url: REMINDER_URL } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: REMINDER_CHANNEL },
-      });
-    }
-  } catch (err) {
-    console.warn('[reminders] schedule failed', err);
-  }
+  });
 }
 
 /** Whether a tapped notification is one of these reminders. */
@@ -103,21 +144,67 @@ export function isWorkoutReminder(identifier: string): boolean {
   return (Object.values(REMINDER_IDS) as string[]).includes(identifier);
 }
 
+/** Whether the phone lets the app show these reminders: Android 13's permission, or none to ask. */
+export type ReminderPermission = 'granted' | 'denied' | 'undetermined';
+
+export async function reminderPermission(): Promise<ReminderPermission> {
+  try {
+    return (await Notifications.getPermissionsAsync()).status as ReminderPermission;
+  } catch (err) {
+    console.warn('[reminders] permission read failed', err);
+    return 'undetermined';
+  }
+}
+
+/** Asks Android's permission when it hasn't been answered yet; answers what stands. Never throws. */
+export async function askReminderPermission(): Promise<ReminderPermission> {
+  const now = await reminderPermission();
+  if (now !== 'undetermined') return now;
+  try {
+    return (await Notifications.requestPermissionsAsync()).status as ReminderPermission;
+  } catch (err) {
+    console.warn('[reminders] permission ask failed', err);
+    return 'undetermined';
+  }
+}
+
 /**
- * Schedules the reminders each time the app leaves the front (#3440), for `state` as it stands
- * then: the Workout tab's workout when it is started and not finished, else none, which cancels
- * them. `undefined` is a workout not read yet, when the reminders already scheduled are left as
- * they are. A run that ends in the background finds them scheduled already, as the app left the
- * front with the workout in the same state; one that ends in front is followed by the app leaving.
+ * Keeps the reminders in step with the Workout tab (#3440). Each time the app leaves the front,
+ * they are set for `state` as it stands, when it was read during this visit: the tab's workout,
+ * started and not finished, else none, which cancels them. `undefined` (not read yet), or a state
+ * from an earlier visit not read again since, leaves them as they are, so a workout finished
+ * elsewhere isn't pushed on to another morning. A run that ends in the background finds them set
+ * already, as the app left the front with the workout as it is; one that ends in front is followed
+ * by the app leaving. The first time a workout is started, Android's permission is asked if it
+ * hasn't been answered, with reminders on.
  */
 export function useWorkoutReminders(state: UnfinishedWorkoutState | null | undefined): void {
   const latest = useRef(state);
   latest.current = state;
+  // Read during this visit: set by each new state, cleared when the app comes back to the front.
+  const fresh = useRef(false);
+  useEffect(() => {
+    fresh.current = true;
+  }, [state]);
+  const started = state !== undefined && state !== null;
+  useEffect(() => {
+    if (!started) return;
+    timerStorage.loadSettings().then(
+      (settings) => {
+        if (settings.reminders.on) void askReminderPermission();
+      },
+      (err: unknown) => console.warn('[reminders] settings read failed', err),
+    );
+  }, [started]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        fresh.current = false;
+        return;
+      }
       if (next !== 'background') return;
       const shown = latest.current;
-      if (shown === undefined) return;
+      if (shown === undefined || !fresh.current) return;
       timerStorage.loadSettings().then(
         (settings) => scheduleWorkoutReminders(shown, settings.reminders),
         (err: unknown) => console.warn('[reminders] settings read failed', err),

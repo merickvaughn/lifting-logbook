@@ -41,6 +41,7 @@ import {
   type LoggerGroup,
   type WarmUpSetData,
   type WorkingSetData,
+  type WorkoutAtStatus,
   type WorkoutStatus,
 } from '@lifting-logbook/view-models/logger';
 import { isCustomProgramId, userPrograms } from '@lifting-logbook/view-models/userPrograms';
@@ -266,7 +267,8 @@ export async function loadCurrentWorkout(
   const dashboard = await client.fetchMacrocycleDashboard(program);
   if (!dashboard) return { kind: 'none', reason: 'no-macrocycle' };
   const specs = await specsRead;
-  const { lastLogged, upNext } = currentWorkoutCandidates(dashboard, specs, today);
+  const workouts = macrocycleWorkouts(dashboard, specs, today);
+  const { lastLogged, upNext } = currentWorkoutCandidates(dashboard, specs, today, workouts);
 
   const [lastWorkout, nextWorkout, maxes, customLifts] = await Promise.all([
     lastLogged ? client.fetchWorkout(program, lastLogged.workoutNum) : null,
@@ -380,7 +382,7 @@ export async function loadCurrentWorkout(
   });
 
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
-  const nextScheduledDate = nextScheduledDay(dashboard, specs, today);
+  const nextScheduledDate = nextScheduledDay(workouts, dashboard.weeks.length > 0, today);
   const programName = await programNameRead;
   return {
     kind: 'workout',
@@ -407,15 +409,12 @@ export async function loadCurrentWorkout(
 
 /**
  * The day of the next workout still to come after `today` (#3440), which the evening reminder goes
- * off the day before; undefined when the macrocycle has no scheduled dates (no `weeks`) or none is.
+ * off the day before; undefined when the macrocycle has no scheduled dates (`scheduled`, the
+ * dashboard's `weeks` not empty) or none is.
  */
-export function nextScheduledDay(
-  dashboard: Parameters<typeof macrocycleWorkouts>[0],
-  specs: Parameters<typeof macrocycleWorkouts>[1],
-  today: string,
-): string | undefined {
-  if (dashboard.weeks.length === 0) return undefined;
-  return macrocycleWorkouts(dashboard, specs, today).find((w) => w.status === 'upcoming' && w.date > today)?.date;
+export function nextScheduledDay(workouts: readonly WorkoutAtStatus[], scheduled: boolean, today: string): string | undefined {
+  if (!scheduled) return undefined;
+  return workouts.find((w) => w.status === 'upcoming' && w.date > today)?.date;
 }
 
 /** How a set stands on screen: its stored record, from a write here or else the read (`useSetLogger`). */

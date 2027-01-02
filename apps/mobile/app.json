@@ -23,7 +23,12 @@
       "./plugins/with-release-signing",
       "./plugins/with-app-links",
       "./plugins/with-font-scale-config-change",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png"
+        }
+      ],
       [
         "expo-splash-screen",
         {

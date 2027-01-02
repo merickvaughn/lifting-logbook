@@ -1,7 +1,7 @@
 import { TIMER_STORAGE_KEY, defaultTimerSettings, type TimerSettings } from '@lifting-logbook/core';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
-import RemindersScreen, { SWITCH_LABEL, TIME_ERROR, TIMES_OFF } from './app/(authed)/settings/reminders';
+import RemindersScreen, { BLOCKED, SWITCH_LABEL, TIME_ERROR, TIMES_OFF } from './app/(authed)/settings/reminders';
 import { timerStorage } from './lib/timerStorage';
 import { ThemeProvider } from './theme';
 
@@ -33,11 +33,8 @@ jest.mock('expo-file-system', () => {
 });
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null } }));
-const mockCancel = jest.fn((_id: string) => Promise.resolve());
-jest.mock('expo-notifications', () => ({
-  cancelScheduledNotificationAsync: (id: string) => mockCancel(id),
-  dismissNotificationAsync: () => Promise.resolve(),
-}));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the shared mock's own handles, typed
+const notifications = require('expo-notifications') as typeof import('./__mocks__/expo-notifications');
 const mockClient = {
   fetchTimerSettings: jest.fn((): Promise<unknown> => Promise.reject(new Error('offline'))),
   putTimerSettings: jest.fn((_body: { settings: Record<string, unknown> }) => Promise.resolve()),
@@ -67,6 +64,7 @@ function renderScreen() {
 
 beforeEach(() => {
   files.clear();
+  notifications.resetNotifications();
   mockClient.fetchTimerSettings.mockReset().mockImplementation(() => Promise.reject(new Error('offline')));
   mockClient.putTimerSettings.mockReset().mockImplementation(() => Promise.resolve());
 });
@@ -85,8 +83,8 @@ describe('Settings → Reminders on a phone (#3395)', () => {
     expect(screen.getByRole('switch', { name: SWITCH_LABEL })).not.toBeChecked();
     expect(storedSettings().reminders.on).toBe(false);
     // The phone's reminders already scheduled go at once (#3440).
-    expect(mockCancel).toHaveBeenCalledWith('workout-reminder-morning');
-    expect(mockCancel).toHaveBeenCalledWith('workout-reminder-evening');
+    expect(notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('workout-reminder-morning');
+    expect(notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('workout-reminder-evening');
     expect(mockClient.putTimerSettings).toHaveBeenCalledWith({
       settings: expect.objectContaining({ reminders: expect.objectContaining({ on: false }) }),
     });
@@ -158,5 +156,24 @@ describe('Settings → Reminders on a phone (#3395)', () => {
     expect(await screen.findByText('Reminders off, saved')).toBeOnTheScreen();
     expect(storedSettings().context.deloadOn).toBe(true);
     expect(storedSettings().reminders.on).toBe(false);
+  });
+});
+
+describe('Settings → Reminders and Android’s permission (#3440)', () => {
+  // spec: requirement-334
+  it('says notifications are blocked while reminders are on and Android blocks them', async () => {
+    notifications.setPermission('denied');
+    renderScreen();
+    expect(await screen.findByText(BLOCKED)).toBeOnTheScreen();
+  });
+
+  it('asks Android’s permission when reminders are turned on', async () => {
+    files.set(FILE, JSON.stringify({ settings: withReminders({ on: false }) }));
+    notifications.setPermission('undetermined');
+    renderScreen();
+    const toggle = await screen.findByRole('switch', { name: SWITCH_LABEL });
+    expect(toggle).not.toBeChecked();
+    await act(async () => fireEvent.press(toggle));
+    expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
   });
 });
