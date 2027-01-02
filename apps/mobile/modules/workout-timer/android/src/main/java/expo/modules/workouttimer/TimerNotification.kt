@@ -133,7 +133,9 @@ object TimerNotification {
       .setContentText(body)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       // Not setSilent: it keeps a notification from alerting at all, so no heads-up. The channel
-      // itself has no sound or vibration; below Android 8 these defaults say the same.
+      // itself has no sound or vibration; below Android 8 these defaults say the same. Android 7
+      // may then not pop it up (a heads-up there wants sound or vibration); it still shows in the
+      // shade, and the run's own buzz and voice still sound. Accepted rather than double the buzz.
       .setCategory(NotificationCompat.CATEGORY_REMINDER)
       .setDefaults(0)
       .setSound(null)

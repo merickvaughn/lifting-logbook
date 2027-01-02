@@ -98,8 +98,10 @@ class WorkoutTimerModule : Module() {
     }
 
     // A heads-up that a phase ended while the app was in the background (#3391).
+    // JS reads AppState, which can lag: back in front, the clear above has already run, so a late
+    // call posts nothing rather than leave the heads-up in the shade.
     Function("alert") { title: String, body: String ->
-      TimerNotification.alert(context, title, body)
+      if (WorkoutTimerBus.background) TimerNotification.alert(context, title, body)
     }
 
     // A cue's tones, rendered and played here (TimerTones), with the service running or not.
