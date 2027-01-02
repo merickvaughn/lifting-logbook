@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import type {
   FocusDayPlanResponse,
   FocusDayState,
-  FocusPlacement,
   FocusPlanGroupResponse,
   FocusSelection,
   WeightUnit,
@@ -15,28 +14,25 @@ import {
   FOCUS_SELECTIONS,
 } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf, rangeLabel } from '@lifting-logbook/core';
-import { FOCUS_STYLE_LABELS, focusLiftGroups, offTargetText, outsidePoolText } from '@lifting-logbook/view-models';
+import { focusLiftGroups } from '@lifting-logbook/view-models';
 import { SelectOptions } from '@/components/form/Select';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import {
-  FOCUS_PROGRESSION_LABEL,
+  FOCUS_PLACEMENT_HEADING,
+  FOCUS_PLACEMENT_LABELS,
   FOCUS_SELECTION_LABEL,
   deloadGroupNote,
-  deloadNote,
-  describePrescription,
+  focusLiftText,
   focusRowIds,
   groupOverlapNote,
-  insteadNote,
   interleavedOrder,
   moveRow,
-  overlapNote,
   plannedRowGroups,
   plannedRowIds,
   plannedSeconds,
   skipReason,
-  timerHint,
   toMinutes,
   workoutOrder,
 } from '@lifting-logbook/view-models/focusWorkout';
@@ -66,11 +62,7 @@ interface Props {
   plan: FocusDayPlanResponse;
 }
 
-const PLACEMENTS: readonly [FocusPlacement, string][] = [
-  ['before', 'Before'],
-  ['after', 'After'],
-  ['interleave', 'Interleave'],
-];
+const PLACEMENTS = FOCUS_PLACEMENT_LABELS;
 
 /** The visible label of a block's selection dropdown (#2711), which its accessible name starts with. */
 const SELECTION_LABEL_TEXT = 'How lifts are chosen today';
@@ -88,35 +80,21 @@ function focusRows(
     group.items.map((item) => item.lift),
   );
   return group.items.map((item, index) => {
-    const rx = describePrescription(item.prescription, unit, group.deload !== null);
     const id = ids[index] ?? '';
     const timerIndex = timerIndexById.get(id);
+    const text = focusLiftText(group, item, unit, liftName, timerIndex !== undefined);
     return {
       kind: 'focus',
       id,
       ...(timerIndex !== undefined && { timerIndex }),
       lift: item.lift,
-      summary: rx.summary,
-      groupLabel: `Focus sets · ${item.prescription.progression === 'style' ? FOCUS_STYLE_LABELS[item.prescription.style] : FOCUS_PROGRESSION_LABEL[block.progression]}`,
+      summary: text.summary,
+      groupLabel: text.groupLabel,
       sets: item.sets,
-      perSet: rx.perSet,
-      ...(rx.setSpecs && { setSpecs: rx.setSpecs }),
-      hint: `${rx.hint} ${timerHint(block.timer)}`,
-      // `workoutOrder` leaves out a focus lift already on the day's list under the same
-      // name, so it has no place in the timer's queue and isn't logged separately.
-      note:
-        [
-          insteadNote(item, group, liftName),
-          overlapNote(item, group, liftName),
-          deloadNote(item),
-          // Any lift can be picked; one that doesn't suit the block is said, not refused (#2702).
-          item.offTarget ? offTargetText(liftName(item.lift), block.area) : null,
-          // A lift picked from outside the pool is planned today, but nothing records it (#2702).
-          block.pool.some((entry) => entry.lift === item.lift) ? null : outsidePoolText(liftName(item.lift)),
-        ]
-          .filter((n) => n !== null)
-          .join('. ') ||
-        (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
+      perSet: text.perSet,
+      ...(text.setSpecs && { setSpecs: text.setSpecs }),
+      hint: text.hint,
+      note: text.note,
       area: null,
     };
   });
@@ -676,7 +654,7 @@ export default function FocusWorkout({
       <div className={styles.field}>
         <div className={styles.fieldMeta}>
           <span className={styles.fieldLabel} id={`${ids}-placement`}>
-            Focus work placement
+            {FOCUS_PLACEMENT_HEADING}
           </span>
           <span className={styles.fieldHint}>Drag modules or lifts by ⠿, or use the arrows, to reorder</span>
         </div>

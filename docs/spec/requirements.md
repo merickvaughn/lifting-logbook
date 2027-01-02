@@ -2709,14 +2709,38 @@ marked Logged. It offers Manage Lifts, and Start or Continue Logging for the Wor
 while it can still be logged. A lift's history opens on the web until the app has its own lift
 page.
 
+### requirement-364
+
+**Status:** proposed · **Authority:** owner decision, [#3127][i-3127] (2026-12-27: full mobile parity); [#3438][i-3438]
+
+The mobile app's workout detail screen also lists the day's focus work, with an active focus block,
+as the web's workout detail page lists it: the planned and focus sets and time against the daily
+focus guide, then the planned lifts and each focus block's lifts in the day's placement (before,
+after or mixed in), with each block's notes and each focus lift's sets, hint and notes; when the
+focus work can't be read, it says so and lists the planned lifts. The day's focus choices are changed
+on the web. The screen reschedules a workout to a typed day, moves a logged workout into a workout
+with nothing logged after a confirmation that says where that workout belongs now, and asks Combine
+or Leave for a lift the workout lists twice, saving the answer, each with the web's words.
+
 ### requirement-342
 
-**Status:** accepted · **Authority:** usability task test findings, [#3169][i-3169]
+**Status:** superseded by [requirement-358](#requirement-358) · **Authority:** usability task test findings, [#3169][i-3169]
 
 When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
 lift, every working set at 0), it says which lifts have none and that their weights show 0, with a
 field to set each one's max there. Saving it reads the workout again, so its sets plan from the new
 max.
+
+### requirement-358
+
+**Status:** accepted · **Authority:** owner decision, [#3544][i-3544] (2027-01-01)
+
+When the mobile Workout tab plans a lift at 0 because it has no training max (not a bodyweight
+lift, every working set at 0), it says which lifts have none and that their weights show 0, and asks
+what the lifter lifts for the reps of the set the lift plans heaviest. It saves as the lift's
+training max that weight divided by the share of the max that set is planned at (its load
+percentage, or the whole max), to the hundredth, and says the max it saved. Saving reads the
+workout again, so that set plans at the weight entered, to the row's increment.
 
 ### requirement-343
 
@@ -2999,6 +3023,44 @@ names when the link changed, and goes back to Manage Lifts saying whose settings
 sets the defaults. Each of the lift's modifications is edited and saved on its own, as on the web.
 A lift the workout doesn't plan, or a complex, has no editor.
 
+### requirement-366
+
+**Status:** accepted · **Authority:** [#3411][i-3411] (2027-01-01)
+
+When a save on Focus work fails, on the web and on the phone, the message names what didn't save:
+each block's area and the settings changed, its priority, its removal, a new block, or the daily
+focus guide. When the re-read after the failure no longer lists a block, the message says that
+block no longer exists instead. One shared function in `packages/view-models` builds the wording.
+
+### requirement-367
+
+**Status:** accepted · **Authority:** [#3446][i-3446] (2027-01-01)
+
+Focus work's This week list plans each workout with the focus blocks running on that workout's own
+date: a block that ends mid-week leaves the later workouts, and a block queued to start mid-week
+joins only the workouts on or after its start. A workout's own screen still plans today's blocks,
+and the preview never stores a rolled-over block.
+
+### requirement-368
+
+**Status:** accepted · **Authority:** [#3516][i-3516] (2027-01-01)
+
+Focus work's This week list shows its workouts in date order on the web and the phone, and a day
+whose focus sets are fewer than its lifts' own says why: an overlap's Reduce and the planned lifts
+that caused it, a deload week, or lifts trimmed for the daily guide.
+
+### requirement-369
+
+**Status:** accepted · **Authority:** [#3517][i-3517] (2027-01-01)
+
+The phone reaches Focus work from More. Each lift in a block's pool is closed to its name and a
+one-line summary until opened, so the pool's Add a lift and the block's Done are in reach, and a lift
+added on this visit opens. A pool change's confirmation shows under the pool's heading. Its terms
+are in words: a block's priority as "Priority 1", secondary muscles as "(secondary)", the progression
+"% of training max", what the chosen progression (RPE included) does, what Prompt me and Auto-roll
+do, the wave's rounding note, and the program by its name, as Workout shows it. The web shares the
+words both show.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3214,11 +3276,17 @@ rest of that proposal does.
 [i-3522]: https://github.com/merickvaughn/lifting-logbook/issues/3522
 [i-3523]: https://github.com/merickvaughn/lifting-logbook/issues/3523
 [i-3420]: https://github.com/merickvaughn/lifting-logbook/issues/3420
+[i-3438]: https://github.com/merickvaughn/lifting-logbook/issues/3438
 [i-1579]: https://github.com/merickvaughn/lifting-logbook/issues/1579
 [i-3330]: https://github.com/merickvaughn/lifting-logbook/issues/3330
 [i-3169]: https://github.com/merickvaughn/lifting-logbook/issues/3169
+[i-3544]: https://github.com/merickvaughn/lifting-logbook/issues/3544
 [i-3476]: https://github.com/merickvaughn/lifting-logbook/issues/3476
 [i-3543]: https://github.com/merickvaughn/lifting-logbook/issues/3543
 [i-3437]: https://github.com/merickvaughn/lifting-logbook/issues/3437
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133
 [i-3542]: https://github.com/merickvaughn/lifting-logbook/issues/3542
+[i-3411]: https://github.com/merickvaughn/lifting-logbook/issues/3411
+[i-3446]: https://github.com/merickvaughn/lifting-logbook/issues/3446
+[i-3516]: https://github.com/merickvaughn/lifting-logbook/issues/3516
+[i-3517]: https://github.com/merickvaughn/lifting-logbook/issues/3517

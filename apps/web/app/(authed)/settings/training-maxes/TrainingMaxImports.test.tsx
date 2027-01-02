@@ -37,7 +37,7 @@ describe('TrainingMaxImports (#1405)', () => {
 
   it("asks first, then undoes the batch by its program and ID and shows the restored count", async () => {
     const user = userEvent.setup();
-    mockUndo.mockResolvedValue({ batchId: 'tm-old', restored: 10, skipped: 0, flagged: [] });
+    mockUndo.mockResolvedValue({ batchId: 'tm-old', restored: 10, removed: 0, skipped: 0, flagged: [] });
     render(<TrainingMaxImports imports={[NEWER, OLDER]} />);
 
     await user.click(screen.getByRole('button', { name: 'Undo the import of 2026-11-20 09:30 UTC' }));
@@ -55,6 +55,7 @@ describe('TrainingMaxImports (#1405)', () => {
     mockUndo.mockResolvedValue({
       batchId: 'tm-new',
       restored: 1,
+      removed: 0,
       skipped: 1,
       flagged: [{ key: 'bench-press', reason: 'weight modified after import (expected 185, found 190)' }],
     });
@@ -79,7 +80,7 @@ describe('TrainingMaxImports (#1405)', () => {
 
   it('runs one undo at a time', async () => {
     const user = userEvent.setup();
-    let finish: (value: { batchId: string; restored: number; skipped: number; flagged: [] }) => void = () => {};
+    let finish: (value: { batchId: string; restored: number; removed: number; skipped: number; flagged: [] }) => void = () => {};
     mockUndo.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     render(<TrainingMaxImports imports={[NEWER, OLDER]} />);
 
@@ -87,7 +88,7 @@ describe('TrainingMaxImports (#1405)', () => {
     await user.click(screen.getByRole('button', { name: 'Undo import' }));
 
     expect(screen.getByRole('button', { name: 'Undo the import of 2026-11-20 09:30 UTC' })).toBeDisabled();
-    finish({ batchId: 'tm-new', restored: 1, skipped: 0, flagged: [] });
+    finish({ batchId: 'tm-new', restored: 1, removed: 0, skipped: 0, flagged: [] });
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Undo the import of 2026-11-20 09:30 UTC' })).toBeEnabled(),
     );
@@ -118,7 +119,7 @@ describe('TrainingMaxImports (#1405)', () => {
 
   it('announces the outcome in a status region mounted before it appears', async () => {
     const user = userEvent.setup();
-    mockUndo.mockResolvedValue({ batchId: 'tm-new', restored: 2, skipped: 0, flagged: [] });
+    mockUndo.mockResolvedValue({ batchId: 'tm-new', restored: 2, removed: 0, skipped: 0, flagged: [] });
     render(<TrainingMaxImports imports={[NEWER]} />);
     const status = screen.getByRole('status');
     expect(status).toBeEmptyDOMElement();

@@ -546,7 +546,7 @@ describe('HistoryTabs — Macrocycles', () => {
       const user = await openTab();
       expect(screen.queryByRole('button', { name: 'Undo import of macrocycle 3' })).not.toBeInTheDocument();
       expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
-      mockUndo.mockResolvedValue({ batchId: 'b-new', restored: 3, skipped: 0, flagged: [] });
+      mockUndo.mockResolvedValue({ batchId: 'b-new', restored: 3, removed: 0, skipped: 0, flagged: [] });
 
       await user.click(screen.getByRole('button', { name: 'Undo import of macrocycle 2' }));
       const row = screen.getAllByRole('row')[2];
@@ -565,6 +565,7 @@ describe('HistoryTabs — Macrocycles', () => {
       mockUndo.mockResolvedValue({
         batchId: 'b-old',
         restored: 4,
+        removed: 0,
         skipped: 1,
         flagged: [{ key: '1:x', reason: 'modified since import' }],
       });
@@ -585,7 +586,7 @@ describe('HistoryTabs — Macrocycles', () => {
       );
       const { rerender } = render(tabs([only]));
       await user.click(screen.getByRole('tab', { name: 'Macrocycles' }));
-      mockUndo.mockResolvedValue({ batchId: 'b-old', restored: 2, skipped: 0, flagged: [] });
+      mockUndo.mockResolvedValue({ batchId: 'b-old', restored: 2, removed: 0, skipped: 0, flagged: [] });
 
       await user.click(screen.getByRole('button', { name: 'Undo import of macrocycle 1' }));
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
@@ -600,7 +601,7 @@ describe('HistoryTabs — Macrocycles', () => {
 
     it('clears the last outcome once another undo is begun', async () => {
       const user = await openTab();
-      mockUndo.mockResolvedValue({ batchId: 'b-new', restored: 1, skipped: 0, flagged: [] });
+      mockUndo.mockResolvedValue({ batchId: 'b-new', restored: 1, removed: 0, skipped: 0, flagged: [] });
       await user.click(screen.getByRole('button', { name: 'Undo import of macrocycle 2' }));
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
       await screen.findByText('Undo complete: 1 restored.');
@@ -611,14 +612,14 @@ describe('HistoryTabs — Macrocycles', () => {
 
     it('runs one undo at a time: every Undo waits while one runs', async () => {
       const user = await openTab();
-      let finish: (value: { batchId: string; restored: number; skipped: number; flagged: [] }) => void = () => {};
+      let finish: (value: { batchId: string; restored: number; removed: number; skipped: number; flagged: [] }) => void = () => {};
       mockUndo.mockReturnValue(new Promise((resolve) => (finish = resolve)));
 
       await user.click(screen.getByRole('button', { name: 'Undo import of macrocycle 2' }));
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
 
       expect(screen.getByRole('button', { name: 'Undo import of macrocycle 1' })).toBeDisabled();
-      finish({ batchId: 'b-new', restored: 1, skipped: 0, flagged: [] });
+      finish({ batchId: 'b-new', restored: 1, removed: 0, skipped: 0, flagged: [] });
       await waitFor(() => expect(screen.getByRole('button', { name: 'Undo import of macrocycle 1' })).toBeEnabled());
     });
 
@@ -667,7 +668,7 @@ describe('HistoryTabs — Macrocycles', () => {
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
 
-      mockUndo.mockResolvedValueOnce({ batchId: 'b-replace', restored: 5, skipped: 0, flagged: [] });
+      mockUndo.mockResolvedValueOnce({ batchId: 'b-replace', restored: 5, removed: 0, skipped: 0, flagged: [] });
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
       const outcome = await screen.findByText('Undo complete: 5 restored.');
       await waitFor(() => expect(outcome).toHaveFocus());

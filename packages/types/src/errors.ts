@@ -20,7 +20,8 @@ export type NotFoundErrorCode =
   | 'phase-stretch-not-found'
   | 'lift-alias-not-found'
   | 'focus-block-not-found'
-  | 'macrocycle-not-found';
+  | 'macrocycle-not-found'
+  | 'import-batch-not-found';
 
 /** A 409: the request collided with stored data or another write, and nothing was written. */
 export type ConflictErrorCode =

@@ -1,6 +1,6 @@
 import type { AssignSession, AssignStretch, GoogleSheetTab, ImportAssignResponse, ImportPreviewResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
-import { undoSummary } from '@lifting-logbook/view-models/importUndo';
+import { UNDO_ALREADY_GONE, undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
@@ -87,7 +87,7 @@ const TM_PREVIEW: ImportPreviewResponse = {
   errorCodes: [],
 };
 
-const UNDO = { batchId: 'batch-1', restored: 2, skipped: 0, flagged: [] };
+const UNDO = { batchId: 'batch-1', restored: 2, removed: 0, skipped: 0, flagged: [] };
 
 /** A workbook: a training-max tab, one only guessed as maxes, and one that can't be imported (#3291). */
 const SHEET_TABS: GoogleSheetTab[] = [
@@ -254,6 +254,8 @@ let programsAnswer: 'ok' | 'fail';
 let commitGate: Promise<void> | null;
 // Set to hold each preview in flight until the test resolves it.
 let previewGate: Promise<void> | null;
+// What an undo answers: the import's undo, or that it's gone (#3460).
+let undoAnswer: () => Response;
 
 beforeEach(() => {
   preview = TM_PREVIEW;
@@ -263,6 +265,7 @@ beforeEach(() => {
   programsAnswer = 'ok';
   commitGate = null;
   previewGate = null;
+  undoAnswer = () => json(UNDO);
   mockWrites.clear();
   jest.clearAllMocks();
   global.FormData = TestFormData as unknown as typeof FormData;
@@ -298,7 +301,7 @@ beforeEach(() => {
       if (commitGate) await commitGate;
       return json({ destination, created: 1, updated: 1, skipped: 0, batchId: 'batch-1' });
     }
-    if (url.includes('/import/batch-1/undo')) return json(UNDO);
+    if (url.includes('/import/batch-1/undo')) return undoAnswer();
     return json({ code: 'not-found', message: url }, 404);
   }) as typeof fetch;
   jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -342,6 +345,34 @@ async function toReview() {
 
 // spec: requirement-338
 describe('Mobile import wizard (#3281)', () => {
+  // The usability tester's file against Squat 315, Bench Press 225 and Deadlift 405 (#3518).
+  it('says at Review which maxes are stored unchanged, and names the file’s spelling at Preview (#3518)', async () => {
+    preview = {
+      ...TM_PREVIEW,
+      preview: {
+        creates: 0,
+        updates: 2,
+        skips: 1,
+        unresolved: 0,
+        deltas: [
+          { key: 'Squat', label: 'Squat', kind: 'update', before: '315', after: '325', fileLift: 'Back Squat' },
+          { key: 'Bench Press', label: 'Bench Press', kind: 'update', before: '225', after: '235' },
+          { key: 'Deadlift', label: 'Deadlift', kind: 'skip', before: '405', after: '405' },
+        ],
+      },
+    };
+    await openImport();
+    await toReview();
+    expect(within(screen.getByTestId('import-unchanged-maxes')).getByText(
+      '1 max in this file is already stored with the same weight, so it isn’t listed here and won’t be written: Deadlift 405 lbs.',
+    )).toBeTruthy();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    const lines = await screen.findByTestId('import-preview-maxes');
+    expect(within(lines).getByText(/Squat \(Back Squat in your file\): 325 lbs, replacing 315 lbs/)).toBeTruthy();
+    expect(within(lines).getByText(/Bench Press: 235 lbs, replacing 225 lbs/)).toBeTruthy();
+  });
+
   it('imports a training-max file from the phone: choose, analyze, map, review, preview, import', async () => {
     await openImport();
     // The active program is preselected.
@@ -375,6 +406,30 @@ describe('Mobile import wizard (#3281)', () => {
     expect(committed).toEqual(dryRun);
     expect(committed).toMatchObject({ uri: expect.stringMatching(/^file:\/\/\/cache\/import-/), type: 'text/csv' });
     expect(mockWrites.get((committed as { uri: string }).uri)).toContain('305');
+  });
+
+  async function undoFromDone() {
+    const alert = jest.spyOn(Alert, 'alert');
+    await openImport();
+    await toReview();
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Import' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo this import' }));
+    alert.mock.calls[0]?.[2]?.find((b) => b.text === 'Undo import')?.onPress?.();
+  }
+
+  it('names rows an undo removed and rows it restored (#3460)', async () => {
+    undoAnswer = () => json({ ...UNDO, restored: 3, removed: 2 });
+    await undoFromDone();
+    expect(await screen.findByText('Undo complete: 2 removed, 1 restored.')).toBeTruthy();
+  });
+
+  it('says an import already gone had nothing left to undo, not HTTP 404, and stops offering Undo (#3460)', async () => {
+    undoAnswer = () => json({ code: 'import-batch-not-found', message: 'Import batch batch-1 not found' }, 404);
+    await undoFromDone();
+    expect(await screen.findByText(UNDO_ALREADY_GONE)).toBeTruthy();
+    expect(screen.queryByText(/HTTP 404/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo this import' })).toBeNull();
   });
 
   it('undoes the import from Done once the lifter confirms', async () => {
@@ -443,6 +498,19 @@ describe('Mobile import wizard (#3281)', () => {
     expect(screen.getByLabelText('Lift name for row 7').props.value).toBe('Squat');
     expect(mockCardRenders.get('import-row-__ambiguous_7')).toBeGreaterThan(0);
     expect([...mockCardRenders.keys()].filter((id) => id.startsWith('import-row-') && id !== 'import-row-__ambiguous_7')).toEqual([]);
+  });
+
+  it('offers each lift once under a lift box, not once per alias (#3304)', async () => {
+    preview = LIFTS_PREVIEW;
+    await openImport();
+    await toReview();
+
+    fireEvent.changeText(screen.getByLabelText('Lift name for row 1'), 'CBL Cu');
+    expect(screen.getByRole('button', { name: 'Use Cable Curl' })).toBeTruthy();
+    for (const alias of ['Cable Curls', 'CBL Curls', 'cable-curl']) expect(screen.queryByRole('button', { name: `Use ${alias}` })).toBeNull();
+    // Picking it sends the name the lifter picked.
+    fireEvent.press(screen.getByRole('button', { name: 'Use Cable Curl' }));
+    expect(screen.getByLabelText('Lift name for row 1').props.value).toBe('Cable Curl');
   });
 
   it('creates a lift for a row whose name it doesn’t know', async () => {

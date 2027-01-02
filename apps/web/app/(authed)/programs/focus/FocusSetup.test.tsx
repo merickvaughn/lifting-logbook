@@ -144,7 +144,7 @@ function plan(workoutNum: number, overrides: Partial<FocusDayPlanResponse> = {})
 
 function renderPage(
   requestedBlock?: string,
-  prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] },
+  prefill?: { area?: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] },
   owned?: readonly EquipmentItem[],
   phaseSuggestionDays?: number,
   customLifts?: readonly { name: string; archivedAt?: string }[],
@@ -612,12 +612,13 @@ describe('FocusSetup', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('button', { name: 'Raise priority of Biceps' });
-    const shown = () => screen.getAllByText(/^P\d+$/).map((label) => label.textContent);
-    expect(shown()).toEqual(['P1', 'P2']);
+    // In words: "P1" wasn't understood (#3517).
+    const shown = () => screen.getAllByText(/^Priority \d+$/).map((label) => label.textContent);
+    expect(shown()).toEqual(['Priority 1', 'Priority 2']);
 
     await user.click(screen.getByRole('button', { name: 'Lower priority of Shoulders' }));
     expect(await screen.findByText('Moved Shoulders to priority 2.')).toBeInTheDocument();
-    expect(shown()).toEqual(['P1', 'P2']);
+    expect(shown()).toEqual(['Priority 1', 'Priority 2']);
   });
 
   it('saves pool edits as the whole pool', async () => {
@@ -1097,7 +1098,7 @@ describe('FocusSetup', () => {
       await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
       await user.click(screen.getByRole('button', { name: 'Remove this focus block' }));
       await user.click(screen.getByRole('button', { name: /^Confirm remove/ }));
-      expect(await screen.findByText(/A change didn’t save/)).toBeInTheDocument();
+      expect(await screen.findByText(/didn’t save, so the page now shows what was saved\./)).toBeInTheDocument();
       nothing();
     });
   });
@@ -1155,12 +1156,41 @@ describe('FocusSetup', () => {
       );
       renderPage();
       expect(await screen.findByText('1 of 2 workouts over the guide')).toBeInTheDocument();
-      expect(mocks.plan).toHaveBeenCalledWith('5-3-1', 4, TODAY);
-      expect(mocks.plan).toHaveBeenCalledWith('5-3-1', 5, TODAY);
+      expect(mocks.plan).toHaveBeenCalledWith('5-3-1', 4, TODAY, { blocksOn: '2026-10-26' });
+      expect(mocks.plan).toHaveBeenCalledWith('5-3-1', 5, TODAY, { blocksOn: '2026-10-28' });
       expect(screen.getByText('Mon, Oct 26')).toBeInTheDocument();
       expect(screen.getAllByText('Lateral Raise')).toHaveLength(2);
-      expect(screen.getByText('12 sets · 25 min')).toHaveClass('warnText');
+      expect(screen.getByText('12 sets · 25 min · over the guide')).toHaveClass('warnText');
       expect(screen.getByText('2 sets · 5 min')).not.toHaveClass('warnText');
+    });
+
+    // spec: requirement-367
+    it("plans each workout with the blocks running on its own date (#3446)", async () => {
+      // Shoulders ends on Tuesday the 27th, as the API would plan it for each `blocksOn`.
+      mocks.plan.mockImplementation(async (_program, workoutNum, _today, options) =>
+        (options?.blocksOn ?? TODAY) <= '2026-10-27' ? plan(workoutNum) : plan(workoutNum, { groups: [], sets: 0, seconds: 0 }),
+      );
+      renderPage();
+      const monday = within(await screen.findByTestId('focus-week-4'));
+      expect(monday.getByText('Lateral Raise')).toBeInTheDocument();
+      expect(within(screen.getByTestId('focus-week-5')).queryByText('Lateral Raise')).not.toBeInTheDocument();
+      expect(within(screen.getByTestId('focus-week-5')).getByText('0 sets · 0 min')).toBeInTheDocument();
+      expect(within(screen.getByTestId('focus-week-5')).getByText('No focus work')).toBeInTheDocument();
+    });
+
+    // spec: requirement-368
+    it('lists the days in date order, each saying why its sets are fewer (#3516)', async () => {
+      mocks.plan.mockImplementation(async (_program, workoutNum) => plan(workoutNum));
+      renderPage(undefined, {
+        workouts: [
+          { workoutNum: 4, week: 2, date: '2026-10-30', done: false },
+          { workoutNum: 5, week: 2, date: '2026-10-28', done: false },
+        ],
+      });
+      await screen.findByTestId('focus-week-4');
+      const rows = screen.getAllByTestId(/^focus-week-/).map((row) => row.getAttribute('data-testid'));
+      expect(rows).toEqual(['focus-week-5', 'focus-week-4']);
+      expect(within(screen.getByTestId('focus-week-5')).getByText('Reduced: Overhead Press trains shoulders')).toBeInTheDocument();
     });
 
     it('says so when the plans fail to load, rather than showing an empty week', async () => {
@@ -1183,7 +1213,7 @@ describe('FocusSetup', () => {
     await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
     await user.click(within(screen.getByRole('radiogroup', { name: 'Progression' })).getByRole('radio', { name: 'RPE' }));
 
-    expect(await screen.findByText(/A change didn’t save/)).toBeInTheDocument();
+    expect(await screen.findByText(/didn’t save, so the page now shows what was saved\./)).toBeInTheDocument();
     expect(mocks.logError).toHaveBeenCalledWith('updateFocusBlock', error, { blockId: 'bi', fields: ['progression'] });
     // The re-read puts back what the API stored.
     await waitFor(() =>
@@ -1192,6 +1222,38 @@ describe('FocusSetup', () => {
         'true',
       ),
     );
+  });
+
+  // spec: requirement-369
+  it('says the terms it shares with the phone in plain words (#3517)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    expect(within(screen.getByRole('radiogroup', { name: 'Progression' })).getByRole('radio', { name: '% of training max' })).toBeInTheDocument();
+    expect(screen.getByText(/^Prompt me: as it ends, you choose what follows\. Auto-roll: /)).toBeInTheDocument();
+    // A lift's secondary muscles are marked in words by the shared `focusLiftMuscleTags`
+    // (packages/view-models/src/focusLifts.test.ts), which this page's pool rows show.
+    expect(screen.queryByText(/°/)).not.toBeInTheDocument();
+  });
+
+  // spec: requirement-366
+  it('names the block and the setting a failed save lost, or says the block is gone (#3411)', async () => {
+    const user = userEvent.setup();
+    mocks.update.mockRejectedValueOnce(new Error('API 500'));
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Progression' })).getByRole('radio', { name: 'RPE' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your change to the Biceps block’s progression didn’t save, so the page now shows what was saved.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    // Removed elsewhere: the save fails and the re-read no longer lists it.
+    stored = stored.filter((b) => b.id !== 'bi');
+    mocks.update.mockRejectedValueOnce(new Error('API 404'));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Period' })).getByRole('radio', { name: 'Quarterly' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^The Biceps block no longer exists\./);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/didn’t save/);
   });
 
   // #1287 (ADR-039, Amendment 7): a block written since the page read it, here by a training
@@ -1206,7 +1268,7 @@ describe('FocusSetup', () => {
     await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'A focus block changed after this page loaded it, so your change to it didn’t save. The page now shows the block as saved, so you can make the change again.',
+      'A focus block changed after this page loaded it, so your change to the Biceps block’s lifts didn’t save. The page now shows the block as saved, so you can make the change again.',
     );
     expect(mocks.update).toHaveBeenCalledWith('bi', { pool: [{ ...defaultPoolEntry('Lateral Raise'), sets: 4 }], version: 1 }, TODAY);
     expect(mocks.logError).toHaveBeenCalledWith('updateFocusBlock', expect.any(ApiClientError), { blockId: 'bi', fields: ['pool'] });
@@ -1347,7 +1409,7 @@ describe('FocusSetup', () => {
       renderPage();
       const add = await screen.findByRole('button', { name: '+ Add focus block' });
       await user.click(add);
-      expect(await screen.findByText(/A change didn’t save/)).toBeInTheDocument();
+      expect(await screen.findByText(/didn’t save, so the page now shows what was saved\./)).toBeInTheDocument();
       expect(add).toHaveFocus();
       await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
       await user.click(add);
@@ -1560,7 +1622,7 @@ describe('FocusSetup', () => {
     await user.click(screen.getByRole('button', { name: 'Increase Extra sets per day' }));
     release();
     await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
-    expect(await screen.findByText(/A change didn’t save/)).toBeInTheDocument();
+    expect(await screen.findByText(/didn’t save, so the page now shows what was saved\./)).toBeInTheDocument();
     expect(
       within(screen.getByRole('radiogroup', { name: 'Progression' })).getByRole('radio', { name: 'Double progression' }),
     ).toHaveAttribute('aria-checked', 'true');
