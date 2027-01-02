@@ -293,6 +293,14 @@ describe('Use a workout you already logged (#3438)', () => {
     expect(alert.mock.calls[0]?.[1]).toMatch(/^Move 1 set logged on Dec 10, 2026/);
   });
 
+  it('names another program by its id when the program names can’t be read', async () => {
+    api.programs = null;
+    await openDetail(2);
+    fireEvent.press(await screen.findByRole('button', { name: 'Use a workout you already logged' }));
+    expect(screen.getByRole('radio', { name: `Dec 10, 2026 · 1 set · workout 7 of ${OTHER} macrocycle 2` })).toBeTruthy();
+    expect(console.warn).toHaveBeenCalledWith('[workout] custom programs read failed, naming programs by id', expect.anything());
+  });
+
   it('sends nothing when the confirmation is cancelled', async () => {
     jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons?: AlertButton[]) => {
       buttons?.find((b) => b.text === 'Cancel')?.onPress?.();
