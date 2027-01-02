@@ -2,6 +2,8 @@ package expo.modules.workouttimer
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
@@ -68,7 +70,10 @@ class WorkoutTimerModule : Module() {
       WorkoutTimerBus.listener = null
     }
 
-    OnActivityEntersForeground { WorkoutTimerBus.background = false }
+    OnActivityEntersForeground {
+      WorkoutTimerBus.background = false
+      appContext.reactContext?.let { TimerNotification.clearAlert(it) }
+    }
     OnActivityEntersBackground { WorkoutTimerBus.background = true }
 
     // JS gone without stopping it (a reload, a crash): the run has no one to move it on.
@@ -92,6 +97,18 @@ class WorkoutTimerModule : Module() {
 
     Function("stop") {
       stopService(context)
+    }
+
+    // A heads-up that a phase ended while the app was in the background (#3391).
+    // JS reads AppState, which can lag. The check and the post run on the main thread, where the
+    // foreground callback above clears the heads-up, so a call that lands after the app is back
+    // in front posts nothing rather than leave the heads-up in the shade. The context is read
+    // without `context`'s throw: nothing catches a throw on the main thread, so it would crash the app.
+    Function("alert") { title: String, body: String ->
+      Handler(Looper.getMainLooper()).post {
+        val ctx = appContext.reactContext ?: return@post
+        if (WorkoutTimerBus.background) TimerNotification.alert(ctx, title, body)
+      }
     }
 
     // A cue's tones, rendered and played here (TimerTones), with the service running or not.

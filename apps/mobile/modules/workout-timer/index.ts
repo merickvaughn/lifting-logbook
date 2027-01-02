@@ -31,6 +31,11 @@ declare class WorkoutTimerNative extends NativeModule<Events> {
   play(tones: readonly TimerTone[], scale: number, session: TimerAudioSession): void;
   /** False when Android's settings turn off the app's notifications or the timer's channel. */
   notificationsEnabled(): boolean;
+  /**
+   * A heads-up that a phase ended while the app was in the background (#3391), replacing one still
+   * showing; cleared when the app comes back. Missing from a development build older than it.
+   */
+  alert?(title: string, body: string): void;
 }
 
 export const WorkoutTimer = requireOptionalNativeModule<WorkoutTimerNative>('WorkoutTimer');

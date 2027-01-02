@@ -840,6 +840,17 @@ the run ends.
 When the timer says a rest aloud in full, the set it names as up next comes with its weight and
 reps, as the screen shows them ("Rest, 2 minutes. Up next: Bench Press, Set 1, 200 lbs for 5").
 
+### requirement-336
+
+**Status:** accepted · **Authority:** owner request, [#3391][i-3391] (2026-12-30: "notify in both web and mobile when a timer finishes while unfocused"; the form chosen 2027-01-01)
+
+When a timer phase ends by its own time while the phone app is in the background, with the timer's
+Notification setting on, the phone shows a heads-up notification that the phase ended and names the
+phase that starts ("Now: Rest · Bench Press · …"), or says every timed set is done. It has its own
+"Timer alerts" channel with no sound or vibration of its own, since the run's vibration and speech
+already sound the end. A tap, the notification's own buttons included, shows none, nor does a phase
+caught up on long after its end. Coming back to the app clears it, and a later phase end replaces it.
+
 ### requirement-337
 
 **Status:** accepted · **Authority:** owner request, [#3396][i-3396] (2026-12-30: "Allow voice to be chosen; default to male."; mobile speech in this stream)
@@ -3250,6 +3261,7 @@ rest of that proposal does.
 [i-3392]: https://github.com/merickvaughn/lifting-logbook/issues/3392
 [i-3394]: https://github.com/merickvaughn/lifting-logbook/issues/3394
 [i-3403]: https://github.com/merickvaughn/lifting-logbook/issues/3403
+[i-3391]: https://github.com/merickvaughn/lifting-logbook/issues/3391
 [i-3396]: https://github.com/merickvaughn/lifting-logbook/issues/3396
 [i-3198]: https://github.com/merickvaughn/lifting-logbook/issues/3198
 [i-3322]: https://github.com/merickvaughn/lifting-logbook/issues/3322
