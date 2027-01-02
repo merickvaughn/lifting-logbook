@@ -278,6 +278,7 @@ describe('Google Sheets import (#1111)', () => {
     mockUndo.mockResolvedValue({
       batchId: 'batch-lifts',
       restored: 3,
+      removed: 0,
       skipped: 0,
       flagged: [{ key: '*', reason: '1 row(s) not found (already deleted?)' }],
     });

@@ -613,7 +613,9 @@ spreadsheet they kept before using the app.
 - 9a. The lifter later undoes the import from History or the training maxes page: the app removes
   what it added and restores what it changed. A training max, strength goal, complex, custom lift
   or group edited since the import is left as it is; the sets the import wrote are removed even if
-  edited since.
+  edited since. The app says how many rows it removed and how many it restored.
+- 9b. The lifter undoes an import from the import wizard after it was undone elsewhere: the app
+  says there was nothing left to undo, not that the undo failed, and no longer offers Undo for it.
 
 **Exercises:** [requirement-69](requirements.md#requirement-69),
 [requirement-170](requirements.md#requirement-170),

@@ -144,7 +144,7 @@ beforeEach(() => {
       if (holdWrites) await holdWrites;
       if (writeFailure) return json(writeFailure.body, writeFailure.status);
       if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
-      if (/\/undo\?today=/.test(url)) return json({ restored: 3, skipped: 1, flagged: [] });
+      if (/\/undo\?today=/.test(url)) return json({ restored: 3, removed: 0, skipped: 1, flagged: [] });
       const id = /\/lift-records\/([^/?]+)$/.exec(url)?.[1];
       return json({ ...records.lg!.find((r) => r.id === id), ...(init?.body ? JSON.parse(String(init.body)) : {}) });
     }
