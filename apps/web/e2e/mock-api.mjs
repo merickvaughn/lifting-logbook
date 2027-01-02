@@ -1658,7 +1658,7 @@ const server = createServer(async (req, res) => {
     if (googleSheet === 'unconfigured') state.sheetLink.configured = false;
     if (url.searchParams.get('withTrainingMaxImport') === 'true') {
       state.trainingMaxImport = {
-        batch: { id: 'tm-import-1', program: '5-3-1', createdAt: '2026-11-21T18:04:09.000Z' },
+        batch: { id: 'tm-import-1', program: '5-3-1', createdAt: '2026-11-21T18:04:09.000Z', lifts: ['bench-press'] },
         lift: 'bench-press',
         before: 200,
       };

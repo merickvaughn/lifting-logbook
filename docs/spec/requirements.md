@@ -924,10 +924,19 @@ it converted, and saves it in its stored unit.
 
 ### requirement-63
 
-**Status:** accepted · **Authority:** [ADR-017][adr-017]; [Smart file import][p-smart-import]
+**Status:** superseded by [requirement-365](#requirement-365) · **Authority:** [ADR-017][adr-017]; [Smart file import][p-smart-import]
 
 The training maxes page shows each lift's training max history, and the training-max imports the
 lifter can undo.
+
+### requirement-365
+
+**Status:** accepted · **Authority:** [ADR-017][adr-017]; [Smart file import][p-smart-import]; [#3302][i-3302], [#3461][i-3461]
+
+The training maxes page, on the web and the phone, shows each lift's training max history, and the
+training-max imports the lifter can undo. Each import names its program and the lifts it changed
+(three by name, then how many more), with the time it was committed in the lifter's local time zone,
+never UTC. When there is an import to undo, the top of the page links to them.
 
 ### requirement-64
 
@@ -3236,3 +3245,5 @@ rest of that proposal does.
 [i-3437]: https://github.com/merickvaughn/lifting-logbook/issues/3437
 [i-3133]: https://github.com/merickvaughn/lifting-logbook/issues/3133
 [i-3542]: https://github.com/merickvaughn/lifting-logbook/issues/3542
+[i-3302]: https://github.com/merickvaughn/lifting-logbook/issues/3302
+[i-3461]: https://github.com/merickvaughn/lifting-logbook/issues/3461

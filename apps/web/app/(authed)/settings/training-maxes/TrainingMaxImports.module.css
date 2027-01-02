@@ -64,3 +64,20 @@
   margin: 0 0 var(--space-3);
   color: var(--color-text);
 }
+
+/* What an import holds, with its local time under it (#3302). */
+.label {
+  display: flex;
+  flex-direction: column;
+}
+
+.when {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* The link near the top of the page to the imports below every max (#3302). */
+.jump {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-sm);
+}

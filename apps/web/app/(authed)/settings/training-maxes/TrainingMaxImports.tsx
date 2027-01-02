@@ -1,32 +1,65 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
 import { undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
-import { undoSummary } from '@lifting-logbook/view-models/trainingMaxes';
+import {
+  trainingMaxImportLabel,
+  trainingMaxImportsJumpLabel,
+  undoSummary,
+  type CustomLiftName,
+} from '@lifting-logbook/view-models/trainingMaxes';
 import { logClientError } from '@/lib/log-client-error';
 import styles from './TrainingMaxImports.module.css';
 
-/** When the import was committed, in UTC so the server and the browser render it alike. */
-function committedAt(createdAt: string): string {
-  return `${createdAt.slice(0, 10)} ${createdAt.slice(11, 16)} UTC`;
+const IMPORTS_HEADING_ID = 'training-max-imports-heading';
+
+const noSubscription = () => () => {};
+
+/**
+ * Whether this render runs in the browser after hydration. An import's time is the lifter's local
+ * time (#3302), which the server can't know, so the server renders none and the browser fills it in.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(noSubscription, () => true, () => false);
+}
+
+/**
+ * A link near the top of Training Maxes to the imports, which sit below every max (#3302). Shown
+ * only when there is an import to undo.
+ */
+export function TrainingMaxImportsLink({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <p className={styles.jump}>
+      <a href={`#${IMPORTS_HEADING_ID}`}>{trainingMaxImportsJumpLabel(count)}</a>
+    </p>
+  );
 }
 
 /**
  * The program's training-maxes imports, newest first, each with an Undo (#1405), so an import can
- * be undone after the wizard's Done step is gone. An undo asks first, and one runs at a time.
- * `failed` says the list couldn't be read, so no Undo is offered.
+ * be undone after the wizard's Done step is gone. Each names its program and lifts, with its time
+ * in local time (#3302). An undo asks first, and one runs at a time. `failed` says the list
+ * couldn't be read, so no Undo is offered.
  */
 export default function TrainingMaxImports({
   imports,
+  programName,
+  customLifts,
   failed = false,
 }: {
   imports: TrainingMaxImportBatchSummary[];
+  /** The program's name, which labels each import (#3302). */
+  programName: string;
+  /** Names a custom lift an import changed, which it stores by id. */
+  customLifts: readonly CustomLiftName[];
   failed?: boolean;
 }) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ id: string; message: string } | null>(null);
@@ -68,8 +101,8 @@ export default function TrainingMaxImports({
   if (imports.length === 0 && result === null && !failed) return null;
 
   return (
-    <section className={styles.section} aria-labelledby="training-max-imports-heading">
-      <h2 id="training-max-imports-heading" className={styles.heading}>
+    <section className={styles.section} aria-labelledby={IMPORTS_HEADING_ID}>
+      <h2 id={IMPORTS_HEADING_ID} className={styles.heading}>
         Imported training maxes
       </h2>
       {failed ? (
@@ -91,12 +124,15 @@ export default function TrainingMaxImports({
       </div>
       <ul className={styles.list}>
         {imports.map((batch) => {
-          const when = committedAt(batch.createdAt);
+          const label = trainingMaxImportLabel(batch, programName, customLifts);
           const question = `undo-question-${batch.id}`;
           return (
             <li key={batch.id} className={styles.item}>
-              <span>
-                Import of <time dateTime={batch.createdAt}>{when}</time>
+              <span className={styles.label}>
+                <span>{label.what}</span>
+                <time dateTime={batch.createdAt} className={styles.when}>
+                  {hydrated ? label.when : ''}
+                </time>
               </span>
               {confirming === batch.id ? (
                 <>
@@ -131,7 +167,7 @@ export default function TrainingMaxImports({
                   }}
                   type="button"
                   className={styles.button}
-                  aria-label={`Undo the import of ${when}`}
+                  aria-label={hydrated ? label.undoLabel : `Undo the import of ${label.what}`}
                   onClick={() => {
                     setConfirming(batch.id);
                     setError(null);

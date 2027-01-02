@@ -17404,12 +17404,19 @@
           },
           "createdAt": {
             "type": "string"
+          },
+          "lifts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "id",
           "program",
-          "createdAt"
+          "createdAt",
+          "lifts"
         ]
       },
       "TrainingMaxResponse": {

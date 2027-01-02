@@ -95,7 +95,13 @@ test('training maxes lists an import and undoes it, showing the restored max', a
   const bench = page.getByLabel('Bench Press training max', { exact: true });
   await expect(bench).toHaveValue('210');
   const section = page.getByRole('region', { name: 'Imported training maxes' });
-  await section.getByRole('button', { name: 'Undo the import of 2026-11-21 18:04 UTC' }).click();
+  // #3302: the top of the page links to the imports, each named by its lifts and program, with the
+  // time in the browser's zone and no UTC.
+  await page.getByRole('link', { name: 'Undo your training-max import' }).click();
+  await expect(page).toHaveURL(/#training-max-imports-heading$/);
+  await expect(section.getByText(/^Bench Press into /)).toBeVisible();
+  await expect(section.getByText(/UTC/)).toHaveCount(0);
+  await section.getByRole('button', { name: /^Undo the import of Bench Press into .+, \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/ }).click();
   await section.getByRole('button', { name: 'Undo import', exact: true }).click();
 
   await expect(section.getByText('Undo complete: 1 restored.')).toBeFocused();

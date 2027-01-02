@@ -7,6 +7,7 @@ jest.mock('@/lib/api', () => ({
   fetchTrainingMaxHistory: jest.fn().mockResolvedValue({ entries: [] }),
   fetchTrainingMaxImportBatches: jest.fn(),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
+  fetchCustomPrograms: jest.fn().mockResolvedValue([]),
 }));
 jest.mock('@/lib/active-program', () => ({
   getActiveProgram: jest.fn().mockResolvedValue('5-3-1'),
@@ -22,14 +23,17 @@ jest.mock('./MaxHistory', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/RepMaxCalculator', () => ({ __esModule: true, default: () => null }));
 jest.mock('./TrainingMaxImports', () => ({
   __esModule: true,
-  default: ({ imports, failed }: { imports: unknown; failed: boolean }) => (
-    <div data-imports={JSON.stringify(imports)} data-failed={String(failed)}>
+  default: ({ imports, failed, programName }: { imports: unknown; failed: boolean; programName: string }) => (
+    <div data-imports={JSON.stringify(imports)} data-failed={String(failed)} data-program-name={programName}>
       training-max-imports
     </div>
   ),
+  TrainingMaxImportsLink: ({ count }: { count: number }) => <p data-link-count={count} />,
 }));
 
-import { fetchCustomLifts, fetchTrainingMaxes, fetchTrainingMaxImportBatches } from '@/lib/api';
+import { fetchCustomLifts, fetchCustomPrograms, fetchTrainingMaxes, fetchTrainingMaxImportBatches } from '@/lib/api';
+import { getActiveProgram } from '@/lib/active-program';
+import { programDisplayName } from '@lifting-logbook/view-models';
 import MissingTrainingMaxes from './MissingTrainingMaxes';
 import TrainingMaxesForm from './TrainingMaxesForm';
 import MaxHistory from './MaxHistory';
@@ -59,6 +63,36 @@ describe('TrainingMaxesPage — training-max imports (#1405)', () => {
     expect(html).toContain('data-failed="true"');
     expect(error).toHaveBeenCalledWith(
       '[TrainingMaxesPage] training-max imports fetch failed, showing no Undo',
+      expect.any(Error),
+    );
+    error.mockRestore();
+  });
+
+  it('names the program for each import and links to the imports from the top of the page (#3302)', async () => {
+    mockedFetchImports.mockResolvedValue([BATCH, { ...BATCH, id: 'tm-0' }]);
+    const html = renderToStaticMarkup((await TrainingMaxesPage()) as ReactElement);
+    expect(html).toContain(`data-program-name="${programDisplayName('5-3-1', [])}"`);
+    expect(html).toContain('data-link-count="2"');
+    // A built-in program's name needs no read of the custom programs.
+    expect(fetchCustomPrograms).not.toHaveBeenCalled();
+  });
+
+  it("names a custom program by the lifter's name, and says Custom program when it can't be read", async () => {
+    const CUSTOM_ID = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
+    const mockedActive = getActiveProgram as unknown as jest.Mock;
+    const mockedCustomPrograms = fetchCustomPrograms as unknown as jest.Mock;
+    mockedFetchImports.mockResolvedValue([BATCH]);
+
+    mockedActive.mockResolvedValueOnce(CUSTOM_ID);
+    mockedCustomPrograms.mockResolvedValueOnce([{ id: CUSTOM_ID, name: 'Winter Strength' }]);
+    expect(renderToStaticMarkup((await TrainingMaxesPage()) as ReactElement)).toContain('data-program-name="Winter Strength"');
+
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedActive.mockResolvedValueOnce(CUSTOM_ID);
+    mockedCustomPrograms.mockRejectedValueOnce(new Error('API down'));
+    expect(renderToStaticMarkup((await TrainingMaxesPage()) as ReactElement)).toContain('data-program-name="Custom program"');
+    expect(error).toHaveBeenCalledWith(
+      '[TrainingMaxesPage] custom programs fetch failed, imports say Custom program',
       expect.any(Error),
     );
     error.mockRestore();
