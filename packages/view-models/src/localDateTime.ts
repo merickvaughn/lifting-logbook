@@ -1,5 +1,3 @@
-// No imports, so the child process in localDateTime.timezone.test.ts can load this file alone.
-
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**

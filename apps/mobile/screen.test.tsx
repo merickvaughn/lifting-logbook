@@ -6,7 +6,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import HomeScreen from './app/(authed)/(tabs)/index';
 import WorkoutScreen from './app/(authed)/(tabs)/workout';
-import { Screen, useShowView } from './components/Screen';
+import { Screen, useScrollToView, useShowView } from './components/Screen';
 import { ThemeProvider } from './theme';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
@@ -137,6 +137,36 @@ describe('Screen', () => {
     fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 600 } } });
     act(() => ask?.({ measureLayout } as unknown as View));
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[screen\] showView/));
+  });
+
+  // #3302: a view asks to be put at the top, measured against the content however deep it sits.
+  it('scrolls a view a child asks for to the top, 16 dp below the edge, and says when it can’t be measured', () => {
+    const inner = {};
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    let ask: ((view: View) => void) | undefined;
+    function Child() {
+      ask = useScrollToView();
+      return <Text>Answer</Text>;
+    }
+    render(
+      <ThemeProvider>
+        <Screen>
+          <Child />
+        </Screen>
+      </ThemeProvider>,
+    );
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    scroll.props.innerViewRef.current = inner;
+    const measureLayout = jest.fn((_relative: unknown, onSuccess: (x: number, y: number, w: number, h: number) => void) =>
+      onSuccess(0, 900, 300, 100),
+    );
+    act(() => ask?.({ measureLayout } as unknown as View));
+    expect(measureLayout.mock.calls[0]?.[0]).toBe(inner);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 884, animated: true });
+    const unmeasured = jest.fn((_relative: unknown, _onSuccess: unknown, onFail: () => void) => onFail());
+    act(() => ask?.({ measureLayout: unmeasured } as unknown as View));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[screen\] scrollToView/));
   });
 
   it('still hands a screen its scroll view (#3121)', () => {

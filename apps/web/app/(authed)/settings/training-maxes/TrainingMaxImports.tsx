@@ -167,7 +167,7 @@ export default function TrainingMaxImports({
                   }}
                   type="button"
                   className={styles.button}
-                  aria-label={hydrated ? label.undoLabel : `Undo the import of ${label.what}`}
+                  aria-label={hydrated ? label.undoLabel : label.undoLabelUntimed}
                   onClick={() => {
                     setConfirming(batch.id);
                     setError(null);

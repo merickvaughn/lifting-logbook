@@ -39,6 +39,15 @@ const ShowViewContext = createContext<(view: View) => void>(() => {});
  */
 export const useShowView = () => useContext(ShowViewContext);
 
+/** Scrolls the screen to put a view at its top; does nothing outside a `Screen`. */
+const ScrollToViewContext = createContext<(view: View) => void>(() => {});
+
+/**
+ * Asks the screen a view is drawn in to scroll it to the top, a little below the edge (#3302).
+ * It is measured against the content, so it lands the same however deep the view is nested.
+ */
+export const useScrollToView = () => useContext(ScrollToViewContext);
+
 /**
  * The frame every screen draws in: the theme's background, 24 dp padding, and content centred on
  * the screen or, with `align="start"`, under its header. When the keyboard opens, the frame pads
@@ -59,7 +68,8 @@ export const useShowView = () => useContext(ShowViewContext);
  * nothing scrolls to it unless a field needs it. Only the screen in front does this: the screens
  * under it (other tabs, the stack below) stay mounted and would otherwise scroll too.
  *
- * A view inside can ask, through {@link useShowView}, to be scrolled into sight (#2528).
+ * A view inside can ask, through {@link useShowView}, to be scrolled into sight (#2528), or through
+ * {@link useScrollToView} to be scrolled to the top (#3302).
  */
 export function Screen({ children, testID, top, align = 'center', scrollRef }: Props) {
   const { theme } = useTheme();
@@ -104,6 +114,19 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
     },
     [bottomInset],
   );
+
+  const scrollToView = useCallback((view: View) => {
+    if (content.current === null) return;
+    view.measureLayout(
+      content.current,
+      (_x, y) => {
+        const to = Math.max(0, y - SHOW_MARGIN);
+        offset.current = to;
+        scroll.current?.scrollTo({ y: to, animated: true });
+      },
+      () => console.warn('[screen] scrollToView: the view could not be measured'),
+    );
+  }, []);
 
   // How far the content is scrolled; kept in a ref, read only when a view asks to be shown or the
   // keyboard opens, so a scroll doesn't re-render the screen.
@@ -150,7 +173,9 @@ export function Screen({ children, testID, top, align = 'center', scrollRef }: P
         onMomentumScrollEnd={atRest}
       >
         <ShowViewContext.Provider value={show}>
-          <RevealFocusedProvider value={revealFocused}>{children}</RevealFocusedProvider>
+          <ScrollToViewContext.Provider value={scrollToView}>
+            <RevealFocusedProvider value={revealFocused}>{children}</RevealFocusedProvider>
+          </ScrollToViewContext.Provider>
         </ShowViewContext.Provider>
       </ScrollView>
     </KeyboardAvoidingView>

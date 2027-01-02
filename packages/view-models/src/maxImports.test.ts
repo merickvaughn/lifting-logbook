@@ -1,8 +1,12 @@
 import type { TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
 import { localDateTime, trainingMaxImportLabel } from './trainingMaxes';
 
-const batch = (lifts: string[] | undefined): TrainingMaxImportBatchSummary =>
-  ({ id: 'b1', program: '531-bbb', createdAt: '2026-12-30T01:27:00.000Z', lifts }) as TrainingMaxImportBatchSummary;
+const batch = (lifts: string[] | undefined): TrainingMaxImportBatchSummary => ({
+  id: 'b1',
+  program: '531-bbb',
+  createdAt: '2026-12-30T01:27:00.000Z',
+  ...(lifts ? { lifts } : {}),
+});
 
 describe('trainingMaxImportLabel (#3302, #3461)', () => {
   it('names the program and the lifts, sorted by name', () => {
@@ -36,5 +40,6 @@ describe('trainingMaxImportLabel (#3302, #3461)', () => {
     expect(label.when).toBe(localDateTime('2026-12-30T01:27:00.000Z'));
     expect(label.when).not.toContain('UTC');
     expect(label.undoLabel).toBe(`Undo the import of Squat into P, ${label.when}`);
+    expect(label.undoLabelUntimed).toBe('Undo the import of Squat into P');
   });
 });

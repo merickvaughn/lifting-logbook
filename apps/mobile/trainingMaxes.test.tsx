@@ -8,7 +8,7 @@ import { programDisplayName } from '@lifting-logbook/view-models';
 import { localDateTime } from '@lifting-logbook/view-models/trainingMaxes';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, type AlertButton, Linking, ScrollView } from 'react-native';
+import { Alert, type AlertButton, Linking, ScrollView, View } from 'react-native';
 
 import AuthedLayout, { unstable_settings } from './app/(authed)/_layout';
 import TabsLayout from './app/(authed)/(tabs)/_layout';
@@ -254,7 +254,7 @@ describe('Settings → Training Maxes (#3163)', () => {
     );
   });
 
-  it('names a custom program by the lifter’s name, and says Custom program when it can’t be read (#3302)', async () => {
+  it('names a custom program by the lifter’s name (#3302)', async () => {
     const CUSTOM_ID = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
     activeProgram = CUSTOM_ID;
     imports = [{ id: 'b1', program: CUSTOM_ID, createdAt: B1_AT, lifts: ['Bench Press'] }];
@@ -268,16 +268,27 @@ describe('Settings → Training Maxes (#3163)', () => {
     activeProgram = CUSTOM_ID;
     imports = [{ id: 'b1', program: CUSTOM_ID, createdAt: B1_AT, lifts: ['Bench Press'] }];
     customPrograms = null;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await show();
     expect(within(screen.getByTestId('max-imports-card')).getByText('Bench Press into Custom program')).toBeTruthy();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[training-maxes\] custom programs fetch failed/), expect.anything());
   });
 
   it('goes from the top of the screen to the imports, which sit below every max (#3302)', async () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const measured: (string | undefined)[] = [];
+    // Its place in the scrolled content, wherever it is nested.
+    jest.spyOn(View.prototype, 'measureLayout').mockImplementation(function (this: { props: { testID?: string } }, _relative, onSuccess) {
+      measured.push(this.props.testID);
+      onSuccess(0, 1240, 360, 200);
+    });
     await show();
-    fireEvent(screen.getByTestId('max-imports-anchor'), 'layout', { nativeEvent: { layout: { x: 0, y: 640, width: 360, height: 200 } } });
+    // Jest's ScrollView doesn't render the content view the real one hands its `innerViewRef`.
+    within(screen.getByTestId('training-maxes-screen')).UNSAFE_getByType(ScrollView).props.innerViewRef.current = {};
     fireEvent.press(screen.getByRole('button', { name: 'Undo your training-max import' }));
-    expect(scrollTo).toHaveBeenLastCalledWith({ y: 632, animated: true });
+    expect(measured).toContain('max-imports-anchor');
+    // 1240 - 16: the card's heading 16 dp below the top edge.
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 1224, animated: true });
   });
 
   it('has no button to the imports when there is none', async () => {

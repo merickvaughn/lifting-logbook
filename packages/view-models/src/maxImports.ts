@@ -13,6 +13,8 @@ export type TrainingMaxImportLabel = {
   when: string;
   /** The Undo button's accessible name, naming the import it undoes. */
   undoLabel: string;
+  /** The same without the time, for the web's first render, before the browser's time zone is known. */
+  undoLabelUntimed: string;
 };
 
 /**
@@ -43,10 +45,11 @@ export function trainingMaxImportLabel(
   customLifts: readonly CustomLiftName[],
 ): TrainingMaxImportLabel {
   // An API from before #3302 sends no lifts: the label then names the program alone.
-  const stored = (batch.lifts as string[] | undefined) ?? [];
+  const stored = batch.lifts ?? [];
   const name = liftListing(stored, customLifts);
   const lifts = stored.map(name).sort((a, b) => a.localeCompare(b, 'en'));
   const what = lifts.length > 0 ? `${listLifts(lifts)} into ${programName}` : `Training maxes into ${programName}`;
   const when = localDateTime(batch.createdAt);
-  return { what, when, undoLabel: `Undo the import of ${what}, ${when}` };
+  const undoLabelUntimed = `Undo the import of ${what}`;
+  return { what, when, undoLabel: `${undoLabelUntimed}, ${when}`, undoLabelUntimed };
 }

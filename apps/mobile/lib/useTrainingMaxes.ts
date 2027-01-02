@@ -83,8 +83,14 @@ export function useTrainingMaxes(): TrainingMaxesState & { reload: () => void; r
         // section is an offer, so the rest of the page shows without it.
         client.fetchMissingTrainingMaxes(program).catch(() => null),
         // Only a custom program's name needs a read (#3302). fallback-covered-by:
-        // trainingMaxes.test.tsx "names a custom program…": without it, imports say Custom program.
-        isCustomProgramId(program) ? client.fetchCustomPrograms().catch(() => null) : Promise.resolve([]),
+        // trainingMaxes.test.tsx "says Custom program when the custom programs can't be read":
+        // without it, imports say Custom program.
+        isCustomProgramId(program)
+          ? client.fetchCustomPrograms().catch((err: unknown) => {
+              console.warn('[training-maxes] custom programs fetch failed, imports say Custom program', err);
+              return null;
+            })
+          : Promise.resolve([]),
       ]).then(([maxes, history, imports, customLifts, missing, customPrograms]) => {
         if (fullRead.current === id) fullRead.current = null;
         if (!requests.isLatest(id)) return;

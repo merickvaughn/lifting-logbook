@@ -17415,8 +17415,7 @@
         "required": [
           "id",
           "program",
-          "createdAt",
-          "lifts"
+          "createdAt"
         ]
       },
       "TrainingMaxResponse": {
