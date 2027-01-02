@@ -9,6 +9,7 @@ import { Card } from '../../../components/Card';
 import { Screen } from '../../../components/Screen';
 import { TextField } from '../../../components/TextField';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from '../../../lib/timerStorage';
+import { cancelWorkoutReminders } from '../../../lib/workoutReminders';
 import { useTheme } from '../../../theme';
 
 export const SWITCH_LABEL = 'Remind me about an unfinished workout';
@@ -58,6 +59,9 @@ export default function RemindersScreen() {
   function changeSwitch(on: boolean) {
     if (!shown || !saved.current) return;
     setShown({ ...shown, on });
+    // Off: the reminders already scheduled go now (#3440). On: they're scheduled when the app next
+    // leaves the front, with the workout as it stands then.
+    if (!on) void cancelWorkoutReminders();
     void save({ ...saved.current, on }, on ? 'Reminders on' : 'Reminders off');
   }
 

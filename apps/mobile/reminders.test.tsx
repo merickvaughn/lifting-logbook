@@ -33,6 +33,11 @@ jest.mock('expo-file-system', () => {
 });
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null } }));
+const mockCancel = jest.fn((_id: string) => Promise.resolve());
+jest.mock('expo-notifications', () => ({
+  cancelScheduledNotificationAsync: (id: string) => mockCancel(id),
+  dismissNotificationAsync: () => Promise.resolve(),
+}));
 const mockClient = {
   fetchTimerSettings: jest.fn((): Promise<unknown> => Promise.reject(new Error('offline'))),
   putTimerSettings: jest.fn((_body: { settings: Record<string, unknown> }) => Promise.resolve()),
@@ -79,6 +84,9 @@ describe('Settings → Reminders on a phone (#3395)', () => {
     expect(await screen.findByText('Reminders off, saved')).toBeOnTheScreen();
     expect(screen.getByRole('switch', { name: SWITCH_LABEL })).not.toBeChecked();
     expect(storedSettings().reminders.on).toBe(false);
+    // The phone's reminders already scheduled go at once (#3440).
+    expect(mockCancel).toHaveBeenCalledWith('workout-reminder-morning');
+    expect(mockCancel).toHaveBeenCalledWith('workout-reminder-evening');
     expect(mockClient.putTimerSettings).toHaveBeenCalledWith({
       settings: expect.objectContaining({ reminders: expect.objectContaining({ on: false }) }),
     });

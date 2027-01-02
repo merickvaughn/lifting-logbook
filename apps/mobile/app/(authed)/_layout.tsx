@@ -5,6 +5,7 @@ import { View } from 'react-native';
 
 import { LoadState } from '../../components/LoadState';
 import { MORE_SECTIONS } from '../../lib/sections';
+import { useReminderTaps } from '../../lib/workoutReminders';
 import { useTheme } from '../../theme';
 
 // A screen opened straight from a link (`/settings`) still has the tabs under it to go back to.
@@ -56,6 +57,8 @@ export default function AuthedLayout() {
   // Each Retry asks Clerk to load again and starts the wait again; the screens appear once it loads.
   const [attempt, setAttempt] = useState(0);
   const [waitedOut, setWaitedOut] = useState(false);
+  // A tapped unfinished-workout reminder opens the Workout tab once signed in (#3440).
+  useReminderTaps(isLoaded && isSignedIn === true);
   useEffect(() => {
     if (isLoaded) return;
     setWaitedOut(false);
