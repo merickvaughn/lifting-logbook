@@ -908,8 +908,12 @@ latest such workout, linking to it, until it is finished or dismissed for that w
 workout's own pages, nor while the workout-in-progress bar shows it. A skipped workout is never
 reminded about. Settings → Reminders has a switch, on by default, and the times the phone reminds
 at, the next morning (08:00) and the evening before the next scheduled workout (19:00); they are
-kept with the timer settings, so both apps use the same ones. The phone's notifications are
-[#3440][i-3440].
+kept with the timer settings, so both apps use the same ones. On the phone ([#3440][i-3440]),
+when the app leaves the front with the Workout tab's workout started and not finished, local
+notifications are scheduled for the next morning at the morning time and, when the macrocycle has
+scheduled dates, for the evening before the next workout at the evening time; they say how many
+sets are left, open the Workout tab when tapped, and are cancelled when the workout is finished
+on the phone or reminders are turned off. None are scheduled with reminders off.
 
 ## Training maxes
 
