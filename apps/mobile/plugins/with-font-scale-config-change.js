@@ -24,15 +24,19 @@ const REMEASURE_MARKER = '// font-scale text re-measure on the JavaScript thread
  * UI thread. `SurfaceHandler::constraintLayout` then clones every text node marked for re-measuring
  * (`dirtyMeasurableNodes`), but a clone updates the node React holds only on the JavaScript thread
  * (`ShadowNode::transferRuntimeShadowNodeReference`, switched on per thread in
- * `ReactInstance.cpp`). So React keeps its nodes measured at the old scale, and its next commit puts
- * them back. With the keyboard open that commit always comes: Android shows the keyboard again and
- * `useKeyboardRoom` re-renders the screen, so every text line kept its old height (#3545).
+ * `ReactInstance.cpp`), and a clone of a node cloned on the UI thread carries no link to React's. So
+ * React keeps its nodes measured at the old scale, and its next commit puts them back: on an emulator,
+ * text laid out right after a change with the keyboard closed went back to its old height when the
+ * keyboard then opened. With the keyboard open that commit always comes, as Android shows the keyboard
+ * again and `useKeyboardRoom` re-renders the screen, so every text line kept its old height (#3545).
  *
- * The same two layout passes, run on the JavaScript thread, update React's nodes: once at a scale
- * 0.01 away (Fabric re-measures only when the scale changes, and its text cache matches within
- * 0.005) and once at the real scale. The surface's handler and measure specs are internal to React
- * Native, so they are read by reflection; if that fails, a warning is logged and the layout is as
- * before this fix.
+ * So the layout pass runs on the JavaScript thread first, queued before React Native's own handling
+ * of the change and waited for up to 300 ms: once at a scale 0.01 away (Fabric re-measures only when
+ * the scale changes, and its text cache matches within 0.005) and once at the real scale. Text is
+ * sized from `DisplayMetricsHolder`, which is brought up to date first; React Native's handling then
+ * finds the metrics unchanged and asks for no layout of its own. If the pass doesn't finish in time,
+ * or the surface can't be reached (its handler and measure specs are internal to React Native, so
+ * they are read by reflection), the surface is laid out on the UI thread as before this fix.
  */
 const REMEASURE_KOTLIN = `
   ${REMEASURE_MARKER}
@@ -44,31 +48,47 @@ const REMEASURE_KOTLIN = `
   }
 
   override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-    super.onConfigurationChanged(newConfig)
-    if (newConfig.fontScale == knownFontScale) return
+    if (newConfig.fontScale == knownFontScale) {
+      super.onConfigurationChanged(newConfig)
+      return
+    }
     knownFontScale = newConfig.fontScale
-    // After React Native's own layout pass for the change, which this one repeats.
-    window.decorView.post { remeasureReactText(window.decorView) }
+    val surfaces = mutableListOf<com.facebook.react.runtime.ReactSurfaceView>()
+    findReactSurfaces(window.decorView, surfaces)
+    val reactContext = (application as com.facebook.react.ReactApplication).reactHost?.currentReactContext
+    var laidOut = false
+    if (reactContext != null) {
+      // Text is sized from these metrics. With them already new, React Native's own handling in
+      // super sees no change and leaves the layout to the pass below.
+      com.facebook.react.uimanager.DisplayMetricsHolder.initDisplayMetrics(reactContext)
+      laidOut = surfaces.isNotEmpty() && surfaces.all { layOutOnJsThread(it, reactContext) }
+    }
+    super.onConfigurationChanged(newConfig)
+    // Not done in time, or not reachable: lay out on the UI thread, as React Native does.
+    if (!laidOut) surfaces.forEach { it.requestLayout() }
   }
 
-  private fun remeasureReactText(view: android.view.View) {
+  private fun findReactSurfaces(view: android.view.View, into: MutableList<com.facebook.react.runtime.ReactSurfaceView>) {
     if (view is com.facebook.react.runtime.ReactSurfaceView) {
-      remeasureSurfaceOnJsThread(view)
+      into.add(view)
     } else if (view is android.view.ViewGroup) {
-      for (i in 0 until view.childCount) remeasureReactText(view.getChildAt(i))
+      for (i in 0 until view.childCount) findReactSurfaces(view.getChildAt(i), into)
     }
   }
 
-  private fun remeasureSurfaceOnJsThread(view: com.facebook.react.runtime.ReactSurfaceView) {
-    val reactContext = (application as com.facebook.react.ReactApplication).reactHost?.currentReactContext ?: return
+  /** Lays the surface out at the new scale on the JavaScript thread; true if that finished within 300 ms. */
+  private fun layOutOnJsThread(
+    view: com.facebook.react.runtime.ReactSurfaceView,
+    reactContext: com.facebook.react.bridge.ReactContext,
+  ): Boolean {
     try {
       fun field(name: String) =
         com.facebook.react.runtime.ReactSurfaceView::class.java.getDeclaredField(name).apply { isAccessible = true }
       val widthSpec = field("widthMeasureSpec").getInt(view)
       val heightSpec = field("heightMeasureSpec").getInt(view)
-      if (widthSpec == 0 || heightSpec == 0) return
-      val surface = field("surface").get(view) ?: return
-      val handler = surface.javaClass.getMethod("getSurfaceHandler").invoke(surface) ?: return
+      if (widthSpec == 0 || heightSpec == 0) return false
+      val surface = field("surface").get(view) ?: return false
+      val handler = surface.javaClass.getMethod("getSurfaceHandler").invoke(surface) ?: return false
       val int = Int::class.javaPrimitiveType
       val bool = Boolean::class.javaPrimitiveType
       val float = Float::class.javaPrimitiveType
@@ -86,7 +106,8 @@ const REMEASURE_KOTLIN = `
       val rtl = i18n.isRTL(view.context)
       val density = view.context.resources.displayMetrics.density
       val fontScale = view.context.resources.configuration.fontScale
-      reactContext.runOnJSQueueThread {
+      val done = java.util.concurrent.CountDownLatch(1)
+      val posted = reactContext.runOnJSQueueThread {
         try {
           synchronized(surface) {
             setLayoutConstraints.invoke(handler, widthSpec, heightSpec, x, y, swap, rtl, density, fontScale + 0.01f)
@@ -94,10 +115,16 @@ const REMEASURE_KOTLIN = `
           }
         } catch (e: ReflectiveOperationException) {
           android.util.Log.w("FontScaleRemeasure", "Could not lay text out again after a font-size change", e)
+        } finally {
+          done.countDown()
         }
       }
+      val inTime = posted && done.await(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+      android.util.Log.i("FontScaleRemeasure", "Font scale $fontScale: laid out on the JavaScript thread in time: $inTime")
+      return inTime
     } catch (e: ReflectiveOperationException) {
       android.util.Log.w("FontScaleRemeasure", "Could not reach the React surface after a font-size change", e)
+      return false
     }
   }
 `;

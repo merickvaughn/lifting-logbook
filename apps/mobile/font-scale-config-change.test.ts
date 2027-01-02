@@ -62,6 +62,24 @@ describe('font-scale config plugin', () => {
       expect(out).toContain('override fun getMainComponentName');
     });
 
+    it("runs the pass before React Native's own handling, with the metrics text is sized from", () => {
+      const out: string = applyFontScaleRemeasure(ACTIVITY);
+      const handler = out.slice(out.indexOf('override fun onConfigurationChanged'));
+      const metrics = handler.indexOf('DisplayMetricsHolder.initDisplayMetrics(reactContext)');
+      const pass = handler.indexOf('layOutOnJsThread(it, reactContext)');
+      const reactNative = handler.indexOf('super.onConfigurationChanged(newConfig)\n    //');
+      expect(metrics).toBeGreaterThan(-1);
+      expect(pass).toBeGreaterThan(metrics);
+      expect(reactNative).toBeGreaterThan(pass);
+      expect(handler).toContain('done.await(300, java.util.concurrent.TimeUnit.MILLISECONDS)');
+    });
+
+    it('falls back to a UI-thread layout when the pass is late or the surface unreachable', () => {
+      expect(applyFontScaleRemeasure(ACTIVITY)).toContain(
+        'if (!laidOut) surfaces.forEach { it.requestLayout() }',
+      );
+    });
+
     it('adds it once when prebuild runs again', () => {
       const once: string = applyFontScaleRemeasure(ACTIVITY);
       expect(applyFontScaleRemeasure(once)).toBe(once);
