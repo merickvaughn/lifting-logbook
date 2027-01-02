@@ -17,6 +17,19 @@ import TrainingMaxesScreen from './app/(authed)/settings/training-maxes';
 import RootLayout from './app/_layout';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+// A time only the view-model could give, so a test can tell the card shows the label's local time
+// and not one it formats itself: a UTC runner prints the same text for both (#3302 review).
+let mockWhen: string | null = null;
+jest.mock('@lifting-logbook/view-models/trainingMaxes', () => {
+  const actual = jest.requireActual('@lifting-logbook/view-models/trainingMaxes');
+  return {
+    ...actual,
+    trainingMaxImportLabel: (...args: Parameters<typeof actual.trainingMaxImportLabel>) => {
+      const label = actual.trainingMaxImportLabel(...args);
+      return mockWhen === null ? label : { ...label, when: mockWhen, undoLabel: `${label.undoLabelUntimed}, ${mockWhen}` };
+    },
+  };
+});
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
@@ -252,6 +265,23 @@ describe('Settings → Training Maxes (#3163)', () => {
     expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[1]).toBe(
       `Back Squat, Bench Press, Deadlift and 1 more into ${PROGRAM_NAME}, imported ${localDateTime(evening)}. A max edited since the import is left as it is.`,
     );
+  });
+
+  // spec: requirement-365
+  it("shows the label's local time, not a time of its own, on the card, its Undo and the question (#3302)", async () => {
+    mockWhen = 'the lifter’s local time';
+    try {
+      imports = [{ id: 'b1', program: '5-3-1', createdAt: '2026-12-30T01:27:00.000Z', lifts: ['Deadlift'] }];
+      await show();
+      const card = within(screen.getByTestId('max-imports-card'));
+      expect(card.getByText('the lifter’s local time')).toBeTruthy();
+      fireEvent.press(card.getByRole('button', { name: `Undo the import of Deadlift into ${PROGRAM_NAME}, the lifter’s local time` }));
+      expect(jest.mocked(Alert.alert).mock.calls.at(-1)?.[1]).toBe(
+        `Deadlift into ${PROGRAM_NAME}, imported the lifter’s local time. A max edited since the import is left as it is.`,
+      );
+    } finally {
+      mockWhen = null;
+    }
   });
 
   it('names a custom program by the lifter’s name (#3302)', async () => {

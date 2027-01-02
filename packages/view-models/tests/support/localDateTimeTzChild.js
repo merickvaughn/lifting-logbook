@@ -5,20 +5,12 @@
  * this repo's Windows setup, so the test spawns a fresh node. Kept out of src/, which ESLint checks
  * as TypeScript modules; not named `*.test.*`, so Jest never runs it on its own.
  *
- * The require hook below transpiles each .ts file as it is loaded (no type-checking), as
- * packages/core/tests/support/registerTsRequire.js does, so localDateTime.ts may import freely.
+ * It registers the repo's shared transpile-on-require hook, as CLAUDE.md asks of a new child
+ * script, so localDateTime.ts may import freely.
  */
-const fs = require('fs');
 const path = require('path');
-const ts = require('typescript');
 
-require.extensions['.ts'] = function transpileAndCompile(mod, filename) {
-  const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
-    fileName: filename,
-  });
-  mod._compile(outputText, filename);
-};
+require(path.join(__dirname, '..', '..', '..', 'core', 'tests', 'support', 'registerTsRequire.js'));
 
 const { localDateTime } = require(path.join(__dirname, '..', '..', 'src', 'localDateTime.ts'));
 

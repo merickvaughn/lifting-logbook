@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderToString } from 'react-dom/server';
 import type { TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
 import { undoImport } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -11,6 +12,19 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 jest.mock('@/lib/client-api', () => ({ undoImport: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 jest.mock('@/lib/calendarDay', () => ({ localToday: () => '2026-11-22' }));
+// A time only the view-model could give, so a test can tell the list shows the label's local time
+// and not one it formats itself: a UTC runner prints the same text for both (#3302 review).
+let mockWhen: string | null = null;
+jest.mock('@lifting-logbook/view-models/trainingMaxes', () => {
+  const actual = jest.requireActual('@lifting-logbook/view-models/trainingMaxes');
+  return {
+    ...actual,
+    trainingMaxImportLabel: (...args: Parameters<typeof actual.trainingMaxImportLabel>) => {
+      const label = actual.trainingMaxImportLabel(...args);
+      return mockWhen === null ? label : { ...label, when: mockWhen, undoLabel: `${label.undoLabelUntimed}, ${mockWhen}` };
+    },
+  };
+});
 const mockUndo = undoImport as jest.MockedFunction<typeof undoImport>;
 const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
 
@@ -61,6 +75,32 @@ describe('TrainingMaxImports (#1405)', () => {
     expect(time).toHaveAttribute('dateTime', evening.createdAt);
     expect(screen.queryByText(/UTC/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Import of/)).not.toBeInTheDocument();
+  });
+
+  // spec: requirement-365
+  it("shows the label's local time, not a time of its own, in the list and the Undo's name (#3302)", () => {
+    mockWhen = 'the lifter’s local time';
+    try {
+      render(<TrainingMaxImports {...props} imports={[OLDER]} />);
+      expect(screen.getByText('the lifter’s local time').tagName).toBe('TIME');
+      expect(
+        screen.getByRole('button', { name: 'Undo the import of Deadlift into 5/3/1, the lifter’s local time' }),
+      ).toBeInTheDocument();
+    } finally {
+      mockWhen = null;
+    }
+  });
+
+  it('renders no time on the server, whose zone isn’t the lifter’s, so hydration matches (#3302)', () => {
+    mockWhen = 'the lifter’s local time';
+    try {
+      const html = renderToString(<TrainingMaxImports {...props} imports={[OLDER]} />);
+      expect(html).toMatch(/<time [^>]*><\/time>/);
+      expect(html).not.toContain('the lifter’s local time');
+      expect(html).toContain('aria-label="Undo the import of Deadlift into 5/3/1"');
+    } finally {
+      mockWhen = null;
+    }
   });
 
   it("asks first, then undoes the batch by its program and ID and shows the restored count", async () => {

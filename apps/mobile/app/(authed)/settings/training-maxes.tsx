@@ -42,7 +42,12 @@ export default function TrainingMaxesScreen() {
   );
 }
 
-function TrainingMaxesContent({ data, stale, reload, reloadMaxes }: Extract<ReturnType<typeof useTrainingMaxes>, { status: 'loaded' }>) {
+function TrainingMaxesContent({
+  data,
+  stale,
+  reload,
+  reloadMaxes,
+}: Extract<ReturnType<typeof useTrainingMaxes>, { status: 'loaded' }>) {
   const { program, unit, maxes, history, imports, missing, customLifts, programName } = data;
   const scrollToView = useScrollToView();
   const importsCard = useRef<View>(null);
