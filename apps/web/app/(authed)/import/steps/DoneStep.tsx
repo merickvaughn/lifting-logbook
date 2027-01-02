@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { ImportCommitResponse, ImportKind } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
 import { CappedList } from '@/components/CappedList';
-import { completedTabSummary, flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
+import { UNDO_CONFIRM_BODY, completedTabSummary, flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
 import ImportMissingMaxes from '../ImportMissingMaxes';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
@@ -65,7 +65,8 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
   const flaggedProgram = commitResult.destination === 'program-spec' ? programName : undefined;
   return (
     <div className={styles.successBanner}>
-      <p className={styles.successTitle}>{undoResult === null ? 'Import complete' : 'Import undone'}</p>
+      {/* A heading, so the wizard can move focus to it as it does to each step's title (#3506). */}
+      <h2 className={styles.successTitle}>{undoResult === null ? 'Import complete' : 'Import undone'}</h2>
       <p className={styles.successBody}>
         {IMPORT_KIND_LABEL[commitResult.destination]}
         {programName && ` into ${programName}`}: {commitResult.created} created,{' '}
@@ -169,7 +170,11 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
                     <button
                       type="button"
                       className={styles.undoBtn}
-                      onClick={() => source.handleUndoCompletedTab(t)}
+                      // It removes or restores every row the tab wrote, so it asks first, as the phone
+                      // does (#3505).
+                      onClick={() => {
+                        if (window.confirm(`Undo ${t.name}? ${UNDO_CONFIRM_BODY}`)) void source.handleUndoCompletedTab(t);
+                      }}
                       disabled={busy}
                     >
                       Undo {t.name}

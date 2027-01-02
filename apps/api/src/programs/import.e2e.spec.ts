@@ -588,7 +588,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         {
           row: 1,
           naturalKey: '1:1:20260101:bench-press:1',
-          label: 'Bench Press · macrocycle 1 workout 1 set 1 (20260101)',
+          label: 'Bench Press · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
         },
       ]);
       // Nothing written, so no lift to ask about.
@@ -701,12 +701,12 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         {
           row: 1,
           naturalKey: '1:1:20251216:bench-press:1',
-          label: 'Bench Press · macrocycle 1 workout 1 set 1 (20251216)',
+          label: 'Bench Press · macrocycle 1 workout 1 set 1 (Dec 16, 2025)',
         },
         {
           row: 2,
           naturalKey: '1:1:20240112:bench-press:1',
-          label: 'Bench Press · macrocycle 1 workout 1 set 1 (20240112)',
+          label: 'Bench Press · macrocycle 1 workout 1 set 1 (Jan 12, 2024)',
         },
       ]);
     });
@@ -1289,7 +1289,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         {
           row: 1,
           naturalKey: `1:1:20260101:${customLiftId}:1`,
-          label: 'Skip Label Curls · macrocycle 1 workout 1 set 1 (20260101)',
+          label: 'Skip Label Curls · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
         },
       ]);
     });
@@ -1301,7 +1301,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes',
         '5-3-1,1,1,2026-01-01,Bench Press,1,185,5,',
       ].join('\n');
-      const label = 'Bench Press · macrocycle 1 workout 1 set 1 (20260101)';
+      const label = 'Bench Press · macrocycle 1 workout 1 set 1 (Jan 1, 2026)';
 
       const preview = (
         await importCsv(program, csv, '?mode=preview&destination=lift-records')
@@ -1881,7 +1881,7 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
         {
           row: 1,
           naturalKey: '1:1:20260101:bench-press:1',
-          label: 'Bench Press · macrocycle 1 workout 1 set 1 (20260101)',
+          label: 'Bench Press · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
         },
       ]);
     });

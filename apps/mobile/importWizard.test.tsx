@@ -1,4 +1,5 @@
 import type { AssignSession, AssignStretch, GoogleSheetTab, ImportAssignResponse, ImportPreviewResponse, ImportSuggestionsResponse } from '@lifting-logbook/types';
+import { liftRecordLabel } from '@lifting-logbook/core';
 import { MISMATCH_NOTICE } from '@lifting-logbook/view-models/importWizard';
 import { UNDO_ALREADY_GONE, undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
@@ -375,9 +376,18 @@ describe('Mobile import wizard (#3281)', () => {
 
   it('imports a training-max file from the phone: choose, analyze, map, review, preview, import', async () => {
     await openImport();
-    // The active program is preselected.
-    expect(screen.getByRole('button', { name: 'Program: My Split' })).toBeTruthy();
-    await toReview();
+    // The active program is preselected, and called active, as History calls it (#3373).
+    expect(screen.getByRole('button', { name: 'Program: My Split (active)' })).toBeTruthy();
+    // No total until the file's kind is settled, then one that holds (#3373).
+    expect(screen.getByTestId('import-progress')).toHaveTextContent('Step 1: Source');
+    await chooseFileAndAnalyze();
+    expect(screen.getByTestId('import-progress')).toHaveTextContent('Step 3: Classify');
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Map columns')).toBeTruthy();
+    expect(screen.getByTestId('import-progress')).toHaveTextContent('Step 4 of 7: Map columns');
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Review')).toBeTruthy();
+    expect(screen.getByTestId('import-progress')).toHaveTextContent('Step 5 of 7: Review');
     expect(screen.getByLabelText('Weight for squat (lbs)')).toBeTruthy();
     fireEvent.changeText(screen.getByLabelText('Weight for squat (lbs)'), '305');
 
@@ -448,6 +458,22 @@ describe('Mobile import wizard (#3281)', () => {
     expect(await screen.findByText('Import undone')).toBeTruthy();
     expect(screen.getByText(undoSummary(UNDO))).toBeTruthy();
     expect(imports().at(-1)).toMatch(new RegExp(`^POST /v1/programs/${PROGRAM}/import/batch-1/undo\\?today=`));
+  });
+
+  // Review said "(20250303)" where Assign said "Mar 3, 2025" (#3373). The label is core's own.
+  // spec: requirement-373
+  it('gives a Review row its date in the app’s date format', async () => {
+    const label = liftRecordLabel(
+      { program: 'rpt', macrocycleNum: 1, workoutNum: 2, date: new Date('2025-03-03T00:00:00Z'), lift: 'squat', setNum: 1, weight: 300, reps: 5, notes: '' },
+      new Map([['squat', 'Squat']]),
+    );
+    preview = {
+      ...LIFTS_PREVIEW,
+      preview: { creates: 1, updates: 0, skips: 0, unresolved: 0, deltas: [{ key: 'row-1', label, kind: 'create', after: '300 × 5' }] },
+    };
+    await openImport();
+    await toReview();
+    expect(screen.getByText('Squat · macrocycle 1 workout 2 set 1 (Mar 3, 2025)')).toBeTruthy();
   });
 
   it('imports a lift-history file: fixes a row’s lift by name, leaves a row out, and commits', async () => {
@@ -577,7 +603,7 @@ describe('Mobile import wizard (#3281)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Choose a CSV file' }));
     expect(await screen.findByText('File: maxes.csv')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('button', { name: 'Program: My Split' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Program: My Split (active)' })).toBeTruthy();
     expect(screen.queryByTestId('import-programs-failed')).toBeNull();
     expect(screen.getByText('File: maxes.csv')).toBeTruthy();
   });
@@ -880,9 +906,11 @@ describe('Mobile import wizard: a Google Sheet (#3291)', () => {
     expect(fetches[0]?.[1]?.method).toBe('POST');
     expect(JSON.parse(String(fetches[0]?.[1]?.body))).toEqual({ url: SHEET_URL });
 
-    // The tab detected as maxes starts checked; the one only guessed as maxes is offered, unchecked.
+    // The tab detected as maxes starts checked; the one only guessed as maxes is offered, unchecked,
+    // saying why (#3462).
     expect(screen.getByRole('checkbox', { name: '1. Maxes' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: '2. Old maxes' })).not.toBeChecked();
+    expect(screen.getByText('Starts unchecked: we couldn’t tell for sure what this tab holds.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Import Maxes as: Training Maxes (detected, 95%)' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Import Old maxes as: Training Maxes (best guess, 60%)' })).toBeDisabled();
     expect(screen.getByText('• Notes — unrecognized')).toBeTruthy();
@@ -924,9 +952,17 @@ describe('Mobile import wizard: a Google Sheet (#3291)', () => {
     await waitFor(() => expect(screen.getAllByText(PREVIEWED)).toHaveLength(2));
     fireEvent.press(screen.getByRole('button', { name: 'Import 2 tabs' }));
 
-    // Classify is skipped: the kind was chosen in the overview.
+    // Classify is skipped: the kind was chosen in the overview, so the count has no gap (#3462).
     expect(await screen.findByTestId('import-tab-progress')).toHaveTextContent('Tab 1 of 2: Maxes');
-    await importCurrentTab();
+    expect(await screen.findByText('Map columns')).toBeTruthy();
+    expect(screen.getByTestId('import-progress')).toHaveTextContent('Step 3 of 6: Map columns');
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Review')).toBeTruthy();
+    expect(screen.getByTestId('import-progress')).toHaveTextContent('Step 4 of 6: Review');
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Import' }));
+    expect(await screen.findByText('Import complete')).toBeTruthy();
+    expect(screen.getByTestId('import-progress')).toHaveTextContent('Step 6 of 6: Done');
     fireEvent.press(screen.getByRole('button', { name: 'Next tab: Old maxes' }));
 
     expect(await screen.findByTestId('import-tab-progress')).toHaveTextContent('Tab 2 of 2: Old maxes');

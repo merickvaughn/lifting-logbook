@@ -413,6 +413,13 @@ describe('importWizardReducer', () => {
       expect(reduce(at(from), { type: 'stepBack', assignActive }).step).toBe(to);
     });
 
+    // A Google Sheets tab never shows Classify, so its Map columns goes back to the overview (#3462).
+    // spec: requirement-373
+    it('goes Back from a sheet tab’s Map columns to the overview on Source', () => {
+      const state = reduce(at(ImportStep.MAP_COLUMNS), { type: 'set', patch: { sourceMode: 'sheet' } });
+      expect(reduce(state, { type: 'stepBack', assignActive: false }).step).toBe(ImportStep.SOURCE);
+    });
+
     it('clears the error and the Assign notice on Back', () => {
       const state = reduce(
         at(ImportStep.PREVIEW),

@@ -1,6 +1,6 @@
 import type { ImportCommitResponse, ImportKind } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
-import { completedTabSummary, flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
+import { UNDO_CONFIRM_BODY, completedTabSummary, flaggedReasons, undoSummary } from '@lifting-logbook/view-models/importUndo';
 import { router, type Href } from 'expo-router';
 import { useRef } from 'react';
 import { Alert, View } from 'react-native';
@@ -63,7 +63,7 @@ export function DoneStep({ w, commitResult }: { w: MobileImportWizard; commitRes
     };
     Alert.alert(
       title,
-      'Everything it added goes, and what it changed goes back as it was.',
+      UNDO_CONFIRM_BODY,
       [
         { text: 'Cancel', style: 'cancel', onPress: answered },
         {

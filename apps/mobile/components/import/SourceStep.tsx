@@ -1,3 +1,4 @@
+import { importTargetLabel } from '@lifting-logbook/view-models/import';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -68,7 +69,7 @@ export function SourceStep({ w }: { w: MobileImportWizard }) {
       ) : (
         <ChoiceSheet
           label="Program"
-          options={programs.map((p) => ({ value: p.id, label: p.isTemplate ? `${p.name} (template)` : p.name }))}
+          options={programs.map((p) => ({ value: p.id, label: importTargetLabel(p) }))}
           value={state.programId}
           onChange={source.selectProgram}
         />

@@ -262,6 +262,7 @@ describe('Google Sheets import (#1111)', () => {
     expect(await screen.findByText('This sheet is not shared.')).toBeInTheDocument();
   });
 
+// spec: requirement-373
   it('steps through each selected tab, committing each and offering undo for earlier ones', async () => {
     const user = userEvent.setup();
     mockFetchSheet.mockResolvedValue({ tabs: TABS });
@@ -284,15 +285,22 @@ describe('Google Sheets import (#1111)', () => {
     });
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
     await fetchWorkbook(user);
+    // No total until a tab's kind is settled (#3373).
+    expect(screen.getByText('Step 1 · Source')).toBeInTheDocument();
 
-    // Tab 1: LIFT_RECORDS — lands on MAP_COLUMNS with its destination already chosen.
+    // Tab 1: LIFT_RECORDS — lands on MAP_COLUMNS with its destination already chosen. A tab skips
+    // Classify, so the count goes on from Analyzing with no gap (#3462).
     await user.click(screen.getByRole('button', { name: 'Import 2 tabs' }));
     expect(await screen.findByText('Tab 1 of 2: LIFT_RECORDS')).toBeInTheDocument();
     await screen.findByRole('heading', { name: 'Map columns' });
+    expect(screen.getByText('Step 3 of 6 · Map columns')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+    expect(await screen.findByText('Step 4 of 6 · Review')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    expect(await screen.findByText('Step 5 of 6 · Preview')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     await screen.findByText('Import complete');
+    expect(screen.getByText('Step 6 of 6 · Done')).toBeInTheDocument();
     expect((mockCommit.mock.calls[0]?.[1] as File | undefined)?.name).toBe('LIFT_RECORDS.csv');
     expect(mockCommit.mock.calls[0]?.[2]).toBe('lift-records');
 
@@ -308,12 +316,43 @@ describe('Google Sheets import (#1111)', () => {
 
     // The earlier tab's result stays visible with its own undo.
     expect(screen.getByText(/LIFT_RECORDS — Lift History: 3 created/)).toBeInTheDocument();
+    // It asks first, naming the tab, and Cancel leaves the import alone (#3505).
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     await user.click(screen.getByRole('button', { name: 'Undo LIFT_RECORDS' }));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^Undo LIFT_RECORDS\? Everything it added goes/));
+    expect(mockUndo).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Undo LIFT_RECORDS' }));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
     expect(mockUndo).toHaveBeenCalledWith('prog-1', 'batch-lifts', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
     expect(
       await screen.findByText('Undone (3 restored, 1 flagged: 1 row(s) not found (already deleted?)).'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import another file' })).toBeInTheDocument();
+  });
+
+  // The second training-max tab started unchecked with no reason given (#3462).
+  it('says why an importable tab starts unchecked', async () => {
+    const user = userEvent.setup();
+    const older = tab('OLD_MAXES', 'training-maxes', 0.7, 'Date Updated,Lift,Weight\n1/5/2025,Squat,300');
+    mockFetchSheet.mockResolvedValue({ tabs: [...TABS, older] });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await fetchWorkbook(user);
+
+    expect(within(rowFor('OLD_MAXES')).getByRole('checkbox')).not.toBeChecked();
+    expect(
+      within(rowFor('OLD_MAXES')).getByText(
+        'Starts unchecked: TRAINING_MAXES was picked for Training Maxes. Check this one to import it too.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(rowFor('Strength_Goals')).getByText('Starts unchecked: only lift history and training maxes start checked.'),
+    ).toBeInTheDocument();
+    expect(within(rowFor('TRAINING_MAXES')).queryByText(/Starts unchecked/)).not.toBeInTheDocument();
+
+    // Checked, it no longer says why it's unchecked.
+    await user.click(within(rowFor('OLD_MAXES')).getByRole('checkbox'));
+    expect(within(rowFor('OLD_MAXES')).queryByText(/Starts unchecked/)).not.toBeInTheDocument();
   });
 
   it('reuses the overview preview when a tab starts instead of uploading it again', async () => {

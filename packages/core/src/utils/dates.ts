@@ -17,6 +17,19 @@ export function toIsoDate(date: Date): string {
   return iso.slice(0, iso.indexOf('T'));
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * `YYYY-MM-DD` as `Nov 18, 2026`, the app's date format, without going through a time zone.
+ * Anything else is shown as it is. Moved from the view-models package so the import preview's row
+ * labels use it too (#3373).
+ */
+export function formatDay(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  return m && month ? `${month} ${Number(m[3])}, ${m[1]}` : iso;
+}
+
 /**
  * True for a `'YYYY-MM-DD'` string naming a day that exists (not `'2026-02-30'`). Unlike
  * `parseIsoDate`, it accepts a year below 100, as the validators it replaced did.

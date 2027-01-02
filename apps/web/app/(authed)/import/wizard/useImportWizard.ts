@@ -82,7 +82,7 @@ export function useImportWizard(props: WizardProps, initialCustomLifts: CustomLi
 
   // Leaving the Assign step aborts a pending suggestions request (decision 12), and the question
   // is asked again on return. Yes takes focus only as a fresh grouping first shows, so a return
-  // from Preview keeps focus on Back.
+  // from Preview focuses the heading, as every step does (#3506).
   const pendingSuggestions = state.suggestState.phase === 'pending';
   const { suggestAbort } = refs;
   useEffect(() => {

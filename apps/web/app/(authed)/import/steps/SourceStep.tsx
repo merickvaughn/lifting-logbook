@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { importTargetLabel } from '@lifting-logbook/view-models/import';
 import { SheetTabsStep } from '../SheetTabsStep';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
@@ -42,7 +43,7 @@ export function SourceStep({ w }: { w: ImportWizardController }) {
           >
             {programs.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.isTemplate ? `${p.name} (template)` : p.name}
+                {importTargetLabel(p)}
               </option>
             ))}
           </select>

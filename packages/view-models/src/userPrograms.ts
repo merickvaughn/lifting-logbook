@@ -8,7 +8,14 @@ export type UserProgram = {
   name: string;
   /** A built-in template rather than a custom program. Its spec can't be written to. */
   isTemplate?: boolean;
+  /** The active program, so a picker can say so (#3373). */
+  isActive?: boolean;
 };
+
+/** The active program's name in a program picker, the same in History and the import wizard (#3373). */
+export function activeProgramLabel(name: string): string {
+  return `${name} (active)`;
+}
 
 // Custom programs are addressed by UUID and built-in templates by slug, as on the API.
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,7 +56,9 @@ export function userPrograms(
     const name = PROGRAMS.find((p) => p.id === id)?.name ?? id;
     programs.push({ id, name, isTemplate: true });
   }
-  return programs.sort((a, b) => Number(b.id === activeProgram) - Number(a.id === activeProgram));
+  return programs
+    .map((p) => (p.id === activeProgram ? { ...p, isActive: true } : p))
+    .sort((a, b) => Number(b.id === activeProgram) - Number(a.id === activeProgram));
 }
 
 /** A program the lifter can start a macrocycle on. */

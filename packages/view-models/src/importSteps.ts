@@ -1,4 +1,5 @@
 import type { ImportKind } from '@lifting-logbook/types';
+import { activeProgramLabel } from './userPrograms';
 
 export const IMPORT_KIND_LABEL: Record<ImportKind, string> = {
   'lift-records': 'Lift History',
@@ -30,7 +31,18 @@ export type ImportTarget = {
   name: string;
   /** A built-in template rather than a custom program. Its spec can't be written to. */
   isTemplate?: boolean;
+  /** The program the rest of the app is reading. */
+  isActive?: boolean;
 };
+
+/**
+ * A program as the wizard's picker names it: the active one as active, as History does, even when
+ * it's a template (#3373); any other template as a template.
+ */
+export function importTargetLabel(target: ImportTarget): string {
+  if (target.isActive) return activeProgramLabel(target.name);
+  return target.isTemplate ? `${target.name} (template)` : target.name;
+}
 
 /**
  * What can be imported into a program. Lift history, training maxes and strength
@@ -77,16 +89,37 @@ export function importStepLabel(step: ImportStepValue, undone: boolean): string 
   return step === ImportStep.DONE && undone ? 'Undone' : IMPORT_STEP_LABELS[step];
 }
 
-/** The steps a run shows: Assign only for a lift-records import with the step on (#1256). */
-export function visibleImportSteps(assign: boolean): ImportStepValue[] {
-  return Object.values(ImportStep).filter((s) => assign || s !== ImportStep.ASSIGN);
+/**
+ * The steps a run shows: Assign only for a lift-records import with the step on (#1256), and no
+ * Classify for a Google Sheets tab, whose kind was chosen in the tab overview (#3462).
+ */
+export function visibleImportSteps(assign: boolean, sheet = false): ImportStepValue[] {
+  return Object.values(ImportStep).filter(
+    (s) => (assign || s !== ImportStep.ASSIGN) && (!sheet || s !== ImportStep.CLASSIFY),
+  );
 }
 
-/** The step Back goes to: the visible step before, except Classify, which goes back to Source past Analyzing. */
-export function previousImportStep(step: ImportStepValue, assign: boolean): ImportStepValue {
-  if (step === ImportStep.CLASSIFY) return ImportStep.SOURCE;
-  const steps = visibleImportSteps(assign);
-  return steps[steps.indexOf(step) - 1] ?? ImportStep.SOURCE;
+/**
+ * The step Back goes to: the visible step before, past Analyzing, which only shows while a file is
+ * read. So Classify goes back to Source, and so does a Google Sheets tab's Map columns, since the
+ * overview on Source is where its kind is chosen (#3462).
+ */
+export function previousImportStep(step: ImportStepValue, assign: boolean, sheet = false): ImportStepValue {
+  const steps = visibleImportSteps(assign, sheet);
+  const previous = steps[steps.indexOf(step) - 1] ?? ImportStep.SOURCE;
+  return previous === ImportStep.ANALYZING ? ImportStep.SOURCE : previous;
+}
+
+/**
+ * The header's step count. The total is left out until the file's kind is settled, from Map
+ * columns on: until then whether Assign is a step isn't known, so a total shown earlier could
+ * change (#3373).
+ */
+export function importStepCount(
+  steps: readonly ImportStepValue[],
+  step: ImportStepValue,
+): { number: number; total: number | null } {
+  return { number: steps.indexOf(step) + 1, total: step >= ImportStep.MAP_COLUMNS ? steps.length : null };
 }
 
 // Sanity check: ensure ImportStep values match IMPORT_STEP_LABELS indices

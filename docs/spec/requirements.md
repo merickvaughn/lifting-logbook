@@ -3050,6 +3050,17 @@ are in words: a block's priority as "Priority 1", secondary muscles as "(seconda
 do, the wave's rounding note, and the program by its name, as Workout shows it. The web shares the
 words both show.
 
+### requirement-373
+
+**Status:** accepted · **Authority:** [#3373][i-3373], [#3462][i-3462], [#3504][i-3504], [#3505][i-3505], [#3506][i-3506] (2027-01-02)
+
+The import wizard, on the web and the phone, numbers only the steps a run shows, so a Google Sheets
+tab's count has no gap, and gives the count's total only once the file's kind is settled, so a
+total never changes once shown. Its program picker calls the active program active. Review gives
+each row's date in the app's date format. A Google Sheets tab that starts unchecked says why. On the
+web, the tab overview fits a 375 px screen without scrolling sideways, undoing a tab imported
+earlier asks first, and each new step opens at its heading, which takes focus.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -3278,3 +3289,8 @@ rest of that proposal does.
 [i-3446]: https://github.com/merickvaughn/lifting-logbook/issues/3446
 [i-3516]: https://github.com/merickvaughn/lifting-logbook/issues/3516
 [i-3517]: https://github.com/merickvaughn/lifting-logbook/issues/3517
+[i-3373]: https://github.com/merickvaughn/lifting-logbook/issues/3373
+[i-3462]: https://github.com/merickvaughn/lifting-logbook/issues/3462
+[i-3504]: https://github.com/merickvaughn/lifting-logbook/issues/3504
+[i-3505]: https://github.com/merickvaughn/lifting-logbook/issues/3505
+[i-3506]: https://github.com/merickvaughn/lifting-logbook/issues/3506

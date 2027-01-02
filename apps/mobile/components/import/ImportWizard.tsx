@@ -32,7 +32,8 @@ export function ImportWizard({
   const { state, model } = w;
   const { step, preview, commitResult } = state;
   const { destination } = model;
-  const index = model.steps.indexOf(step);
+  // No total until the file's kind is settled, so it never changes once shown (#3373).
+  const { number, total } = model.stepCount;
   // The Review → Preview dry run, which Review is held for (#1123).
   const [previewing, setPreviewing] = useState(false);
   // Each step starts at its top, as a new page on the web does.
@@ -64,7 +65,7 @@ export function ImportWizard({
   return (
     <View style={{ gap: 16 }} testID="import-wizard">
       <Text style={{ fontSize: 14, color: theme.colorTextMuted }} testID="import-progress" accessibilityLiveRegion="polite">
-        {`Step ${index + 1} of ${model.steps.length}: ${importStepLabel(step, state.undoResult !== null)}`}
+        {`Step ${number}${total === null ? '' : ` of ${total}`}: ${importStepLabel(step, state.undoResult !== null)}`}
       </Text>
       {model.currentTab ? (
         <Text style={{ fontSize: 14, color: theme.colorTextMuted }} testID="import-tab-progress">

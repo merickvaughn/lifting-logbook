@@ -159,9 +159,9 @@ describe('validateLiftImportSoft and the preview with assign', () => {
   });
 
   it('labels a row with no numbers without them', () => {
-    expect(liftRecordLabel(record(noNumbers), new Map())).toBe(`${KNOWN_LIFT} · set 1 (20260105)`);
-    expect(liftRecordLabel(record({ workoutNum: NaN }), new Map())).toBe(`${KNOWN_LIFT} · macrocycle 1 set 1 (20260105)`);
-    expect(liftRecordLabel(record(), new Map())).toBe(`${KNOWN_LIFT} · macrocycle 1 workout 1 set 1 (20260105)`);
+    expect(liftRecordLabel(record(noNumbers), new Map())).toBe(`${KNOWN_LIFT} · set 1 (Jan 5, 2026)`);
+    expect(liftRecordLabel(record({ workoutNum: NaN }), new Map())).toBe(`${KNOWN_LIFT} · macrocycle 1 set 1 (Jan 5, 2026)`);
+    expect(liftRecordLabel(record(), new Map())).toBe(`${KNOWN_LIFT} · macrocycle 1 workout 1 set 1 (Jan 5, 2026)`);
   });
 });
 

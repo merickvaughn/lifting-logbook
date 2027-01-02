@@ -13,7 +13,7 @@ import { classifyImportRows } from './classifyAndCount';
 import { goalValue } from './goalValue';
 import { classifyLiftRecordRows, countChangedSkips } from './liftRecordNaturalKey';
 import { normalizeAmrap } from './normalize-amrap';
-import { formatDateYYYYMMDD, toIsoDate } from '../dates';
+import { formatDay, toIsoDate } from '../dates';
 import { LiftImportSoftResult } from './validateLiftImportSoft';
 import { onStoredTrainingMaxLifts } from './storedTrainingMaxLifts';
 import { liftIdFor } from '../../catalog/liftIdentity';
@@ -38,12 +38,13 @@ export function liftRecordLabel(r: LiftRecord, liftNames: LiftNames): string {
 }
 
 /**
- * `<lift> · macrocycle M workout W set S (date)`. A number the file doesn't give, which only
- * the Assign step allows (#1253), is left out rather than shown as `NaN`.
+ * `<lift> · macrocycle M workout W set S (Mar 3, 2025)`, the date in the app's format (#3373). A
+ * number the file doesn't give, which only the Assign step allows (#1253), is left out rather than
+ * shown as `NaN`.
  */
 function rowLabel(lift: string, r: LiftRecord): string {
   const numbered = (name: string, n: number) => (Number.isFinite(n) ? `${name} ${n} ` : '');
-  return `${lift} · ${numbered('macrocycle', r.macrocycleNum)}${numbered('workout', r.workoutNum)}set ${r.setNum} (${formatDateYYYYMMDD(r.date)})`;
+  return `${lift} · ${numbered('macrocycle', r.macrocycleNum)}${numbered('workout', r.workoutNum)}set ${r.setNum} (${formatDay(toIsoDate(r.date))})`;
 }
 
 function tally(deltas: ImportDelta[]): ImportPreview {

@@ -57,8 +57,50 @@ test('Google Sheets import: fetch workbook → preview tabs → commit each tab 
 
   // The first tab's result stays listed, with its own undo.
   await expect(page.getByRole('button', { name: 'Undo LIFT_RECORDS' })).toBeVisible();
+  // It asks first, naming the tab (#3505).
+  let asked = '';
+  page.once('dialog', (dialog) => {
+    asked = dialog.message();
+    void dialog.accept();
+  });
   await page.getByRole('button', { name: 'Undo LIFT_RECORDS' }).click();
   await expect(page.getByText('Undone (2 removed).')).toBeVisible();
+  expect(asked).toMatch(/^Undo LIFT_RECORDS\? Everything it added goes/);
+});
+
+// The six-column overview was about 473 px wide, so at 375 px the preview was off screen and the
+// kind picker cut to "Trai" (#3504).
+test('Google Sheets import: the tab overview fits a 375 px screen (#3504)', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/import');
+  await expect(page.getByRole('heading', { name: 'Import a file' })).toBeVisible({ timeout: 15_000 });
+
+  await page.getByLabel('Google Sheets', { exact: true }).check();
+  await page.getByLabel('Google Sheets link').fill(SHEET_URL);
+  await page.getByRole('button', { name: 'Fetch workbook' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose tabs to import' })).toBeVisible();
+  await expect(page.getByText('2 new · 0 updated · 0 skipped')).toBeVisible();
+  await expect(page.getByText('2 new · 1 updated · 0 skipped')).toBeVisible();
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  // The kind picker shows its whole label. A select doesn't report clipped text, so measure it.
+  const picker = page.getByLabel('Import TRAINING_MAXES as');
+  await picker.scrollIntoViewIfNeeded();
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  const { label, room } = await picker.evaluate((el: HTMLSelectElement) => {
+    const style = getComputedStyle(el);
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('no canvas context');
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return {
+      label: context.measureText(el.selectedOptions[0]?.text ?? '').width,
+      room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    };
+  });
+  expect(label).toBeGreaterThan(0);
+  expect(label).toBeLessThanOrEqual(room);
+  await expect(page.getByText('2 new · 1 updated · 0 skipped')).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('sheet-overview-375.png'), fullPage: true });
 });
 
 test('Google Sheets import: a private sheet shows sharing instructions (#1111)', async ({ page, request }) => {

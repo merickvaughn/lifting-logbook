@@ -1,4 +1,4 @@
-import { importErrorList } from '@lifting-logbook/core';
+import { importErrorList, liftRecordLabel } from '@lifting-logbook/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import type {
@@ -2294,7 +2294,7 @@ describe('ImportWizard', () => {
           {
             row: 1,
             naturalKey: '1:1:20260101:c29d9b22-e933-4b91-8bfe-4411ac1a04e8:1',
-            label: 'Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
+            label: 'Zottman Curl · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
           },
         ],
         batchId: 'batch-lr-1',
@@ -2316,7 +2316,7 @@ describe('ImportWizard', () => {
     await user.click(screen.getByText('Skipped rows'));
     const skippedRow = screen.getByText(/^Row 1:/);
     expect(skippedRow).toHaveTextContent(
-      'Row 1: Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
+      'Row 1: Zottman Curl · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
     );
     // #1964: why they were skipped, and where the records are.
     expect(screen.getByText('The skipped rows are already in your logbook, so they were left as they are.')).toBeInTheDocument();
@@ -5394,6 +5394,77 @@ describe('ImportWizard Assign step (#1256)', () => {
     expect(mockCommit.mock.calls[0]![3]).toEqual(mockDryRun.mock.calls[0]![3]);
   });
 
+  // The total went from 7 to 8 once Assign was known (#3373), and each new step kept the last
+  // one's scroll position, its heading out of view and unannounced (#3506).
+  // spec: requirement-373
+  it('gives no total until the kind is settled, then one that holds, and focuses each new step’s heading', async () => {
+    const user = userEvent.setup();
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    expect(screen.getByText('Step 1 · Source')).toBeInTheDocument();
+    // Opening the page leaves focus where it is.
+    expect(screen.getByRole('heading', { name: 'Choose a file and program' })).not.toHaveFocus();
+
+    await user.upload(screen.getByLabelText('CSV file'), ASSIGN_FILE());
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(await screen.findByRole('heading', { name: 'What we found' })).toHaveFocus();
+    expect(screen.getByText('Step 3 · Classify')).toBeInTheDocument();
+    // The dots show only the steps reached, since their number is a total too.
+    const dots = () => within(screen.getByRole('navigation', { name: 'Import progress' })).getAllByRole('listitem');
+    expect(dots()).toHaveLength(3);
+
+    await user.click(nextButton()); // Classify → Map
+    expect(dots()).toHaveLength(8);
+    expect(await screen.findByRole('heading', { name: 'Map columns' })).toHaveFocus();
+    expect(screen.getByText('Step 4 of 8 · Map columns')).toBeInTheDocument();
+
+    await user.click(nextButton()); // Map → Review
+    expect(await screen.findByRole('heading', { name: 'Review' })).toHaveFocus();
+    expect(screen.getByText('Step 5 of 8 · Review')).toBeInTheDocument();
+
+    await user.click(nextButton()); // Review → Assign
+    expect(await screen.findByRole('heading', { name: 'Assign your history to macrocycles' })).toHaveFocus();
+    expect(screen.getByText('Step 6 of 8 · Assign')).toBeInTheDocument();
+
+    await user.click(nextButton()); // Assign → Preview
+    expect(await screen.findByRole('heading', { name: 'Preview changes' })).toHaveFocus();
+    expect(screen.getByText('Step 7 of 8 · Preview')).toBeInTheDocument();
+
+    mockCommit.mockResolvedValue({ ok: true, data: { destination: 'lift-records', created: 1, updated: 0, skipped: 1, batchId: 'b1' } });
+    await user.click(screen.getByRole('button', { name: 'Commit import' }));
+    expect(await screen.findByRole('heading', { name: 'Import complete' })).toHaveFocus();
+    expect(screen.getByText('Step 8 of 8 · Done')).toBeInTheDocument();
+  });
+
+  // Analyzing has no heading, so going back from it looked like no step change at all (#3506).
+  // spec: requirement-373
+  it('returns focus to the heading when the analysis fails', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockPreview.mockRejectedValueOnce(new Error('Analysis is unavailable'));
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(screen.getByLabelText('CSV file'), ASSIGN_FILE());
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(await screen.findByText('Analysis is unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Choose a file and program' })).toHaveFocus();
+  });
+
+  // Review said "(20250303)" where Assign said "Mar 3, 2025" (#3373). The label is core's own.
+  // spec: requirement-373
+  it('gives a Review row its date in the app’s date format', async () => {
+    const user = userEvent.setup();
+    const label = liftRecordLabel(
+      { program: 'rpt', macrocycleNum: 1, workoutNum: 2, date: new Date('2025-03-03T00:00:00Z'), lift: 'squat', setNum: 1, weight: 300, reps: 5, notes: '' },
+      new Map([['squat', 'Squat']]),
+    );
+    mockPreview.mockResolvedValue({
+      ...LIFT_RECORDS_PREVIEW,
+      preview: { creates: 1, updates: 0, skips: 0, unresolved: 0, deltas: [{ key: 'row-1', label, kind: 'create', after: '300 × 5' }] },
+    });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await navigateToLiftRecordsReview(user, ASSIGN_FILE());
+    expect(await screen.findByText('Squat · macrocycle 1 workout 2 set 1 (Mar 3, 2025)')).toBeInTheDocument();
+  });
+
   it('looks as it did with the step off: the number columns are required and there is no Assign step', async () => {
     const user = userEvent.setup();
     mockPreview.mockResolvedValue(LIFT_RECORDS_PREVIEW);
@@ -5472,13 +5543,14 @@ describe('ImportWizard Assign step (#1256)', () => {
     await waitFor(() => expect(heading()).toHaveFocus());
     expect(mockAssign).toHaveBeenCalledTimes(5);
     expect(nextButton()).toBeEnabled();
-    // Going back from Preview leaves the notice behind: it isn't read again, and focus stays on Back.
+    // Going back from Preview leaves the notice behind: it isn't read again, and focus goes to the
+    // heading, as on every step (#3506).
     await user.click(nextButton());
     await screen.findByRole('heading', { name: 'Preview changes' });
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByTestId('assign-summary')).toBeInTheDocument();
     expect(screen.getByTestId('assign-notice')).toBeEmptyDOMElement();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus());
+    await waitFor(() => expect(heading()).toHaveFocus());
   });
 
   it('keeps keyboard focus on what an edit changed, and opens a settled stretch from its own row', async () => {

@@ -77,6 +77,19 @@ beforeEach(() => {
   jest.resetAllMocks();
 });
 
+// The picker called the active template "(template)" while History called it "(active)" (#3373).
+// spec: requirement-373
+describe('the program picker', () => {
+  it('labels the active program as active and any other template as a template', () => {
+    render(<ImportWizard programs={[{ ...TEMPLATE, isActive: true }, CUSTOM, { id: 'rpt', name: 'RPT', isTemplate: true }]} customLifts={[]} />);
+
+    expect(screen.getByRole('option', { name: '5/3/1 (active)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'My Program' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'RPT (template)' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '5/3/1 (template)' })).not.toBeInTheDocument();
+  });
+});
+
 describe('ImportWizard with a template program (#1115)', () => {
   it('lets a user whose only program is a template analyze a lift-history file', async () => {
     const user = userEvent.setup();

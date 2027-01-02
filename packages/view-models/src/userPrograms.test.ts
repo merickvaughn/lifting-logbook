@@ -19,7 +19,7 @@ describe('userPrograms', () => {
     expect(PROGRAMS.find((p) => p.id === '531')?.available).toBe(false);
 
     expect(userPrograms([custom], 'rpt', ['531', 'rpt'])).toEqual([
-      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true },
+      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true, isActive: true },
       custom,
       { id: '531', name: '5/3/1', isTemplate: true },
     ]);
@@ -37,7 +37,7 @@ describe('userPrograms', () => {
     const deleted = '7d1e2f30-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
 
     expect(userPrograms([custom], 'rpt', [custom.id, deleted, 'rpt'])).toEqual([
-      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true },
+      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true, isActive: true },
       custom,
       { id: deleted, name: 'Deleted program (7d1e2f30)' },
     ]);
@@ -46,7 +46,7 @@ describe('userPrograms', () => {
   // #1465: with the custom programs unread, every recorded custom id would look deleted.
   it('leaves recorded custom ids out when the custom programs couldn’t be read', () => {
     expect(userPrograms(null, 'rpt', [custom.id, 'rpt', '531'])).toEqual([
-      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true },
+      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true, isActive: true },
       { id: '531', name: '5/3/1', isTemplate: true },
     ]);
   });

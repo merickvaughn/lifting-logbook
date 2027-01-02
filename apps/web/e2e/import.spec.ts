@@ -77,6 +77,70 @@ test('import wizard: Source → Classify → Review → Preview → Done', async
   await expect(page.getByRole('button', { name: 'Undo this import' })).toBeVisible();
 });
 
+// Each new step kept the last one's scroll position, with its heading cut off at the top (#3506).
+test('import wizard: each new step opens at its heading, focused, at 375 px (#3506)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/import');
+  await expect(page.getByRole('heading', { name: 'Import a file' })).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel('Program').selectOption({ label: 'My Custom Program' });
+  await page.getByLabel('CSV file').setInputFiles({
+    name: 'training_maxes.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Date Updated,Lift,Weight\n1/1/2026,Squat,300\n1/1/2026,Bench,210'),
+  });
+  // Scrolled to the bottom, as a lifter is when they reach Next.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.getByRole('button', { name: 'Analyze' }).click();
+
+  for (const heading of ['What we found', 'Map columns', 'Review', 'Preview changes']) {
+    const h = page.getByRole('heading', { name: heading, exact: true });
+    await expect(h).toBeFocused();
+    await expect(h).toBeInViewport({ ratio: 1 });
+    // The step count above it shows too, clear of the app's sticky header.
+    const header = await page.getByRole('banner').first().boundingBox();
+    const count = await page.getByText(/^Step \d/).boundingBox();
+    if (!header || !count) throw new Error('the app header or the step count has no box');
+    expect(count.y).toBeGreaterThanOrEqual(header.y + header.height);
+    if (heading === 'Preview changes') break;
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+  }
+});
+
+// The import wizard's primary button had the browser's thin dark ring on its dark fill (#3519).
+test('import wizard: Commit import shows a 2 px focus ring from the keyboard (#3519)', async ({ page }, testInfo) => {
+  await page.goto('/import');
+  await expect(page.getByRole('heading', { name: 'Import a file' })).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel('Program').selectOption({ label: 'My Custom Program' });
+  await page.getByLabel('CSV file').setInputFiles({
+    name: 'training_maxes.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Date Updated,Lift,Weight\n1/1/2026,Squat,300\n1/1/2026,Bench,210'),
+  });
+  await page.getByRole('button', { name: 'Analyze' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click(); // → Map columns
+  await page.getByRole('button', { name: 'Next', exact: true }).click(); // → Review
+  await page.getByRole('button', { name: 'Next', exact: true }).click(); // → Preview
+  const commit = page.getByRole('button', { name: 'Commit import' });
+  await expect(commit).toBeEnabled();
+
+  // From Back by keyboard, so the ring is the keyboard one (:focus-visible).
+  await page.getByRole('button', { name: 'Back', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(commit).toBeFocused();
+  const ring = await commit.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { width: parseFloat(style.outlineWidth), style: style.outlineStyle };
+  });
+  expect(ring.style).toBe('solid');
+  expect(ring.width).toBeGreaterThanOrEqual(2);
+  // Clipped wider than the button, since the ring is outside its box.
+  const box = await commit.boundingBox();
+  if (!box) throw new Error('Commit import has no box');
+  const clip = { x: box.x - 12, y: box.y - 12, width: box.width + 24, height: box.height + 24 };
+  await page.screenshot({ path: testInfo.outputPath('commit-focus-ring.png'), clip });
+});
+
 test('import wizard REVIEW: rows spelling one lift differently can be kept apart (#1135)', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withSpellingCollision=true`);
   await page.goto('/import');

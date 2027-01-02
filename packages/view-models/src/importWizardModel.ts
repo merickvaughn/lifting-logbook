@@ -12,7 +12,7 @@ import {
   rowLiftText,
   visibleDeltas,
 } from './importReview';
-import { ImportStep, kindsForTarget, visibleImportSteps, type ImportTarget } from './importSteps';
+import { ImportStep, importStepCount, kindsForTarget, visibleImportSteps, type ImportTarget } from './importSteps';
 import type { ImportWizardState, QueuedTab } from './importWizardState';
 import { suggestedLiftNames } from './liftSuggestions';
 import { trainingMaxCommitRows } from './trainingMaxCommit';
@@ -110,7 +110,7 @@ export function createImportWizardModeler() {
     const destinationUnavailable = destination !== null && !availableKinds.includes(destination);
     // Lift records go through the Assign step once the server has it on (IMPORT_ASSIGN_ENABLED).
     const assignActive = preview?.assignEnabled === true && destination === 'lift-records';
-    const steps = visibleImportSteps(assignActive);
+    const steps = visibleImportSteps(assignActive, state.sourceMode === 'sheet');
     const previewBody = preview?.preview ?? null;
     const deltas = deltasOf(previewBody);
 
@@ -187,6 +187,7 @@ export function createImportWizardModeler() {
       destinationUnavailable,
       assignActive,
       steps,
+      stepCount: importStepCount(steps, step),
       previewBody,
       columns,
       goalRowSpellings: goalSpellings,

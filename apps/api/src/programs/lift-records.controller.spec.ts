@@ -462,7 +462,7 @@ describe('LiftRecordsController', () => {
         {
           row: 1,
           naturalKey: '1:1:20260101:custom-wide-grip-cbl-curls:1',
-          label: 'Wide-Grip CBL Curls · macrocycle 1 workout 1 set 1 (20260101)',
+          label: 'Wide-Grip CBL Curls · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
         },
       ]);
     });
@@ -511,7 +511,7 @@ describe('LiftRecordsController', () => {
         {
           row: 1,
           naturalKey: '1:1:20260101:bench-press:1',
-          label: 'Bench Press · macrocycle 1 workout 1 set 1 (20260101)',
+          label: 'Bench Press · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
         },
       ]);
     });
