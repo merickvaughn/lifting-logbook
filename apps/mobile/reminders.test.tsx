@@ -191,4 +191,15 @@ describe('Settings → Reminders and Android’s permission (#3440)', () => {
     fireEvent.press(await screen.findByRole('switch', { name: SWITCH_LABEL }));
     await waitFor(() => expect(onWhenAsked).toBe(true));
   });
+
+  it('doesn’t ask once the switch is turned off again', async () => {
+    files.set(FILE, JSON.stringify({ settings: withReminders({ on: false }) }));
+    notifications.setPermission('undetermined');
+    renderScreen();
+    fireEvent.press(await screen.findByRole('switch', { name: SWITCH_LABEL }));
+    fireEvent.press(screen.getByRole('switch', { name: SWITCH_LABEL }));
+    await waitFor(() => expect(notifications.cancelScheduledNotificationAsync).toHaveBeenCalled());
+    await screen.findByText(/Reminders off, saved/);
+    expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
 });

@@ -8,7 +8,7 @@ import { isReminderTime, type TimerReminders } from '@lifting-logbook/core';
 import { unfinishedNotificationContent } from '@lifting-logbook/view-models';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { timerStorage } from './timerStorage';
@@ -108,7 +108,9 @@ async function setReminders(workout: UnfinishedWorkoutState | null, reminders: T
   const moments = due ? reminderMoments(now, reminders, due.nextScheduledDate) : {};
   for (const which of Object.keys(REMINDER_IDS) as Which[]) {
     const date = moments[which];
-    if (due && !isReminderTime(reminders[which])) console.warn('[reminders] time not HH:MM, skipped', which, reminders[which]);
+    // Only where the time is used: the evening one needs a next scheduled workout.
+    const used = which === 'morning' || due?.nextScheduledDate !== undefined;
+    if (due && used && !isReminderTime(reminders[which])) console.warn('[reminders] time not HH:MM, skipped', which, reminders[which]);
     if (!due || date === undefined) {
       await cancelOne(which);
       continue;
@@ -131,7 +133,8 @@ async function setReminders(workout: UnfinishedWorkoutState | null, reminders: T
  * Sets the reminders for `workout`: each one due is scheduled under its identifier, replacing the
  * one before, and one not due is cancelled. With no unfinished workout, or reminders off, both are
  * cancelled. Each reminder fails on its own, logged; this never throws, so it can't stop the app
- * leaving the front.
+ * leaving the front. The app sets them through `updateWorkoutReminders`, which reads the settings
+ * first; this is the seam the tests set them through with the settings given.
  */
 export function scheduleWorkoutReminders(
   workout: UnfinishedWorkoutState | null,
@@ -142,12 +145,12 @@ export function scheduleWorkoutReminders(
 }
 
 /**
- * Sets the reminders for `workout` as `scheduleWorkoutReminders` does, with the settings read in
- * its turn, so a cancel queued before it (a finish, or reminders turned off) runs first and its
- * answer is read. When `stillShown()` says the workout has changed since, a finish for one, they're
- * left to what changed it. Never throws.
+ * Sets the reminders as `scheduleWorkoutReminders` does, with the settings read in its turn, so a
+ * cancel queued before it (a finish, or reminders turned off) runs first and its answer is read.
+ * The workout is `current()` as it stands once the settings are read, so a set saved or a finish
+ * that lands meanwhile is what they're set for; `undefined` leaves them as they are. Never throws.
  */
-export function updateWorkoutReminders(workout: UnfinishedWorkoutState | null, stillShown: () => boolean): Promise<void> {
+export function updateWorkoutReminders(current: () => UnfinishedWorkoutState | null | undefined): Promise<void> {
   return inTurn(async () => {
     let reminders: TimerReminders;
     try {
@@ -156,7 +159,8 @@ export function updateWorkoutReminders(workout: UnfinishedWorkoutState | null, s
       console.warn('[reminders] settings read failed', err);
       return;
     }
-    if (stillShown()) await setReminders(workout, reminders, new Date());
+    const workout = current();
+    if (workout !== undefined) await setReminders(workout, reminders, new Date());
   });
 }
 
@@ -196,22 +200,30 @@ export async function askReminderPermission(): Promise<ReminderPermission> {
 
 /**
  * Keeps the reminders in step with the Workout tab (#3440). Each time the app leaves the front,
- * they are set for `state` as it stands, when it was read during this visit: the tab's workout,
- * started and not finished, else none, which cancels them. `undefined` (not read yet), or a state
- * from an earlier visit not read again since, leaves them as they are, so a workout finished
- * elsewhere isn't pushed on to another morning. A run that ends in the background finds them set
- * already, as the app left the front with the workout as it is; one that ends in front is followed
- * by the app leaving. The first time a workout is started, Android's permission is asked if it
- * hasn't been answered, with reminders on.
+ * they are set for `state` as it stands, when the workout was read during this visit: the tab's
+ * workout, started and not finished, else none, which cancels them. `undefined` (not read yet), or a
+ * workout from an earlier visit not read again since, leaves them as they are, so a workout finished
+ * elsewhere isn't pushed on to another morning. `read` is the tab's read result: a new one marks the
+ * workout as read this visit, where a set saved alone doesn't. A change that lands with the app in
+ * the background, a set's save coming back for one, sets them again. A run that ends in the
+ * background finds them set already, as the app left the front with the workout as it is; one that
+ * ends in front is followed by the app leaving. The first time a workout is started, Android's
+ * permission is asked if it hasn't been answered, with reminders on.
  */
-export function useWorkoutReminders(state: UnfinishedWorkoutState | null | undefined): void {
+export function useWorkoutReminders(state: UnfinishedWorkoutState | null | undefined, read: unknown): void {
   const latest = useRef(state);
   latest.current = state;
-  // Read during this visit: set by each new state, cleared when the app comes back to the front.
+  // Read during this visit: set by each new read, cleared when the app comes back to the front.
   const fresh = useRef(false);
   useEffect(() => {
     fresh.current = true;
-  }, [state]);
+  }, [read]);
+  // What the reminders are set for once the settings are read: nothing from a stale visit.
+  const current = useCallback(() => (fresh.current ? latest.current : undefined), []);
+  useEffect(() => {
+    if (state === undefined || !fresh.current || AppState.currentState !== 'background') return;
+    void updateWorkoutReminders(current);
+  }, [state, current]);
   const started = state !== undefined && state !== null;
   useEffect(() => {
     if (!started) return;
@@ -229,16 +241,27 @@ export function useWorkoutReminders(state: UnfinishedWorkoutState | null | undef
         return;
       }
       if (next !== 'background') return;
-      const shown = latest.current;
-      if (shown === undefined || !fresh.current) return;
-      void updateWorkoutReminders(shown, () => latest.current === shown);
+      if (latest.current === undefined || !fresh.current) return;
+      void updateWorkoutReminders(current);
     });
     return () => subscription.remove();
-  }, []);
+  }, [current]);
 }
 
-/** A tapped reminder opens the Workout tab, once the lifter is signed in (`ready`). */
+/**
+ * A tapped reminder opens the Workout tab, once the lifter is signed in (`ready`). A reminder due
+ * with the app in front shows too: without a handler, expo-notifications drops it unseen, and the
+ * lifter may be on another tab.
+ */
 export function useReminderTaps(ready: boolean): void {
+  useEffect(() => {
+    Notifications.setNotificationHandler({
+      handleNotification: (notification) => {
+        const show = isWorkoutReminder(notification.request.identifier);
+        return Promise.resolve({ shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false });
+      },
+    });
+  }, []);
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!ready || !response || !isWorkoutReminder(response.notification.request.identifier)) return;

@@ -123,6 +123,15 @@ describe('scheduling and cancelling them (#3440)', () => {
     expect(Notifications.dismissNotificationAsync).toHaveBeenCalledTimes(2);
   });
 
+  it('warns of a time that is not HH:MM only where that reminder would go off', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const badEvening = { ...ON, evening: '7pm' };
+    await scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 3 }, badEvening, now);
+    expect(warn).not.toHaveBeenCalled();
+    await scheduleWorkoutReminders({ workoutNum: 4, setsLeft: 3, nextScheduledDate: '2027-01-08' }, badEvening, now);
+    expect(warn).toHaveBeenCalledWith('[reminders] time not HH:MM, skipped', 'evening', '7pm');
+  });
+
   it('keeps the other reminder when one fails, and never throws', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     jest.mocked(Notifications.scheduleNotificationAsync).mockRejectedValueOnce(new Error('no'));
@@ -174,6 +183,15 @@ describe('a tapped reminder (#3440)', () => {
     render(<Taps ready />);
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it('shows a reminder due with the app in front, and nothing else', async () => {
+    render(<Taps ready />);
+    const handler = mock.setNotificationHandler.mock.calls[0]?.[0];
+    if (!handler) throw new Error('no notification handler set');
+    const handling = (identifier: string) => handler.handleNotification({ request: { identifier } } as Notifications.Notification);
+    await expect(handling(REMINDER_IDS.morning)).resolves.toMatchObject({ shouldShowBanner: true, shouldShowList: true });
+    await expect(handling('timer')).resolves.toMatchObject({ shouldShowBanner: false, shouldShowList: false });
+  });
 });
 
 describe('the Workout tab sets them when the app leaves the front (#3440)', () => {
@@ -195,7 +213,11 @@ describe('the Workout tab sets them when the app leaves the front (#3440)', () =
   });
   afterEach(() => {
     global.fetch = realFetch;
+    setCurrentState('active');
   });
+  const setCurrentState = (state: string) => {
+    (AppState as unknown as { currentState: string }).currentState = state;
+  };
 
   async function show() {
     render(
@@ -249,6 +271,36 @@ describe('the Workout tab sets them when the app leaves the front (#3440)', () =
     expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]);
   });
 
+  it('sets them for a set whose save lands after the app left', async () => {
+    await show();
+    // The set's save is held until the app is in the background.
+    const stubbed = global.fetch;
+    let land: () => void = () => undefined;
+    global.fetch = (input, init) =>
+      String(input).endsWith('/lift-records') && init?.method === 'POST'
+        ? new Promise<Response>((resolve) => (land = () => resolve(stubbed(input, init))))
+        : stubbed(input, init);
+    fireEvent.changeText(squatSet(1).getByLabelText('Squat set 1 reps'), '5');
+    fireEvent.press(squatSet(1).getByRole('button', { name: 'Log Squat set 1' }));
+    setCurrentState('background');
+    act(() => tell('background'));
+    // Not started yet when the app left: both cancelled.
+    await waitFor(() => expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]));
+    land();
+    await waitFor(() => expect(scheduled()).toHaveLength(1));
+    expect(scheduled()[0]?.identifier).toBe(REMINDER_IDS.morning);
+  });
+
+  it('leaves them as they are for a set saved after coming back, with the workout not read again', async () => {
+    await show();
+    // Back in front on another tab: this tab doesn't read, so a set saved now isn't a fresh read.
+    act(() => tell('active'));
+    await logFirstSet();
+    act(() => tell('background'));
+    await act(() => cancelWorkoutReminders());
+    expect(scheduled()).toEqual([]);
+  });
+
   it('leaves them as they are when the read on coming back fails', async () => {
     await show();
     await logFirstSet();
@@ -286,10 +338,11 @@ describe('the Workout tab sets them when the app leaves the front (#3440)', () =
     fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
     await waitFor(() => expect(readAfterEnd).toBe(true));
     release();
-    await waitFor(() => expect(cancelled()).toEqual([REMINDER_IDS.morning, REMINDER_IDS.evening]));
+    // The turn the app leaving queued finds the workout finished, so it cancels as the finish does.
+    await waitFor(() => expect(cancelled()).toHaveLength(4));
     await act(() => cancelWorkoutReminders());
     expect(scheduled()).toEqual([]);
-    expect(cancelled()).toHaveLength(4);
+    expect(cancelled()).toHaveLength(6);
   });
 
   it('cancels them once the workout is finished, even before the next workout reads', async () => {

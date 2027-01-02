@@ -23,6 +23,7 @@ export const requestPermissionsAsync = jest.fn(() => {
   if (permission === 'undetermined') permission = 'granted';
   return Promise.resolve({ status: permission });
 });
+export const setNotificationHandler = jest.fn((_handler: import('expo-notifications').NotificationHandler | null) => undefined);
 export const useLastNotificationResponse = jest.fn(() => lastResponse);
 export const clearLastNotificationResponse = jest.fn(() => {
   lastResponse = null;
@@ -47,6 +48,7 @@ export function resetNotifications() {
     dismissNotificationAsync,
     getPermissionsAsync,
     requestPermissionsAsync,
+    setNotificationHandler,
     useLastNotificationResponse,
     clearLastNotificationResponse,
   ]) {

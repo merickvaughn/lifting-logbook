@@ -284,7 +284,7 @@ export default function WorkoutScreen() {
       ...(shownWorkout.nextScheduledDate !== undefined && { nextScheduledDate: shownWorkout.nextScheduledDate }),
     };
   }, [load, shownWorkout, day, finished]);
-  useWorkoutReminders(reminderState);
+  useWorkoutReminders(reminderState, load);
   // Whether the timer's Log can log a set: a set of a lift this tab logs, not one sent to the web.
   // Kept across renders, so typing in a field doesn't make the timer work out where Start begins again.
   const canLogFromTimer = useCallback(

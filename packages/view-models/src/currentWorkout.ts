@@ -64,7 +64,10 @@ export function currentWorkoutCandidates(
   dashboard: DashboardWorkoutInputs,
   programSpecs: readonly LiftingProgramSpecResponse[],
   today: string,
-  /** The macrocycle's workouts, when the caller built them already (`macrocycleWorkouts`). */
+  /**
+   * The macrocycle's workouts, when the caller built them already (`macrocycleWorkouts`), from these
+   * same `dashboard`, `programSpecs` and `today`.
+   */
   workouts: readonly WorkoutAtStatus[] = macrocycleWorkouts(dashboard, programSpecs, today),
 ): { lastLogged?: WorkoutAtStatus; upNext?: WorkoutAtStatus } {
   const lastLogged = [...workouts].reverse().find((w) => w.status === 'completed');

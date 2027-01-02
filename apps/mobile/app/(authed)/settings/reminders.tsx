@@ -77,10 +77,12 @@ export default function RemindersScreen() {
     setShown({ ...shown, on });
     const saving = save({ ...saved.current, on }, on ? 'Reminders on' : 'Reminders off');
     // Off: the reminders already scheduled go now (#3440). On: they're scheduled when the app next
-    // leaves the front, with the workout as it stands then. Android's prompt takes the app through
-    // the background, so it's asked once the phone's copy says on, and that trip schedules them.
+    // leaves the front with the workout read on the Workout tab during this visit, as it stands
+    // then. Android's prompt takes the app through the background, so it's asked once the phone's
+    // copy says on, and that trip schedules them when the workout was read this visit.
+    // Not once the switch is off again: the prompt would come after the lifter said no.
     if (!on) void cancelWorkoutReminders();
-    else void saving.then(askReminderPermission).then(setPermission);
+    else void saving.then(() => (saved.current?.on ? askReminderPermission().then(setPermission) : undefined));
   }
 
   function changeTime(field: 'morning' | 'evening', typed: string) {
