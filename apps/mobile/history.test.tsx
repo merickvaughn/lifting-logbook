@@ -979,7 +979,10 @@ describe('editing a set and undoing an import (#3267)', () => {
 });
 
 describe('program compliance on History (#3489)', () => {
+  // The card renders only once History has loaded, after `show()` returns (#3598), so a test's
+  // first use of it waits for it with `findCard`; `card` is for uses after that.
   const card = () => within(screen.getByTestId('compliance-card'));
+  const findCard = async () => within(await screen.findByTestId('compliance-card'));
 
   // spec: requirement-323
   it('shows the figure against the goal, the window and the misses, and opens the goal', async () => {
@@ -1002,7 +1005,7 @@ describe('program compliance on History (#3489)', () => {
   // spec: requirement-353
   it('lists the missed workouts behind a button, opening one in the current macrocycle', async () => {
     await show();
-    const open = await card().findByRole('button', { name: 'Which workouts were missed' });
+    const open = await (await findCard()).findByRole('button', { name: 'Which workouts were missed' });
     expect(screen.queryByTestId('compliance-missed')).toBeNull();
     fireEvent.press(open);
     const missed = within(screen.getByTestId('compliance-missed'));
@@ -1057,7 +1060,7 @@ describe('program compliance on History (#3489)', () => {
   it('says no reason was given when a workout was missed without one', async () => {
     compliance = { ...(compliance as ComplianceResponse), due: 4, done: 3, missed: 1, legitimateMisses: 0, percent: 75, reasons: [] };
     await show();
-    expect(await card().findByText('No reason was given for the missed workouts.')).toBeTruthy();
+    expect(await (await findCard()).findByText('No reason was given for the missed workouts.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Why workouts were skipped' })).toBeNull();
   });
 
@@ -1065,7 +1068,7 @@ describe('program compliance on History (#3489)', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     compliance = 'fail';
     await show();
-    expect(await card().findByText('We couldn’t load your compliance just now.')).toBeTruthy();
+    expect(await (await findCard()).findByText('We couldn’t load your compliance just now.')).toBeTruthy();
     expect(await screen.findByText('225 lbs × 5')).toBeTruthy();
     compliance = { windowStart: '2026-10-02', windowEnd: '2026-12-31', due: 4, done: 4, missed: 0, legitimateMisses: 0, percent: 100, goal: 90, reasons: [] };
     fireEvent.press(card().getByRole('button', { name: 'Retry compliance' }));
