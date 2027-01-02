@@ -121,6 +121,14 @@ describe('buildDashboardWeeks', () => {
     expect(weeks[0]?.workouts[0]?.lifts[0]).toMatchObject({ name: 'Ring Dip', bodyweight: true });
   });
 
+  it('marks a lift with no training max, whose sets are planned at 0 (#3493)', () => {
+    const { weeks } = buildDashboardWeeks(input({ programSpecs: [row(1, 0, 'Squat'), row(1, 0, 'Deadlift')], maxes: [max('Squat', 300)] }));
+    const [squat, deadlift] = weeks[0]?.workouts[0]?.lifts ?? [];
+    expect(squat?.noMax).toBeUndefined();
+    expect(deadlift).toMatchObject({ name: 'Deadlift', noMax: true });
+    expect(deadlift?.sets.every((s) => s.weight === 0)).toBe(true);
+  });
+
   it('plans a complex row by the complex’s name and counts it as its lifts', () => {
     const complex = {
       id: 'c0ffee00-0000-4000-8000-0000000000aa',

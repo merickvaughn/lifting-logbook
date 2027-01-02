@@ -95,8 +95,11 @@ export interface WorkoutCell {
   dayNumber?: number;
   date: string; // YYYY-MM-DD
   status: 'completed' | 'upcoming' | 'missed' | 'skipped';
-  /** `bodyweight`: a bodyweight-component lift, whose set with no load reads as body weight (#2935). */
-  lifts: { name: string; bodyweight?: boolean; sets: PlannedSet[] }[];
+  /**
+   * `bodyweight`: a bodyweight-component lift, whose set with no load reads as body weight (#2935).
+   * `noMax`: the lift has no training max, so its sets are planned at 0 (#3493).
+   */
+  lifts: { name: string; bodyweight?: boolean; noMax?: boolean; sets: PlannedSet[] }[];
 }
 
 /** One week's working sets counted per muscle group and per movement pattern. */

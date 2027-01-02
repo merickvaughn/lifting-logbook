@@ -1,29 +1,16 @@
-import type { DefaultProgressionSetting, LiftProgressionType } from '@lifting-logbook/types';
-import { LIFT_PROGRESSION_TYPES } from '@lifting-logbook/types/values';
-import {
-  PROGRESSION_LABELS,
-  parseProgressionDraft,
-  progressionDraft,
-  type ProgressionDraft,
-  type ProgressionNumberField,
-} from '@lifting-logbook/view-models';
+import type { DefaultProgressionSetting } from '@lifting-logbook/types';
+import { parseProgressionDraft, progressionDraft, type ProgressionDraft } from '@lifting-logbook/view-models';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 
 import { useApiClient } from '../../../api';
-import { ChoiceSheet } from '../../../components/ChoiceSheet';
 import { LoadState } from '../../../components/LoadState';
+import { ProgressionFields } from '../../../components/ProgressionFields';
 import { Screen } from '../../../components/Screen';
 import { SettingsForm, saveErrorMessage } from '../../../components/SettingsForm';
-import { TextField } from '../../../components/TextField';
 import { useUserSettings } from '../../../lib/useUserSettings';
 import { useTheme } from '../../../theme';
-
-const TYPE_OPTIONS = [
-  { value: '', label: 'Each lift’s catalog default' },
-  ...LIFT_PROGRESSION_TYPES.map((type) => ({ value: type, label: PROGRESSION_LABELS[type] })),
-];
 
 const toDraft = (setting: DefaultProgressionSetting | null) =>
   progressionDraft({
@@ -88,20 +75,6 @@ function ProgressionForm({ initial }: { initial: DefaultProgressionSetting | nul
     }
   }
 
-  // The increment and rep range apply to the chosen type, so they wait for one, as on the web.
-  const noType = draft.type === '';
-  const field = (key: ProgressionNumberField, label: string, decimal: boolean) => (
-    <TextField
-      label={label}
-      value={draft[key]}
-      onChangeText={(text) => change({ ...draft, [key]: text })}
-      keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
-      editable={!noType && !state.saving}
-      accessibilityState={{ disabled: noType }}
-      accessibilityHint={noType ? 'Choose a progression type first' : undefined}
-    />
-  );
-
   return (
     <SettingsForm
       title="Progression"
@@ -111,16 +84,14 @@ function ProgressionForm({ initial }: { initial: DefaultProgressionSetting | nul
       error={state.error}
       onSave={save}
     >
-      <ChoiceSheet
+      {/* The increment and rep range apply to the chosen type, so they wait for one, as on the web. */}
+      <ProgressionFields
         label="Default progression"
-        options={TYPE_OPTIONS}
-        value={draft.type}
-        onChange={(type) => change({ ...draft, type: type as LiftProgressionType | '' })}
+        unsetLabel="Each lift’s catalog default"
+        value={draft}
+        onChange={change}
         disabled={state.saving}
       />
-      {field('increment', 'Increment', true)}
-      {field('repsLow', 'Rep range bottom', false)}
-      {field('repsHigh', 'Rep range top', false)}
     </SettingsForm>
   );
 }

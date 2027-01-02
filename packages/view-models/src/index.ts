@@ -6,6 +6,7 @@ export * from './focusSetup';
 export * from './glossary';
 export * from './liftDemo';
 export * from './liftDetail';
+export * from './liftEditor';
 export * from './lifterDemoUrl';
 export * from './liftNames';
 export * from './macrocycleDates';

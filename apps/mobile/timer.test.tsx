@@ -429,6 +429,29 @@ describe('WorkoutTimerSheet (#3110)', () => {
     expect(screen.getByText('Starts at Set 1 · 150 lbs × 5')).toBeTruthy();
   });
 
+  it('ends the Starts at line with the drill when the workout opens on an activation (#3567)', async () => {
+    const lifts = toTimerLiftPlans(
+      [{ lift: 'Squat', tm: 300, activationMovement: 'Hip Airplane', plannedSets: [{ type: 'work', setLabel: 'Set 1', weight: 225, reps: 5 }] }],
+      'lbs',
+      [],
+      null,
+    );
+    let firstLabel = '';
+    function Opens() {
+      const timer = useWorkoutTimer(client, lifts, WORKOUT);
+      firstLabel = timer.queue[0]?.set.setLabel ?? '';
+      return <WorkoutTimerSheet visible timer={timer} plan="ready" onRetry={() => {}} onClose={() => {}} onOpenSettings={() => {}} />;
+    }
+    render(
+      <ThemeProvider>
+        <Opens />
+      </ThemeProvider>,
+    );
+    await screen.findByText('Ready');
+    expect(firstLabel).toBe('Hip Airplane');
+    expect(screen.getByText('Starts at Hip Airplane')).toBeTruthy();
+  });
+
   it('says why the plan is missing, with a retry', () => {
     const onRetry = jest.fn();
     function Failed() {

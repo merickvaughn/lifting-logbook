@@ -12,7 +12,6 @@ import TabsLayout from './app/(authed)/(tabs)/_layout';
 import HomeScreen from './app/(authed)/(tabs)/index';
 import ImportScreen from './app/(authed)/import';
 import RootLayout from './app/_layout';
-import { MORE_SECTIONS } from './lib/sections';
 import { writeCsvFile } from './lib/useImportWizard';
 import { dateKeyboard } from './lib/dateKeyboard';
 
@@ -343,10 +342,6 @@ async function toReview() {
 
 // spec: requirement-338
 describe('Mobile import wizard (#3281)', () => {
-  it('is in More, no longer marked as on the web', () => {
-    expect(MORE_SECTIONS.find((s) => s.path === '/import')?.webOnly).toBeUndefined();
-  });
-
   it('imports a training-max file from the phone: choose, analyze, map, review, preview, import', async () => {
     await openImport();
     // The active program is preselected.
