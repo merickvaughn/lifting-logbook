@@ -7,8 +7,9 @@ import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/load
 import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { plannedLiftName, toCustomLiftName } from '@/lib/liftNames';
+import { FOCUS_WORK_FAILED } from '@lifting-logbook/view-models/focusWorkout';
 import { timerGrouping } from '@lifting-logbook/view-models/timer';
-import { hasLoggedSets, isTimeable, liftDisplayName, skipReasonText, slotName } from '@lifting-logbook/view-models';
+import { duplicateLiftNames, hasLoggedSets, isTimeable, skipReasonText } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
 import { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
@@ -162,11 +163,7 @@ export default async function WorkoutDetailPage({
           macrocycleNum={macrocycleNum}
           macrocycleId={macrocycleId}
           workoutNum={workoutNum}
-          lifts={workout.duplicateLifts.map((lift) => {
-            // `liftDetails` has a slot per workout lift, so a duplicate is found there.
-            const slot = liftDetails.find((d) => d.lift === lift);
-            return { lift, name: slot ? slotName(slot, liftName) : liftDisplayName(lift, []) };
-          })}
+          lifts={duplicateLiftNames(workout.duplicateLifts, liftDetails, liftName)}
         />
       )}
 
@@ -226,7 +223,7 @@ export default async function WorkoutDetailPage({
 
           {focus.failed && (
             <p className={styles.focusNotice} role="status">
-              Focus work couldn’t load, so only the planned lifts are shown.
+              {FOCUS_WORK_FAILED}
             </p>
           )}
 
