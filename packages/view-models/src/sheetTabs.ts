@@ -1,6 +1,6 @@
 import type { GoogleSheetTab, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
-import { ALL_IMPORT_KINDS } from './importSteps';
-import { previewKey, type SheetTabChoices, type TabPreviews } from './importWizardState';
+import { ALL_IMPORT_KINDS, IMPORT_KIND_LABEL } from './importSteps';
+import { defaultTabChoices, previewKey, type SheetTabChoices, type TabPreviews } from './importWizardState';
 
 /**
  * The Google Sheets tab overview's rules (#1111, #3417), shared by the web's `SheetTabsStep` and the
@@ -15,6 +15,21 @@ import { previewKey, type SheetTabChoices, type TabPreviews } from './importWiza
 export function initialTabKind(tab: Pick<GoogleSheetTab, 'suggestedKind'>, kinds: readonly ImportKind[]): ImportKind {
   const suggested = tab.suggestedKind ?? 'lift-records';
   return kinds.includes(suggested) ? suggested : (kinds[0] ?? suggested);
+}
+
+/**
+ * Why an importable tab starts unchecked in the overview, or null for a tab that starts checked
+ * (#3462). Only the most confident lift-history and training-max tabs start checked.
+ */
+export function uncheckedTabReason(tab: GoogleSheetTab, tabs: GoogleSheetTab[]): string | null {
+  const defaults = defaultTabChoices(tabs);
+  if (tab.csv === null || defaults[tab.name]) return null;
+  const kind = tab.classification.type;
+  if (!kind) return 'Starts unchecked: we couldn’t tell for sure what this tab holds.';
+  const picked = Object.keys(defaults).find((name) => defaults[name] === kind);
+  if (picked) return `Starts unchecked: ${picked} was picked for ${IMPORT_KIND_LABEL[kind]}. Check this one to import it too.`;
+  if (kind === 'program-spec') return 'Starts unchecked: importing a program tab rewrites the program.';
+  return 'Starts unchecked: only lift history and training maxes start checked.';
 }
 
 /** Whether any tab preview is still loading. */

@@ -40,6 +40,9 @@ function undoneCounts(result: ImportUndoResponse): string[] {
 export const UNDO_ALREADY_GONE =
   'This import was already undone, or no longer exists, so there was nothing left to undo.';
 
+/** What an undo's confirmation says it does, on the phone and the web (#3505). */
+export const UNDO_CONFIRM_BODY = 'Everything it added goes, and what it changed goes back as it was.';
+
 /** An undo's outcome, worded as the import wizard words it: History and Settings show it (#1257, #1405). */
 export function undoSummary(result: WizardUndoResult): string {
   if (result.alreadyGone) return UNDO_ALREADY_GONE;

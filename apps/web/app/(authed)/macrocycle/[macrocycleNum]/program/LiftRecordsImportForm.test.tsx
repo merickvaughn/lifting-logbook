@@ -211,7 +211,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
       {
         row: 3,
         naturalKey: '1:1:20260101:c29d9b22-e933-4b91-8bfe-4411ac1a04e8:1',
-        label: 'Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
+        label: 'Zottman Curl · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
       },
     ];
     mockImport.mockResolvedValue({ ok: true, data: { written: 1, skipped, skippedTotal: skipped.length } });
@@ -224,7 +224,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
 
     const skippedRow = screen.getByRole('listitem');
     expect(skippedRow).toHaveTextContent(
-      'Row 3: Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
+      'Row 3: Zottman Curl · macrocycle 1 workout 1 set 1 (Jan 1, 2026)',
     );
     expect(skippedRow).not.toHaveTextContent('c29d9b22');
   });

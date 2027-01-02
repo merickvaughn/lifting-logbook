@@ -57,8 +57,35 @@ test('Google Sheets import: fetch workbook → preview tabs → commit each tab 
 
   // The first tab's result stays listed, with its own undo.
   await expect(page.getByRole('button', { name: 'Undo LIFT_RECORDS' })).toBeVisible();
+  // It asks first, naming the tab (#3505).
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toMatch(/^Undo LIFT_RECORDS\? Everything it added goes/);
+    void dialog.accept();
+  });
   await page.getByRole('button', { name: 'Undo LIFT_RECORDS' }).click();
   await expect(page.getByText('Undone (2 removed).')).toBeVisible();
+});
+
+// The six-column overview was about 473 px wide, so at 375 px the preview was off screen and the
+// kind picker cut to "Trai" (#3504).
+test('Google Sheets import: the tab overview fits a 375 px screen (#3504)', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/import');
+  await expect(page.getByRole('heading', { name: 'Import a file' })).toBeVisible({ timeout: 15_000 });
+
+  await page.getByLabel('Google Sheets', { exact: true }).check();
+  await page.getByLabel('Google Sheets link').fill(SHEET_URL);
+  await page.getByRole('button', { name: 'Fetch workbook' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose tabs to import' })).toBeVisible();
+  await expect(page.getByText('2 new · 0 updated · 0 skipped')).toBeVisible();
+  await expect(page.getByText('2 new · 1 updated · 0 skipped')).toBeVisible();
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  // Each tab's kind picker shows its whole label.
+  const picker = page.getByLabel('Import TRAINING_MAXES as');
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  expect(await picker.evaluate((el: HTMLSelectElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('sheet-overview-375.png'), fullPage: true });
 });
 
 test('Google Sheets import: a private sheet shows sharing instructions (#1111)', async ({ page, request }) => {

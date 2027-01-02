@@ -7,6 +7,7 @@ import {
   tabPreviewColumns,
   tabPreviewKeys,
   toggleTabChoice,
+  uncheckedTabReason,
   type TabPreview,
 } from '@lifting-logbook/view-models/import';
 import { tabFileName } from '@lifting-logbook/view-models/importWizard';
@@ -78,6 +79,7 @@ export function SheetTabs({ w }: { w: MobileImportWizard }) {
             const kind = choices[tab.name];
             const detected = tab.classification.type;
             const unavailable = kind === undefined && detected && !kinds.includes(detected) ? detected : null;
+            const reason = kind === undefined && unavailable === null ? uncheckedTabReason(tab, tabs) : null;
             const rows = Math.max(tab.rowCount - 1, 0);
             return (
               <TabCard key={tab.name}>
@@ -89,6 +91,7 @@ export function SheetTabs({ w }: { w: MobileImportWizard }) {
                 ) : (
                   <>
                     <CheckRow label={`${i + 1}. ${tab.name}`} checked={kind !== undefined} onChange={(on) => toggle(tab, on)} />
+                    {reason ? <Hint>{reason}</Hint> : null}
                     <ChoiceSheet
                       label={`Import ${tab.name} as`}
                       disabled={kind === undefined || state.busy}

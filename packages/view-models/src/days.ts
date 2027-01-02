@@ -1,13 +1,7 @@
 import { isIsoDate } from '@lifting-logbook/core';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** `YYYY-MM-DD` as `Nov 18, 2026`, without going through a time zone. Anything else is shown as it is. */
-export function formatDay(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
-  return m && month ? `${month} ${Number(m[3])}, ${m[1]}` : iso;
-}
+/** `YYYY-MM-DD` as `Nov 18, 2026`; it lives in core so the import preview's labels share it (#3373). */
+export { formatDay } from '@lifting-logbook/core';
 
 /**
  * True for a real calendar day written `YYYY-MM-DD`, from the year 1000 on. A date field holds

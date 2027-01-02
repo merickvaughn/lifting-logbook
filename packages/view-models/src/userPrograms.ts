@@ -8,6 +8,8 @@ export type UserProgram = {
   name: string;
   /** A built-in template rather than a custom program. Its spec can't be written to. */
   isTemplate?: boolean;
+  /** The active program, so a picker can say so (#3373). */
+  isActive?: boolean;
 };
 
 // Custom programs are addressed by UUID and built-in templates by slug, as on the API.
@@ -49,7 +51,9 @@ export function userPrograms(
     const name = PROGRAMS.find((p) => p.id === id)?.name ?? id;
     programs.push({ id, name, isTemplate: true });
   }
-  return programs.sort((a, b) => Number(b.id === activeProgram) - Number(a.id === activeProgram));
+  return programs
+    .map((p) => (p.id === activeProgram ? { ...p, isActive: true } : p))
+    .sort((a, b) => Number(b.id === activeProgram) - Number(a.id === activeProgram));
 }
 
 /** A program the lifter can start a macrocycle on. */

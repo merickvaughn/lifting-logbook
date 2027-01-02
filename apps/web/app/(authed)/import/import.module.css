@@ -4,6 +4,12 @@
   margin: 0;
 }
 
+/* Holds the steps for finding a new step's heading (#3506), without a box of its own, so the
+   wizard body's gap still spaces them. */
+.stepBody {
+  display: contents;
+}
+
 .stepHint {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
@@ -532,6 +538,14 @@
   cursor: not-allowed;
 }
 
+/* The app's focus ring on the filled main actions, which the browser's own thin dark ring barely
+   marks on the accent and success fills (WCAG 2.2 SC 2.4.13, #3519, as #2716 did for Supplements). */
+.btnPrimary:focus-visible,
+.btnSuccess:focus-visible {
+  outline: 2px solid var(--color-accent-mark);
+  outline-offset: 2px;
+}
+
 .btnSecondary {
   flex: 0 0 auto;
   min-height: 48px;
@@ -579,6 +593,52 @@
 
 .mappingTable tr.unmappedRequired td {
   background: var(--color-error-bg);
+}
+
+/* The Google Sheets tab overview as a card per tab at phone width, as the phone app lists them:
+   six columns were about 473 px wide, so at 375 px the preview was off screen and the kind picker
+   cut to "Trai" (#3504). The checkbox and tab name share a line; each other cell is labelled. */
+@media (max-width: 640px) {
+  .sheetTabsTable thead,
+  .sheetTabsTable .tabNumCell {
+    display: none;
+  }
+
+  .sheetTabsTable,
+  .sheetTabsTable tbody {
+    display: block;
+  }
+
+  .sheetTabsTable tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .sheetTabsTable tr:last-child {
+    border-bottom: none;
+  }
+
+  .sheetTabsTable td {
+    display: block;
+    padding: 0;
+    border-bottom: none;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .sheetTabsTable td[data-label] {
+    grid-column: 1 / -1;
+  }
+
+  .sheetTabsTable td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--font-size-xs, 0.75rem);
+    color: var(--color-text-muted);
+  }
 }
 
 .sourceHeaderCell {

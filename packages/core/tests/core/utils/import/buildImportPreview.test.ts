@@ -201,7 +201,7 @@ describe("liftRecordLabel", () => {
         liftRecord({ lift: "bench-press" }),
         new Map([["bench-press", "Bench Press"]]),
       ),
-    ).toMatch(/^Bench Press · macrocycle 1 workout 1 set 1 \(\d{8}\)$/);
+    ).toMatch(/^Bench Press · macrocycle 1 workout 1 set 1 \([A-Z][a-z]{2} \d{1,2}, \d{4}\)$/);
   });
 
   it("shows the stored value for a lift the map does not know, not a blank (#1162)", () => {

@@ -94,7 +94,7 @@ describe('ImportPage — where a user can import to (#1115)', () => {
     mockedGetUserSettings.mockResolvedValue({ activeProgram: 'rpt' });
 
     expect(RPT_NAME).toBeTruthy();
-    expect(await renderedPrograms()).toEqual([{ id: 'rpt', name: RPT_NAME, isTemplate: true }]);
+    expect(await renderedPrograms()).toEqual([{ id: 'rpt', name: RPT_NAME, isTemplate: true, isActive: true }]);
   });
 
   it('puts the active template ahead of custom programs', async () => {
@@ -122,7 +122,7 @@ describe('ImportPage — where a user can import to (#1115)', () => {
     mockedFetchPrograms.mockResolvedValue([]);
     mockedGetUserSettings.mockResolvedValue({ activeProgram: '5-3-1' });
 
-    expect(await renderedPrograms()).toEqual([{ id: '5-3-1', name: '5-3-1', isTemplate: true }]);
+    expect(await renderedPrograms()).toEqual([{ id: '5-3-1', name: '5-3-1', isTemplate: true, isActive: true }]);
   });
 
   it('does not offer an active custom program missing from the list as a template', async () => {

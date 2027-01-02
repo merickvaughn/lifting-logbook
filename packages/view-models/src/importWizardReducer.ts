@@ -130,7 +130,7 @@ export function importWizardReducer<F, O>(state: S<F, O>, action: ImportWizardAc
         ...state,
         error: null,
         assignNotice: null,
-        step: previousImportStep(state.step, action.assignActive),
+        step: previousImportStep(state.step, action.assignActive, state.sourceMode === 'sheet'),
       };
     case 'requestStarted':
       return { ...state, busy: true, ...(action.clearError ? { error: null } : {}) };

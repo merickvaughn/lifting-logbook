@@ -9,7 +9,49 @@ import {
   tabPreviewKeys,
   tabPreviewsPending,
   toggleTabChoice,
+  uncheckedTabReason,
 } from './sheetTabs';
+
+// Only the best tab of each default kind starts checked, and the other gave no reason (#3462).
+describe('uncheckedTabReason', () => {
+  function sheetTab(name: string, type: ImportKind | null, confidence: number): GoogleSheetTab {
+    return {
+      name,
+      rowCount: 3,
+      classification: { type, confidence, bucket: 'high', reasons: [], alternatives: [] },
+      suggestedKind: type ?? 'lift-records',
+      csv: 'a,b\n1,2',
+      skipReason: null,
+    };
+  }
+  const best = sheetTab('TM 2025', 'training-maxes', 0.9);
+  const second = sheetTab('TM 2024', 'training-maxes', 0.7);
+
+  it('says another tab of the same kind was picked first, naming it', () => {
+    expect(uncheckedTabReason(second, [best, second])).toBe(
+      'Starts unchecked: TM 2025 was picked for Training Maxes. Check this one to import it too.',
+    );
+  });
+
+  it('gives no reason for a tab that starts checked', () => {
+    expect(uncheckedTabReason(best, [best, second])).toBeNull();
+  });
+
+  it('says why a program tab, a goals tab and an unrecognised tab start unchecked', () => {
+    const program = sheetTab('Plan', 'program-spec', 0.9);
+    const goals = sheetTab('Goals', 'strength-goals', 0.9);
+    const unknown = sheetTab('Notes', null, 0.2);
+    const tabs = [best, program, goals, unknown];
+    expect(uncheckedTabReason(program, tabs)).toBe('Starts unchecked: importing a program tab rewrites the program.');
+    expect(uncheckedTabReason(goals, tabs)).toBe('Starts unchecked: only lift history and training maxes start checked.');
+    expect(uncheckedTabReason(unknown, tabs)).toBe('Starts unchecked: we couldn’t tell for sure what this tab holds.');
+  });
+
+  it('gives no reason for a tab that can’t be imported', () => {
+    const blank = { ...sheetTab('Blank', null, 0), csv: null };
+    expect(uncheckedTabReason(blank, [blank])).toBeNull();
+  });
+});
 
 // The Google Sheets tab overview's rules, shared by the web and the phone (#3417).
 

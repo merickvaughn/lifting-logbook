@@ -13,6 +13,7 @@ import {
   tabPreviewColumns,
   tabPreviewKeys,
   toggleTabChoice,
+  uncheckedTabReason,
   type SheetTabChoices,
   type TabPreview,
   type TabPreviews,
@@ -118,7 +119,8 @@ export function SheetTabsStep({
           <p className={styles.stepHint}>
             Each checked tab is reviewed and committed on its own, in the order listed.
           </p>
-          <table className={styles.mappingTable}>
+          {/* Cards rather than columns at phone width, so nothing scrolls sideways (#3504). */}
+          <table className={`${styles.mappingTable} ${styles.sheetTabsTable}`}>
             <thead>
               <tr>
                 <th scope="col">#</th>
@@ -136,9 +138,10 @@ export function SheetTabsStep({
                 const p = kind ? previews[keyFor(tab.name, kind)] : undefined;
                 const detected = tab.classification.type;
                 const unavailableKind = kind === undefined && detected && !kinds.includes(detected) ? detected : null;
+                const reason = kind === undefined && unavailableKind === null ? uncheckedTabReason(tab, tabs) : null;
                 return (
                   <tr key={tab.name}>
-                    <td>{i + 1}</td>
+                    <td className={styles.tabNumCell}>{i + 1}</td>
                     <td>
                       <input
                         id={checkboxId}
@@ -152,8 +155,9 @@ export function SheetTabsStep({
                       <label htmlFor={checkboxId} className={styles.sourceHeaderCell}>
                         {tab.name}
                       </label>
+                      {reason && <p className={styles.stepHint}>{reason}</p>}
                     </td>
-                    <td>
+                    <td data-label="Import as">
                       {unavailableKind ? (
                         <span className={styles.stepHint}>
                           {IMPORT_KIND_LABEL[unavailableKind]}: needs a custom program
@@ -182,8 +186,8 @@ export function SheetTabsStep({
                         </select>
                       )}
                     </td>
-                    <td>{Math.max(tab.rowCount - 1, 0)}</td>
-                    <td>{kind === undefined ? '—' : <PreviewCell preview={p} />}</td>
+                    <td data-label="Rows">{Math.max(tab.rowCount - 1, 0)}</td>
+                    <td data-label="Preview">{kind === undefined ? '—' : <PreviewCell preview={p} />}</td>
                   </tr>
                 );
               })}

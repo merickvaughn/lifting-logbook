@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import type { CustomLiftResponse } from '@lifting-logbook/types';
 import { ImportStep, importStepLabel } from '@lifting-logbook/view-models/import';
 import { Wizard, WizardHeaderLine } from '@/components/wizard/Wizard';
@@ -14,6 +15,7 @@ import { ReviewStep } from './steps/ReviewStep';
 import { SourceStep } from './steps/SourceStep';
 import type { WizardProps } from './wizard/types';
 import { useImportWizard } from './wizard/useImportWizard';
+import styles from './import.module.css';
 
 /**
  * The import wizard: choose a file, see what it is, map its columns, review its rows, group them
@@ -40,6 +42,28 @@ export function ImportWizard({
   const { step, preview, commitResult } = state;
   const { destination, currentTab } = model;
 
+  // Each new step, and each new tab, opens at its heading, which takes focus so a screen reader
+  // reads it out, rather than keeping the last step's scroll position (#3506). Not on the first
+  // render: the page opening mustn't move focus. Analyzing has no heading and is passed by, and
+  // Assign places focus itself: its heading, its suggestions question, or Back after a refused
+  // grouping (#1174, #1256).
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const shownStep = useRef(`${step}:${state.tabIndex}`);
+  useEffect(() => {
+    const key = `${step}:${state.tabIndex}`;
+    if (shownStep.current === key) return;
+    if (step === ImportStep.ASSIGN) {
+      shownStep.current = key;
+      return;
+    }
+    const heading = bodyRef.current?.querySelector<HTMLElement>('h2');
+    if (!heading) return;
+    shownStep.current = key;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView?.({ block: 'start' });
+  }, [step, state.tabIndex]);
+
   return (
     <Wizard
       title="Import a file"
@@ -47,6 +71,8 @@ export function ImportWizard({
       wide
       steps={model.steps.map((s) => importStepLabel(s, state.undoResult !== null))}
       current={model.steps.indexOf(step)}
+      // No total until the file's kind is settled, so it never changes once shown (#3373).
+      showTotal={model.stepCount.total !== null}
       headerExtra={
         currentTab && (
           <WizardHeaderLine>
@@ -56,6 +82,7 @@ export function ImportWizard({
       }
       actions={<ImportActions w={w} />}
     >
+      <div ref={bodyRef} className={styles.stepBody}>
       {step === ImportStep.SOURCE && <SourceStep w={w} />}
 
       {step === ImportStep.ANALYZING && <AnalyzingStep />}
@@ -74,6 +101,7 @@ export function ImportWizard({
       {step === ImportStep.PREVIEW && model.previewBody && <PreviewStep w={w} />}
 
       {step === ImportStep.DONE && commitResult && <DoneStep w={w} commitResult={commitResult} />}
+      </div>
     </Wizard>
   );
 }

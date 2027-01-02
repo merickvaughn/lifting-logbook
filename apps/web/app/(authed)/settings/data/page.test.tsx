@@ -57,7 +57,7 @@ describe('Settings → Data page', () => {
     (fetchRecordedPrograms as jest.Mock).mockResolvedValue(['531', 'rpt']);
 
     expect(await renderPrograms()).toEqual([
-      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true },
+      { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)', isTemplate: true, isActive: true },
       custom,
       { id: '531', name: '5/3/1', isTemplate: true },
     ]);
@@ -88,7 +88,7 @@ describe('Settings → Data page', () => {
     (fetchRecordedPrograms as jest.Mock).mockResolvedValue(['5-3-1', custom.id, deleted]);
 
     expect(await renderPrograms()).toEqual([
-      { id: '5-3-1', name: '5-3-1', isTemplate: true },
+      { id: '5-3-1', name: '5-3-1', isTemplate: true, isActive: true },
       custom,
       { id: deleted, name: 'Deleted program (7d1e2f30)' },
     ]);
